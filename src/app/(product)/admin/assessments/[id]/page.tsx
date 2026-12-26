@@ -38,7 +38,7 @@ export default async function TestDetailPage({ params }: PageProps<"/admin/asses
   const reportProblem = report && (report.email_error || report.alert_error);
   const workbookStart = t.placement?.workbookStart;
   return <AdminFrame email={admin.email} title={`${child}'s test`}
-    lead={`${gradeAndPlace(t.grade, t.province)} · started ${when(t.started_at)} (Pacific)`}
+    lead={`${gradeAndPlace(t.grade, t.province)}, started ${when(t.started_at)} (Pacific)`}
     actions={<>
       {report && <Link className="btn adm-btn" href={adminReportPath(report.id)}>Open the report</Link>}
       {t.status === "completed" && <Link className="btn adm-btn ghost" href={adminProfilePath(t.id)}>Learner profile</Link>}

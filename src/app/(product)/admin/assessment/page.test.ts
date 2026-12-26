@@ -66,7 +66,7 @@ it("draws the funnel, a card per grade (one with no finished test) and both list
   expect(html).toContain("Recent completed tests");
   expect(html).toContain("Waitlist sign-ups");
   expect(html).toContain('href="/admin/parents/p1"');
-  expect(html).toContain("Leah, Grade 4 · Ontario");
+  expect(html).toContain("Leah, Grade 4, Ontario");
 });
 
 it("pages each list on its own and keeps the range in the links", async () => {

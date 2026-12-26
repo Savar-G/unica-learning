@@ -47,7 +47,6 @@ export function ReportDemo() {
       {(s) => (
         <div className="ur-page">
           <div className="ur-overall">
-            <span className="ur-eyebrow">Overall</span>
             <div className="ur-h">Leah is working at a grade 2 level.</div>
             <div className="ur-scale" data-step={s.step}>
               <i className="ur-band" />
@@ -191,10 +190,10 @@ export function ScanDemo() {
           <div className="us-marked" data-on={s.scene === "marked" || undefined}>
             <div className="us-nav">
               <span className="us-back">‹</span>
-              <span>Day 1 · page 2</span>
+              <span>Day 1, page 2</span>
               <span className="us-next" data-target="next">Next</span>
             </div>
-            <span className="us-eyebrow">Marked</span>
+            <span className="us-state">Marked</span>
             <div className="us-score"><b>6 of 8</b> right</div>
             <div className="us-sheet" data-on={s.marks || undefined}><MarkedPage width={360} marks /></div>
           </div>

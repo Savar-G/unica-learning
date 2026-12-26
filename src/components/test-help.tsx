@@ -34,11 +34,10 @@ export function TestHelp({ onAnswer, problem }: TestHelpProps) {
   return (
     <form className="test-split test-help" onSubmit={submit} aria-labelledby="test-help-title">
       <div className="test-pane test-pane-l">
-        <p className="test-kicker">One last question</p>
         <div className="test-qrow">
           <h1 id="test-help-title" ref={heading} tabIndex={-1} className="test-prompt">Did anyone help you?</h1>
         </div>
-        <p className="test-help-lead">Any answer is fine. It helps us pick the right level for you.</p>
+        <p className="test-help-lead">This is the last question. Any answer is fine. It helps us pick the right level for you.</p>
         <Choices options={CHOICES} value={value} onChange={setValue} labelledBy="test-help-title" />
         {problem}
         <div className="test-next">

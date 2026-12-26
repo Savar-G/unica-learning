@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { AssessmentCta, Callout, ResourcesShell, Section } from "@/components/article";
-import { Eyebrow } from "@/ds";
 import { assessmentSteps } from "@/lib/assessment-start-copy";
 import { pageMetadata } from "@/lib/metadata";
-import { PLAN_PRICES, PLANS } from "@/lib/site";
+import { PLAN_PRICES } from "@/lib/site";
 import { pageJsonLd } from "@/lib/structured-data";
 import "./us.css";
 
@@ -42,9 +41,8 @@ export default function USAssessment() {
     <ResourcesShell navSrc="us-assessment-nav" jsonLd={pageJsonLd(PAGE)}>
       <main id="main" className="res res-article us-assessment">
         <header className="res-head">
-          <Eyebrow>United States · {PLANS.one.note}</Eyebrow>
           <h1>Free online math assessment for US families</h1>
-          <p className="res-lead">Find your child’s working math level and see which skills to practice next. The assessment and parent report are free. No credit card, paid trial or school login is required.</p>
+          <p className="res-lead">Find your child’s working math level and see which skills to practice next. The assessment and parent report are free for Grades 3 to 12. No credit card, paid trial or school login is required.</p>
           <p className="assessment-links"><Link href="/sample-report">See a sample report</Link><a href="#homeschool">Try a fifth grade example</a></p>
         </header>
         <div className="res-body">

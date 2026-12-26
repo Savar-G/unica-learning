@@ -317,7 +317,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
     </FeedbackLayout>;
   }
   if (!child && selection.view === "overview") return <HomeNoChild now={SAMPLE_NOW} zone={zone} parentName={PREVIEW_PARENT.name} />;
-  if (!child) return <SupportPage label="Your account" title="Your account"><p className="lead">Add a child on the <Link href="/account/settings">Account</Link> page to start.</p></SupportPage>;
+  if (!child) return <SupportPage title="Your account"><p className="lead">Add a child on the <Link href="/account/settings">Account</Link> page to start.</p></SupportPage>;
   switch (selection.view) {
     case "assessment": {
       const start: StartState = state === "test_running" ? { kind: "resume", attemptId: "sample-test", resumeUntil: SAMPLE_NOW + 3600000 }
@@ -350,7 +350,7 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
           copy: paying ? cardStartCopy(sample, child.firstName, view.planOffer) : waitlistCopy(child.firstName, sample),
           picture: <AssessmentBookPicture {...cardBookPicture(sample, child.firstName)} />,
         };
-        return <AssessmentSummaryPage summary={cardSummary({ card: sample, childName: child.firstName, earlySign: null, questions: "24 questions answered · about 18 min", date: "November 4, 2026" })}
+        return <AssessmentSummaryPage summary={cardSummary({ card: sample, childName: child.firstName, earlySign: null, questions: "24 questions answered, about 18 min", date: "November 4, 2026" })}
           fullHref="/account/report/sample-report?view=full" start={<AssessmentStartView {...props} {...flow} />} />;
       }
       return <ParentReport view={view} child={child} next={next} newTest={state === "unreliable" || state === "quick" ? { state: { kind: "open" }, href: `/account/start/${child.id}`, label: "Start a new test" } : null} learning={null} alerts={alerts} tracked={false} src="account"

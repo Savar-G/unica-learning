@@ -236,7 +236,7 @@ describe("v2ReportView", () => {
 
   it("states the facts line and the date in the family's zone", () => {
     const view = v2ReportView(input({ answeredCount: 1, minutes: 1, completedAt: "2026-12-05T05:00:00.000Z" }));
-    expect(view.factsLine).toBe("1 question answered · about 1 min");
+    expect(view.factsLine).toBe("1 question answered, about 1 min");
     expect(view.dateLabel).toBe("December 4, 2026");
   });
 
@@ -912,7 +912,7 @@ describe("buildV2ReportFromStore", () => {
     expect(view.startTopicLabel).toBe("2 digits × 1 digit: up to ×7");
     expect(view.gaps).toEqual([{ title: titleOf("2-7"), levelLabel: "Level 2", reason: "An earlier skill that helps with 2 digits × 1 digit: up to ×7." }]);
     expect(view.levelFacts.map((f) => f.label)).toEqual(["Level 2", "Level 3"]);
-    expect(view.factsLine).toBe("2 questions answered · about 2 min");
+    expect(view.factsLine).toBe("2 questions answered, about 2 min");
     expect(view.reportOnlyNote).not.toBeNull();
     expect(JSON.stringify(view)).not.toMatch(/tooFast|away/i);
   });

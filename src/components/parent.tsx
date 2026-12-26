@@ -8,7 +8,7 @@ export function Parent() {
     <Section id="parent" aria-labelledby="parentT">
       <Knot />
       <Rise>
-        <SectionHeader eyebrow="For parents" title={PARENT_TITLE} titleId="parentT" lead={PARENT_LEAD} />
+        <SectionHeader title={PARENT_TITLE} titleId="parentT" lead={PARENT_LEAD} />
       </Rise>
       <div className="duty">
         <ul className="duty-off" aria-label="What we do for you">

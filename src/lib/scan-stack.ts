@@ -217,8 +217,8 @@ export function scanWorkPending(o: { photos: readonly StackPhoto[]; uploads: rea
 export function buildStack(o: { photos: readonly StackPhoto[]; uploads: readonly StackUpload[]; pages: readonly DayPage[]; checks: boolean; offline?: boolean }): Stack {
   const pageById = new Map(o.pages.map((p) => [p.id, p]));
   const books = new Set(o.photos.map((p) => p.workbookId));
-  const dayLabel = (p: DayPage) => (books.size > 1 ? `Workbook ${p.book} · ${p.day}` : p.day);
-  const pageLabel = (p: DayPage) => `Page ${p.pageNumber} · ${dayLabel(p)}`;
+  const dayLabel = (p: DayPage) => (books.size > 1 ? `Workbook ${p.book}, ${p.day}` : p.day);
+  const pageLabel = (p: DayPage) => `Page ${p.pageNumber}, ${dayLabel(p)}`;
   const fullLabel = (photo: StackPhoto) => {
     const page = pageById.get(photo.pageId);
     return page ? pageLabel(page) : `Page ${photo.pageNumber}`;
@@ -251,7 +251,7 @@ export function buildStack(o: { photos: readonly StackPhoto[]; uploads: readonly
     const refusal = actual?.checkFailed ? "check-timeout" : failed ? u.reason ?? "unavailable" : null;
     const label = `Page ${target.pageNumber}`;
     return { key: u.key, photoId: actual?.checkFailed ? actual.id : null, uploadKey: u.key, pageId: target.pageId, retake: true,
-      label, title: `${label}${target.day ? ` · ${target.day}` : ""}`, status: failed ? "refused" : "checking",
+      label, title: `${label}${target.day ? `, ${target.day}` : ""}`, status: failed ? "refused" : "checking",
       reason: refusal ? refusalCopy(refusal).short : `Checking page ${target.pageNumber}…`, refusal, ...(failed && u.retakeCause ? { retakeCause: u.retakeCause } : {}) };
   };
   const ordered = [...visiblePhotos].sort((a, b) => a.book - b.book || a.pageNumber - b.pageNumber);

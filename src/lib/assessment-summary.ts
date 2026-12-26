@@ -55,7 +55,7 @@ export interface AssessmentSummary {
 }
 
 const skills = (n: number) => `${n} skill${n === 1 ? "" : "s"}`;
-const joined = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ") || null;
+const joined = (...parts: (string | null)[]) => parts.filter(Boolean).join(", ") || null;
 
 function group(title: string, count: string | null, rows: SummaryRow[]): SummaryGroup | null {
   return rows.length > 0 ? { title, count, rows: rows.slice(0, SUMMARY_ROWS) } : null;
@@ -67,7 +67,7 @@ export function reportSummary(view: ReportView): AssessmentSummary {
   const gaps = gapsView(view);
   const areas = view.model.strands.map((s) => ({
     secure: s.status === "secure",
-    row: { id: s.strand, title: s.name, meta: `${s.correct} of ${s.total} right · ${STATUS_LABEL[s.status]}` },
+    row: { id: s.strand, title: s.name, meta: `${STATUS_LABEL[s.status]}: ${s.correct} of ${s.total} right` },
   }));
   const topicRows = (topics: NonNullable<typeof strengths>) => topics.map((t) => ({ id: t.code, title: t.title, meta: joined(t.grade, t.count) }));
   const levels = rulerLevels(view);
@@ -91,7 +91,7 @@ export function reportSummary(view: ReportView): AssessmentSummary {
     gaps: view.findings
       ? group("Gaps to fix", gaps && skills(gaps.length), topicRows(gaps ?? []))
       : group("Areas to work on", null, areas.filter((a) => !a.secure).map((a) => a.row)),
-    done: `${view.questions} questions · Finished ${reportDate(view)}`,
+    done: `${view.questions} questions, finished ${reportDate(view)}`,
   };
 }
 
@@ -129,7 +129,7 @@ export function cardSummary({ card, childName, earlySign, questions, date }: {
     scale: cardScale(card.scale),
     well: group("Going well", skills(strong.length), rows(strengthRows(strong))),
     gaps: group("Gaps to fix", skills(work.length), rows(work)),
-    done: `${questions} · Finished ${date}`,
+    done: `${questions}, finished ${date}`,
   };
 }
 

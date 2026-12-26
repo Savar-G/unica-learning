@@ -23,10 +23,10 @@ export const sessionDay = (note: ParentNote, zone: FamilyZone): string =>
 
 export function sessionTiming(note: ParentNote, zone: FamilyZone): string {
   const minutes = note.facts.minutes;
-  return `${familyTime(Date.parse(note.startedAt), zone)} · ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `${familyTime(Date.parse(note.startedAt), zone)} (${minutes} ${minutes === 1 ? "minute" : "minutes"})`;
 }
 
-export const sessionWhen = (note: ParentNote, zone: FamilyZone): string => `${sessionDay(note, zone)} · ${sessionTiming(note, zone)}`;
+export const sessionWhen = (note: ParentNote, zone: FamilyZone): string => `${sessionDay(note, zone)}, ${sessionTiming(note, zone)}`;
 
 type NoteCursor = { at: string; id: string; direction: "older" | "newer" };
 // External (PostgreSQL / IANA): validate year bounds and UTC offsets <= +-14 h so tampered cursors cannot trigger PostgreSQL timestamp parse errors.

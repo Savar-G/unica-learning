@@ -19,7 +19,7 @@ export function AdminFeedbackList({ rows, product, page = 1, more = false, isTes
     {rows.length === 0 ? <Empty>{product ? `No feedback about ${label(product)} yet.` : "No feedback yet. Parents write to us from Feedback in their account."}</Empty> : (
       <ul className="ap-notes" aria-label="Parent feedback">
         {rows.map((row) => (
-          <li key={row.id} className={`ap-note${row.status === "new" ? " is-new" : ""}`}>
+          <li key={row.id} className="ap-note">
             <div className="ap-note-top">
               <span className="adm-chip is-info">{label(row.product)}</span>
               <time dateTime={row.created_at}>{when(row.created_at)}</time>

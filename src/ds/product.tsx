@@ -265,7 +265,7 @@ export function ProgressReport({
   score = 3,
   total = 4,
   recurring = "Added the bottoms",
-  next = "Same bottoms · on its way",
+  next = "Same bottoms, on its way",
   updated = "Updated just now",
   animate = false,
 }: ProgressReportProps) {
@@ -274,7 +274,7 @@ export function ProgressReport({
     <div className={animate ? "report" : "report is-in"} role="img" aria-label={`Progress report for ${child}: ${skill} ${score} of ${total}; keeps coming back: ${recurring}; next book: ${next}.`}>
       <div className="rh">
         <b>
-          {child} · Age {age}
+          {child}, age {age}
         </b>
         <span>
           <i />

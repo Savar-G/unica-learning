@@ -83,10 +83,9 @@ export const COST: Record<OptionId, [string, string]> = {
   us: [`CAD ${cad(PLANS.one.price)}`, "a month, delivery included"],
 };
 
-export const ONE_BY_ONE: { id: Exclude<OptionId, "us">; tag: string; title: string; summary: string; goodTitle: string; good: string[]; hardTitle: string; hard: string[]; us: string[] }[] = [
+export const ONE_BY_ONE: { id: Exclude<OptionId, "us">; title: string; summary: string; goodTitle: string; good: string[]; hardTitle: string; hard: string[]; us: string[] }[] = [
   {
     id: "tutor",
-    tag: "vs Private tutors",
     title: `A tutor is there for the session. ${BRAND} is there for the days in between.`,
     summary: `Practice 15–30 minutes a day at home, built from your child's own work. When they're stuck, they can call Maya, our AI Teaching Assistant.`,
     goodTitle: "A tutor is good at",
@@ -97,7 +96,6 @@ export const ONE_BY_ONE: { id: Exclude<OptionId, "us">; tag: string; title: stri
   },
   {
     id: "centre",
-    tag: "vs Learning centres",
     title: `A learning centre has one path for every child. ${BRAND} builds one from your child's own work.`,
     summary: "Both give your child a program and a daily routine. Each new workbook brings back what they missed and spends less time on what they already know.",
     goodTitle: "A centre is good at",
@@ -108,7 +106,6 @@ export const ONE_BY_ONE: { id: Exclude<OptionId, "us">; tag: string; title: stri
   },
   {
     id: "online",
-    tag: "vs Online learning platforms",
     title: "Adapts like an online platform, on paper instead of a screen.",
     summary: `Online platforms adapt to every tap. ${BRAND} adapts too, from the work your child does with a pencil.`,
     goodTitle: "An online platform is good at",

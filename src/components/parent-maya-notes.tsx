@@ -6,6 +6,7 @@ import { CHAT_MESSAGES, type ChatUsage } from "@/lib/maya-chat";
 import { parentSpendLine } from "@/lib/maya-spend";
 import { notePath, notesPath, notePlace, sessionDay, sessionKind, sessionTiming, sessionWhen, type ParentNote, type ParentNoteSession } from "@/lib/parent-maya-notes";
 import type { FamilyZone } from "@/lib/family-time";
+import { FactLine } from "@/components/fact-line";
 import { SupportPage } from "@/components/support-page";
 import { ListRow, ListRows, ParentCard, ParentPage, StatusTag, type PageParent, type StatusTone } from "@/components/parent-ui";
 import "./parent-maya-notes.css";
@@ -26,8 +27,9 @@ const channelWords = (note: ParentNote, s: string) => note.channel === "chat" ? 
 
 export function NoteRow({ note, name, zone }: { note: ParentNote; name: string; zone: FamilyZone }) {
   const [first] = noteSentences({ sentences: note.sentences.slice(1, 2).map((s) => channelWords(note, s)), warm: null }, name);
-  const meta = `${sessionTiming(note, zone)} · ${notePlace(note)}.${first ? ` ${first}` : ""}`;
-  return <ListRow title={<>{sessionKind(note)} · <time dateTime={note.startedAt}>{sessionDay(note, zone)}</time></>} meta={meta} status={<NoteTag note={note} />} href={notePath(note)} />;
+  const place = notePlace(note);
+  const meta = `${sessionTiming(note, zone)}, ${place.charAt(0).toLowerCase()}${place.slice(1)}.${first ? ` ${first}` : ""}`;
+  return <ListRow title={<>{sessionKind(note)} on <time dateTime={note.startedAt}>{sessionDay(note, zone)}</time></>} meta={meta} status={<NoteTag note={note} />} href={notePath(note)} />;
 }
 
 export function MayaChatToday({ name, chat }: { name: string; chat: ChatUsage }) {
@@ -97,12 +99,12 @@ export function NoteTranscript({ note, name }: { note: ParentNoteSession; name: 
   return <section className="maya-note-transcript" aria-labelledby="maya-transcript-title">
     <h2 id="maya-transcript-title">What {name} and Maya said</h2>
     {lines.length ? <ol>{lines.map((line, i) => line.speaker === "note"
-      ? <li key={i} className="maya-note-marker">{elapsed(line.second)} · {line.text}</li>
+      ? <li key={i} className="maya-note-marker"><FactLine items={[elapsed(line.second), line.text]} /></li>
       : <li key={i} className={`maya-note-line is-${line.speaker}`}>
         <span className="maya-note-avatar" aria-hidden="true">{line.speaker === "maya"
           // eslint-disable-next-line @next/next/no-img-element -- Existing small local avatar; no layout change on load.
           ? <img src="/desk/maya.webp" alt="" width="36" height="36" /> : name.slice(0, 1)}</span>
-        <div><div className="maya-note-speaker">{line.speaker === "maya" ? "Maya" : name} · {elapsed(line.second)}</div><p>{line.text}</p></div>
+        <div><div className="maya-note-speaker"><FactLine items={[line.speaker === "maya" ? "Maya" : name, elapsed(line.second)]} /></div><p>{line.text}</p></div>
       </li>)}</ol> : <p>The words from this {sessionKind(note).toLowerCase()} are not available.</p>}
   </section>;
 }
@@ -112,9 +114,9 @@ export function ParentSessionView({ note, name, zone, back = { href: "/account",
 }) {
   if (parent) {
     const kind = sessionKind(note);
-    return <ParentPage title={`${kind} · ${sessionDay(note, zone)}`} parent={parent} className="maya-page maya-session">
+    return <ParentPage title={`${kind} on ${sessionDay(note, zone)}`} parent={parent} className="maya-page maya-session">
       <ParentCard title={`${kind} with Maya`} labelledBy="maya-session-h">
-        <p className="maya-session-when"><time dateTime={note.startedAt}>{sessionTiming(note, zone)}</time> · {notePlace(note)}</p>
+        <p className="maya-session-when"><FactLine items={[<time key="when" dateTime={note.startedAt}>{sessionTiming(note, zone)}</time>, notePlace(note)]} /></p>
         <div className="maya-session-sum">
           <NoteText note={note} name={name} />
           <dl className="maya-session-facts">
@@ -131,9 +133,9 @@ export function ParentSessionView({ note, name, zone, back = { href: "/account",
       {parent.href !== notesPath(note.child_id) && <p className="maya-session-foot"><Link href={notesPath(note.child_id)}>All notes for {name}</Link></p>}
     </ParentPage>;
   }
-  return <SupportPage label={`${sessionKind(note)} with Maya`} title={`${name} · ${notePlace(note)}`}>
+  return <SupportPage title={`${name}'s ${sessionKind(note).toLowerCase()} with Maya`}>
     <Link className="maya-notes-back" href={back.href}>{back.label}</Link>
-    <p><time dateTime={note.startedAt}>{sessionWhen(note, zone)}</time></p>
+    <p><FactLine items={[<time key="when" dateTime={note.startedAt}>{sessionWhen(note, zone)}</time>, notePlace(note)]} /></p>
     <div className="maya-note-summary">
       <NoteText note={note} name={name} />
       <dl className="maya-note-facts">

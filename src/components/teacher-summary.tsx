@@ -3,10 +3,11 @@ import type { V2ReportView } from "@/lib/assessment-v2-report/view";
 import { gapsView, reportDate, strengthsView, type ReportView, type TopicResult } from "@/lib/report-view";
 import { BRAND } from "@/lib/site";
 import { MeetingPrint } from "./meeting-print";
+import { FactLine } from "@/components/fact-line";
 import "./teacher-summary.css";
 
 const topicLine = (topic: TopicResult) =>
-  [topic.title, topic.count, topic.certainty === "clear" ? null : "early sign"].filter(Boolean).join(" · ");
+  [topic.title, topic.count, topic.certainty === "clear" ? null : "early sign"].filter(Boolean).join(", ");
 
 export function TeacherSummary({ view, sample = false, rushed = false, button }: {
   view: ReportView | V2ReportView;
@@ -20,7 +21,7 @@ export function TeacherSummary({ view, sample = false, rushed = false, button }:
   const date = legacy ? reportDate(view) : view.dateLabel;
   const strengths = legacy ? (strengthsView(view) ?? []).slice(0, 2).map(topicLine)
     : view.levelFacts.filter(f => f.state === "mastered" || f.state === "checked").slice(-2)
-      .map(f => [f.label, f.text, f.bar?.caption].filter(Boolean).join(" · "));
+      .map(f => [f.label, f.text, f.bar?.caption].filter(Boolean).join(", "));
   const example = legacy ? gapsView(view)?.[0] : undefined;
   const focus = legacy ? example?.title : view.startTopicLabel ?? view.gaps[0]?.title;
   const check = legacy ? null : view.levelFacts.find(f => f.state === "not-passed" && f.bar);
@@ -31,9 +32,9 @@ export function TeacherSummary({ view, sample = false, rushed = false, button }:
   return (
     <MeetingPrint button={button}>
       <section className="meeting-sheet" aria-label="Math teacher meeting">
-        <p className="meeting-brand">{BRAND} · {sample ? "Fictional sample" : "Math assessment"}</p>
         <h2>Teacher meeting notes</h2>
-        <p>{view.childName && <>{view.childName} · </>}{gradeLabel(grade)} · {date}</p>
+        <p className="meeting-brand"><FactLine items={[BRAND, sample ? "Fictional sample" : "Math assessment"]} /></p>
+        <p><FactLine items={[view.childName, gradeLabel(grade), date]} /></p>
         {caution && <p className="meeting-caution">{caution}</p>}
         <h3>What went well</h3>
         {strengths.length ? strengths.map((text, i) => <p key={i}>{text}</p>)
@@ -45,7 +46,7 @@ export function TeacherSummary({ view, sample = false, rushed = false, button }:
             <p>“{example.question}” The student answered {example.answer}. The correct answer is {example.rightAnswer}.</p>}
         </> : <>
           {focus && <p>{focus}</p>}
-          {check && <p>{check.label} · {check.bar?.caption}</p>}
+          {check && <p>{check.label}: {check.bar?.caption}</p>}
           {!focus && !check && <p>Compare a recent class problem with the skills checked. No specific practice topic is listed here.</p>}
         </>}
         <h3>Practice to try</h3>

@@ -14,7 +14,7 @@ export const metadata = pageMetadata(PAGE);
 
 export default function Contact() {
   return (
-    <SupportPage label="Contact" title="Get in touch.">
+    <SupportPage title="Get in touch.">
       <JsonLd data={pageJsonLd(PAGE, "ContactPage")} />
       <p className="lead">{ASSESSMENT_ELIGIBILITY} The paid program follows the BC curriculum. We deliver workbooks across {DELIVERY_AREA}.</p>
       <p>Have a question about your child’s assessment, a plan or your account? Send us a message and we’ll reply by email.</p>

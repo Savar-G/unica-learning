@@ -53,6 +53,7 @@ import {
 } from "@/lib/report-view";
 import { ReportFirstPages, type FirstPagesView } from "@/components/report-first-pages";
 import type { ProgressPreview } from "@/lib/progress-preview";
+import { FactLine } from "@/components/fact-line";
 import "./report.css";
 
 const NO_NEXT: ReportNextContext = { src: "account", asked: false, start: { saved: null, joined: false, cancelled: false } };
@@ -85,7 +86,7 @@ export function ReportCard({ view, sample = false, next = NO_NEXT, readOnly = fa
       <ReportProgress preview={progress} />
       {actionBeside ? null : nextSlot ? <Row id={NEXT_STEP_ANCHOR} title="Next step">{nextSlot}</Row> : readOnly ? <Row id={NEXT_STEP_ANCHOR} title="Next step"><p>{nextStep(view).title}</p></Row> : <ReportNextStep view={view} next={next} />}
       <div className="rpt-details-h" id={DETAILS_ID}>
-        <p className="eyebrow">The details</p>
+        <h2>The details</h2>
         <p>How we measured, and {view.childName}&apos;s own answers.</p>
       </div>
       <ReportAreas view={view} />
@@ -166,7 +167,6 @@ function ReportOverall({ view }: { view: ReportView }) {
   const summary = summaryText(view);
   return (
     <section className={`rpt-overall is-${view.model.howWeHelp}`} aria-labelledby="rpt-level">
-      <p className="eyebrow">Overall</p>
       <h2 id="rpt-level">{levelSentence(view)}</h2>
       {legacyVerdict(view) && <p className="rpt-verdict">{legacyVerdict(view)}</p>}
       <Certainty view={view} certainty={view.model.level.certainty} lead="How sure:" />
@@ -181,7 +181,6 @@ function ReportOverall({ view }: { view: ReportView }) {
 export function ReportLevelPreview({ view }: { view: ReportView }) {
   return (
     <section className={`rpt-overall rpt-level-preview is-${view.model.howWeHelp}`} aria-label="Sample report">
-      <p className="eyebrow">Sample report</p>
       <p className="rpt-level-preview-h">{levelSentence(view)}</p>
       {legacyVerdict(view) && <p className="rpt-verdict">{legacyVerdict(view)}</p>}
       <LevelScale view={view} />
@@ -363,7 +362,7 @@ function ReportWhere({ view }: { view: ReportView }) {
   const notes = whereNotes(view);
   const group = (key: "secure" | "gaps" | "next", items: readonly { title: string; meta: string | null }[]) => items.length > 0 && (
     <div className={`is-${key}`}>
-      <p className="rpt-k">{notes[key].title} · {items.length}</p>
+      <p className="rpt-k"><FactLine items={[notes[key].title, items.length]} /></p>
       <p className="rpt-glance-d">{notes[key].note}</p>
       <ul>{items.map((t, i) => <li key={i}>{t.title}{t.meta && <span>{t.meta}</span>}</li>)}</ul>
     </div>
@@ -385,8 +384,7 @@ export function ReportBookOne({ view }: { view: ReportView }) {
   if (!book) return null;
   const part = (kind: string, label: string, p: { title: string; grade: string; items: string[]; why?: string | null }) => (
     <div className={`rpt-part is-${kind}`}>
-      <p className="rpt-k">{label}</p>
-      <h3>{p.title}</h3>
+      <h3>{label}: {p.title}</h3>
       <p className="rpt-part-g">{p.grade}</p>
       <ul>{p.items.map((item) => <li key={item}>{item}</li>)}</ul>
       {p.why && <p className="rpt-part-why">{p.why}</p>}

@@ -129,7 +129,7 @@ describe("the sidebar (frame 01)", () => {
   });
   it("shows the child's region beside the grade when the family has one", async () => {
     await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [{ ...kid("asha"), region: "BC" }] })));
-    expect(host.querySelector(".pd-side .pd-kid-text span")?.textContent).toBe("Grade 3 · BC");
+    expect(host.querySelector(".pd-side .pd-kid-text span")?.textContent).toBe("Grade 3, BC");
   });
 });
 

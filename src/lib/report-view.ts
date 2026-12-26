@@ -315,9 +315,8 @@ const curriculumName = (p: Province) => (p === "BC" ? "BC" : CURRICULA[p]);
 export const questionsAndMinutes = (v: ReportView) => `${v.questions} questions in ${v.minutes} minute${v.minutes === 1 ? "" : "s"}`;
 
 export function metaLine(v: ReportView): string {
-  const parts = ["Math placement", reportDate(v), questionsAndMinutes(v)];
-  if (v.province !== "other") parts.push(`measured against ${curriculumName(v.province)} grade expectations`);
-  return parts.join(" · ");
+  const measured = v.province === "other" ? "" : `, measured against ${curriculumName(v.province)} grade expectations`;
+  return `Math placement on ${reportDate(v)}. ${questionsAndMinutes(v)}${measured}.`;
 }
 
 export type NextStepKey = "plan" | "waitlist";
@@ -494,7 +493,7 @@ export interface WhereView {
 export function whereView(v: ReportView): WhereView | null {
   const { working, grade } = v.model.level;
   if (!v.findings || working === null) return null;
-  const meta = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ") || null;
+  const meta = (...parts: (string | null)[]) => parts.filter(Boolean).join(", ") || null;
   const otherGrade = (level: Level) => (level === working ? null : levelName(level));
   const secure = (strengthsView(v) ?? []).map((t) => ({ title: t.title, meta: otherGrade(t.level) }));
   const gaps = (gapsView(v) ?? []).map((t) => ({ title: t.title, meta: meta(otherGrade(t.level), t.cover) }));
@@ -534,7 +533,7 @@ export function bookOneView(v: ReportView): BookOneView | null {
   if (!book || !books(v)) return null;
   const name = v.childName;
   const tally = new Map((v.findings?.struggles ?? []).map((s) => [s.code, s]));
-  const mainTitle = book.main.map((u) => u.title).join(" · ");
+  const mainTitle = join(book.main.map((u) => u.title));
   const missed = book.main.flatMap((u) => {
     const s = tally.get(u.code);
     return s ? [`${s.correct} of ${s.total}${book.main.length > 1 ? ` in ${u.title}` : ""}`] : [];
@@ -547,10 +546,10 @@ export function bookOneView(v: ReportView): BookOneView | null {
   const reviewMissed = book.review.some((u) => tally.has(u.code));
   const after: BookOneView["path"] = [{ title: "Workbook 1", text: mainTitle }];
   after.push(book.next.titles.length
-    ? { title: "Next books", text: `${book.next.titles.join(" · ")}, then the ${levelName(book.next.grade)} level test` }
+    ? { title: "Next books", text: `${join(book.next.titles)}, then the ${levelName(book.next.grade)} level test` }
     : { title: "Next", text: `The ${levelName(book.next.grade)} level test` });
   if (book.then) {
-    after.push({ title: book.then.grade === book.next.grade ? "Then" : `Then ${levelName(book.then.grade)}`, text: book.then.titles.join(" · ") });
+    after.push({ title: book.then.grade === book.next.grade ? "Then" : `Then ${levelName(book.then.grade)}`, text: join(book.then.titles) });
   }
   const challenge = [
     ...(book.challenge.harder ? ["Harder questions on the main topic"] : []),
@@ -561,14 +560,14 @@ export function bookOneView(v: ReportView): BookOneView | null {
     note: `${book.days} days${book.minutes ? `, about ${book.minutes} minutes a day` : ""}. Made from ${name}'s answers.`,
     main: {
       title: mainTitle,
-      grade: `${gradeList(book.main.map((u) => u.grade))} · most of each day`,
+      grade: `${gradeList(book.main.map((u) => u.grade))}, most of each day`,
       skills: book.main.flatMap((u) => u.skills),
       why: missed.length ? `Why: ${name} got ${join(missed)}${book.main.length > 1 ? "" : " of these"} right on the test.` : null,
     },
     review: book.review.length
       ? {
           title: "Earlier skills",
-          grade: `${gradeList(book.review.map((u) => u.grade))} · a few questions most days`,
+          grade: `${gradeList(book.review.map((u) => u.grade))}, a few questions most days`,
           items: [...book.review.slice(0, REVIEW_UNITS_SHOWN).map(reviewItem), ...(moreReview > 0 ? [`And ${moreReview} more earlier ${moreReview === 1 ? "topic" : "topics"}`] : [])],
           why: reviewMissed ? `Why: ${name} missed some of these on the test.` : null,
         }

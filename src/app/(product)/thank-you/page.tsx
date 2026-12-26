@@ -56,7 +56,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
     }
   }
   if (currentReport) redirect(reportPath(currentReport));
-  return <SupportPage label="Your next step" title="">
+  return <SupportPage title="">
     <BookingResult card={card} confirmationRef={confirmationRef} path={path} offer={offer} currency={currency} awaitingWorkbook={awaitingWorkbook} />
   </SupportPage>;
 }

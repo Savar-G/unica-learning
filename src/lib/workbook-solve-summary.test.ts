@@ -58,7 +58,7 @@ describe("solveSummary (R379-1)", () => {
   });
 
   it("names both when some disagree and some could not be checked", () => {
-    expect(solveSummary(["disagreed", "errored", "errored"], true).line).toBe("1 question still disagrees · Checking AI couldn't check 2 questions");
+    expect(solveSummary(["disagreed", "errored", "errored"], true).line).toBe("1 question still disagrees. Checking AI couldn't check 2 questions");
   });
 
   it("gives the table a heading that matches its rows", () => {

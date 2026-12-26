@@ -82,8 +82,8 @@ describe("the Home's day row", () => {
     expect(bookToday("2026-11-02", "2026-11-08")).toEqual({ day: 5, label: "Friday" });
   });
   it("before the first weekday (delivered on a weekend) is Day 1 named by the next weekday, never Friday", () => {
-    expect(bookToday("2026-11-07", "2026-11-07")).toEqual({ day: 1, label: "Day 1 · Monday" });
-    expect(bookToday("2026-11-07", "2026-11-08")).toEqual({ day: 1, label: "Day 1 · Monday" });
+    expect(bookToday("2026-11-07", "2026-11-07")).toEqual({ day: 1, label: "Day 1, Monday" });
+    expect(bookToday("2026-11-07", "2026-11-08")).toEqual({ day: 1, label: "Day 1, Monday" });
     expect(bookToday("2026-11-07", "2026-11-09")).toEqual({ day: 1, label: "Today" });
   });
   it("is none once the last day has passed, a weekend after it included, and once the plan ended", () => {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
 import { CURRICULUM_GROUPS } from "@/lib/curriculum";
-import { Eyebrow, Nav as NavBar } from "@/ds";
+import { Nav as NavBar } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
 import { Footer, START_LABEL } from "@/components/sections";
@@ -33,7 +33,6 @@ export function CurriculumPage() {
       <div className="frame">
         <main id="main" className="curp">
           <div className="curp-head rise-on-load">
-            <Eyebrow>Our curriculum</Eyebrow>
             <h1>What your child learns, <span className="curp-hl">grade by grade.</span></h1>
             <p className="lead">Children in Grades 3 to 12 can take the <Link href="/math-assessment">free math assessment</Link>. The program follows the BC curriculum. This guide shows skills from Kindergarten to Grade 9, including earlier skills that older children may need to revisit. Check <Link href="/resources/high-school-math-assessment">math foundations in Grades 10 to 12</Link> with a worked algebra example.</p>
           </div>
@@ -45,7 +44,7 @@ export function CurriculumPage() {
                   <span className="curp-band-chip" aria-hidden="true">{g.short}</span>
                   <span className="curp-band-title">
                     <span className="curp-band-grades">{g.grades}</span>
-                    <span className="curp-band-sub"><b>{g.name}</b><span> · {g.levels[0].title} → {g.levels[g.levels.length - 1].title}</span></span>
+                    <span className="curp-band-sub"><b>{g.name}</b><span>{g.levels[0].title} → {g.levels[g.levels.length - 1].title}</span></span>
                   </span>
                   <span className="curp-band-toggle" aria-hidden="true" />
                 </summary>
@@ -53,8 +52,7 @@ export function CurriculumPage() {
                 <div className="curp-levels">
                   {g.levels.map((l) => (
                     <article key={l.n} id={`level-${l.n}`} className="curp-level">
-                      <p className="curp-num">Level U{l.n}</p>
-                      <h3>{l.title}</h3>
+                      <h3>Level U{l.n}: {l.title}</h3>
                       <ul>{l.points.map((p) => <li key={p}>{p}</li>)}</ul>
                     </article>
                   ))}

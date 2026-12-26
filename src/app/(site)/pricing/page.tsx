@@ -2,7 +2,6 @@ import { workbookWaitlist } from "@/lib/assessment-start-copy";
 import Link from "next/link";
 import { ResourcesShell, Section } from "@/components/article";
 import { StartLink, StartNote } from "@/components/start-link";
-import { Eyebrow } from "@/ds";
 import { familyMonthly, familyPricing } from "@/lib/family-pricing";
 import { pageMetadata } from "@/lib/metadata";
 import { pageJsonLd } from "@/lib/structured-data";
@@ -18,7 +17,6 @@ export default function PricingPage() {
     <ResourcesShell navSrc="pricing-nav" jsonLd={pageJsonLd(PAGE)}>
       <main id="main" className="res res-article">
         <header className="res-head">
-          <Eyebrow>Family pricing</Eyebrow>
           <h1>A personalized math learning program for {PLANS.one.note}.</h1>
           <p className="res-lead">{familyPricing.rates} {familyPricing.delivery} Cancel anytime.</p>
           {PLAN_CURRENCIES.map(currency => (

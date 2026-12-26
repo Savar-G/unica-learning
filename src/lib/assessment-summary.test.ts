@@ -35,7 +35,7 @@ describe("the short result", () => {
   it("reads the new test's report the same way", () => {
     const summary = cardSummary({ card: sampleReportCard("Kai", "plan"), childName: "Kai", earlySign: null, questions: "20 questions", date: "December 4, 2026" });
     expect(summary.headline).toContain("Kai");
-    expect(summary.done).toBe("20 questions · Finished December 4, 2026");
+    expect(summary.done).toBe("20 questions, finished December 4, 2026");
     for (const group of [summary.well, summary.gaps]) expect(group?.rows.length ?? 0).toBeLessThanOrEqual(SUMMARY_ROWS);
   });
 });

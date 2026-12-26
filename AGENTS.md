@@ -13,8 +13,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Open a PR when done, unasked. Merge to `main` only when the user asks; "full send" asks. Batch merges in one PR. Changes users see need approval first; asking for one is approval.
 - Answer status questions in <50 words. Write for a non-coder: say what a PR, test, flag or file does, not its name or number.
 - Settled questions stay settled. Private details go in `.env.local`: this repo is public.
-- Production safety: never mutate real families, never enable production feature switches without approval, never type payment card data, never leave prod admin pages open polling. A local app talks to the production Supabase project unless `.env.local` overrides it.
+- Production: never mutate real families, type payment card data or leave admin pages polling. Enabling prod flags needs approval. A local app uses prod Supabase unless `.env.local` overrides it.
 - `supabase/migrations` cannot rebuild the database: never run `supabase db reset` or `supabase db push`. Apply a migration only when the user asks, with Supabase MCP `apply_migration`, before the app that needs it deploys. Check `list_migrations` before and after.
 - Install with `npm run worktree:deps`. Run `npm run verify` before pushing. Check types only with `npm run typecheck`. Lint rejects code comments.
+- New look: first show 3-5 distinct designs. Cut text, cover phones.
 - At most 4 worktree subagents.
 - IDs: Vercel `unica-learning-landing-page` (`--scope unica-learning`); Supabase `cdjobwsyzndtltzfpyqa` (Keychain `supabase-pagewise`); Linear team `UNI`; PostHog `650128` (not `250953`).

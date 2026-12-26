@@ -15,7 +15,7 @@ export function AdminAiCostHistory({ view, range, selected }: { view: HistoryVie
       <nav className="ai-reports" aria-label="Historical export selection">
         {view.exports.map((e, i) => <Link key={e.export_id} href={`/admin/ai?${new URLSearchParams({ range, report: "records", historicalExport: e.export_id })}`}
           prefetch={false} scroll={false} aria-current={s?.export_id === e.export_id ? "page" : undefined}>
-          Export {i + 1} · {e.rows.toLocaleString("en-CA")} generations
+          Export {i + 1}: {e.rows.toLocaleString("en-CA")} generations
         </Link>)}
       </nav>
       <p className="ai-note">Up to 50 completed exports are listed, newest completion first.{view.omitted_exports > 0 ? ` ${view.omitted_exports} older exports are not listed.` : ""} One export is shown at a time.</p>

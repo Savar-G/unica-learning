@@ -171,7 +171,7 @@ export const WORDING = {
   "reach.aheadOfSchool": entry("Ahead of school grade", "reach", ROAD, "v11"),
   "reach.then": entry("Keep getting ahead, at [child]'s own pace.", "reach", at(["at", "ahead"], ROAD), "v11"),
   "reach.thenBehind": entry("Then keep going through [afterS], at [child]'s own pace.", "reach", at(["behind"], ROAD), "v11"),
-  "reach.stepMeta": entry("[W] · [topics]", "reach", ROAD, "v11"),
+  "reach.stepMeta": entry("[W]: [topics]", "reach", ROAD, "v11"),
   "reach.workbookStart": entry("Workbook 1 starts with [start], topic [i] of [N] in [W].", "reach", { ...ROAD, start: ["new"] }, "v11", "The start line in the email too.", "both"),
   "reach.workbookFallback": entry("Workbook 1 starts with [start].", "reach", { ...ROAD, start: ["new"] }, "spec", "When the topic is known but its position is unavailable."),
   "reach.workbookStill": entry("Workbook 1 still starts with [start].", "reach", { ...ROAD, start: ["written"] }, "spec", "A start was already written. The start line in the email too.", "both"),
@@ -220,7 +220,7 @@ export const WORDING = {
   "full.close": entry("Hide full results", "full", REPORT, "v11"),
   "full.adapts": entry("Each check adapts to [child].", "full", REPORT, "v11", "v11 also said each check stops once the answers are consistent; that is not true when the test ends first."),
   "full.facts": entry("Math facts", "full", REPORT, "v11"),
-  "full.level": entry("[level] · [W] work", "full", REPORT, "v11", "Levels 1 to 12."),
+  "full.level": entry("[level], [W] work", "full", REPORT, "v11", "Levels 1 to 12."),
   "full.levelCalc": entry("[level] work", "full", REPORT, "new", "Calc 1 and Calc 2, which have no grade."),
   "full.later": entry("Later in [W]", "full", PLACED, "v11"),
   "full.laterNote": entry("The test asked these while it looked for [child]'s starting point. They come later in the plan, so [child] isn't expected to know them yet.", "full", PLACED, "v11"),
@@ -240,8 +240,8 @@ export const WORDING = {
   "rushed.retake": entry("Retake the test", "rushed", CARD, "v11", "Only while a retake is available.", "both"),
   "rushed.seeAnyway": entry("See this result anyway", "rushed", CARD, "v11"),
 
-  "footer.line": entry("© [year] Unica Learning · unicalearning.com", "footer", EVERY, "v11", "The year of the copyright notice, not a date about the child."),
-  "footer.printPage1": entry("Page 1 of 2 · the next step and what's included are on page 2", "footer", STARTING, "v11", "Print only."),
+  "footer.line": entry("© [year] Unica Learning, unicalearning.com", "footer", EVERY, "v11", "The year of the copyright notice, not a date about the child."),
+  "footer.printPage1": entry("Page 1 of 2: the next step and what's included are on page 2", "footer", STARTING, "v11", "Print only."),
   "footer.printOnline": entry("Full results are online", "footer", REPORT, "v11", "Print only."),
   "footer.printAppendix": entry("Every topic on [child]'s path", "footer", PLACED, "v11", "Print appendix title."),
 

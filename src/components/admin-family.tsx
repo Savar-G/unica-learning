@@ -4,6 +4,7 @@ import { DELIVERY_WORDS } from "@/lib/delivery-state";
 import { adminEmailPath, adminParentPath, adminReportPath, adminTestPath } from "@/lib/admin-view";
 import { EMAIL_LABEL, STAGES, isUnsubscribe, clicksText, deliveryLine, emailDot, STAGE_ACTION, STAGE_TEXT, ago, at, nextReminderText, paymentText, type Dashboard, type Stage } from "@/lib/admin-dashboard";
 import { stripeCustomerUrl as stripeUrl } from "@/lib/stripe";
+import { FactLine } from "@/components/fact-line";
 import { StageChip, TestMark, href, type Ctx } from "@/components/admin-dashboard-parts";
 import { ProgressPanel } from "@/components/admin-progress";
 import type { ProgressSnapshot } from "@/lib/admin-progress";
@@ -16,7 +17,7 @@ export function FamilyDrawer({ ctx, d, id, progress }: { ctx: Ctx; d: Dashboard;
       <Link href={close} className="dash-scrim" aria-label="Close family" />
       <aside className="dash-drawer" aria-label="Test family">
         <header>
-          <div><p className="dash-kicker">Family</p><p role="status">This is a test family. Turn on Show test families to see it.</p></div>
+          <div><p role="status">This is a test family. Turn on Show test families to see it.</p></div>
           <Link href={close} className="dash-x" aria-label="Close">×</Link>
         </header>
       </aside>
@@ -30,9 +31,8 @@ export function FamilyDrawer({ ctx, d, id, progress }: { ctx: Ctx; d: Dashboard;
       <aside className="dash-drawer" aria-label={`Family ${f.name}`}>
         <header>
           <div>
-            <p className="dash-kicker">Family</p>
             <h2>{f.name}<TestMark test={f.test} /></h2>
-            <p className="dash-muted">{f.email} · {f.postal ?? "no postal code"}{f.source ? ` · came from ${f.source}` : ""}{f.promoCode ? ` · Promo ${f.promoCode}` : ""}</p>
+            <p className="dash-muted"><FactLine items={[f.email, f.postal ?? "No postal code", f.source && `Came from ${f.source}`, f.promoCode && `Promo ${f.promoCode}`]} /></p>
           </div>
           <Link href={close} className="dash-x" aria-label="Close">×</Link>
         </header>
@@ -55,8 +55,8 @@ export function FamilyDrawer({ ctx, d, id, progress }: { ctx: Ctx; d: Dashboard;
               {tests.length === 0 ? <p className="dash-muted">No test yet.</p> : (
                 <ul>{tests.map((t) => (
                   <li key={t.id}>
-                    {t.status === "completed" ? "Finished" : t.status === "expired" ? "Expired" : "In progress"} · {t.answered} answers · started {at(t.startedAt)}{t.completedAt ? `, finished ${at(t.completedAt)}` : ""}
-                    {!ctx.demo && <> · <Link href={adminTestPath(t.id)}>Test</Link>{t.reportId && <> · <Link href={adminReportPath(t.reportId)}>Report</Link></>}</>}
+                    {t.status === "completed" ? "Finished" : t.status === "expired" ? "Expired" : "In progress"}, {t.answered} answers, started {at(t.startedAt)}{t.completedAt ? `, finished ${at(t.completedAt)}` : ""}
+                    {!ctx.demo && <> <FactLine items={[<Link key="test" href={adminTestPath(t.id)}>Test</Link>, t.reportId && <Link key="report" href={adminReportPath(t.reportId)}>Report</Link>]} /></>}
                     {t.id in progress.tests && <ProgressPanel id={t.id} initial={progress} live={!ctx.demo} />}
                   </li>
                 ))}</ul>
@@ -74,7 +74,7 @@ export function FamilyDrawer({ ctx, d, id, progress }: { ctx: Ctx; d: Dashboard;
               <li key={e.id}>
                 <span className={`dash-dot is-${emailDot(e)}`} />
                 <div><b>{EMAIL_LABEL[e.kind]}</b>{!isUnsubscribe(e.kind) && <> <Link href={adminEmailPath(e.id, ctx.demo)} className="dash-muted">&ldquo;{e.subject}&rdquo;</Link></>}
-                  <span className="dash-sub">{e.status === "failed" ? `Failed after ${e.attempts} ${e.attempts === 1 ? "try" : "tries"}: ${e.error ?? "unknown error"}` : e.status === "pending" ? DELIVERY_WORDS[e.state] : (deliveryLine(e)?.text ?? (e.kind === "alert" ? "Sent to you" : "Sent to the parent"))}{clicksText(e) && ` · ${clicksText(e)}`} · {at(e.at)}</span></div>
+                  <span className="dash-sub">{e.status === "failed" ? `Failed after ${e.attempts} ${e.attempts === 1 ? "try" : "tries"}: ${e.error ?? "unknown error"}` : e.status === "pending" ? DELIVERY_WORDS[e.state] : (deliveryLine(e)?.text ?? (e.kind === "alert" ? "Sent to you" : "Sent to the parent"))}{clicksText(e) && `, ${clicksText(e)}`}, {at(e.at)}</span></div>
               </li>
             ))}
           </ul>

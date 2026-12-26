@@ -12,7 +12,7 @@ vi.mock("@/components/plan-closed-note", () => ({
 }));
 vi.mock("@/components/account-child-details", () => ({
   childRows: async () => [{ id: "c1", first_name: "Leah" }],
-  childFacts: () => "Grade 3 · BC",
+  childFacts: () => "Grade 3, BC",
   ChildDetailsView: () => "Child details",
   ChildDetailsUnavailable: () => "Children unavailable",
 }));

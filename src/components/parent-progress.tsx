@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ProgressPanels } from "@/components/parent-progress-panels";
 import { ParentCard, ParentPage } from "@/components/parent-ui";
 import type { ProgressView } from "@/lib/parent-view";
+import { FactLine } from "@/components/fact-line";
 import "./parent-progress.css";
 
 export function ParentProgress({ child, progress, sheets, unavailable }: ProgressView) {
@@ -17,7 +18,7 @@ export function ParentProgress({ child, progress, sheets, unavailable }: Progres
       ) : sheets ? <>
         <ParentCard title={sheets.level} labelledBy="pp-sheets-h">
           <div className="pp-sheets">
-            {sheets.topic && <p className="pp-note">{sheets.topic.code} · {sheets.topic.title}</p>}
+            {sheets.topic && <p className="pp-note"><FactLine items={[sheets.topic.code, sheets.topic.title]} /></p>}
             <p className="pp-strong">{sheets.mastered} of 200 sheets mastered</p>
             <h3>Pages to practise again in the next book</h3>
             <p className="pp-note">{sheets.pages.join(", ") || "None scheduled."}</p>

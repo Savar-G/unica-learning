@@ -36,10 +36,10 @@ const text = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/&#x27;/g, 
 it("shows a book midway: the book card, one row of facts, the next book, the Scan pages action and the day rows", async () => {
   const html = await render({ 1: done, 2: done, 3: { kind: "known", accepted: 3, required: 8, missing: [22, 23, 24, 25, 26] } });
   const t = text(html);
-  expect(t).toContain("|Workbook 2|Answer key|Day 3 of 10| · today|19 of 80| pages scanned|About 19 min a day|5 days a week|Days 1 to 10 in order|");
+  expect(t).toContain("|Workbook 2|Answer key|Day 3 of 10|, today|19 of 80| pages scanned|About 19 min a day|5 days a week|Days 1 to 10 in order|");
   expect(html).toContain('aria-valuenow="24"');
   expect(html).toContain('<a class="btn ghost sm" aria-label="Scan Day 3" href="/account/scan?w=wb-2&amp;p=22">Scan pages</a>');
-  expect(t).toMatch(/Week 1\|[^]*Day 1 · Hundreds, tens and ones\|Pages 3 to 10\|Scanned[^]*Day 3 · Adding with regrouping\|Pages 19 to 26\|Today[^]*Day 4 · Subtracting across a zero\|Pages 27 to 34\|[^]*Day 5 · Review\|Pages 35 to 42\|[^]*Week 2\|/);
+  expect(t).toMatch(/Week 1\|[^]*Day 1: Hundreds, tens and ones\|Pages 3 to 10\|Scanned[^]*Day 3: Adding with regrouping\|Pages 19 to 26\|Today[^]*Day 4: Subtracting across a zero\|Pages 27 to 34\|[^]*Day 5: Review\|Pages 35 to 42\|[^]*Week 2\|/);
   expect(html).toContain('<span class="pd-tag" data-tone="attention">Today</span>');
   expect(html.match(/<span class="pd-tag" data-tone="good">Scanned<\/span>/g)).toHaveLength(2);
   expect(html).not.toContain("rpt-chip");
@@ -68,7 +68,7 @@ it("points Scan pages at the earliest reached day, even with nothing scanned, an
   expect(all).not.toContain('aria-label="Scan Day');
   expect(all).toContain('<a class="btn ghost sm" href="/account/scan">Scan pages</a>');
   expect(text(all)).toContain("80 of 80| pages scanned");
-  expect(text(all)).toContain("Day 10 of 10| · Review");
+  expect(text(all)).toContain("Day 10 of 10|: Review");
   expect(all.match(/class="wd-row is-ok/g)).toHaveLength(10);
   expect(all).not.toContain(">Next<");
 });
@@ -89,7 +89,7 @@ it("keeps a phone link to the first missing page inside the book card, since the
   expect(await render({ 1: done, 2: done }, { unknown: true })).not.toContain("wb-scan-phone");
   expect(await render({ 3: { kind: "known", accepted: 3, required: 8, missing: [22] } }, { scanOpen: false })).not.toContain("wb-scan-phone");
   const css = readFileSync("src/components/parent-workbooks.css", "utf8");
-  expect(css).toMatch(/^\.wb-scan-phone \{ display: none; \}$/m);
+  expect(css).toMatch(/^\.wb \.wb-scan-phone \{ display: none; \}$/m);
   expect(css.slice(css.indexOf("@media (max-width: 899px)"))).toMatch(/\.wb \.wb-scan-phone \{ display: flex;/);
 });
 
@@ -101,7 +101,7 @@ it("opens one day when asked and lists its pages with each page's state words an
   const html = await render({ 3: { kind: "known", accepted: 2, required: 8, missing: [24, 25, 26] } }, {
     openDay: 3, pages: [page({ pageNumber: 19 }), page({ pageNumber: 20, status: "review", label: "Our team is checking", counts: { scored: 0, unscored: 0, teamChecks: 1, pending: 0 }, right: 0 }), page({ pageNumber: 21, status: "pending", label: "Not marked yet", right: 0 })] });
   const open = html.match(/<details class="wd-row is-now" id="day-3" open="">[^]*?<\/details>/)![0];
-  expect(text(open)).toContain("Page 19|: Results ready · 3 of 3 right|View page results");
+  expect(text(open)).toContain("Page 19|: Results ready, 3 of 3 right|View page results");
   expect(text(open)).toContain("Page 20|: 1 answer for our team to check");
   expect(text(open)).toContain("Page 21|: Not marked yet");
   expect(text(open)).toContain("Page 24|: No photo yet");

@@ -291,9 +291,7 @@ button.report-v2-action:disabled { cursor: wait; }
 .report-v2-card .report-v2-result-table :is(th, td) { padding: 4px 6px 4px 0; text-align: start; vertical-align: baseline; }
 .report-v2-card .report-v2-result-table th, .report-v2-result-label {
   color: var(--report-muted);
-  font: 500 .72em/1.2 "Geist Mono", var(--mono);
-  letter-spacing: .05em;
-  text-transform: uppercase;
+  font: 500 .8em/1.2 var(--sans);
 }
 .report-v2-result-label { display: none; }
 .report-v2-result-prompt { white-space: pre-wrap; }
@@ -518,9 +516,7 @@ button.report-v2-action:disabled { cursor: wait; }
   .report-v2-missed-example > p { overflow-wrap: anywhere; white-space: pre-line; }
   .report-v2-missed-example > p > strong {
     color: var(--report-muted);
-    font: 500 .72em/1.2 "Geist Mono", var(--mono);
-    letter-spacing: .05em;
-    text-transform: uppercase;
+    font: 500 .8em/1.2 var(--sans);
   }
   .report-v2-missed-example > p:nth-child(2) > span:last-child { display: block; font-size: .86em; }
 }

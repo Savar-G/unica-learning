@@ -1419,7 +1419,6 @@ describe("a v2 attempt id", () => {
     ["British Columbia", { country: "CA", province: "BC" }], ["Ontario", { country: "CA", province: "ON" }], ["Texas", { country: "US", province: "other" }],
   ] as const)("gives a top-level pass in %s no purchase step and no sample pages", async (place, region) => {
     const out = await v2Report("clear", region, place);
-    expect(out).toContain(">Math placement</p>");
     expect(out).toContain(">Passed Level 8.</h2>");
     expect(out).toContain("Kai passed the highest level checked in this test.");
     expect(out).not.toContain('id="rpt-next"');

@@ -65,7 +65,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
 
   if (state === "subscribed" && scope === "maya") {
     return (
-      <SupportPage label="Maya emails" title="">
+      <SupportPage title="">
         <Unsubscribe token={token} done={MAYA_OFF} failed={MAYA_FAILED} working="Turning off Maya emails…" />
         <noscript>
           <h1>Turn off Maya emails.</h1>
@@ -81,7 +81,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
   }
   if (state === "subscribed" && scope === "monthly") {
     return (
-      <SupportPage label="Monthly summary emails" title="">
+      <SupportPage title="">
         <Unsubscribe token={token} done={MONTHLY_OFF} failed={MONTHLY_FAILED} working="Turning off monthly summary emails…" />
         <noscript>
           <h1>Turn off monthly summary emails.</h1>
@@ -97,7 +97,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
   }
   if (state === "subscribed") {
     return (
-      <SupportPage label="Reminder emails" title="">
+      <SupportPage title="">
         <Unsubscribe token={token} done={OFF} failed={FAILED} />
         <noscript>
           <h1>Turn off reminders.</h1>
@@ -112,7 +112,7 @@ export default async function UnsubscribePage({ searchParams }: PageProps<"/unsu
     );
   }
   return (
-    <SupportPage label={scope === "maya" ? "Maya emails" : scope === "monthly" ? "Monthly summary emails" : "Reminder emails"} title="">
+    <SupportPage title="">
       <TrackOnce event="unsubscribe_page" props={{ status: state }} />
       {state === "unsubscribed" && (scope === "maya" ? MAYA_OFF : scope === "monthly" ? MONTHLY_OFF : OFF)}
       {state === "failed" && FAILED}

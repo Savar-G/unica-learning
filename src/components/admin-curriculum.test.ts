@@ -212,7 +212,7 @@ describe("a topic's detail", () => {
     expect(html).toContain('<code class="adm-cu-math">43 × 2</code>');
     expect(html).toContain('<span class="adm-cu-page">6a</span>');
     expect(html).toContain("&lt;b&gt;carry&lt;/b&gt;");
-    expect(html).toContain("Sheet-by-sheet ladder (20 sides · 1a to 10b)");
+    expect(html).toContain("Sheet-by-sheet ladder (20 sides, 1a to 10b)");
     expect(html.match(/<tr><td class="adm-mono adm-num">/g)).toHaveLength(8);
     expect(html).toContain("Show all 20 sides");
     expect(html).not.toContain("Worked examples that need binder photos");

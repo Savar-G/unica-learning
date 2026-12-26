@@ -11,7 +11,6 @@ import { ADDITIONAL_CHILD_PRICE, ASSESSMENT_ELIGIBILITY, BRAND, HERO, PLANS, PLA
 import { FAQ } from "@/lib/faq";
 import {
   BeliefList,
-  Eyebrow,
   Faq as FaqList,
   IncludedCard,
   Nav as NavBar,
@@ -127,7 +126,6 @@ export function OurPromise() {
       <Knot />
       <div className="found">
         <Rise>
-          <Eyebrow>Our promise</Eyebrow>
           <h2 id="promiseT" style={{ margin: "16px 0 20px" }}>Try it with nothing to lose.</h2>
           <p className="lead">{BRAND} is made in Vancouver by two students who tutored kids in math and grew up doing learning programs. They saw both sides: learning centres that gave every child the same pages, and tutoring most families could only afford for an hour a week. So they built the middle: personal, on paper, and affordable.</p>
           <p style={{ margin: "18px 0 0" }}>
@@ -147,7 +145,7 @@ export function Pricing() {
     <Section id="price" aria-labelledby="priceT">
       <Knot />
       <Rise>
-        <SectionHeader eyebrow="Pricing" title="A learning centre's structure. A plan built for your child. A fraction of the price." titleId="priceT" />
+        <SectionHeader title="A learning centre's structure. A plan built for your child. A fraction of the price." titleId="priceT" />
       </Rise>
       <PlanGrid>
         <PlanCard
@@ -196,7 +194,7 @@ export function Compare() {
     <Section id="compare" aria-labelledby="compareT">
       <Knot />
       <Rise>
-        <SectionHeader className="hc-head-block" eyebrow="How we compare" title="Tutor, learning centre or Unica?" titleId="compareT" />
+        <SectionHeader className="hc-head-block" title="Tutor, learning centre or Unica?" titleId="compareT" />
         <Link className="hc-full" href="/compare">See the full comparison <span aria-hidden="true">→</span></Link>
       </Rise>
       <Rise>
@@ -211,7 +209,7 @@ export function Faq() {
     <Section id="faq" aria-labelledby="faqT">
       <Knot />
       <Rise>
-        <SectionHeader className="faq-head" eyebrow="FAQ" title="Questions, answered." titleId="faqT" lead={<>Have another question? <Link href="/contact">Contact us</Link> and we will write back.</>} />
+        <SectionHeader className="faq-head" title="Questions, answered." titleId="faqT" lead={<>Have another question? <Link href="/contact">Contact us</Link> and we will write back.</>} />
       </Rise>
       <FaqList items={FAQ} />
       <FaqMore />

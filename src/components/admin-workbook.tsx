@@ -6,6 +6,7 @@ import { V2_FAMILY_LEFT } from "@/lib/workbook-ship";
 import { checkQuestionPackage, hasOperation, packageItem, stepText, valueText, type AnswerRegion, type QuestionPackage } from "@/lib/question-package";
 import { workbookLevelsText, type WorkbookPage, type WorkbookQuestion, type WorkbookStatus } from "@/lib/workbook-content";
 import { curriculumFor } from "@/lib/workbook-curriculum";
+import { FactLine } from "@/components/fact-line";
 import { Chip, Table, V2Tag, type Tone } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts, childPath } from "@/components/admin-records";
@@ -26,7 +27,7 @@ const STATUS: Record<WorkbookStatus, [string, Tone]> = {
 
 export const WorkbookStatusChip = ({ status }: { status: WorkbookStatus }) => <Chip tone={STATUS[status][1]}>{STATUS[status][0]}</Chip>;
 
-export const pageTitle = (p: Pick<WorkbookPage, "number" | "dayLabel" | "type">) => [`Page ${p.number}`, p.dayLabel, p.type].filter(Boolean).join(" · ");
+export const pageTitle = (p: Pick<WorkbookPage, "number" | "dayLabel" | "type">) => [`Page ${p.number}`, p.dayLabel, p.type].filter(Boolean).join(", ");
 
 function PageImage({ page, url, workbookId, printed }: { page: WorkbookPage; url: string | undefined; workbookId: string; printed: boolean }) {
   if (!page.image) return <p className="adm-empty">This page has no image.</p>;
@@ -76,7 +77,7 @@ function SkillCell({ skill }: { skill: QuestionPackage["skill"] }): ReactNode {
   const names = skill.skills.map((id) => BC?.skill(id)?.text).filter((t): t is string => !!t);
   const unit = BC?.unit(skill.standard)?.text;
   const name = names.length ? names.join("; ") : unit ? unit[0].toUpperCase() + unit.slice(1) : "Skill not in the skill map";
-  return <span title={[skill.standard, ...skill.skills].join(" · ")}>{name}</span>;
+  return <span title={[skill.standard, ...skill.skills].join(", ")}>{name}</span>;
 }
 
 const formatText = (f: string) => f.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -96,12 +97,12 @@ export function PackageCells({ p, check }: { p: QuestionPackage; check?: ReactNo
   const item = packageItem(p);
   const marking = item.scorable ? "scorable" : item.parentChecked ? "a parent checks it" : "not scored";
   return <>
-    <td title={`Question id ${p.id}`}><span className="adm-wb-text">{p.text}</span><span className="adm-sub">{formatText(item.format)} · {marking}</span></td>
+    <td title={`Question id ${p.id}`}><span className="adm-wb-text">{p.text}</span><span className="adm-sub"><FactLine items={[formatText(item.format), marking]} /></span></td>
     <td><AnswerCell p={p} /></td>
     <td>{check ?? <CheckCell p={p} />}</td>
     <td><ol className="adm-wb-steps">{hasOperation(p) && p.steps.map((s) => <li key={s.id}>{stepText(s, p.operation)}</li>)}</ol></td>
     <td className="adm-wb-skill"><SkillCell skill={p.skill} /></td>
-    <td className="adm-nowrap">U{p.level} · {p.difficulty}</td>
+    <td className="adm-nowrap">U{p.level}, {p.difficulty}</td>
     <td><ul className="adm-wb-list">{p.wrongAnswers.map((w, i) => (
       <li key={i}><b>{valueText(w.value)}</b> {w.cause}: {w.description}{w.step && <span className="adm-sub">at the {w.step} step</span>}</li>
     ))}</ul></td>
@@ -110,7 +111,7 @@ export function PackageCells({ p, check }: { p: QuestionPackage; check?: ReactNo
 }
 
 function QuestionRow({ q }: { q: WorkbookQuestion }) {
-  const box = `${q.box.x}, ${q.box.y} · ${q.box.width} × ${q.box.height}`;
+  const box = `${q.box.x}, ${q.box.y}, ${q.box.width} × ${q.box.height}`;
   return (
     <tr>
       <td className="adm-num">{q.number}</td>
@@ -200,7 +201,7 @@ function PageThumb({ page, url, workbookId, printed }: { page: WorkbookPage; url
     <PageImage page={page} url={url} workbookId={workbookId} printed={printed} />
     <a className="bk-thumb-cap" href={`#page-${page.number}`}>
       <b>Page {page.number}</b>
-      <span>{[page.dayLabel, page.type].filter(Boolean).join(" · ") || "Page"}</span>
+      <span>{[page.dayLabel, page.type].filter(Boolean).join(", ") || "Page"}</span>
       <span className="adm-sub">{page.questions.length ? `${page.questions.length} ${page.questions.length === 1 ? "question" : "questions"}` : "No questions"}</span>
     </a>
   </li>;
@@ -231,8 +232,8 @@ export function AdminWorkbook({ email, detail, why, emails, generator = "v1", v2
       </>}>
       <section className="bk-head" aria-label={`${name}, workbook ${w.number}`}>
         <div className="bk-head-top">
-          <span className="bk-who"><b><Link href={childPath(w.childId)}>{child?.first_name ?? w.childId}</Link> · Book {w.number}</b>
-            <span>{workbookLevelsText(w)} · {w.pages.length} pages · {questions.length} questions · made {when(w.createdAt)} (Pacific) by the {GENERATOR_TEXT[generator]}</span></span>
+          <span className="bk-who"><b><Link href={childPath(w.childId)}>{child?.first_name ?? w.childId}</Link>, Book {w.number}</b>
+            <span><FactLine items={[workbookLevelsText(w), `${w.pages.length} pages`, `${questions.length} questions`, `Made ${when(w.createdAt)} (Pacific) by the ${GENERATOR_TEXT[generator]}`]} /></span></span>
           <WorkbookStatusChip status={w.status} />
         </div>
         {w.status !== "voided" && <BookStageTrack stage={workbookStage(w.status, !!detail.delivery)} />}
@@ -256,9 +257,9 @@ export function AdminWorkbook({ email, detail, why, emails, generator = "v1", v2
         <h3 className="bk-mini">Questions on each page</h3>
         {w.pages.map((p) => (
           <Fold key={p.number} id={`page-${p.number}`} title={pageTitle(p)} hint={`${p.questions.length} ${p.questions.length === 1 ? "question" : "questions"}`}>
-            <p className="adm-note adm-mono" title={p.image?.path}>QR token {p.qrToken}{p.image && ` · ${p.image.width} × ${p.image.height} px`}</p>
+            <p className="adm-note adm-mono" title={p.image?.path}>QR token {p.qrToken}{p.image && `, ${p.image.width} × ${p.image.height} px`}</p>
             <Table label={`Questions on page ${p.number}`} empty="No questions on this page."
-              head={["#", "Box (x, y · w × h)", "Question", "Answer", "Check", "Worked steps", "Skill", "Level · difficulty", "Wrong answers", "Easier example"]}>
+              head={["#", "Box (x, y, w × h)", "Question", "Answer", "Check", "Worked steps", "Skill", "Level and difficulty", "Wrong answers", "Easier example"]}>
               {p.questions.map((q) => <QuestionRow key={q.number} q={q} />)}
             </Table>
           </Fold>

@@ -16,7 +16,7 @@ const SIGNOFF: Record<TopicSignoff["status"], { tone: Tone; text: string }> = {
 };
 export const SignoffChip = ({ signoff }: { signoff: TopicSignoff }) => <Chip tone={SIGNOFF[signoff.status].tone}>{SIGNOFF[signoff.status].text}</Chip>;
 
-export const countsText = (c: BucketCounts): string => `${c.drafted} drafted · ${c.inReview} in review · ${c.approved} approved`;
+export const countsText = (c: BucketCounts): string => `${c.drafted} drafted, ${c.inReview} in review, ${c.approved} approved`;
 
 export function SignoffPanel({ signoff, approveHref }: { signoff: TopicSignoff; approveHref: string | null }) {
   return <div className="ab-signoff">
@@ -65,7 +65,7 @@ function SheetCard({ sheet, thumbnail }: { sheet: TopicSheetView; thumbnail: str
     <div className="ab-sheet-body">
       <p className="ab-sheet-head">
         <Link href={href} prefetch={false}><strong>Sheet {sheet.number}</strong></Link>
-        <span className="ab-meta">pages {sheet.firstPage} and {sheet.firstPage + 1} · {sheet.kind} · revision {sheet.revision}</span>
+        <span className="ab-meta">pages {sheet.firstPage} and {sheet.firstPage + 1}, {sheet.kind}, revision {sheet.revision}</span>
         <StateChip state={sheet.state} />
       </p>
       <div className="ab-sides">{sheet.sides.map((s) => <Side key={s.side} side={s} />)}</div>

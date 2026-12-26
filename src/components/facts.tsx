@@ -146,7 +146,6 @@ export function FactsSection({ testId, onDone, onError, problem }: { testId: str
       )}
       {(view.name === "saving" || view.name === "done") && (
         <section className="test-pane test-pane-l is-msg">
-          <p className="test-kicker">Quick facts</p>
           <Heading>{view.reason === "time_up" ? "Time is up!" : "You did every fact!"}</Heading>
           {view.name === "done" ? (
             <p className="test-lead">
@@ -175,7 +174,6 @@ function Ready({ seconds, onStart, problem }: { seconds: number; onStart: () => 
   const length = seconds === 60 ? "one minute" : `${seconds} seconds`;
   return (
     <section className="test-pane test-pane-l is-msg">
-      <p className="test-kicker">Quick facts · {length}</p>
       <Heading>How many can you do in {length}?</Heading>
       <p className="test-lead">Type the answer and press Enter. To skip a fact, press Enter with no answer. Just do your best.</p>
       {problem}

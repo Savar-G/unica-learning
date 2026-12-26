@@ -11,14 +11,14 @@ const d = (s: number) => ({ "--d": `${s}s` }) as Vars;
 
 const STEPS: { n: string; title: string; text: ReactNode; vis: ReactNode; label: string }[] = [
   {
-    n: "01",
+    n: "1",
     title: "Start with a free assessment",
     text: "A short test online, on a laptop or tablet. The report shows the level your child works at and the skills to work on next.",
     vis: <ReportDemo />,
     label: "A sample report: Leah is working at a grade 2 level, one below her school grade, and number and operations needs attention.",
   },
   {
-    n: "02",
+    n: "2",
     title: "Their workbook arrives",
     text: "Made from the report, for your child only, and mailed home. Two a month.",
     vis: (
@@ -31,7 +31,7 @@ const STEPS: { n: string; title: string; text: ReactNode; vis: ReactNode; label:
     label: "Leah's sample workbook, open at her plan for the book and her first page.",
   },
   {
-    n: "03",
+    n: "3",
     title: "They practise on paper",
     text: <>15 to 30 minutes a day, 5 days a week, in pencil, with rewards for every page. <Link href="/rewards" className="more-link">See the rewards <span aria-hidden="true">→</span></Link></>,
     vis: (
@@ -42,21 +42,21 @@ const STEPS: { n: string; title: string; text: ReactNode; vis: ReactNode; label:
     label: "A workbook page with Leah's answers in pencil.",
   },
   {
-    n: "04",
+    n: "4",
     title: "Stuck? Maya helps",
     text: "Your child calls Maya, our AI Teaching Assistant, and talks it through on a shared board. She starts with hints, so your child does the thinking.",
     vis: <TeachingDemo />,
     label: "Illustration of a shared board: Maya, the AI Teaching Assistant, works through 300 minus 128, then Leah writes the last digit.",
   },
   {
-    n: "05",
+    n: "5",
     title: "Scan the pages. We mark them.",
     text: "Take a photo of each finished page with your phone, on our website. It comes back marked, with the steps for anything wrong.",
     vis: <ScanDemo />,
     label: "A phone on our website takes a photo of a finished page, and the page comes back marked: 6 of 8 right.",
   },
   {
-    n: "06",
+    n: "6",
     title: "The next workbook is made from all of it",
     text: <>More practice where they slipped, less where they are strong. It arrives before this one runs out. <Link href="/sample-report" className="more-link">See a sample report <span aria-hidden="true">→</span></Link></>,
     vis: (
@@ -75,7 +75,7 @@ export function How() {
       <Rise>
         <SectionHeader
           className="how-head"
-          eyebrow="How it works"
+         
           title="From a free assessment to the next workbook."
           titleId="howT"
           lead={<>Six steps, in the order they happen. <Link href="/whats-included" className="more-link">See what&apos;s included <span aria-hidden="true">→</span></Link></>}

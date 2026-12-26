@@ -89,7 +89,7 @@ export function WorkbookReader() {
       <div className="wi-lvl" role="group" aria-label="Sample workbook">
         {(Object.keys(BOOKS) as BookKey[]).map((k) => (
           <button type="button" key={k} className={k === key ? "on" : ""} aria-pressed={k === key} onClick={() => pick(k)}>
-            {BOOKS[k].name} · {BOOKS[k].level}
+            {BOOKS[k].name}, {BOOKS[k].level}
           </button>
         ))}
       </div>

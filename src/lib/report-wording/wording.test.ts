@@ -343,7 +343,7 @@ describe("fillWording", () => {
   it("writes counts with their words", () => {
     expect(fillWording("reach.goalMonths", { months: 1, child: "Sam", W: "Grade 6", G: "Grade 7" })).toBe("In about 1 month, Sam can master Grade 6 and move on to Grade 7.");
     expect(fillWording("reach.steps", { steps: 3 })).toBe("In 3 steps.");
-    expect(fillWording("reach.stepMeta", { W: "Grade 6", topics: 1 })).toBe("Grade 6 · 1 topic");
+    expect(fillWording("reach.stepMeta", { W: "Grade 6", topics: 1 })).toBe("Grade 6: 1 topic");
     expect(fillWording("found.noteDividing", { by: [8, 9] })).toBe("Dividing by 8 and by 9 needs more practice.");
     expect(fillWording("found.noteMultiplying", { by: [6, 7, 8] })).toBe("Multiplying by 6, by 7 and by 8 needs more practice.");
     expect(fillWording("found.right", { r: 1, a: 4 })).toBe("1 of 4 right");
@@ -559,7 +559,7 @@ describe("every template, filled", () => {
 
   it("prints the test date and the copyright year only in their own slots", () => {
     expect(fillWording("header.resultsFrom", { testDate: "December 5, 2026" })).toBe("Results from: December 5, 2026");
-    expect(fillWording("footer.line", { year: 2026 })).toBe("© 2026 Unica Learning · unicalearning.com");
+    expect(fillWording("footer.line", { year: 2026 })).toBe("© 2026 Unica Learning, unicalearning.com");
     const { events, onMissing } = collect();
     expect(fillWording("header.schoolGrade", { S: "Grade 6", region: "Ready by Dec. 5" }, { onMissing })).toBeNull();
     expect(events).toEqual([{ event: "report_text_missing", key: "header.schoolGrade", slot: "region", reason: "copy-rule" }]);
@@ -830,7 +830,7 @@ describe("round 5 checks", () => {
     expect(fillWording("where.at", { level: "Level 7", W: "Grade 7", child: "Test", S: "Secondary 1" })).toBe("Level 7 matches Grade 7, Test's grade at school.");
     expect(fillWording("where.ahead", { level: "Level 1", W: "Grade 1", child: "Test", S: "Kindergarten" })).toBe("Level 1 matches Grade 1, a grade ahead of Test's grade at school.");
     expect(fillWording("where.aheadMore", { level: "Level 9", W: "Grade 9", child: "Test", S: "Grade 7", k: 2 })).toBe("Level 9 matches Grade 9, 2 grades ahead of Test's grade at school.");
-    expect(fillWording("full.level", { level: "Level 6", W: "Grade 6" })).toBe("Level 6 · Grade 6 work");
+    expect(fillWording("full.level", { level: "Level 6", W: "Grade 6" })).toBe("Level 6, Grade 6 work");
   });
 
   it("refuses a link holding a raw token, the placeholder marker or a malformed address", () => {

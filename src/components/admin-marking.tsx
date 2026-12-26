@@ -25,7 +25,7 @@ export function WaitingCard({ group, test, since, reason, action }: { group: Wai
   return <article className={`adm-mk-card${test ? " is-test" : ""}`} aria-label={`${name}, Book ${group.book}, page ${group.page}: ${pl(group.items.length, "answer", "answers")} waiting`}>
     <div className="adm-mk-top">
       <Face parentId={group.parent} name={name} test={test} />
-      <span className="adm-mk-who"><b>{name} · Book {group.book}, page {group.page}<TestTag test={test} /></b><span>Waiting since {since}</span></span>
+      <span className="adm-mk-who"><b>{name}, Book {group.book}, page {group.page}<TestTag test={test} /></b><span>Waiting since {since}</span></span>
       <Chip tone="warn">{pl(group.items.length, "answer", "answers")}</Chip>
     </div>
     <ul className="adm-mk-answers">{group.items.map((i) => <li key={i.item}>
@@ -44,13 +44,13 @@ export function PageBars({ books, href }: { books: ReturnType<typeof pagesByBook
   const used = PAGE_BUCKETS.filter((b) => books.some((x) => x.n[b.bucket] > 0));
   return <section className="adm-mk-bars" aria-labelledby="mk-bars">
     <div className="adm-mk-bars-head">
-      <h3 className="eyebrow" id="mk-bars">Pages by book</h3>
+      <h3 id="mk-bars">Pages by book</h3>
       <span className="adm-mk-hint">Of the pages listed below. Real families only.</span>
     </div>
     <ul className="adm-mk-bar-list">{books.map((b) => {
       const label = `${b.childName || "A child"}, Book ${b.book}: ${b.n.marked} of ${pl(b.total, "page", "pages")} marked${used.filter((u) => u.bucket !== "marked" && b.n[u.bucket]).map((u) => `, ${b.n[u.bucket]} ${u.text.toLowerCase()}`).join("")}`;
       return <li key={b.workbookId}>
-        <Link className="adm-mk-bar-name" href={href(b.workbookId)} aria-label={`${b.childName || "A child"}, Book ${b.book}: show only this book's pages`}>{b.childName || "A child"} · Book {b.book}</Link>
+        <Link className="adm-mk-bar-name" href={href(b.workbookId)} aria-label={`${b.childName || "A child"}, Book ${b.book}: show only this book's pages`}>{b.childName || "A child"}, Book {b.book}</Link>
         <span className="adm-mk-bar" role="img" aria-label={label}>{PAGE_BUCKETS.filter((u) => b.n[u.bucket] > 0).map((u) => <i key={u.bucket} className={`is-${u.bucket}`} style={{ flex: b.n[u.bucket] }} />)}</span>
         <span className="adm-mk-bar-n">{b.n.marked} of {b.total} marked</span>
       </li>;

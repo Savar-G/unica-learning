@@ -295,7 +295,7 @@ export function markingPanel(items: readonly WaitingAnswer[], realTotal: number,
     for (const k of keys) m.set(k, (m.get(k) ?? 0) + 1);
     return [...m].sort((a, b) => b[1] - a[1]);
   };
-  const names = new Map(real.map((i) => [`${i.child}:${i.book}`, { childId: i.child, label: `${i.childName || "A child"} · Book ${i.book}` }]));
+  const names = new Map(real.map((i) => [`${i.child}:${i.book}`, { childId: i.child, label: `${i.childName || "A child"}, Book ${i.book}` }]));
   const count = Math.max(realTotal, real.length);
   return {
     count,

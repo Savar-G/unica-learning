@@ -10,7 +10,7 @@
 .adm-main .adm-pl-need-head h3 { margin: 0; font: 500 15px/1.3 var(--sans); }
 .adm-pl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s4); }
 .adm-pl-card { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: #fff; scroll-margin-top: calc(var(--adm-top) + var(--s4)); }
-.adm-pl-card.is-you { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: inset 3px 0 0 var(--accent); }
+.adm-pl-card.is-you { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .adm-pl-card.is-test { border-style: dashed; background: var(--soft); }
 .adm-pl-card:target { outline: 2px solid var(--sky); outline-offset: 2px; }
 .adm-pl-top { display: flex; align-items: center; gap: var(--s3); }
@@ -42,7 +42,7 @@
 
 .adm-pl-sum { padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
 .adm-pl-sum-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s3); margin-bottom: var(--s4); }
-[data-look="warm"] .adm-main .adm-pl-sum-head h2 { margin: 0; font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); }
+[data-look="warm"] .adm-main .adm-pl-sum-head h2 { margin: 0; font: 500 16px/1.3 var(--sans); color: var(--ink); }
 .adm-pl-hint { font-size: 13px; color: var(--ink-3); }
 .adm-pl-sum-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s5) var(--s6); }
 .adm-pl-sum-main { display: grid; gap: var(--s3); min-width: 0; }

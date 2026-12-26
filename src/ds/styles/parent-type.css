@@ -19,7 +19,7 @@
   font-weight: var(--parent-body-weight);
 }
 
-.pd-shell .support-page :where(h2, h3, h4):not(:where(.eyebrow)) {
+.pd-shell .support-page :where(h2, h3, h4) {
   font-weight: var(--parent-section-weight);
 }
 

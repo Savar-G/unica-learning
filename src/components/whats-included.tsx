@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
 import { warpTransform, type Quad } from "@/lib/warp";
-import { Eyebrow, Nav as NavBar, Section } from "@/ds";
+import { Nav as NavBar, Section } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
 import { Footer, START_LABEL } from "@/components/sections";
@@ -24,10 +24,9 @@ const LINKS = [
   { label: "FAQ", href: "/#faq" },
 ];
 
-function StepHead({ eyebrow, title, lead, id, children }: { eyebrow: string; title: string; lead: string; id: string; children?: React.ReactNode }) {
+function StepHead({ title, lead, id, children }: { title: string; lead: string; id: string; children?: React.ReactNode }) {
   return (
     <Rise className="wi-st">
-      <Eyebrow>{eyebrow}</Eyebrow>
       <h2 id={id}>{title}</h2>
       <p className="lead">{lead}</p>
       {children}
@@ -155,7 +154,6 @@ export function WhatsIncluded() {
       <div className="frame">
         <main id="main" className="wi">
           <div className="wi-hero rise-on-load">
-            <Eyebrow>What&apos;s included</Eyebrow>
             <h1>Everything your child gets, in the order it happens.</h1>
             <p className="lead">A free assessment, a workbook made for your child, and help when they get stuck. Then each new workbook is built from everything that came before.</p>
             <div className="wi-cta">
@@ -165,7 +163,7 @@ export function WhatsIncluded() {
           </div>
 
           <Section className="wi-row" aria-labelledby="wiAs">
-            <StepHead id="wiAs" eyebrow="Free assessment" title="It starts with a free assessment." lead="Your child takes a short test online, on a laptop or tablet. Then you get a report: the level your child works at, and the skills to work on next.">
+            <StepHead id="wiAs" title="It starts with a free assessment." lead="Your child takes a short test online, on a laptop or tablet. Then you get a report: the level your child works at, and the skills to work on next.">
               <Link className="wi-lnk" href="/sample-report">See a sample report <span aria-hidden="true">→</span></Link>
             </StepHead>
             <div className="wi-as">
@@ -175,12 +173,12 @@ export function WhatsIncluded() {
           </Section>
 
           <Section className="wi-band" aria-labelledby="wiWb">
-            <StepHead id="wiWb" eyebrow="Personalized workbook" title="Then your child's workbook arrives." lead="Made from the free assessment, personalized for your child, and mailed home." />
+            <StepHead id="wiWb" title="Then your child's workbook arrives." lead="Made from the free assessment, personalized for your child, and mailed home." />
             <WorkbookReader />
           </Section>
 
           <Section className="wi-gd" aria-labelledby="wiTa">
-            <StepHead id="wiTa" eyebrow="AI Teaching Assistant" title="If they get stuck, Maya helps them work it out." lead="Maya, the Unica AI Teaching Assistant, opens the exact question from the workbook on a whiteboard they both see. Your child calls Maya and talks it through. She starts with hints and can show an easier example on the board. Your child answers, asks why, or picks up the pen." />
+            <StepHead id="wiTa" title="If they get stuck, Maya helps them work it out." lead="Maya, the Unica AI Teaching Assistant, opens the exact question from the workbook on a whiteboard they both see. Your child calls Maya and talks it through. She starts with hints and can show an easier example on the board. Your child answers, asks why, or picks up the pen." />
             <Rise className="gd-media">
               <DemoVideo className="gd-wide" src="/video/guidance-demo.mp4" poster="/video/guidance-demo-poster.webp" label={MAYA_LABEL} />
               <DemoVideo className="gd-board" src="/video/guidance-demo-board.mp4" poster="/video/guidance-demo-board-poster.webp" label={MAYA_LABEL} />
@@ -188,23 +186,22 @@ export function WhatsIncluded() {
           </Section>
 
           <Section className="wi-full" aria-labelledby="wiApp">
-            <StepHead id="wiApp" eyebrow="Scan pages" title="When the day's pages are done, scan them. We mark them." lead="Take a photo of each page with your phone, on our website. There is nothing to install. Each page comes back marked, with the steps for anything wrong." />
+            <StepHead id="wiApp" title="When the day's pages are done, scan them. We mark them." lead="Take a photo of each page with your phone, on our website. There is nothing to install. Each page comes back marked, with the steps for anything wrong." />
             <ScanPhoto />
           </Section>
 
           <Section className="wi-full center" aria-labelledby="wiDb">
-            <StepHead id="wiDb" eyebrow="Parent dashboard" title="Every scan updates your dashboard." lead="Level, skills, past work and every session with Maya, on our website. Use the same account on your phone or laptop." />
+            <StepHead id="wiDb" title="Every scan updates your dashboard." lead="Level, skills, past work and every session with Maya, on our website. Use the same account on your phone or laptop." />
             <DashboardDemo />
           </Section>
 
           <Section className="wi-full" aria-labelledby="wiNx">
-            <StepHead id="wiNx" eyebrow="Next workbook" title="Then the next workbook is made from all of it." lead="Her marked pages, her sessions with Maya and her assessment decide what comes next: more practice where she slipped, less where she is strong. It arrives before this one runs out." />
+            <StepHead id="wiNx" title="Then the next workbook is made from all of it." lead="Her marked pages, her sessions with Maya and her assessment decide what comes next: more practice where she slipped, less where she is strong. It arrives before this one runs out." />
             <Sources />
           </Section>
 
           <Section className="wi-closing" aria-labelledby="wiAll">
             <Rise>
-              <Eyebrow>All of it, together</Eyebrow>
               <h2 id="wiAll">From a free assessment to the next workbook.</h2>
             </Rise>
             <ul className="wi-cards">

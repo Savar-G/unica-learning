@@ -91,8 +91,8 @@ it("says so when the children cannot be read, and shows no empty child form", as
 
 it("lists each child with grade and region in the Children card", async () => {
   const kids = (await childRows(dbWith({ data: [ASHA, { ...OMAR, country: "CA", subdivision: "ON", province: "ON" }], error: null }).db))!;
-  expect(kids.map(childFacts)).toEqual(["Grade 3", "Kindergarten · ON"]);
-  expect(settings(kids)).toContain('<span class="pd-row-meta">Kindergarten · ON</span>');
+  expect(kids.map(childFacts)).toEqual(["Grade 3", "Kindergarten, ON"]);
+  expect(settings(kids)).toContain('<span class="pd-row-meta">Kindergarten, ON</span>');
 });
 
 it("shows nothing for a family with no children", async () => {

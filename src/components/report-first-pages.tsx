@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { firstPaymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { START_PLAN_TODAY } from "@/lib/first-pages-words";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
+import { FactLine } from "@/components/fact-line";
 
 export interface FirstPagesView {
   pages: { number: number; kind: "cover" | "lesson" | "practice"; url: string; width: number; height: number }[];
@@ -65,7 +66,7 @@ export function ReportFirstPages({ name, view, offer, planOffer = null }: { name
           {page && (
             <div className="rpt-fp-dialog-in">
               <div className="rpt-fp-dialog-bar">
-                <p><b>{caps[open!].title}</b> · Page {open! + 1} of {view.pages.length}</p>
+                <p><FactLine items={[<b key="title">{caps[open!].title}</b>, `Page ${open! + 1} of ${view.pages.length}`]} /></p>
                 <div>
                   <button type="button" className="ghost" onClick={() => setOpen((open! + view.pages.length - 1) % view.pages.length)} aria-label="Previous page">←</button>
                   <button type="button" className="ghost" onClick={() => setOpen((open! + 1) % view.pages.length)} aria-label="Next page">→</button>

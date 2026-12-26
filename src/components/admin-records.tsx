@@ -6,6 +6,7 @@ import { DELIVERY_WORDS, logDeliveryState } from "@/lib/delivery-state";
 import { stripeCustomerUrl } from "@/lib/stripe";
 import { adminParentPath, adminReportPath, adminTestPath, adminWorkbookPath, when, type AnswerLine } from "@/lib/admin-view";
 import { DELIVERY_RECEIPT_TEXT } from "@/lib/plan-start-errors";
+import { FactLine } from "@/components/fact-line";
 import { Chip, Table, TestTag } from "@/components/admin";
 import { PlanStartStuck } from "@/components/plan-start-stuck";
 import { StartPlan } from "@/components/start-plan";
@@ -69,6 +70,6 @@ export function ReviewDetail({ review }: { review: AnswerLine["review"] }) {
   return <div className="adm-review">
     <div><Chip tone={review.confidence === "low" ? "warn" : "ok"}>{review.confidence} confidence</Chip> <span>Score: {Number(review.score).toFixed(2)}</span></div>
     <p>{review.comment || "No comment."}</p>
-    <p className="adm-sub">{review.error_type || "No error type"} · {review.kind} · {review.model}</p>
+    <p className="adm-sub"><FactLine items={[review.error_type || "No error type", review.kind, review.model]} /></p>
   </div>;
 }
