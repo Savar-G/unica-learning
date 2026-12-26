@@ -3663,6 +3663,8 @@ function printedValues(pkg: OperationPackage): SayValue[] {
   return out;
 }
 
+const topAndBottom = (v: SayValue): SayValue[] => (/^[0-9]+[/][0-9]+$/.test(v.key) ? v.key.split("/").map((x) => numberValue(Number(x))) : []);
+
 const fractionParts = (pkg: OperationPackage): SayValue[] =>
   isFractionQuestion(pkg) ? [1, ...printedValues(pkg).flatMap((v) => (/^\d+\/\d+$/.test(v.key) ? v.key.split("/").map(Number) : []))].map(numberValue) : [];
 
@@ -3788,7 +3790,7 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
   const asked = p.act === "confirm" && after.heardAsked ? sayValues(after.heardAsked)[0] ?? null : null;
   return {
     allowed: [
-      ...(pkg ? printedValues(pkg) : []), ...(pkg ? fractionParts(pkg) : []), ...credited, ...example, ...children.flatMap(valuesOf), ...facts.flatMap((f) => f.numbers),
+      ...(pkg ? printedValues(pkg) : []), ...(pkg ? fractionParts(pkg) : []), ...credited, ...example, ...children.flatMap(valuesOf), ...(pkg && isFractionQuestion(pkg) ? children.flatMap(valuesOf).flatMap(topAndBottom) : []), ...facts.flatMap((f) => f.numbers),
       ...(released && pkg ? [...sayValues(pkg.answer.value), ...partsOf(pkg.answer.value)] : []),
     ],
     shown: valuesOf(planned),
@@ -3817,8 +3819,9 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
 function ownPartOf(facts: readonly TurnFact[], pkg: OperationPackage): SayRules["ownPart"] {
   const right = pkg.answer.value;
   const part = ownFraction(right);
-  if (right.type !== "mixed" || !part) return null;
-  return facts.some((f) => f.wrong && f.mixed && sameSayValue(f.mixed.part, part)) ? { fraction: part, whole: numberValue(right.whole) } : null;
+  const said = facts.find((f) => f.wrong && f.mixed)?.mixed;
+  if (right.type !== "mixed" || !part || !said) return null;
+  return { fraction: sameSayValue(said.part, part) ? said.part.key : null, whole: String(right.whole), wholeRight: said.whole === right.whole };
 }
 
 function childDidOf(s: Session, pkg: OperationPackage): ChildDid {
@@ -4720,8 +4723,10 @@ function proposeV3(base: Session, out: ModelOutput, effects: Effect[], reviews: 
     if (kept.length !== reading.answers.length) out = { ...out, reading: { ...reading, ...(kept.length ? { answers: kept } : { answers: undefined }) } };
   }
   if (reviews === undefined || mathReviews !== undefined) {
-    const equal = (out.reading?.answers ?? []).some((a) => checkedAnswer(base, a)) ? null : equalAnswer(base);
-    if (equal) out = { ...out, reading: { ...out.reading, answers: [equal] } };
+    const settled = (out.reading?.answers ?? []).some((a) => checkedAnswer(base, a));
+    const equal = settled ? null : equalAnswer(base);
+    const steps = settled || equal || !base.package || !isMixedOperation(base.package.operation) ? [] : heardAnswers(base).filter((a) => a.step !== "result" && a.verdict === "right");
+    if (equal || steps.length) out = { ...out, reading: { ...out.reading, answers: equal ? [equal] : steps } };
   }
   if (sent.length > 0) {
     const plan = codePlan(base, effects);

@@ -44,7 +44,7 @@ export interface SayRules {
   heardColumn?: { operands: readonly [number, number]; op: "minus" | "plus" } | null;
   childDid?: ChildDid;
   equalForms?: readonly string[];
-  ownPart?: { fraction: SayValue; whole: SayValue } | null;
+  ownPart?: { fraction: string | null; whole: string; wholeRight: boolean } | null;
 }
 
 export interface ChildDid {
@@ -524,6 +524,11 @@ const deniesWrongMixed = (text: string, wrong: readonly SayValue[]): boolean => 
   const said = DENIES_MIXED.exec(text)?.slice(1).map(Number);
   return !!said && said[2] !== 0 && within(fractionValue(said[0] * said[2] + said[1], said[2]), wrong);
 };
+const PART_PRAISE = /(?:the|your) (?:([0-9]+[/][0-9]+)(?: part| fraction)?|([0-9]+)(?: wholes?| ones)?|(whole numbers?|wholes)|(fraction)(?: part)?) (?:is|are|looks?) (?:right|correct)(?![a-z])/gi;
+const withoutPartPraise = (text: string, own: SayRules["ownPart"]): string => (own ? text.replace(PART_PRAISE, (all, fraction, whole, wholes, part) => {
+  const fair = fraction !== undefined ? fraction === own.fraction : whole !== undefined ? own.wholeRight && whole === own.whole : wholes !== undefined ? own.wholeRight : part !== undefined && own.fraction !== null;
+  return fair ? " " : all;
+}) : text);
 const AFFIRM_START = /^(?:yes|yep|yeah|right|correct|exactly|perfect|that'?s it|you got)\b(?!,?\s+let'?s\b)/i;
 export const NEGATE_WORDS = /\b(?:not quite|not yet|wrong|incorrect|try again|that'?s not|(?:not|isn't|aren't|wasn't|weren't) (?:quite )?(?:right|correct))\b|^no\b/i;
 export const PRAISE_WORDS = /\b(?:good|great|nice|well|awesome|smart|brilliant|wow|cool|lovely|super)\b/i;
@@ -678,7 +683,8 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   if (rules.answerPlaces?.length && rules.answerPlaces.every(([d, p]) => places.some(([n, q]) => n === d && q === p))) {
     return no("reveals_answer", `"${sentence}" says the answer as its places: the child has not found it yet.`);
   }
-  if ((rules.stance === "wrong" && AFFIRM_WORDS.test(text.replace(DENIED, " "))) || (rules.stance === "none" && index === 0 && AFFIRM_START.test(text.trim()))) {
+  const judged = withoutPartPraise(text, rules.ownPart);
+  if ((rules.stance === "wrong" && AFFIRM_WORDS.test(judged.replace(DENIED, " "))) || (rules.stance === "none" && index === 0 && AFFIRM_START.test(text.trim()))) {
     return no("wrong_stance", "The child's answer is not right this turn: do not call it right or the step done.");
   }
   if ((rules.stance === "wrong" || rules.stance === "none") && movesTo(text, rules.laterPlaces ?? [])) {
@@ -686,9 +692,9 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   }
   if (rules.stance === "right" && NEGATE_WORDS.test(text.trim())) return no("wrong_stance", "The child's answer is right this turn: do not say it is wrong.");
   if (rules.stance === "wrong" && deniesWrongMixed(text.trim(), rules.wrong)) return { ok: true, sentences: [sentence] };
-  const ownPart = rules.ownPart && !within(rules.ownPart.whole, tokens) ? rules.ownPart.fraction : null;
+  const ownPart = rules.ownPart && !tokens.some((t) => t.key === rules.ownPart!.whole) ? rules.ownPart.fraction : null;
   for (const t of sayNumbers(text)) {
-    if (rules.equalForms?.includes(t.key) || (ownPart && sameSayValue(t, ownPart))) continue;
+    if (rules.equalForms?.includes(t.key) || t.key === ownPart) continue;
     if (within(t, rules.answer)) return no("reveals_answer", `"${t.text}" is the answer: the child has not found it yet.`);
     if (within(t, rules.forbidden) && !(within(t, rules.shown) && !claims)) return no("reveals_step", `"${t.text}" is the value of a step the child has not done: never say it.`);
     if (!within(t, rules.allowed) && !within(t, rules.shown)) return no("number_not_allowed", `"${t.text}" is not a number of this question or this turn: use only the numbers in the brief.`);
@@ -696,7 +702,7 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   if (rules.wrong.length > 0 && !rules.accepting) {
     if (index === 0 && AFFIRM.test(text.trim())) return no("affirms_wrong", "The child's answer is not right: do not start with a yes.");
     const says = sayNumbers(text).some((t) => within(t, rules.wrong));
-    if (says && /\b(?:is right|is correct|you got it|that's right|good job)\b/i.test(text) && !/\b(?:not|isn't|n't)\b/i.test(text)) return no("affirms_wrong", "Never call the child's wrong answer right.");
+    if (says && /\b(?:is right|is correct|you got it|that's right|good job)\b/i.test(judged) && !/\b(?:not|isn't|n't)\b/i.test(text)) return no("affirms_wrong", "Never call the child's wrong answer right.");
   }
   return { ok: true, sentences: [sentence] };
 }
