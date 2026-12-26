@@ -31,6 +31,7 @@ export const readOptionsFor = (pkg: OperationPackage | null): ReadOptions => ({
   fractions: pkg !== null && isFractionQuestion(pkg),
   ...(pkg !== null && pkg.operation.kind === "time-add" ? { times: true } : {}),
   ...(pkg !== null && pkg.operation.kind === "common-multiple" ? { multiples: pkg.operation.operands } : {}),
+  ...(pkg !== null && pkg.answer.value.type === "remainder" ? { remainders: true } : {}),
   known: pkg === null ? [] : knownNumbers(pkg),
   carries: pkg === null ? [] : [...pkg.steps, ...(evaluateSteps(pkg) ?? [])].flatMap((st) => ("carryOut" in st && st.carryOut > 0 ? [st.carryOut] : [])),
 });

@@ -260,6 +260,12 @@ export function childFacts(pkg: OperationPackage, text: string, readWhole: (valu
       for (const t of run) inEquations.add(t.q![0]);
     }
   }
+  const parts = pkg.answer.value.type === "remainder" && typeof answer?.value === "string" ? { value: answer.value, verdict: answer.verdict } : null;
+  if (parts) {
+    const judged = parts.verdict === "unknown" ? `Code does not judge it: it cannot tell whether the child gave ${parts.value} as their answer (childAnswer "unknown").` : `As the child's answer this turn it is ${parts.verdict} (childAnswer "${parts.verdict}").`;
+    facts.push(`The child said ${parts.value}: a quotient and a remainder. ${judged}`);
+    for (const n of parts.value.match(/\d+/g) ?? []) inEquations.add(Number(n));
+  }
   const seen = new Set<number>();
   let unread = false;
   for (const t of sayNumbers(text)) {
@@ -272,7 +278,7 @@ export function childFacts(pkg: OperationPackage, text: string, readWhole: (valu
       : "";
     facts.push(`The child said ${t.q[0]}: ${numberMeaning(pkg, t.q[0])}.${judged}`);
   }
-  if (unread) facts.push("Code did not read all of the child's words in full: it cannot say which number the child gave, or whether it is right.");
+  if (unread && (!parts || parts.verdict === "unknown")) facts.push("Code did not read all of the child's words in full: it cannot say which number the child gave, or whether it is right.");
   return facts;
 }
 

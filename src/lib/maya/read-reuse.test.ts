@@ -17,14 +17,14 @@ function shape(x: unknown): string {
 const TEXTS = [
   "", "66", "sixty-six", "two hundred and five", "1,000", "27 and 66", "I added 2 and 3 and 1.", "sixty... no, sixty-six", "minus, uh, 66",
   "66, no, 56", "No 66", "7 plus 9 is 16", "seven and nine make sixteen", "7 plus 9 is 6 and I carry the 1", "2 + 3 = 5", "I got 66. 2 plus 3 is 5, so 56.",
-  "3/4", "three quarters", "a half", "one and three eighths", "three quarter", "1 3/8", "2 and a half", "3 groups of 4", "4 rows of 5 is 20", "3 x 4 = 12",
+  "3/4", "three quarters", "a half", "one and three eighths", "three quarter", "1 3/8", "2 and a half", "3 groups of 4", "4 rows of 5 is 20", "3 x 4 = 12", "13 with 4 left over",
   "?", "9000 − ? = 3000", "the missing number is 5", "0.85", ".85", "point eight five", "point sixty-six", "66 cm", "66 cm²", "26 R 1", "26 remainder 1",
   "1st", "the 2nd one", "6:53", "six fifty-three", "seven o'clock", "-66", "negative 5", "27 minus 66", "66 because six tens and six ones",
   "maybe 66", "is it 66 or 56?", "I'm stuck.", "I'm done", "66 squared", "half of 66", "6 tens", "6 ten thousands", "the one I carried",
   "I carry 1. I got 66.", "I already said 16. It's 66.", "I got 66. I added 20 and 30.", "Yes, it's 66. I got it from the steps you showed me.",
   "I reject this answer:\n66", "Maybe\n66", "constructor",
 ];
-const OPTIONS: (ReadOptions | undefined)[] = [undefined, {}, { fractions: true }, { fractions: false }, { times: true }, { times: false }, { fractions: true, operands: true }, { known: [] },
+const OPTIONS: (ReadOptions | undefined)[] = [undefined, {}, { fractions: true }, { fractions: false }, { times: true }, { times: false }, { remainders: true }, { fractions: true, operands: true }, { known: [] },
   { known: [20, 30] }, { known: [-0] }, { known: [0] }, { carries: [1] }, { carries: [6] }, { saidBefore: [16] }, { fractions: true, known: [3, 4], carries: [1], saidBefore: [7] }];
 const READERS = [
   ["readNumbers", (t: string, o?: ReadOptions) => readNumbers(t, o)], ["valuesIn", (t: string, o?: ReadOptions) => valuesIn(t, o)],

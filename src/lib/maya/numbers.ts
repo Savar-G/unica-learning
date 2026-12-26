@@ -1,5 +1,6 @@
 import type { AnswerValue } from "@/lib/question-package";
 import { writtenTimes } from "./clock-times";
+import { writtenRemainders } from "./written-remainders";
 import { reuseInUse, reuseRead } from "./read-reuse";
 
 const WORD_VALUES = new Map<string, number>([
@@ -271,16 +272,17 @@ export interface ReadOptions {
   saidBefore?: number[];
   times?: boolean;
   multiples?: number[];
+  remainders?: boolean;
 }
 
 const prepared = (text: string, options?: ReadOptions) => {
-  const timed = options?.times ? writtenTimes(text, CLOCK_MARK) : text;
+  const timed = options?.times ? writtenTimes(text, CLOCK_MARK) : options?.remainders ? writtenRemainders(text) : text;
   return options?.fractions ? writtenFractions(timed.replace(POINTING_ONE, "$1"), options).replace(MIXED, `$1${MIX_MARK}$2/$3`) : timed;
 };
 const POINTING_ONE = /\b(that|this)\s+one\b(?=\s*(?:[.,;:!?\n]|$))/gi;
 
 type AnswerParts = { read: AnswerRead; sureApart: boolean };
-const FLAG_OPTIONS = ["fractions", "operands", "times"] as const;
+const FLAG_OPTIONS = ["fractions", "operands", "times", "remainders"] as const;
 const LIST_OPTIONS = ["known", "carries", "saidBefore", "multiples"] as const;
 const OPTION_NAMES = new Set<string>([...FLAG_OPTIONS, ...LIST_OPTIONS]);
 function readKey(text: unknown, options: unknown): string | null {
