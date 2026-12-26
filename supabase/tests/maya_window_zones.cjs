@@ -46,9 +46,11 @@ const CANADIAN_ZONES = [
 ].map(name => t.familyZone({ timeZone: 'America/' + name }));
 for (const name of Object.keys(TZDATA_EXCEPTIONS)) assert.equal(CANADIAN_ZONES.includes(t.familyZone({ timeZone: name })), false);
 const helpers = ['_maya_normalize_zone', '_maya_zone_at', '_maya_period_window'];
-const modified = ['grant_maya_minutes', '_maya_minutes_used', 'reserve_maya_minutes_on_call', '_maya_family_window', '_maya_family_window_for', ...helpers];
+const modified = ['grant_maya_minutes', '_maya_minutes_used', 'reserve_maya_minutes_on_call', '_maya_family_window', '_maya_family_window_for', 'normalize_parent_time_zone', ...helpers];
+let inserted = false;
 async function family(c, zone) {
   await c.query(`insert into auth.users(id,email) values($1,'zone-probe@example.invalid')`, [parent]);
+  inserted = true;
   await c.query('alter table public.parents disable trigger normalize_parent_time_zone');
   try {
     await c.query(`insert into public.parents(id,name,email,time_zone) values($1,'Probe','zone-probe@example.invalid',$2)`, [parent, zone]);
@@ -57,13 +59,13 @@ async function family(c, zone) {
   await c.query(`insert into public.test_accounts(parent_id,marked_by) values($1,$1)`, [parent]);
 }
 async function removeFamily(c) {
-  await c.query('delete from public.parents where id=$1', [parent]);
+  if (!inserted) return;
   await c.query('delete from auth.users where id=$1', [parent]);
+  inserted = false;
 }
 async function quota(a, b) {
-  await a.query(`create function public.issue444_clock() returns timestamptz language sql volatile as $$select current_setting('probe.now')::timestamptz$$`);
   const defs = (await a.query(`select pg_get_functiondef(oid) def from pg_proc where pronamespace='public'::regnamespace and proname in ('grant_maya_minutes','_maya_minutes_used','reserve_maya_minutes_on_call')`)).rows;
-  for (const { def } of defs) await a.query(def.replaceAll('clock_timestamp()', 'public.issue444_clock()'));
+  for (const { def } of defs) await a.query(def.replaceAll('clock_timestamp()', "current_setting('probe.now')::timestamptz"));
   for (const test of [
     { zone: 'America/Rainy_River', now: '2026-11-09T06:33Z', period: '2026-11-09', start: '2026-11-09T05:00Z', spent: '2026-11-09T05:30Z' },
     { zone: 'Africa/Cairo', now: '2027-10-31T20:00Z', period: '2027-10-25', start: '2027-10-24T21:00Z', spent: '2027-10-24T21:30Z' },
@@ -109,7 +111,6 @@ async function quota(a, b) {
     await removeFamily(a);
   }
   for (const { def } of defs) await a.query(def);
-  await a.query('drop function public.issue444_clock()');
 }
 async function canonicalWritesAndBackfill(c) {
   await c.query('begin');
@@ -241,14 +242,12 @@ async function parity(c) {
     console.log(JSON.stringify({ boundaryAndGapComparisons: edges, fallbackComparisons: fallbacks, mismatches: 0 }));
   } finally { await c.query('rollback'); }
 }
-(async () => {
-  const a = new pg.Client(config), b = new pg.Client(config);
-  await a.connect(); await b.connect();
+async function run(a, b) {
   if (process.argv.includes('--bootstrap')) await require('./maya_window_bootstrap.cjs')(a);
   assert.equal((await a.query('show server_version_num')).rows[0].server_version_num.slice(0, 2), '17', 'CI and Supabase use PostgreSQL 17');
+  assert.equal((await a.query('select exists(table public.parents) or exists(table auth.users) as occupied')).rows[0].occupied, false, 'requires an empty local test database');
   const saved = (await a.query(`select proname, pg_get_functiondef(oid) def from pg_proc where pronamespace='public'::regnamespace and proname = any($1::text[])`, [modified])).rows;
   try {
-    assert.equal((await a.query('select count(*)::int n from public.parents')).rows[0].n, 0, 'requires an empty local test database');
     await a.query(fs.readFileSync('supabase/migrations/20261102155713_current_maya_minute_window.sql', 'utf8'));
     if (!baseline) {
       await a.query(fs.readFileSync(migration, 'utf8'));
@@ -262,21 +261,31 @@ async function parity(c) {
       await a.query(def.replace("then 'Etc/GMT+7'", "then 'Etc/GMT+8'"));
       console.log('INJECTED Canadian offset mismatch: Vancouver UTC-8 after the 2026 cutoff');
     }
-    await quota(a, b);
+    try {
+      await quota(a, b);
+    } finally {
+      await b.query('rollback'); await a.query('rollback');
+      await removeFamily(a);
+    }
     if (!baseline && !process.argv.includes('--mutate-canadian-offset')) await canonicalWritesAndBackfill(a);
     if (!baseline) await parity(a);
   } finally {
-    await b.query('rollback'); await a.query('rollback');
-    await removeFamily(a);
     for (const { def } of saved) await a.query(def);
-    await a.query('drop function if exists public.issue444_clock()');
     for (const name of ['_maya_family_window_for', ...[...helpers].reverse()]) if (!saved.some(row => row.proname === name)) {
       const sig = { _maya_family_window_for: 'uuid,text,timestamptz,boolean', _maya_period_window: 'text,text,timestamptz', _maya_zone_at: 'text,timestamptz', _maya_normalize_zone: 'text' }[name];
       await a.query(`drop function if exists public.${name}(${sig})`);
     }
     assert.equal((await a.query('select count(*)::int n from public.parents')).rows[0].n, 0);
     console.log('PASS cleanup: zero local families; original functions restored');
-    await a.end(); await b.end();
+  }
+}
+(async () => {
+  const a = new pg.Client(config), b = new pg.Client(config);
+  try {
+    await a.connect(); await b.connect();
+    await run(a, b);
+  } finally {
+    await Promise.all([a.end(), b.end()]);
     fs.rmSync(tmp, { recursive: true });
   }
 })().catch(e => { console.error(e); process.exitCode = 1; });
