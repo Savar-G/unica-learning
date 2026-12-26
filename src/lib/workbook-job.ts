@@ -14,13 +14,14 @@ import { isGrade, type Grade } from "@/lib/assessment";
 import type { AiClient } from "@/lib/ai-client";
 import { WorkbookAiUnavailable } from "@/lib/workbook-ai-unavailable";
 import type { ChildLearnerProfile } from "@/lib/child-profile";
-import type { WorkbookFiles } from "@/lib/workbook-content";
+import type { WorkbookFile, WorkbookFiles } from "@/lib/workbook-content";
 import { curriculumFor, curriculumVersion } from "@/lib/workbook-curriculum";
 import {
   bookOutline,
   workbookCapacityPlan,
   prepareWorkbookCapacity,
   generateWorkbook,
+  runWorkbookPool,
   pagesDigest,
   ResumeMismatch,
   CapacityProblem,
@@ -166,29 +167,34 @@ const changed = (what: string, was: string | null, is: string | null) =>
 const CURRICULUM_KEYS: Record<string, string> = { BC: "bc" };
 
 const RENDER_ROUNDS = 3;
+const UPLOADS_AT_ONCE = 8;
 
 const PROOF_SIZE = { width: Math.round(PRINT_PAGE.width * IMAGE_SCALE), height: Math.round(PRINT_PAGE.height * IMAGE_SCALE) };
 
 export { draftReviewProblems };
 
-async function renderDraft(draft: GeneratedWorkbook, parentId: string, deps: WorkbookJobDeps) {
+async function renderDraft(draft: GeneratedWorkbook, parentId: string, deps: WorkbookJobDeps, signal: AbortSignal) {
   const problems: RenderProblem[] = draftReviewProblems(draft);
   const book = { id: draft.id, childId: draft.childId, number: draft.number, levels: draft.levels, profileBuild: draft.profileBuild };
   const marked = new Set(problems.map((p) => p.page));
   let pages = draft.pages.map(draftPage);
   const key = deps.fileKey();
   const stored: string[] = [];
-  const put = async (file: Parameters<WorkbookFiles["put"]>[0]) => {
-    stored.push(file.path);
-    await deps.files.put(file);
+  const upload = async (files: WorkbookFile[]) => {
+    await runWorkbookPool(files, UPLOADS_AT_ONCE, file => {
+      stored.push(file.path);
+      return deps.files.put(file);
+    }, () => signal.aborted);
+    signal.throwIfAborted();
   };
   const proofs: DraftRendering["pages"] = [];
   const proof = async (failing: DraftPage[], found: RenderProblem[], tag: string) => {
-    for (const shot of await proofPages({ draft: { ...book, pages: failing }, template: deps.template, engine: deps.engine, problems: found })) {
+    const shots = await proofPages({ draft: { ...book, pages: failing }, template: deps.template, engine: deps.engine, problems: found });
+    await upload(shots.map(shot => {
       const path = `${parentId}/${draft.id}/proof-${shot.page}-${key}${tag}.png`;
-      await put({ path, contentType: "image/png", bytes: shot.png });
       proofs.push({ number: shot.page, image: { path, ...PROOF_SIZE }, questions: [], proof: true });
-    }
+      return { path, contentType: "image/png", bytes: shot.png };
+    }));
   };
   try {
     if (marked.size > 0) {
@@ -204,7 +210,7 @@ async function renderDraft(draft: GeneratedWorkbook, parentId: string, deps: Wor
         pages = pages.filter((p) => !bad.has(p.number));
         continue;
       }
-      for (const file of result.files) await put(file);
+      await upload(result.files);
       const rendered: DraftRendering["pages"] = renderedPages(result);
       const images = new Map(result.files.map((f) => [f.path, f.bytes]));
       const pngs = rendered.flatMap((p) => { const png = images.get(p.image.path); return png ? [{ number: p.number, png }] : []; });
@@ -300,7 +306,7 @@ export async function runWorkbookJob(runId: string, deps: WorkbookJobDeps, o: { 
         if (left() < RENDER_MS) return await handOn();
         await progress({ step: "render" });
         await check();
-        const rendered = await renderDraft(draft, claimed.parentId, stoppable);
+        const rendered = await renderDraft(draft, claimed.parentId, stoppable, stop.signal);
         if (deps.pageGates && rendered.rendering && rendered.pngs.length) {
           const stored = (await runs.gates(runId)).filter((r): r is StoredPageGate => r.callKey.startsWith("page:"));
           const { rows, unavailable } = await checkRenderedPages(deps.pageGates, stored, rendered.pngs, async (row) => {
