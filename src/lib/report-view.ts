@@ -372,11 +372,12 @@ export function waitlistStep(name: string, province: Province): NextStep {
 
 export { NEXT_STEP_ANCHOR };
 
-export function reportReturnPath(id: string, { src, step, full = false }: { src: ReportSrc; step: NextStepKey | null; full?: boolean }): string {
+export function reportReturnPath(id: string, { src, step, full = false, cancelled = false }: { src: ReportSrc; step: NextStepKey | null; full?: boolean; cancelled?: boolean }): string {
   const query = new URLSearchParams();
   if (src === "email") query.set("src", "email");
   if (step) query.set("step", step);
   if (full) query.set("view", "full");
+  if (cancelled) query.set("card", "cancelled");
   const qs = query.toString();
   return `${reportPath(id)}${qs ? `?${qs}` : ""}${step ? `#${NEXT_STEP_ANCHOR}` : ""}`;
 }

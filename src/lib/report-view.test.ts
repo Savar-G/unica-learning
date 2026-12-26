@@ -290,6 +290,7 @@ describe("the link to the next step (#66)", () => {
     expect(reportReturnPath("abc", { src: "email", step: null })).toBe("/account/report/abc?src=email");
     expect(reportReturnPath("abc", { src: "account", step: null })).toBe("/account/report/abc");
     expect(reportReturnPath("abc", { src: "account", step: null, full: true })).toBe("/account/report/abc?view=full");
+    expect(reportReturnPath("abc", { src: "account", step: null, cancelled: true })).toBe("/account/report/abc?card=cancelled");
   });
 });
 

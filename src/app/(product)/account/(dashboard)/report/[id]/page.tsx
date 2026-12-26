@@ -18,7 +18,7 @@ import { recordReportEmailClick } from "@/lib/email-clicks";
 import { firstPagesForReport } from "@/lib/first-pages-server";
 import { progressPreview } from "@/lib/progress-preview";
 import { TrackOnce } from "@/components/track-once";
-import { ParentReport } from "@/components/parent-assessment";
+import { ParentReport, Reliability } from "@/components/parent-assessment";
 import { AssessmentBookPicture } from "@/components/assessment-book-picture";
 import { AssessmentStart, type AssessmentStartProps } from "@/components/assessment-start";
 import { AssessmentSummaryPage } from "@/components/assessment-summary";
@@ -68,22 +68,22 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   const query = await searchParams;
   const src = query.src === "email" ? "email" : "account";
   const full = query.view === "full";
+  const cancelled = query.card === "cancelled";
   const step = query.step === "plan" || query.step === "waitlist" ? query.step : null;
   const db = await sessionClient();
   const parent = await parentId(db);
-  if (!parent) redirect(`/sign-in?next=${encodeURIComponent(reportReturnPath(id, { src, step, full }))}`);
+  if (!parent) redirect(`/sign-in?next=${encodeURIComponent(reportReturnPath(id, { src, step, full, cancelled }))}`);
 
   const [report, pause] = await Promise.all([
     loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id),
     signupPauseState(parent, { db }),
   ]);
   const paused = pause !== "open";
-  if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused, full });
+  if (!report) return v2Report(db, parent, id, { src, step, cancelled, ready: query.ready === "1", paused, full });
   const shell = (await parentDashboard()) !== null;
   const reportTitle = reportPageTitle(report.view.childName);
   const readOnly = reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly actionBeside />);
   if (paused) return readOnly;
-  const cancelled = query.card === "cancelled";
   if (src === "email" && !cancelled) {
     after(async () => {
       const admin = adminClient();
@@ -101,7 +101,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     const child = report.view.childName;
     const waitlist: ReportPlanWaitlistState = { reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) };
     if (shell && !full) {
-      return <AssessmentSummaryPage summary={reportSummary(report.view)} fullHref={fullReportPath(id)}
+      return <AssessmentSummaryPage summary={reportSummary(report.view)} fullHref={fullReportPath(id)} notice={<Reliability view={report.view} newTest={null} />}
         start={<AssessmentStart {...waitlist} kind="waitlist" asked={step !== null} plan={null} callHref={safeBookingUrl(BOOKING_URL)}
           copy={waitlistCopy(child)} start={{ saved: null, joined: waitlist.joined, cancelled: false }} />} />;
     }
@@ -301,7 +301,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   if (!admin) return null;
   const details = () => Promise.all([nextStepStart(db, report.childId), showFamilyPlanOffer(parent, report.childId)]);
   const checkout = ctx.checkout ?? reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
-  const prefetched = opensCardPage(report.purchase) ? details() : null;
+  const prefetched = !ctx.checkout && opensCardPage(report.purchase) ? details() : null;
   void prefetched?.catch(() => undefined);
   const status = await checkout;
   if (status === "failed") return checkoutRetry(report.attemptId, ctx);

@@ -39,7 +39,7 @@ function LearnLink({ path, answered, name, forWorkbook }: { path: string; answer
   return <p className="small"><Link href={path}>{answered ? `How ${name} learns: change answers` : `Tell us how ${name} learns`}</Link>{forWorkbook && " (optional, for Workbook 1)"}</p>;
 }
 
-function Reliability({ view, newTest }: { view: ReportView; newTest: NewTestOffer | null }) {
+export function Reliability({ view, newTest }: { view: ReportView; newTest: NewTestOffer | null }) {
   const note = reliabilityNote(view, newTest?.state);
   if (!note) return null;
   return (

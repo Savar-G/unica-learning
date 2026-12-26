@@ -377,6 +377,17 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(full).toContain("Start Leah&#x27;s Plan");
   });
 
+  it("warns on the short result when the child rushed, and does not promise a workbook from this older report", async () => {
+    state.adminAvailable = true;
+    state.dashboard = { children: [], remembered: null, pinSet: true, timeZoneSaved: true };
+    lowerPlacementForReport.mockResolvedValue("lower");
+    const view = sampleReportView();
+    state.report = { view: { ...view, id: ID, model: { ...view.model, reliability: { veryFast: 18, answers: 30 } } }, childId: CHILD };
+    const out = await open();
+    expect(out).toContain("This result may not be reliable");
+    expect(out).not.toContain("from this report");
+  });
+
   it("still opens, and sells nothing", async () => {
     lowerPlacementForReport.mockResolvedValue("unread");
     const out = await open();
@@ -1176,6 +1187,7 @@ describe("a v2 attempt id", () => {
       checkoutRpc.mockResolvedValue({ data: { status: "redirect", reportId: ID }, error: null });
       expect(await place({ step: "plan" })).toContain("This report does not offer a plan right now.");
       expect(checkoutRpc).toHaveBeenCalledOnce();
+      expect(planOffer).not.toHaveBeenCalled();
     });
 
     it.each<{ query: Record<string, string>; refused: boolean; views: number }>([

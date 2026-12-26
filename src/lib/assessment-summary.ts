@@ -190,7 +190,7 @@ export function waitlistCopy(childName: string, card?: ReportCardView): StartCop
   const when = fillWording("next.waitlistAvailability", { child: childName }) ?? fillWording("next.waitlistAvailability", { child: "your child" }) ?? "";
   return {
     title: card?.next.heading ?? fillWording("next.head", { child: childName }) ?? w.reportHeading(childName),
-    lead: `We make Workbook 1 from this report. ${card ? cardStartsAt(card) : ""}`.trim(),
+    lead: card ? `We make Workbook 1 from this report. ${cardStartsAt(card)}`.trim() : `We make Workbook 1 for ${childName} and mail it to your home.`,
     button: card?.next.startLabel ?? fillWording("next.start", { child: childName }) ?? "Start Plan",
     price: { lead: null, text: when },
     details: [],

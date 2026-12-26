@@ -92,7 +92,7 @@ export function AssessmentStartView({
         {picture}
       </section>
       <div className="pas-more">
-        {callHref && <p className="pas-call">Have any questions? <a href={callHref} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => track("book_call", { src: "report" })}>Book a call with our team</a>.</p>}
+        {callHref && <p>Have any questions? <a href={callHref} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => track("book_call", { src: "report" })}>Book a call with our team</a>.</p>}
         {selling && paying && <div className="pas-links">
           {copy.details.length > 0 && toggle("price", "Price details")}
           {toggle("referral", "Have a referral code?")}
