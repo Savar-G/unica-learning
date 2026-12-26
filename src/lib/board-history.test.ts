@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { boardPaths, boardView, childInk, type Batch } from "@/lib/board";
 import {
   BOARD_DRAFT_ROOT,
@@ -318,6 +318,42 @@ describe("copies of a board", () => {
 });
 
 describe("ink kept by a tab that lost the board (R370-5-1)", () => {
+  it("recovers page-one lines and erasures in order without reading old coordinates", () => {
+    const h = ok(drawStroke(withPen(), stroke(0.1, 0.3, 2100)));
+    const readX = vi.fn(() => 0.1);
+    Object.defineProperty(childStrokes(h)[0].pts[0], 0, { get: readX });
+    const line = stroke(0.4, 0.3, 100);
+    const bad = keptStroke(stroke(0.5, 0.3, 150));
+    Object.assign(bad.stroke, { boardWidth: "800" });
+    const erase = stroke(0.4, 0.3, 200, { erase: true });
+
+    const { history, refused } = restoreKept(h, [keptStroke(line), bad, keptStroke(erase)], 0);
+    expect(readX).not.toHaveBeenCalled();
+    expect(refused).toEqual([bad]);
+    expect(encodeHistory(history)).toBe(encodeHistory({
+      v: 1, revision: h.revision + 2,
+      events: [...h.events, { kind: "recovered", t: 2120, ...line }, { kind: "recovered", t: 2120, ...erase }],
+    }));
+  });
+
+  it("checks later pages against the original board with a single replay", () => {
+    const written = ok(mayaWrites(createHistory(), {
+      ...QUESTION,
+      commands: [...QUESTION.commands, { op: "division", id: "div", dividend: "987654", divisor: "3", place: { below: "question" } }],
+    }, 0));
+    const h = ok(drawStroke(ok(takePen(written, 10)), stroke(0.1, 0.3, 20)));
+    const readX = vi.fn(() => 0.1);
+    Object.defineProperty(childStrokes(h)[0].pts[0], 0, { get: readX });
+    const line = keptStroke(stroke(0.4, 0.3, 100, { page: 2 }));
+    const missing = keptStroke(stroke(0.5, 0.3, 150, { page: 3 }));
+    const erase = keptStroke(stroke(0.4, 0.3, 200, { page: 2, erase: true }));
+
+    const { history, refused } = restoreKept(h, [line, missing, erase], 5000);
+    expect(readX).toHaveBeenCalledTimes(1);
+    expect(refused).toEqual([missing]);
+    expect(replayFrame(replayOf(history), 5000)).toMatchObject({ page: 2, child: [line.stroke, erase.stroke] });
+  });
+
   it("goes back on as recovered strokes, with their first times, whoever holds the pen; it reads back and replays", () => {
     const drawn = stroke(0.4, 0.3, 2100);
     const h = ok(givePen(withPen(), 3000));
