@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { TUTOR_PROMPT } from "./tutor-prompt";
 import { CONVERSATION_PROMPT } from "@/lib/maya-model";
 import { givesOther } from "@/lib/maya-live-answer";
+import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { falseEquationResults, readAnswer } from "./numbers";
+import { createSession, step } from "./session";
 import { timesSaid } from "./times-said";
 
 describe("a child who says four sevens", () => {
@@ -17,6 +19,16 @@ describe("a child who says four sevens", () => {
   it("leaves places, fractions, counting and clocks alone", () => {
     const same = ["4 tens and 6 ones", "Four tens are 40.", "three sevenths is less", "I counted by sevens.", "Two sixes in 66", "It's 7 o'clock", "There were 3 of them.", "The ones are 16.", "seven and seven is fourteen"];
     expect(same.map(timesSaid)).toEqual(same);
+  });
+
+  it("keeps the words on a fraction question, where seven eights can be seven eighths", () => {
+    const heard = (id: keyof typeof SAMPLE_PACKAGES) => {
+      const started = step(createSession({ callId: "eights", package: SAMPLE_PACKAGES[id] }), { type: "start", at: 0 }).session;
+      return step(started, { type: "child_turn", at: 1, text: "Seven eights." }).session;
+    };
+    expect(heard("add-fractions-3-4-1-8")).toMatchObject({ turn: { text: "Seven eights." } });
+    expect(heard("add-fractions-3-4-1-8").scopeDue).toBeUndefined();
+    expect(heard("add-27-39")).toMatchObject({ turn: { text: "Seven times eight." } });
   });
 
   it("is sure of a right fact and finds a wrong one", () => {
