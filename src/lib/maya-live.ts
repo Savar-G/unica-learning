@@ -6,8 +6,7 @@ import { childTurnFacts, childAnswerOf, liveHelp, withHelp, withoutSolved } from
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
 import { aboutEarlier, bareAnswer, changesAnswer, changesNew, cleanAnswer, givesOther, goesBack, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
-import { otherRemainder } from "@/lib/maya/remainder-answer";
-import { childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, readable, saidJustBefore, statesWhole } from "@/lib/maya-live-asked";
+import { changesParts, childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, readable, saidJustBefore, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNumbers } from "@/lib/maya-live-line";
 import { earliest, endOf, hearing, keepMarks, mayStart, recoverMoments, talkBefore, type Said } from "@/lib/maya-live-talk";
@@ -357,7 +356,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const before = { solved: session.solved, done: [...session.done] };
     session.turn = null;
     const { solved, lastResult, wrote, writeAsked, paper, state, resume } = session;
-    const changed = solved === "child" && (revisits || otherRemainder(pkg, plainAnswer(heard)) || givesOther(heard, pkgSum, right, { known, step: !aboutWhole && !goesOn }) || (goesOn && PART_MORE.test(line)));
+    const changed = solved === "child" && (revisits || changesParts(pkg, heard) || givesOther(heard, pkgSum, right, { known, step: !aboutWhole && !goesOn }) || (goesOn && PART_MORE.test(line)));
     const keeps = solved === "child" && !changed && !changesAnswer(heard, pkgSum, right, { known, step: !aboutWhole });
     const stillSolved = () => {
       if (keeps && session.solved === null) session = { ...session, solved, lastResult, wrote, writeAsked, paper, state, resume };
