@@ -54,10 +54,15 @@ export function sheetHeader(rows: LevelRows, sheetId: string): SheetHeader | nul
 const sheetReviews = (reviews: readonly ReviewRow[], sheetId: string): ReviewRow[] =>
   reviews.filter((r) => r.item_kind === "sheet" && r.item_key === sheetId).sort((a, b) => b.id - a.id);
 
-export function sheetState(sheet: Pick<SheetRow, "sheet_id" | "revision">, reviews: readonly ReviewRow[], inputsHashes: string | null | readonly string[]): SheetState {
+export function sheetState(
+  sheet: Pick<SheetRow, "sheet_id" | "revision">,
+  reviews: readonly ReviewRow[],
+  inputsOf: (sheetId: string) => string | null | readonly string[],
+): SheetState {
   const latest = sheetReviews(reviews, sheet.sheet_id).find((r) => r.revision === sheet.revision);
   if (!latest) return "not-reviewed";
-  return isStaleApproval(latest, inputsHashes) ? "stale" : latest.decision;
+  if (latest.decision !== "approved" || latest.inputs_hash == null) return latest.decision;
+  return isStaleApproval(latest, inputsOf(sheet.sheet_id)) ? "stale" : latest.decision;
 }
 
 export function sheetReviewView(rows: LevelRows, sheetId: string, reviews: readonly ReviewRow[], comments: readonly SheetComment[]): SheetReviewView | null {
@@ -69,7 +74,7 @@ export function sheetReviewView(rows: LevelRows, sheetId: string, reviews: reado
   const entries = comments.filter((c) => c.sheet_id === sheetId).map((c) => ({ ...c, older: c.revision !== header.revision }));
   const ordered = [...entries].sort((a, b) => Number(a.resolved !== null) - Number(b.resolved !== null) || b.id - a.id);
   return {
-    header, state: sheetState({ sheet_id: sheetId, revision: header.revision }, reviews, acceptedInputsOf(rows)(sheetId)), history, comments: ordered,
+    header, state: sheetState({ sheet_id: sheetId, revision: header.revision }, reviews, acceptedInputsOf(rows)), history, comments: ordered,
     openComments: entries.filter((c) => c.resolved === null).length,
   };
 }
@@ -83,7 +88,7 @@ export function sheetList(rows: LevelRows, reviews: readonly ReviewRow[], openCo
   let place = 0;
   return byPosition(live(rows.topics)).flatMap((topic, t) => byPosition(live(rows.sheets).filter((s) => s.topic_id === topic.id)).map((sheet, i) => ({
     sheetId: sheet.sheet_id, topicCode: displayCode(name, t + 1), topicTitle: topic.title, number: i + 1, firstPage: frontPage(place++),
-    revision: sheet.revision, kind: sheet.kind, state: sheetState(sheet, reviews, inputsOf(sheet.sheet_id)), openComments: openCounts.get(sheet.sheet_id) ?? 0,
+    revision: sheet.revision, kind: sheet.kind, state: sheetState(sheet, reviews, inputsOf), openComments: openCounts.get(sheet.sheet_id) ?? 0,
   })));
 }
 

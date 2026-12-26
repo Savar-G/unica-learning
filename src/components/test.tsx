@@ -15,7 +15,7 @@ import { answerRecorder, mergeEvents, type AnswerEvents } from "@/lib/answer-eve
 import { deviceOf, type BreakEvent, type BreakResume, type ContextResult, type TestDevice } from "@/lib/test-context";
 import { track } from "@/lib/track";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
-import { draftKey, draftPrefix, emptyBoard, hasDrawing, openMode, type BoardState } from "@/lib/whiteboard";
+import { createQuestionDraftEncoder, draftKey, draftPrefix, emptyBoard, hasDrawing, openMode, type BoardState } from "@/lib/whiteboard";
 import { fitStrokes, recordStrokes, storedBoard, type StoredWork } from "@/lib/strokes";
 import { boardStartsOpen, readBoardHidden, writeBoardHidden } from "@/lib/board-hidden";
 import { leaveDestination, questionButtons, type LeaveAction, type QuestionButtons } from "@/lib/test-review";
@@ -663,6 +663,7 @@ function Question({ testId, typing, question, initial, initialBoard, storedWork,
 
   const draft = draftKey(testId, question.id);
   const drafts = !!testId && !revisit;
+  const [encodeWork] = useState(createQuestionDraftEncoder);
   const [board, setBoard] = useState<BoardState>(() => {
     const restored = (drafts ? loadDraft(draft) : null) ?? initialBoard ?? (storedWork ? storedBoard(storedWork, performance.now()) : emptyBoard());
     return { ...restored, shownAt: restored.shownAt ?? performance.now() };
@@ -685,7 +686,7 @@ function Question({ testId, typing, question, initial, initialBoard, storedWork,
   const busy = useRef(false);
   const changeBoard = (next: BoardState) => {
     edited.current = true;
-    if (drafts && !stored.current) saveDraft(draft, next);
+    if (drafts && !stored.current) saveDraft(draft, next, encodeWork);
     setBoard(next);
   };
   const boardSize = useRef<BoardSize>({ width: 0, height: 0 });

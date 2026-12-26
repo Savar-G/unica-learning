@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TakeTest } from "@/components/test";
+import { decodeDraft } from "@/lib/whiteboard";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, replace: () => undefined, push: () => undefined }) }));
 vi.mock("@/lib/track", () => ({ track: () => undefined }));
@@ -82,9 +83,40 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sessionStorage.clear();
   localStorage.clear();
+});
+
+it("keeps completed work through blocked storage and a dropped connection until the answer saves", async () => {
+  const key = "unica-work:test-1:q-15";
+  const canvas = host.querySelector("canvas")!;
+  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));
+  const pen = (type: string, x: number) => act(async () => {
+    canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "pen", clientX: x, clientY: 80 }));
+  });
+  await pen("pointerdown", 80);
+  await pen("pointermove", 160);
+  expect(localStorage.getItem(key)).toBeNull();
+  vi.spyOn(window, "localStorage", "get").mockImplementationOnce(() => { throw new Error("blocked"); });
+  await pen("pointerup", 160);
+  expect(localStorage.getItem(key)).toBeNull();
+  await pen("pointerdown", 240);
+  await pen("pointerup", 240);
+  const saved = localStorage.getItem(key);
+  expect(decodeDraft(saved)?.strokes.map((s) => s.pts)).toEqual([[[0.1, 0.1], [0.2, 0.1]], [[0.3, 0.1]]]);
+
+  await pad("9");
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
+  await pressNext();
+  expect(alertShown()).toMatch(/Something went wrong/);
+  expect(localStorage.getItem(key)).toBe(saved);
+  await click('[aria-label="Undo"]');
+  expect(decodeDraft(localStorage.getItem(key))?.log.map((e) => e.kind)).toEqual(["stroke", "stroke", "undo"]);
+  await pressNext();
+  expect(onScreen()).toBe("Question text 16");
+  expect(localStorage.getItem(key)).toBeNull();
 });
 
 describe("a save that hangs", () => {

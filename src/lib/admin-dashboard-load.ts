@@ -14,12 +14,20 @@ export interface DashboardLoad {
   demo: boolean;
 }
 
-export async function loadDashboard(raw: Record<string, string | string[] | undefined>, { withTests, families, sendIds, progress: wantsProgress }: {
+type Query = Record<string, string | string[] | undefined>;
+interface DashboardOptions {
   withTests?: boolean;
   families?: (admin: AdminSession, query: Record<string, string>) => Promise<string[]>;
   sendIds?: string[];
   progress?: boolean;
-} = {}): Promise<DashboardLoad> {
+}
+
+export async function loadDashboard(raw: Query, options: DashboardOptions = {}): Promise<DashboardLoad> {
+  const { loadProgress, ...dashboard } = await loadDashboardData(raw, options);
+  return { ...dashboard, progress: await loadProgress() };
+}
+
+export async function loadDashboardData(raw: Query, { withTests, families, sendIds, progress: wantsProgress }: DashboardOptions = {}) {
   await connection();
   const query = Object.fromEntries(Object.entries(raw).flatMap(([k, v]) => (typeof v === "string" && v ? [[k, v]] : []))) as Record<string, string>;
   const demo = query.demo === "1" && process.env.NODE_ENV === "development";
@@ -27,11 +35,16 @@ export async function loadDashboard(raw: Record<string, string | string[] | unde
   const options = { withTests: withTests ?? (await showTestFamilies()) };
   if (demo) {
     const rows = demoRows(now);
-    return { who: "demo data", d: buildDashboard(rows, pickRange(query.range), now, options), progress: demoProgress(rows, now), query, demo };
+    return { who: "demo data", d: buildDashboard(rows, pickRange(query.range), now, options), loadProgress: async () => demoProgress(rows, now), query, demo };
   }
   const admin = await requireAdmin();
   const rows = families ? await familyDashboardRows(admin, await families(admin, query), { sendIds }) : await dashboardRows(admin);
   const d = buildDashboard(rows, pickRange(query.range), now, options);
-  const progress = wantsProgress || query.family ? await progressRows(admin, progressTestIds(d.families, PROGRESS_MAX)) : new Map();
-  return { who: admin.email, d, progress: progressSnapshot(progress, now), query, demo };
+  const loadProgress = async (visibleTests: ReadonlySet<string> = new Set()) => {
+    const all = wantsProgress || !!query.family;
+    const recent = all || visibleTests.size ? progressTestIds(d.families, PROGRESS_MAX) : [];
+    const wanted = all ? recent : recent.filter((id) => visibleTests.has(id));
+    return progressSnapshot(wanted.length ? await progressRows(admin, wanted) : new Map(), now);
+  };
+  return { who: admin.email, d, loadProgress, query, demo };
 }

@@ -3,6 +3,7 @@ import { WORK_TEXT_MAX } from "@/lib/test-api";
 import { recordStrokes, replayLength } from "@/lib/strokes";
 import {
   PALM_AFTER_PEN_MS,
+  createQuestionDraftEncoder,
   decodeDraft,
   encodeDraft,
   exportFrame,
@@ -108,6 +109,59 @@ describe("the part of the board the saved image shows", () => {
 });
 
 describe("the saved draft, for a resume of the same question (#72)", () => {
+  it("writes identical bytes for completed work through edits, undo, clear and reloads", () => {
+    const encode = createQuestionDraftEncoder();
+    const ink = stroke([[0.123456, -0.45678], [0.27, 1.02]]);
+    const eraser = stroke([[0.5, 0.5]], true);
+    const legacy = decodeDraft(encodeDraft({ strokes: [ink], text: "" }))!;
+    const drawn: BoardState = {
+      strokes: [...legacy.strokes, eraser], shownAt: 12.25, text: "",
+      log: [...legacy.log, { kind: "stroke", stroke: eraser, times: [39.125] }],
+    };
+    const typed = { ...drawn, text: '6 "dots" \n\\ 💡\ud800' };
+    const undone: BoardState = { ...typed, strokes: legacy.strokes, log: [...typed.log, { kind: "undo", at: 41 }] };
+    const cleared: BoardState = { ...undone, strokes: [], text: "", log: [...undone.log, { kind: "clear", at: 42.25 }] };
+    for (const origin of [0, 1_720_000_000_000.625, 0]) {
+      for (const board of [legacy, drawn, typed, undone, cleared]) {
+        const raw = encode(board, origin);
+        expect(raw).toBe(encodeDraft(board, origin));
+        const restored = decodeDraft(raw, origin + 5000)!;
+        expect(encode(restored, origin + 5000)).toBe(raw);
+      }
+    }
+  });
+
+  it("does not reread completed points and timings as the child types", () => {
+    const encode = createQuestionDraftEncoder();
+    const points: Stroke["pts"] = [[0.2, 0.3]];
+    let reads = 0;
+    const ink: Stroke = { erase: false, w: 3, get pts() { reads++; return points; } };
+    const board: BoardState = {
+      strokes: [ink], text: "",
+      log: [{ kind: "stroke", stroke: ink, get times() { reads++; return [50]; } }],
+    };
+    const typed = { ...board, text: "5" };
+    const expected = encodeDraft(typed);
+    encode(board);
+    reads = 0;
+    expect(encode(typed)).toBe(expected);
+    expect(reads).toBe(0);
+  });
+
+  it("keeps the general encoder and a new question independent of earlier saves", () => {
+    const ink = stroke([[0.1, 0.2]]);
+    const times = [20];
+    const board: BoardState = { strokes: [ink], text: "", log: [{ kind: "stroke", stroke: ink, times }] };
+    const first = encodeDraft(board);
+    expect(createQuestionDraftEncoder()(board)).toBe(first);
+    ink.pts[0][0] = 0.6;
+    times[0] = 30;
+    const next = encodeDraft(board);
+    expect(next).not.toBe(first);
+    expect(decodeDraft(next)).toMatchObject(board);
+    expect(createQuestionDraftEncoder()(board)).toBe(next);
+  });
+
   it("keeps the original drawing chronology and timing across a reload (#186)", () => {
     const first = stroke([[0.1, 0.1], [0.2, 0.2]]);
     const second = stroke([[0.4, 0.4]]);

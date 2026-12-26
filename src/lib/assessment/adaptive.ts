@@ -17,7 +17,7 @@ export const LEVEL_EVIDENCE_MINIMUM = 12;
 const SECOND_LOOK_MINIMUM = LEVEL_EVIDENCE_MINIMUM + BLOCK_SIZE;
 export { ADAPTIVE_QUESTION_LIMIT, UNKNOWN_RESPONSE, UNKNOWN_WAIT_MS } from "./constants";
 
-export const adaptiveQuestions = (a: AdaptiveTest): Question[] => a.blocks.flatMap(b => b.questions);
+export const adaptiveQuestions = (a: Pick<AdaptiveTest, "blocks">): Question[] => a.blocks.flatMap(b => b.questions);
 export function assessmentQuestionsOnly(a: AdaptiveTest): number {
   const last = a.blocks.at(-1);
   return adaptiveQuestions(a).length - (last?.purpose === "workbook-placement" ? last.questions.length : 0);

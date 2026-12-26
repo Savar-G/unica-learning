@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { AdminFrame } from "@/components/admin-frame";
 import { FamiliesBoard, FamiliesList, FamiliesToolbar, StageFilter } from "@/components/admin-families";
-import { buildBoard, familiesHref, familyMatches, needsByFamily, pickStageFilter } from "@/lib/admin-families-board";
-import { loadDashboard } from "@/lib/admin-dashboard-load";
+import { familiesHref, familyMatches, pickStageFilter, prepareBoard } from "@/lib/admin-families-board";
+import { loadDashboardData } from "@/lib/admin-dashboard-load";
 import { LIST_MAX } from "@/lib/admin-store";
 import { listOffset } from "@/lib/admin-view";
 import { pageMetadata } from "@/lib/metadata";
@@ -12,15 +12,16 @@ export const metadata = pageMetadata({ path: PATH, title: "Admin: families", des
 
 export default async function ParentsPage({ searchParams }: PageProps<"/admin/parents">) {
   const query = await searchParams;
-  const { who, d, progress } = await loadDashboard(query, { progress: true });
+  const { who, d, loadProgress } = await loadDashboardData(query);
   const view = query.view === "list" ? "list" : "board";
   const q = typeof query.q === "string" ? query.q.trim() : "";
   const found = d.families.filter((f) => familyMatches(f, q));
   const matches = found.filter((f) => !f.test).length;
-  const board = buildBoard(found, { needs: needsByFamily(d), progress, now: d.now });
+  const selection = prepareBoard(found, d, view === "list" ? 0 : undefined);
+  const board = selection.build(await loadProgress(selection.testIds));
 
   const stage = view === "list" ? pickStageFilter(query.stage) : null;
-  const listed = found.filter((f) => !stage || stage.stages.includes(f.stage)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const listed = view === "board" ? [] : found.filter((f) => !stage || stage.stages.includes(f.stage)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const offset = Math.min(listOffset(query, LIST_MAX), Math.max(0, Math.floor((listed.length - 1) / LIST_MAX) * LIST_MAX));
   const rows = listed.slice(offset, offset + LIST_MAX);
   const page = Math.floor(offset / LIST_MAX) + 1;

@@ -3,7 +3,7 @@ vi.mock("server-only", () => ({}));
 const ID = "00000000-0000-4000-8000-000000000001";
 const LEASE = "00000000-0000-4000-8000-000000000002";
 const f = vi.hoisted(() => ({
-  marked: true, photo: true, downloads: [] as string[], calibration: null as null | { state: string; lease_token: string; result: { parts: string[]; sheetCheck?: number } | null },
+  marked: true, photo: true, downloads: [] as string[], calibration: null as null | { state: string; lease_token: string; result: { parts: string[] | null; sheetCheck?: number | string } | null },
   run: 0, read: 0, signedOutDuringRead: false, active: true, sentAt: null as string | null,
   photoChild: null as string | null, plan: { open: true, reason: "open" } as { open: boolean; reason: string }, asked: [] as unknown[],
 }));
@@ -27,11 +27,16 @@ vi.mock("@/lib/scan-photo-server", () => ({
   scanSession: async () => {
     const row = () => (f.photo ? { id: ID, parent_id: "family", state: "saved", sent_at: f.sentAt, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86400000).toISOString() } : null);
     const one = (data: unknown) => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data }) }), maybeSingle: async () => ({ data }) }) });
+    const calibration = (columns: string) => {
+      expect(columns).toBe("state,lease_token,parts:result->parts,sheetCheck:result->sheetCheck");
+      const row = f.calibration;
+      return row && { state: row.state, lease_token: row.lease_token, parts: row.result?.parts ?? null, sheetCheck: row.result?.sheetCheck ?? null };
+    };
     return {
       parent: "family", active: async () => f.active,
       db: { from: () => ({ select: () => one(row()) }), auth: { getUser: async () => ({ data: { user: { id: "family" } } }) } },
       admin: {
-        from: (table: string) => ({ select: () => one(table === "scan_calibrations" ? f.calibration : table === "scan_photos" ? (f.photoChild ? { child_id: f.photoChild } : null) : { deletion_requested_at: null }) }),
+        from: (table: string) => ({ select: (columns: string) => one(table === "scan_calibrations" ? calibration(columns) : table === "scan_photos" ? (f.photoChild ? { child_id: f.photoChild } : null) : { deletion_requested_at: null }) }),
         storage: { from: () => ({ download: async (path: string) => { f.downloads.push(path); if (f.signedOutDuringRead) f.active = false; return { data: new Blob(["crop bytes"], { type: "image/jpeg" }) }; } }) },
       },
     };
@@ -113,6 +118,12 @@ describe("a crop's image route", () => {
     f.calibration = { state: "ready", lease_token: LEASE, result: { parts: ["straight", "crop-3"] } };
     expect((await part("crop-3")).status).toBe(404);
     f.calibration = { state: "ready", lease_token: LEASE, result: { parts: ["straight", "crop-3"], sheetCheck: 0 } };
+    expect((await part("straight")).status).toBe(404);
+    expect(f.downloads).toEqual([]);
+  });
+
+  it.each([null, { parts: null, sheetCheck: 2 }, { parts: ["straight"], sheetCheck: "2" }])("refuses missing parts or a nonnumeric check without reading Storage (%j)", async (result) => {
+    f.calibration = { state: "ready", lease_token: LEASE, result };
     expect((await part("straight")).status).toBe(404);
     expect(f.downloads).toEqual([]);
   });

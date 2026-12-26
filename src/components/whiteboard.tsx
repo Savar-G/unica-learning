@@ -91,10 +91,10 @@ export function loadDraft(key: string): BoardState | null {
   }
 }
 
-export function saveDraft(key: string, board: BoardState): void {
+export function saveDraft(key: string, board: BoardState, encode: (board: BoardState, timeOrigin: number) => string = encodeDraft): void {
   try {
     if (board.strokes.length === 0 && board.text === "" && board.log.length === 0) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, encodeDraft(board, performance.timeOrigin));
+    else window.localStorage.setItem(key, encode(board, performance.timeOrigin));
   } catch {
   }
 }

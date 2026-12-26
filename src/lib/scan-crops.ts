@@ -93,6 +93,8 @@ export interface ScanFrame {
   };
 }
 
+type ScanPreviewFrame = Pick<ScanFrame, "photo" | "book"> & { page: Pick<ScanFrame["page"], "printContract"> };
+
 export interface StoredScanCalibration {
   state: "running" | "ready" | "refused";
   token: string;
@@ -113,6 +115,7 @@ export interface ScanCropStore {
   begin(o: PhotoRef & { token: string }): Promise<BeginAnswer>;
   reopen(o: PhotoRef & { token: string; sheetCheck: number }): Promise<BeginAnswer>;
   releaseTimeout(o: PhotoRef & { token: string }): Promise<boolean>;
+  previewFrame(o: PhotoRef): Promise<ScanPreviewFrame | null>;
   frame(o: PhotoRef): Promise<ScanFrame | null>;
   calibration(o: PhotoRef): Promise<StoredScanCalibration | null>;
   photoBytes(o: PhotoRef): Promise<Uint8Array>;
@@ -188,12 +191,12 @@ async function sheetVerdict(store: ScanCropStore, ask: ReturnType<typeof sheetCh
 
 const encode = (r: Raster, quality: number) => sharp(Buffer.from(r.data), { raw: { width: r.width, height: r.height, channels: r.channels } }).jpeg({ quality }).toBuffer();
 
-export async function readScanPreview(store: ScanCropStore, ref: PhotoRef): Promise<ScanPreview> {
-  const [frame, stored] = await Promise.all([store.frame(ref), store.calibration(ref)]);
+export async function readScanPreview(store: Pick<ScanCropStore, "previewFrame" | "calibration">, ref: PhotoRef): Promise<ScanPreview> {
+  const [frame, stored] = await Promise.all([store.previewFrame(ref), store.calibration(ref)]);
   return previewOf(frame, stored);
 }
 
-function previewOf(frame: ScanFrame | null, stored: StoredScanCalibration | null): ScanPreview {
+function previewOf(frame: ScanPreviewFrame | null, stored: StoredScanCalibration | null): ScanPreview {
   if (!frame || !frame.photo.active) return { status: "unavailable", reason: "photo-ended" };
   const contract = printContractForPhoto(frame.book, frame.page, frame.photo);
   if (contract.status !== "available") return { status: "unavailable", reason: contract.reason };

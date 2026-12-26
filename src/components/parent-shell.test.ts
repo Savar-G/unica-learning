@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,9 +10,15 @@ vi.mock("next/navigation", () => ({
   usePathname: () => address.pathname,
   useSearchParams: () => new URLSearchParams(address.child ? { child: address.child } : {}),
 }));
-vi.mock("next/link", () => ({ default: ({ children, href, ...props }: { children: unknown; href: string }) => createElement("a", { ...props, href }, children as never) }));
+vi.mock("next/link", () => ({
+  default: ({ children, href, prefetch, ...props }: { children: ReactNode; href: string; prefetch?: boolean }) =>
+    createElement("a", { ...props, href, "data-prefetch": String(prefetch) }, children),
+}));
 
 import { ParentShell } from "@/components/parent-shell";
+import { ParentHome } from "@/components/parent-home";
+import { MayaNoticeCard } from "@/components/parent-home-rows";
+import { DeskButton } from "@/components/parent-desk-button";
 
 const kid = (id: string): ChildView => ({
   id, firstName: id, schoolGrade: 3, stage: "first_book_coming", opensOn: "overview", tabs: ["overview", "assessment", "account"], readOnly: false,
@@ -49,6 +55,29 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.restoreAllMocks();
+});
+
+it("waits for navigation before fetching account links in the shell and on Home", async () => {
+  address.pathname = "/account";
+  address.child = "asha";
+  const child: ChildView = { ...kid("asha"), tabs: ["overview", "workbooks", "scan_pages", "progress", "account"] };
+  const home = createElement(ParentHome, {
+    now: 0, zone: "America/Vancouver", parentName: null, pinSet: false, learning: { href: "/account/learning/asha" },
+    notices: createElement(MayaNoticeCard), desk: createElement(DeskButton, { child, pinSet: false }),
+    overview: {
+      child, resultPreparing: false, resultLate: false, onTheWay: 2, weekLine: null, scanPrompt: null,
+      week: [{ label: "Mon", state: "today" }],
+      workbook: { number: 1, doneDays: 0, totalDays: 10, today: { day: 1, label: "Today", title: null } },
+      skills: null, highlights: ["First day"], summaryMonth: null, masteredThisWeek: 0, next: null,
+    },
+  });
+  await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [child, kid("omar")], pinSet: false }, home)));
+  await openMore();
+  const links = [...host.querySelectorAll<HTMLAnchorElement>('a[href^="/account"]')];
+  expect(links.map(a => a.getAttribute("href"))).toEqual(expect.arrayContaining([
+    "/account?child=omar", "/account/workbooks/asha?day=1#day-1", "/account/scan", "/account/progress/asha", "/account/settings",
+  ]));
+  expect(links.filter(a => a.dataset.prefetch !== "false").map(a => a.getAttribute("href"))).toEqual([]);
 });
 
 describe("the frame keeps the child in view across pages", () => {

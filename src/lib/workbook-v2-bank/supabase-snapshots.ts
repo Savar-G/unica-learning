@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json } from "@/lib/database";
+import { readCountedPages } from "@/lib/supabase-counted-pages";
 import { isSameDecision, REQUEST_USED } from "./reviews";
 import type { BankStore, JsonObject, ReviewDecision, ReviewKind, ReviewResult, ReviewRow, SnapshotItemKind, SnapshotItemRow, SnapshotManifestEntry, SnapshotMeta, SnapshotScope, SnapshotWriteResult } from "./types";
 import { REVIEW_DECISIONS, REVIEW_KINDS, SNAPSHOT_ITEM_KINDS, SNAPSHOT_SCOPES } from "./types";
 
-type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readSnapshotsForLevels" | "readSnapshotBatch" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
+type SnapshotMethods = Pick<BankStore, "readReviews" | "addReview" | "readSnapshots" | "readPlacementLevels" | "readSnapshotsForLevels" | "readSnapshotBatch" | "readSnapshotMeta" | "readSnapshotItems" | "readSnapshotManifest" | "writeSnapshot">;
 type Page<T> = (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 type AllPages = <T>(what: string, page: Page<T>, signal?: AbortSignal) => Promise<T[]>;
 
@@ -106,6 +107,23 @@ export function supabaseSnapshotStore(db: SupabaseClient<Database>, allPages: Al
 
     readSnapshots: async (levelId) => (await allPages("snapshots", (from, to) => db.from("bank_snapshots")
       .select(SNAPSHOT_COLUMNS).eq("level_id", levelId).order("version").range(from, to))).map(metaOf),
+
+    async readPlacementLevels(names) {
+      const rows = await readCountedPages((from, to) => db.from("bank_levels")
+        .select(`id, display_name, position, status, snapshots:bank_snapshots(${SNAPSHOT_COLUMNS})`, { count: "exact" })
+        .neq("status", "retired").in("display_name", names)
+        .order("position").order("id").range(from, to)
+        .order("version", { referencedTable: "snapshots", ascending: false }).limit(1, { referencedTable: "snapshots" }))
+        .catch((error: Error) => { throw new Error(`bank read levels: ${error.message}`, { cause: error }); });
+      return rows.map(({ id, display_name, position, status, snapshots }) => {
+        if (!Array.isArray(snapshots) || snapshots.length > 1) throw new Error(`bank read snapshots: unexpected snapshots for ${id}`);
+        const [latest] = snapshots;
+        if (snapshots.length && (latest?.level_id !== id || !Number.isSafeInteger(latest.version) || latest.version < 1)) {
+          throw new Error(`bank read snapshots: invalid version for ${id}`);
+        }
+        return { level: { id, display_name, position, status }, snapshot: latest ? metaOf(latest) : null };
+      });
+    },
 
     async readSnapshotsForLevels(levelIds) {
       const rows: SnapshotMeta[] = [];

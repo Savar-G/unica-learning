@@ -17,7 +17,7 @@ vi.mock("@/components/account-child-details", () => ({
   ChildDetailsUnavailable: () => "Children unavailable",
 }));
 vi.mock("@/components/family-delete", () => ({ FamilyDelete: ({ child }: { child?: { name: string } }) => (child ? `Delete ${child.name}` : "Delete this family") }));
-vi.mock("@/components/account", () => ({ SignOut: () => null }));
+vi.mock("@/components/sign-out", () => ({ SignOut: () => null }));
 vi.mock("@/components/account-add-child", () => ({ AddChild: () => null }));
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => "p1",

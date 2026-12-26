@@ -2,7 +2,7 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountSignup, FinishAccount } from "@/components/account";
+import { AccountSignup, FinishAccount } from "@/components/account-signup";
 
 const { replace, sendCode, verifyCode } = vi.hoisted(() => ({ replace: vi.fn(), sendCode: vi.fn(), verifyCode: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, replace, push: () => undefined }) }));
@@ -126,6 +126,7 @@ it.each([false, true])("sends a verification code and reaches only confirmation 
   await choose("a-c-province", "BC");
   await submit();
   expect(sendCode).toHaveBeenCalledExactlyOnceWith({ email: "parent@example.invalid", options: { shouldCreateUser: true } });
+  expect(document.activeElement?.id).toBe("a-code");
   expect(fetched).not.toHaveBeenCalled();
 
   verifyCode.mockResolvedValueOnce({ error: { status: 403, code: "otp_expired" } }).mockResolvedValueOnce({ error: null });
@@ -140,6 +141,29 @@ it.each([false, true])("sends a verification code and reaches only confirmation 
   expect(fetched).toHaveBeenCalledTimes(1);
   expect(fetched.mock.calls[0][0]).toBe("/api/account/finish");
   expect(replace).toHaveBeenCalledExactlyOnceWith("/signup/thanks");
+});
+
+it("returns focus to a rejected password and retries without verifying the same address twice", async () => {
+  await show(createElement(AccountSignup, {}));
+  await type("a-name", "Test Parent");
+  await type("a-email", "parent@example.invalid");
+  await type("a-telephone", "604 555 0123");
+  await type("a-password", "synthetic-password");
+  await type("a-c-first", "Sam");
+  await choose("a-c-province", "BC");
+  await submit();
+  verifyCode.mockResolvedValueOnce({ error: null });
+  fetched.mockResolvedValueOnce(Response.json({ ok: false, error: "weak_password" }));
+  await type("a-code", "123456");
+  await submit();
+  expect(document.activeElement?.id).toBe("a-password");
+  expect(replace).not.toHaveBeenCalled();
+  await type("a-password", "replacement-password");
+  await submit();
+  expect(sendCode).toHaveBeenCalledOnce();
+  expect(verifyCode).toHaveBeenCalledOnce();
+  expect(fetched).toHaveBeenCalledTimes(2);
+  expect(replace).toHaveBeenCalledOnce();
 });
 
 it("takes a successful alternate account completion to the same confirmation", async () => {

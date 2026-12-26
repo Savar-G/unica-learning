@@ -401,7 +401,11 @@ export function replaySavedPlan(input: PlanInput, planHash: string): WorkbookPla
 
 export type NewEvidence = { ok: true; days: number[]; pages: number; items: number } | { ok: false; reason: "not-found" | "not-frozen" | "evidence-regressed" | "invalid-evidence" };
 
-export async function newEvidenceSince(store: NextBookSnapshotStore, snapshotId: string): Promise<NewEvidence> {
+export interface SnapshotEvidenceReader extends Pick<NextBookSnapshotStore, "evidence"> {
+  read(id: string): Promise<{ frozen: Pick<FrozenPayload, "ledger" | "held"> | null } | null>;
+}
+
+export async function newEvidenceSince(store: SnapshotEvidenceReader, snapshotId: string): Promise<NewEvidence> {
   const row = await store.read(snapshotId);
   if (!row) return { ok: false, reason: "not-found" };
   if (!row.frozen) return { ok: false, reason: "not-frozen" };

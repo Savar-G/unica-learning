@@ -35,6 +35,9 @@
 .prv-btn:focus-visible, .prv-dots button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .prv-note { margin: 18px 0 0; padding: 0 20px; font-size: 12.5px; color: var(--ink-3); }
 
+.prv-stage[data-offscreen] .prv-card,
+.prv-stage[data-offscreen] + .prv-ctl .prv-dots button::after { transition: none; }
+
 @media (max-width: 640px) {
   .prv-stage { --w: 268px; --step: 238px; height: 330px; }
   .prv-card.is-on blockquote { font-size: 17px; }

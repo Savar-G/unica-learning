@@ -22,6 +22,7 @@ import {
   toPublicQuestion,
   workProblem,
   type Answer,
+  type AssignedBlocks,
   type Attempt,
   type ChildProfile,
   type OpenSection,
@@ -29,6 +30,7 @@ import {
   type HelpAnswer,
   type Placement,
   type Province,
+  type QuestionSession,
   type Route,
   type Stage3Route,
   type Session,
@@ -52,9 +54,9 @@ export interface AttemptChild {
 
 export type StoredAttempt = Attempt & { childId: string; seed: number };
 
-export interface LoadedAttempt {
+export interface LoadedAttempt<A extends AssignedBlocks = AdaptiveTest> {
   attempt: Attempt;
-  test: StoredTest;
+  test: StoredTest<A>;
   answers: Submission[];
   break?: BreakResume;
   help?: HelpAnswer | null;
@@ -105,11 +107,14 @@ export interface AnswerTimeline {
   events: AnswerEvents | null;
 }
 
+type LoadAttempt<A extends AssignedBlocks> = (parent: string, id: string) => Promise<LoadedAttempt<A> | null>;
+
 export interface AttemptStore extends FactsStore, ShownStore, ContextStore {
   lockBlock(id: string, lock: { expected: number; adaptive: AdaptiveTest; answers: readonly Submission[]; resumeUntil: number }): Promise<"stored" | "changed" | "closed">;
   child(parent: string, childId: string): Promise<AttemptChild | null>;
   attempts(parent: string, childId?: string): Promise<StoredAttempt[]>;
-  load(parent: string, id: string): Promise<LoadedAttempt | null>;
+  load: LoadAttempt<AdaptiveTest>;
+  loadQuestions: LoadAttempt<AssignedBlocks>;
   expire(id: string, now: number): Promise<void>;
   openAnswerWindow(id: string, now: number, until: number): Promise<boolean>;
   recordAnswerTime(id: string, at: number): Promise<void>;
@@ -221,10 +226,10 @@ export async function withAnswers(store: AttemptStore, parent: string, childId?:
   return (await withReads(store, parent, childId)).attempts;
 }
 
-async function withReads(store: AttemptStore, parent: string, childId?: string): Promise<{ attempts: StoredAttempt[]; reads: Map<string, ReadTest> }> {
+async function withReads(store: AttemptStore, parent: string, childId?: string): Promise<{ attempts: StoredAttempt[]; reads: Map<string, QuestionRead> }> {
   const attempts = await store.attempts(parent, childId);
-  const results = await Promise.all(attempts.map((a) => (a.status === "in_progress" ? readTest(store, parent, a.id) : null)));
-  const reads = new Map<string, ReadTest>();
+  const results = await Promise.all(attempts.map((a) => (a.status === "in_progress" ? readTest(store.loadQuestions, parent, a.id) : null)));
+  const reads = new Map<string, QuestionRead>();
   const withAll = attempts.map((a, i) => {
     const read = results[i];
     if (!read) return a;
@@ -274,7 +279,7 @@ export async function retakeState(store: AttemptStore, parent: string, childId: 
 export type StepOutcome = { ok: true; step: TestStep; break?: BreakResume } | Refusal;
 
 export async function nextStep(store: AttemptStore, parent: string, id: string, now: number): Promise<StepOutcome> {
-  const open = await openTest(store, parent, id, now);
+  const open = await openTest(store, parent, id, now, store.loadQuestions);
   if (!open.ok) return open;
   const step = await sendStep(store, id, open);
   await shown(store, id, open.session, step, now);
@@ -296,7 +301,7 @@ export interface AnswerInput {
 }
 
 export async function answerQuestion(store: AttemptStore, parent: string, id: string, input: AnswerInput, now: number): Promise<StepOutcome> {
-  const open = await openTest(store, parent, id, now);
+  const open = await openTest(store, parent, id, now, store.loadQuestions);
   if (!open.ok) return open;
   const { attempt, session } = open;
   const q = nextQuestion(session);
@@ -376,12 +381,12 @@ export interface ChangeInput extends AnswerInput {
   workChanged: boolean;
 }
 
-function changeable(read: ReadTest): OpenSection | null {
+function changeable(read: QuestionRead): OpenSection | null {
   return takesAnswers(read) && read.session.stage3Route !== "none" && !read.session.adaptive?.complete ? openSection(read.session) : null;
 }
 
 export async function changeAnswer(store: AttemptStore, parent: string, id: string, input: ChangeInput, now: number): Promise<StepOutcome> {
-  const open = await openTest(store, parent, id, now);
+  const open = await openTest(store, parent, id, now, store.load);
   if (!open.ok) return open;
   const { attempt, session } = open;
   const section = changeable(open);
@@ -479,7 +484,7 @@ export type CheckSection = "stage1" | "stage2" | "stage3" | `block-${number}`;
 
 export async function doneChecking(store: AttemptStore, parent: string, id: string, section: CheckSection, now: number): Promise<StepOutcome> {
   for (let round = 0; round < ROUNDS; round++) {
-    const open = await openTest(store, parent, id, now);
+    const open = await openTest(store, parent, id, now, store.load);
     if (!open.ok) return open;
     const step = stepOf(open);
     if (open.session.adaptive) {
@@ -595,23 +600,25 @@ async function bestEffort(line: string, write: () => Promise<void>): Promise<voi
 }
 
 async function freshConflict(store: AttemptStore, parent: string, id: string, now: number): Promise<Refusal> {
-  const fresh = await openTest(store, parent, id, now);
+  const fresh = await openTest(store, parent, id, now, store.load);
   if (!fresh.ok) return fresh;
   const step = await sendStep(store, id, fresh);
   if (takesAnswers(fresh)) await shown(store, id, fresh.session, step, now);
   return { ok: false, error: "conflict", step };
 }
 
-interface ReadTest {
+type QuestionRead = ReadTest<AssignedBlocks>;
+
+interface ReadTest<A extends AssignedBlocks = AdaptiveTest> {
   ok: true;
   attempt: Attempt;
-  session: Session;
+  session: Session<A>;
   break?: BreakResume;
   help: HelpAnswer | null;
 }
 
-async function openTest(store: AttemptStore, parent: string, id: string, now: number): Promise<ReadTest | Refusal> {
-  const read = await readTest(store, parent, id);
+async function openTest<A extends AssignedBlocks>(store: AttemptStore, parent: string, id: string, now: number, load: LoadAttempt<A>): Promise<ReadTest<A> | Refusal> {
+  const read = await readTest(load, parent, id);
   if (!read.ok || attemptState(read.attempt, now) !== "expired") return read;
   if (nextStatus(ATTEMPT_MOVES, read.attempt.status, "expire")) {
     try {
@@ -623,15 +630,15 @@ async function openTest(store: AttemptStore, parent: string, id: string, now: nu
   return { ok: false, error: "expired" };
 }
 
-async function readTest(store: AttemptStore, parent: string, id: string): Promise<ReadTest | Refusal> {
-  let loaded: LoadedAttempt | null;
+async function readTest<A extends AssignedBlocks>(load: LoadAttempt<A>, parent: string, id: string): Promise<ReadTest<A> | Refusal> {
+  let loaded: LoadedAttempt<A> | null;
   try {
-    loaded = await store.load(parent, id);
+    loaded = await load(parent, id);
   } catch (e) {
     return storeFailed(e);
   }
   if (!loaded) return { ok: false, error: "not_found" };
-  let session: Session;
+  let session: Session<A>;
   try {
     session = restoreSession(loaded.test, loaded.answers, loaded.route ?? null, loaded.stage3Route ?? null);
   } catch (e) {
@@ -794,7 +801,7 @@ export async function finishTest(store: AttemptStore, parent: string, id: string
 }
 
 async function finishOnce(store: AttemptStore, parent: string, id: string, help: HelpInput, now: number): Promise<FinishOutcome | "changed"> {
-  const open = await openTest(store, parent, id, now);
+  const open = await openTest(store, parent, id, now, store.load);
   if (!open.ok) return open;
   const { attempt, session } = open;
   if (attempt.status === "completed") return { ok: true, id: attempt.id, finished: "already", completedAt: attempt.completedAt };
@@ -824,7 +831,7 @@ export interface ShownStore {
   shownAt(id: string, position: number): Promise<QuestionShown | null>;
 }
 
-async function served(store: AttemptStore, id: string, session: Session, now: number): Promise<void> {
+async function served(store: AttemptStore, id: string, session: QuestionSession, now: number): Promise<void> {
   const step = testStep(session);
   if (step.status !== "question") return;
   if (breakDue(step)) {
@@ -859,7 +866,7 @@ export type ContextOutcome = { ok: true } | ContextRefusal;
 const BREAK_MAX_MS = 24 * 60 * 60_000;
 
 export async function recordBreak(store: AttemptStore, parent: string, id: string, record: BreakRecord, now: number): Promise<ContextOutcome> {
-  const read = await readTest(store, parent, id);
+  const read = await readTest(store.load, parent, id);
   if (!read.ok) return contextRefusal(read);
   const step = testStep(read.session);
   const pastBreak = step.status === "complete" || (step.status === "check" && step.section !== "stage1") || (step.status === "question" && step.number > step.breakAfter);
@@ -879,7 +886,7 @@ export async function recordBreak(store: AttemptStore, parent: string, id: strin
 }
 
 export async function recordDevice(store: AttemptStore, parent: string, id: string, device: TestDevice): Promise<ContextOutcome> {
-  const read = await readTest(store, parent, id);
+  const read = await readTest(store.load, parent, id);
   if (!read.ok) return contextRefusal(read);
   if (read.attempt.status !== "in_progress") return { ok: false, error: "conflict" };
   try {
@@ -895,9 +902,9 @@ function contextRefusal(refusal: Refusal): ContextRefusal {
   return refusal.error === "store_failed" ? refusal : { ok: false, error: "store_failed" };
 }
 
-const takesAnswers = ({ attempt }: ReadTest): boolean => attempt.status === "in_progress";
+const takesAnswers = ({ attempt }: QuestionRead): boolean => attempt.status === "in_progress";
 
-function stepOf(read: ReadTest): TestStep {
+function stepOf(read: QuestionRead): TestStep {
   const main = testStep(read.session);
   const section = changeable(read);
   const step: TestStep = main.status === "complete" && !read.session.adaptive && section && section.name !== "stage1"
@@ -909,9 +916,9 @@ function stepOf(read: ReadTest): TestStep {
   return { ...step, answered: answered.map((a) => ({ number: a.position + 1, question: toPublicQuestion(a.question), response: a.answer.response })) };
 }
 
-const sendStep = async (store: AttemptStore, id: string, read: ReadTest): Promise<TestStep> => withWork(store, id, read, stepOf(read));
+const sendStep = async (store: AttemptStore, id: string, read: QuestionRead): Promise<TestStep> => withWork(store, id, read, stepOf(read));
 
-async function withWork(store: AttemptStore, id: string, read: ReadTest, step: TestStep): Promise<TestStep> {
+async function withWork(store: AttemptStore, id: string, read: QuestionRead, step: TestStep): Promise<TestStep> {
   if (step.status === "complete" || !step.answered?.length) return step;
   const places = new Map((changeable(read)?.answered ?? []).map((a) => [a.question.id, a.position]));
   let rows: AnswerWorkRow[];
@@ -949,6 +956,6 @@ async function carryOn(store: AttemptStore, id: string, read: ReadTest, now: num
   return { ok: true, step };
 }
 
-async function shown(store: AttemptStore, id: string, session: Session, step: TestStep, now: number): Promise<void> {
+async function shown(store: AttemptStore, id: string, session: QuestionSession, step: TestStep, now: number): Promise<void> {
   if (step.status === "question") await served(store, id, session, now);
 }

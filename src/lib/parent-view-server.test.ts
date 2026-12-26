@@ -227,6 +227,37 @@ describe("the Supabase reader of the Overview (#560)", () => {
   }
   const select = (requests: URL[], table: string) => requests.find((u) => u.pathname.endsWith(`/${table}`))!.searchParams;
 
+  describe("the working level for Progress", () => {
+    const test = { id: TEST, childId: CHILD };
+    it("checks the completed assessment with the admin client and reads only the level through the parent's session", async () => {
+      const r = overviewReader({ reports: [{ level: { working: 0 } }] });
+      expect(await r.reader.workingLevel(test)).toBe(0);
+      expect(r.admin).toHaveLength(1);
+      expect(Object.fromEntries(select(r.admin, "assessments"))).toEqual({
+        select: "id", id: `eq.${TEST}`, parent_id: `eq.${PARENT}`, child_id: `eq.${CHILD}`, status: "eq.completed",
+      });
+      expect(r.session).toHaveLength(1);
+      expect(Object.fromEntries(select(r.session, "reports"))).toEqual({
+        select: "level:model->level", assessment_id: `eq.${TEST}`, child_id: `eq.${CHILD}`,
+      });
+    });
+    it("returns no level for an unowned assessment or a report the session cannot see", async () => {
+      expect(await overviewReader({ assessments: [], reports: [{ level: { working: 3 } }] }).reader.workingLevel(test)).toBeNull();
+      expect(await overviewReader({ reports: [] }).reader.workingLevel(test)).toBeNull();
+    });
+    it.each([null, undefined, "3", 2.5, -1, 13])("does not use %s as a working level", async (working) => {
+      expect(await overviewReader({ reports: [{ level: { working } }] }).reader.workingLevel(test)).toBeNull();
+    });
+    it("still fails when a visible report is missing its level object", async () => {
+      await expect(overviewReader({ reports: [{ level: null }] }).reader.workingLevel(test)).rejects.toThrow("missing level");
+    });
+    it("propagates read errors instead of treating the level as absent", async () => {
+      await expect(parentViewReader(client([]), PARENT, null, {}).workingLevel(test)).rejects.toThrow("no secret key");
+      await expect(reader("assessments").reader.workingLevel(test)).rejects.toThrow("assessment read: boom");
+      await expect(reader("reports").reader.workingLevel(test)).rejects.toThrow("report read: boom");
+    });
+  });
+
   it("replays the stored test with the assessment core and keeps the stored report's level", async () => {
     const session = take();
     const r = overviewReader(scored(session));
@@ -423,21 +454,21 @@ describe("the Supabase reader of the Overview (#560)", () => {
     expect(select(r.session, "workbook_questions").get("workbook_id")).toBe(`eq.${WORKBOOK}`);
     expect(r.admin.filter((u) => u.pathname.endsWith("/workbook_questions"))).toEqual([]);
   });
-  function printedPlanRows(): Record<string, unknown> {
+  function printedPlanRows(revision = 1): Record<string, unknown> {
     const data = scheduleFixture(CHILD, PARENT, WORKBOOK);
     const book = data.books[0], source = data.revisions[0].source;
     return {
       workbooks: [{ ...(ROWS.workbooks as object[])[0], parent_id: PARENT, status: "shipped", printed_revision: book.printedRevision,
         pdf_path: book.pdfPath, pdf_sha256: book.pdfSha256, print_manifest: book.manifest }],
       workbook_audit: [{ parent_id: PARENT, child_id: CHILD, draft_id: WORKBOOK, workbook_id: WORKBOOK,
-        detail: { revision: 1, number: 1, printedRevision: book.printedRevision } }],
-      workbook_drafts: [{ parent_id: PARENT, child_id: CHILD, number: 1, schema_version: 2, draft: source.draft }],
-      workbook_draft_revisions: { content: source.draft, rendering: source.rendering },
+        detail: { revision, number: 1, printedRevision: book.printedRevision } }],
+      workbook_drafts: [{ parent_id: PARENT, child_id: CHILD, number: 1, schema_version: 2, draft: revision === 1 ? source.draft : undefined }],
+      workbook_draft_revisions: { content: revision === 1 ? null : source.draft, rendering: source.rendering },
       workbook_pages: data.pages.map(({ page }) => ({ id: page.id, page_number: page.number, qr_token: page.qrToken, print_contract: page.contract,
         day_label: source.draft.pages.find(p => p.number === page.number)!.dayLabel,
         workbook_questions: page.questions.map(q => {
           const box = q.box as { x: number; y: number; width: number; height: number };
-          return { question_number: q.number, package: q.package, box_x: box.x, box_y: box.y,
+          return { question_number: q.number, package_id: q.package.id, box_x: box.x, box_y: box.y,
             box_width: box.width, box_height: box.height, regions: q.regions, teaching: q.teaching };
         }) })),
       workbook_questions: [{ page_id: data.pages[2].page.id, standard: "3.1" }],
@@ -450,8 +481,8 @@ describe("the Supabase reader of the Overview (#560)", () => {
     expect(tables(r.session)).toContain("rpc/my_family_deletion_state");
     expect(select(r.admin, "workbooks").get("child_id")).toBe(`eq.${CHILD}`);
   });
-  it("returns the frozen plan's topics with ownership filters and no scan receipts or marking reads", async () => {
-    const r = overviewReader(printedPlanRows());
+  it.each([1, 2])("returns revision %i topics with ownership filters and no scan receipts or marking reads", async revision => {
+    const r = overviewReader(printedPlanRows(revision));
     expect(await r.reader.planTopics(CHILD, WORKBOOK)).toEqual([
       { day: 2, topic: "Second printed row first" }, { day: 1, topic: "Addition" },
     ]);
@@ -462,10 +493,14 @@ describe("the Supabase reader of the Overview (#560)", () => {
     }
     for (const table of ["workbooks", "workbook_audit", "workbook_drafts"]) expect(select(r.admin, table).get("child_id")).toBe(`eq.${CHILD}`);
     expect(select(r.admin, "workbook_draft_revisions").get("draft_id")).toBe(`eq.${WORKBOOK}`);
-    expect(select(r.admin, "workbook_draft_revisions").get("revision")).toBe("eq.1");
+    expect(select(r.admin, "workbook_draft_revisions").get("revision")).toBe(`eq.${revision}`);
+    expect(select(r.admin, "workbook_drafts").get("select")).toBe(revision === 1
+      ? "parent_id,child_id,number,draft,schema_version" : "parent_id,child_id,number,schema_version");
+    expect(select(r.admin, "workbook_pages").get("workbook_questions.parent_id")).toBe(`eq.${PARENT}`);
+    expect(select(r.admin, "workbook_pages").get("select")).toBe("id,page_number,qr_token,print_contract,workbook_questions(question_number,package_id:package->id,box_x,box_y,box_width,box_height,regions,teaching)");
     expect(r.signals).toHaveLength(8);
     expect(new Set(r.signals).size).toBe(1);
-    expect((await readOverview(overviewReader(printedPlanRows()).reader, CHILD, NOW))?.workbook?.today?.title).toBe("Second printed row first");
+    expect((await readOverview(overviewReader(printedPlanRows(revision)).reader, CHILD, NOW))?.workbook?.today?.title).toBe("Second printed row first");
   });
   it.each(["rpc/my_family_deletion_state", "workbook_draft_revisions"])("omits the printed title after the 1.5 second deadline on %s", async slow => {
     const timeout = vi.spyOn(AbortSignal, "timeout");

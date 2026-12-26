@@ -19,7 +19,8 @@ import { isReminderKind } from "@/lib/reminders";
 import { startPath } from "@/lib/sign-in-link";
 import { goalsPath } from "@/lib/child-goals";
 import { childNeedsGoals } from "@/lib/child-goals-server";
-import { StartTest, TrackOnce } from "@/components/account";
+import { StartTest } from "@/components/start-test";
+import { TrackOnce } from "@/components/track-once";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({

@@ -416,7 +416,6 @@ export function ChatBoard({ chat, still, carry, restore, onBoard }: {
   restore?: InkEvent[] | "loading" | null;
   onBoard?: (history: BoardHistory) => void;
 }) {
-  const restored = useMemo(() => (Array.isArray(restore) && restore.length > 0 ? historyFromLog(restore, chat.batches) : null), [restore, chat.batches]);
   if (restore === "loading") {
     return <section className="desk-board" id="chat-board" aria-labelledby="desk-board-title" aria-busy="true">
       <header><h2 id="desk-board-title">Our board</h2></header>
@@ -429,7 +428,7 @@ export function ChatBoard({ chat, still, carry, restore, onBoard }: {
     at={{ book: "chat", page: 0, question: null }}
     chat={{ id: chat.id, batches: chat.batches, carry }}
     onChange={onBoard}
-    restore={restored}
+    restore={restore?.length ? () => historyFromLog(restore, chat.batches) : undefined}
     still={still}
     label="Maya's drawing for your question"
     caption="Follow each step. Then write on your paper."

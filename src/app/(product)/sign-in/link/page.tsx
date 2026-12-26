@@ -2,7 +2,8 @@ import Link from "next/link";
 import { pageMetadata } from "@/lib/metadata";
 import { canResend, hashToken, linkState, type LinkState } from "@/lib/sign-in-link";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
-import { ResendLink, TrackOnce } from "@/components/account";
+import { ResendLink } from "@/components/account";
+import { TrackOnce } from "@/components/track-once";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Room as LkRoom } from "livekit-client";
+import { useMicMeter } from "@/components/mic-meter";
 import { createBoardReceiver, type BoardSnapshot } from "@/lib/board-protocol";
 import { BOARD_RPC, boardRpcHandler } from "@/lib/board-rpc";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
@@ -55,13 +56,20 @@ export function micError(e: unknown): MicState {
 
 export function useMicCheck() {
   const [state, setState] = useState<MicState>("idle");
-  const [level, setLevel] = useState(0);
+  const { attach, setLevel } = useMicMeter();
   const stop = useRef<(() => void) | null>(null);
   const generation = useRef(0);
 
-  const check = useCallback(async () => {
+  const release = useCallback(() => {
+    generation.current++;
     stop.current?.();
-    const mine = ++generation.current;
+    stop.current = null;
+  }, []);
+  useEffect(() => release, [release]);
+
+  const check = useCallback(async () => {
+    release();
+    const mine = generation.current;
     if (!navigator.mediaDevices?.getUserMedia) return setState("failed");
     setState("asking");
     try {
@@ -94,15 +102,9 @@ export function useMicCheck() {
     } catch (e) {
       if (mine === generation.current) setState(micError(e));
     }
-  }, []);
+  }, [release, setLevel]);
 
-  const release = useCallback(() => {
-    generation.current++;
-    stop.current?.();
-    stop.current = null;
-  }, []);
-  useEffect(() => release, [release]);
-  return { state, level, check, release };
+  return { state, meter: attach, check, release };
 }
 
 export interface MayaVoiceRoomOptions {

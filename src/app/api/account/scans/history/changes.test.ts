@@ -6,7 +6,7 @@ import type { HistoryPage } from "@/lib/scan-history";
 vi.mock("server-only", () => ({}));
 const fake = vi.hoisted(() => ({ released: true, active: true, signedIn: true, db: null as unknown }));
 vi.mock("@/lib/scan-photo-server", () => ({ scanSession: async () => { if (!fake.signedIn) throw Error("signed_out"); return { admin: fake.db, parent: "owner", active: async () => fake.active }; }, scanJson: (data: unknown, status = 200) => Response.json(data, { status }) }));
-vi.mock("@/lib/scan-marking-server", () => ({ markingAccess: async () => fake.released }));
+vi.mock("@/lib/scan-marking-access", () => ({ markingAccess: async () => fake.released }));
 import { GET } from "./route";
 
 const uuid = (kind: number, n: number) => `${String(kind).padStart(8, "0")}-4444-4444-8444-${String(n).padStart(12, "0")}`;

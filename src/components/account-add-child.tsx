@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ChildFields, Submit, errorText, post } from "@/components/account";
+import { Submit, errorText, post } from "@/components/account";
+import { ChildFields } from "@/components/account-child-fields";
 import { RegionFields, regionChoice, regionFieldToFix, regionHint, type RegionChoice } from "@/components/child-region-fields";
 import { FormLock, useFormSave } from "@/components/form-save";
 import type { AccountError, ChildInput } from "@/lib/account";

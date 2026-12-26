@@ -1,7 +1,7 @@
 import { inkLog, type InkEvent } from "@/lib/board-history";
 import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallConnection, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
 import { withWords } from "@/lib/maya-call-keep";
-import type { SweepCallSource, SweepCursor, SweepKind, SweepPlace } from "@/lib/maya-call-sweep";
+import { liveSweepCall, unfinished, type SweepCallSource, type SweepCursor, type SweepKind, type SweepPlace } from "@/lib/maya-call-sweep";
 
 interface MemoryCallStore extends CallStore, SweepCallSource {
   rows(): CallRecord[];
@@ -111,15 +111,15 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
         .filter((r) => r.status === "live" && Date.parse(r.createdAt) <= Date.parse(createdBefore) && afterCursor(r.createdAt, r.id, after))
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
         .slice(0, limit)
-        .map(copy);
+        .map(liveSweepCall);
     },
     async unfinishedCalls(endedFrom, writtenBefore, after, limit) {
       return [...rows.values()]
-        .filter((r) => r.status === "ended" && r.endedAt !== null && (r.live !== null || r.notePending !== null || (r.learningEventId !== null && r.profileRebuiltAt === null)))
+        .filter((r) => r.endedAt !== null && unfinished(r))
         .filter((r) => Date.parse(r.endedAt!) >= Date.parse(endedFrom) && (written.get(r.id) ?? 0) <= Date.parse(writtenBefore) && afterCursor(r.endedAt!, r.id, after))
         .sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!) || a.id.localeCompare(b.id))
         .slice(0, limit)
-        .map(copy);
+        .map(({ id, revision, status, createdAt, endedAt }) => ({ id, revision, status, createdAt, endedAt }));
     },
     async flaggedCalls(writtenFrom, after, limit) {
       return [...rows.values()]

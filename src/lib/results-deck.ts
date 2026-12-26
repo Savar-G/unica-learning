@@ -66,12 +66,6 @@ export interface BookOneRun {
   assessmentId: string | null;
 }
 
-export function frameAssessmentId(frame: unknown): string | null {
-  const id = (frame as { planning?: { placement?: { profile?: { assessment?: { assessmentId?: unknown } | null } | null } } } | null)
-    ?.planning?.placement?.profile?.assessment?.assessmentId;
-  return typeof id === "string" ? id : null;
-}
-
 export function bookOneDraft(runs: BookOneRun[], assessmentId: string): string | null {
   return runs.find((r) => r.draftNumber === 1 && r.assessmentId === assessmentId)?.draftId ?? null;
 }

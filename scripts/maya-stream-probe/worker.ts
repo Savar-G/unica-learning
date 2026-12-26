@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mayaCalls, type CallResult, type CallSeams, type CallStore } from "@/lib/maya-call";
 import { mayaCallStore } from "@/lib/maya-call-store";
-import { sweepAbandonedCalls, sweepSeams, type SweepCallSource } from "@/lib/maya-call-sweep";
+import { liveSweepCall, sweepAbandonedCalls, sweepSeams, type SweepCallSource } from "@/lib/maya-call-sweep";
 import { memoryWordingHistoryStore } from "@/lib/maya";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
@@ -143,7 +143,7 @@ async function work(config: Config) {
     now += mode.endsWith("sweep") ? 20 * 60_000 : 121_000;
     if (mode.endsWith("sweep")) {
       const source: SweepCallSource = {
-        async liveCalls(_before, after) { const row = await load(); return !after && row?.status === "live" ? [row] : []; },
+        async liveCalls(_before, after) { const row = await load(); return !after && row?.status === "live" ? [liveSweepCall(row)] : []; },
         async unfinishedCalls() { return []; }, async flaggedCalls() { return []; }, readPlace: async () => null, writePlace: async () => {},
       };
       const swept = await sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(seams)), source, clock: () => now, timeLimitMs: 10_000 });

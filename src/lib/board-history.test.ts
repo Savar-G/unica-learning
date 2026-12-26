@@ -1,10 +1,11 @@
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { boardPaths, boardView, childInk, type Batch } from "@/lib/board";
 import {
   BOARD_DRAFT_ROOT,
   HARD_MAX_DRAFTS,
   MAX_DRAFTS,
+  MAX_EVENTS,
   OPEN_ROOT,
   RECENT_MS,
   boardDraftKey,
@@ -183,6 +184,46 @@ describe("the child's ink", () => {
     expect(childInk(boardScene(h))).toHaveLength(1);
   });
 
+  it("appends page-one ink without rereading old coordinates, up to the history limit", () => {
+    const h = historyFromRecording({
+      v: 1, width: 800, height: 600,
+      events: Array.from({ length: MAX_EVENTS - 2 }, (_, i) => ({ kind: "stroke", ...stroke(0.1, 0.3, i * 30) })),
+    });
+    const first = h.events.find((e) => e.kind === "stroke");
+    if (!first) throw new Error("Missing recorded stroke");
+    const readX = vi.fn(() => 0.1);
+    Object.defineProperty(first.pts[0], 0, { get: readX });
+
+    const full = ok(drawStroke(h, stroke(0.2, 0.4, 100)));
+    expect(readX).not.toHaveBeenCalled();
+    expect(childStrokes(full).at(-1)?.pts[0][2]).toBe(historyLength(h));
+    expect(drawStroke(full, stroke(0.2, 0.5, 200))).toMatchObject({ ok: false, code: "full" });
+  });
+
+  it("checks the actual pages and seeks between them through an erasure and undo", () => {
+    const written = ok(mayaWrites(createHistory(), {
+      ...QUESTION,
+      commands: [...QUESTION.commands, { op: "division", id: "div", dividend: "987654", divisor: "3", place: { below: "question" } }],
+    }, 0));
+    let h = ok(mayaFinished(written, 0));
+    const t = historyLength(h);
+    expect(boardView(boardScene(h)).page).toBe(2);
+    expect(drawStroke(h, stroke(0.1, 0.3, t, { page: 3 }))).toMatchObject({ ok: false, code: "invalid_stroke" });
+    h = ok(drawStroke(h, stroke(0.1, 0.3, t + 100, { page: 2 })));
+    h = ok(drawStroke(h, stroke(0.2, 0.4, t + 200)));
+    h = ok(drawStroke(h, stroke(0.2, 0.4, t + 300, { erase: true })));
+    const replay = replayOf(ok(undo(h, t + 400)));
+    expect(replayFrame(replay, t + 350)).toMatchObject({ page: 1, child: [{ erase: false }, { erase: true }] });
+    expect(replayFrame(replay, t + 150)).toMatchObject({ page: 2, child: [{ page: 2 }] });
+    expect(replayFrame(replay, t + 400)).toMatchObject({ page: 1, child: [{ erase: false }] });
+  });
+
+  it("rejects a numeric string as the board width even on page one", () => {
+    const malformed = stroke(0.1, 0.3, 2100);
+    Object.assign(malformed, { boardWidth: "800" });
+    expect(drawStroke(withPen(), malformed)).toMatchObject({ ok: false, code: "invalid_stroke" });
+  });
+
   it("puts point times on the board's clock: never before the last event, never backwards", () => {
     const h = ok(drawStroke(withPen(), { ...stroke(0.1, 0.3, 0), pts: [[0.1, 0.3, 2100], [0.11, 0.31, 2050], [0.12, 0.32, 2150.6]] }));
     expect(childStrokes(h)[0].pts.map(([, , t]) => t)).toEqual([2100, 2100, 2151]);
@@ -235,6 +276,88 @@ describe("the draft: a reload restores the board", () => {
 
 describe("the save's safety net: it writes only over what this tab last loaded or saved", () => {
   const key = boardDraftKey("book-1", 3, 7);
+
+  function savedLine() {
+    const store = createMemoryDraftStore();
+    const initial = withPen();
+    const base = ok(drawStroke(initial, stroke(0.1, 0.3, 2100)));
+    expect(saveDraft(store, key, initial, null, 1000).status).toBe("saved");
+    expect(saveDraft(store, key, base, initial, 1100).status).toBe("saved");
+    return { store, base, next: ok(drawStroke(base, stroke(0.2, 0.3, 2200))) };
+  }
+
+  it("saves consecutive lines without parsing the entire unchanged draft again", () => {
+    const { store, base, next } = savedLine();
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      const result = saveDraft(store, key, next, base, 1200.6);
+      expect(result.status === "saved" && result.history).toBe(next);
+      expect(parse).not.toHaveBeenCalledWith(encodeHistory(base));
+      expect(store.read(key)).toBe(`1201@${encodeHistory(next)}`);
+    } finally {
+      parse.mockRestore();
+    }
+    expect(loadDraft(store, key)).toEqual(next);
+  });
+
+  it("reloads the stored copy if an earlier point was edited in place", () => {
+    const { store, base, next } = savedLine();
+    const saved = structuredClone(base);
+    childStrokes(base)[0].pts[1][0] = 0.9;
+    expect(saveDraft(store, key, next, base, 1200)).toEqual({ status: "reload", history: saved });
+    expect(store.read(key)).toBe(`1100@${encodeHistory(saved)}`);
+  });
+
+  it("keeps an edit to the outgoing history even when the previous save still matches", () => {
+    const { store, base, next } = savedLine();
+    const edited = structuredClone(next);
+    childStrokes(edited)[0].pts[1][0] = 0.9;
+    expect(saveDraft(store, key, edited, base, 1200).status).toBe("saved");
+    expect(store.read(key)).toBe(`1200@${encodeHistory(edited)}`);
+  });
+
+  it("reloads a different tab's work even with the same revision and timestamp", () => {
+    const { store, base, next } = savedLine();
+    const other = structuredClone(base);
+    childStrokes(other)[0].pts[1][0] = 0.8;
+    store.write(key, `1100@${encodeHistory(other)}`);
+    expect(saveDraft(store, key, next, base, 1200)).toEqual({ status: "reload", history: other });
+    expect(loadDraft(store, key)).toEqual(other);
+  });
+
+  it.each(["early", "backwards", "missing page", "zero width"])("treats a saved invalid line as unreadable on the next save (%s)", (problem) => {
+    const { store, base, next } = savedLine();
+    const line = next.events.at(-1);
+    if (line?.kind !== "stroke") throw Error("expected a stroke");
+    if (problem === "early") line.pts[0][2] = 2119;
+    if (problem === "backwards") line.pts[1][2] = 2199;
+    if (problem === "missing page") line.page = 2;
+    if (problem === "zero width") line.w = 0;
+    expect(saveDraft(store, key, next, base, 1200).status).toBe("saved");
+    expect(loadDraft(store, key)).toBeNull();
+    line.w = 4;
+    expect(saveDraft(store, key, base, next, 1300)).toEqual({ status: "saved", history: base });
+    expect(loadDraft(store, key)).toEqual(base);
+  });
+
+  it("compares the decoded draft after an extra field was written with a line", () => {
+    const { store, base, next } = savedLine();
+    const clean = structuredClone(next);
+    Object.assign(next.events.at(-1)!, { extra: true });
+    expect(saveDraft(store, key, next, base, 1200).status).toBe("saved");
+    expect(saveDraft(store, key, base, next, 1300)).toEqual({ status: "reload", history: clean });
+  });
+
+  it("still checks for a quota failure and reads back any replacement made during a write", () => {
+    const { store, base, next } = savedLine();
+    const write = store.write;
+    store.write = () => false;
+    expect(saveDraft(store, key, next, base, 1200)).toEqual({ status: "failed" });
+    expect(loadDraft(store, key)).toEqual(base);
+    const other = withPen();
+    store.write = () => write(key, `1201@${encodeHistory(other)}`);
+    expect(saveDraft(store, key, next, base, 1200)).toEqual({ status: "reload", history: other });
+  });
 
   it("writes nothing over a board it did not load, and returns the stored board to show", () => {
     const store = createMemoryDraftStore();
@@ -318,6 +441,42 @@ describe("copies of a board", () => {
 });
 
 describe("ink kept by a tab that lost the board (R370-5-1)", () => {
+  it("recovers page-one lines and erasures in order without reading old coordinates", () => {
+    const h = ok(drawStroke(withPen(), stroke(0.1, 0.3, 2100)));
+    const readX = vi.fn(() => 0.1);
+    Object.defineProperty(childStrokes(h)[0].pts[0], 0, { get: readX });
+    const line = stroke(0.4, 0.3, 100);
+    const bad = keptStroke(stroke(0.5, 0.3, 150));
+    Object.assign(bad.stroke, { boardWidth: "800" });
+    const erase = stroke(0.4, 0.3, 200, { erase: true });
+
+    const { history, refused } = restoreKept(h, [keptStroke(line), bad, keptStroke(erase)], 0);
+    expect(readX).not.toHaveBeenCalled();
+    expect(refused).toEqual([bad]);
+    expect(encodeHistory(history)).toBe(encodeHistory({
+      v: 1, revision: h.revision + 2,
+      events: [...h.events, { kind: "recovered", t: 2120, ...line }, { kind: "recovered", t: 2120, ...erase }],
+    }));
+  });
+
+  it("checks later pages against the original board with a single replay", () => {
+    const written = ok(mayaWrites(createHistory(), {
+      ...QUESTION,
+      commands: [...QUESTION.commands, { op: "division", id: "div", dividend: "987654", divisor: "3", place: { below: "question" } }],
+    }, 0));
+    const h = ok(drawStroke(ok(takePen(written, 10)), stroke(0.1, 0.3, 20)));
+    const readX = vi.fn(() => 0.1);
+    Object.defineProperty(childStrokes(h)[0].pts[0], 0, { get: readX });
+    const line = keptStroke(stroke(0.4, 0.3, 100, { page: 2 }));
+    const missing = keptStroke(stroke(0.5, 0.3, 150, { page: 3 }));
+    const erase = keptStroke(stroke(0.4, 0.3, 200, { page: 2, erase: true }));
+
+    const { history, refused } = restoreKept(h, [line, missing, erase], 5000);
+    expect(readX).toHaveBeenCalledTimes(1);
+    expect(refused).toEqual([missing]);
+    expect(replayFrame(replayOf(history), 5000)).toMatchObject({ page: 2, child: [line.stroke, erase.stroke] });
+  });
+
   it("goes back on as recovered strokes, with their first times, whoever holds the pen; it reads back and replays", () => {
     const drawn = stroke(0.4, 0.3, 2100);
     const h = ok(givePen(withPen(), 3000));
