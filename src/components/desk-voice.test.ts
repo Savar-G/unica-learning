@@ -2,19 +2,26 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createBoardSender } from "@/lib/board-protocol";
+import { BOARD_RPC, boardRpcTransport } from "@/lib/board-rpc";
 import { voiceStartMarks, voiceStartTrace } from "@/lib/maya-voice-start-trace";
 import { newLines, type SpokenLine } from "@/lib/maya-voice-lines";
 import { useDeskVoice, VoiceBoard, VoiceControls, VoiceLimit, VoiceTranscript } from "./desk-voice";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceUsage } from "@/lib/maya-voice-desk";
 
 type Participant = { identity: string; kind: number; attributes: Record<string, string> };
-interface TestRoom { remoteParticipants: Map<string, Participant>; emit(event: string, ...args: unknown[]): void; disconnect: ReturnType<typeof vi.fn>; localParticipant: { performRpc: ReturnType<typeof vi.fn> } }
+type BoardHandler = (data: { callerIdentity: string; payload: string }) => Promise<string>;
+interface TestRoom { board?: BoardHandler; remoteParticipants: Map<string, Participant>; emit(event: string, ...args: unknown[]): void; disconnect: ReturnType<typeof vi.fn>; localParticipant: { performRpc: ReturnType<typeof vi.fn> } }
 const rooms = vi.hoisted(() => [] as TestRoom[]);
 vi.mock("livekit-client", () => {
   class Room {
     remoteParticipants = new Map<string, Participant>();
     handlers = new Map<string, Array<(...args: unknown[]) => void>>();
-    localParticipant = { registerRpcMethod: vi.fn(), setMicrophoneEnabled: vi.fn(async () => {}), performRpc: vi.fn(async () => {}) };
+    board?: BoardHandler;
+    localParticipant = {
+      registerRpcMethod: (name: string, handle: BoardHandler) => { if (name === BOARD_RPC) this.board = handle; },
+      setMicrophoneEnabled: vi.fn(async () => {}), performRpc: vi.fn(async () => {}),
+    };
     connected: unknown[] = [];
     registerTextStreamHandler() {}
     constructor() { rooms.push(this as never); }
@@ -39,7 +46,7 @@ afterEach(async () => { await act(async () => root?.unmount()); root = undefined
 
 function Harness({ voice, question = 2 }: { voice: { usage: VoiceUsage } | null; question?: number | null }) {
   const state = useDeskVoice(voice, { book: "wb1", page: 3, question });
-  return createElement("div", null,
+  return createElement("div", { "data-shown": state.shown },
     createElement("dl", null, createElement(VoiceLimit, { state })),
     createElement(VoiceTranscript, { state }),
     state.showBoard ? createElement(VoiceBoard, { state, still: true }) : null,
@@ -294,6 +301,55 @@ async function onCall() {
   sent.length = 0;
   return f;
 }
+
+it("shows only released drawings, restores the saved board on retry and starts the next call empty", async () => {
+  const f = await onCall();
+  const board = () => host.querySelector(".maya-board")?.outerHTML;
+  const shown = () => host.firstElementChild?.getAttribute("data-shown");
+  const draw = async (room: TestRoom) => {
+    const transport = boardRpcTransport({ performRpc: ({ payload }) => room.board!({ callerIdentity: worker().identity, payload }) }, "child", () => crypto.randomUUID());
+    const sender = createBoardSender({ sessionId: lastId, senderId: worker().identity, transport });
+    const batch = { transactionId: "first", commands: [{ op: "write", id: "sum", text: "27", place: { region: "main" } }] };
+    const scope = { utteranceId: "question", generation: 1 };
+    await act(async () => {
+      expect(await sender.connect()).toEqual({ ok: true });
+      expect(await sender.send({ transactionId: "invalid", commands: [] }, { scope })).toMatchObject({ ok: false, code: "refused" });
+      expect(await sender.send({ ...batch, transactionId: "skip" }, { scope })).toMatchObject({ state: "accepted" });
+      await sender.interrupt(scope);
+      expect(await sender.sync()).toBe(true);
+      expect(await sender.send(batch, { scope: { ...scope, generation: 2 } })).toMatchObject({ state: "accepted" });
+    });
+    expect(board()).toBeUndefined();
+    await act(async () => {
+      expect(await sender.release("first", { ...scope, generation: 2 })).toMatchObject({ state: "shown" });
+      await sender.sync();
+    });
+    expect(shown()).toBe("0");
+    expect(board()).toContain("<path");
+    return sender;
+  };
+  const sender = await draw(rooms[0]);
+  const first = board();
+  await act(async () => { expect(await sender.connect()).toEqual({ ok: true }); });
+  expect(shown()).toBe("1");
+  expect(board()).toEqual(first);
+  await act(async () => rooms[0].emit("Disconnected"));
+  const key = `unica-voice-board:${lastId}`;
+  sessionStorage.setItem(key, sessionStorage.getItem(key)!.replace('"text":"27"', '"text":"82"'));
+  answer = () => ({ call: call(), usage: USAGE, ticket: { url: "ws://fake", token: "t", room: "r", identity: "child", expiresAt: "x" } });
+  await f.click("Try again");
+  await join(rooms[1]);
+  expect(shown()).toBe("1");
+  expect(board()).toContain("<path");
+  expect(board()).not.toEqual(first);
+  await act(async () => rooms[1].emit("Disconnected"));
+  await f.click("Stop the call");
+  await f.click("Call Maya");
+  await f.click("Start the call");
+  await join(rooms[2]);
+  await draw(rooms[2]);
+  expect(board()).toEqual(first);
+});
 
 it("shows the words Maya's worker sends at once, without asking the website for the call", async () => {
   await onCall();

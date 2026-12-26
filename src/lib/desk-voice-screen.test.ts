@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
+import type { BoardEvent } from "@/lib/board-protocol";
 import {
-  afterCallLine, boardOfSnapshot, leftWhileLive, MIC_LINE, roomErrorLine, startErrorLine, voiceLeftLine, voiceScreen, voiceWeekUsed, voiceWeekUsedLine,
+  afterCallLine, boardOfSnapshot, leftWhileLive, MIC_LINE, replayVoiceBoard, roomErrorLine, startErrorLine, voiceLeftLine, voiceScreen, voiceWeekUsed, voiceWeekUsedLine,
   type RoomPhase, type VoiceFlow,
 } from "@/lib/desk-voice-screen";
 import { MAYA_NOTICE_DESK_LINE } from "@/lib/maya-notice";
@@ -129,4 +130,43 @@ it("keeps an empty board empty, and gives null for a batch the board cannot appl
   expect(boardOfSnapshot({ events: [] })?.steps).toEqual([]);
   const missing = { kind: "batch" as const, batchId: "x", commands: [{ op: "put", target: { objectId: "nope", part: "cell", rowId: "answer", column: "ones" }, value: "3" }] };
   expect(boardOfSnapshot({ events: [missing] })).toBeNull();
+});
+
+it("reuses released steps across cloned snapshots and appends several steps without changing the old board", () => {
+  const events: BoardEvent[] = [sum("a")];
+  const first = replayVoiceBoard({ events }, null);
+  expect(first?.board).toEqual(boardOfSnapshot({ events }));
+  events.push({ kind: "presented", batchId: "a" }, { kind: "cancelled", batchIds: ["skipped"] },
+    { kind: "ink", page: 1, boardWidth: 500, stroke: { erase: false, w: 2, pts: [[0, 0]] } });
+  expect(replayVoiceBoard(structuredClone({ events }), first)).toBe(first);
+  events.push({ kind: "batch", batchId: "erase", commands: [{ op: "remove", objectId: "a" }] },
+    { kind: "batch", batchId: "restore", commands: [{ op: "undo", transactionId: "erase" }] });
+  const more = replayVoiceBoard(structuredClone({ events }), first);
+  expect(more?.board).toEqual(boardOfSnapshot({ events }));
+  expect(more?.board.steps[0]).toBe(first?.board.steps[0]);
+  expect(first?.board).toEqual(boardOfSnapshot({ events: [sum("a")] }));
+  expect(replayVoiceBoard({ events: [] }, more)?.board).toEqual(boardOfSnapshot({ events: [] }));
+});
+
+it("checks both the batch id and the commands before extending a previous board", () => {
+  const a = sum("a");
+  const first = replayVoiceBoard({ events: [a] }, null);
+  a.commands[0].operands[0].value = "82";
+  const replacement = replayVoiceBoard({ events: [a] }, first);
+  expect(replacement?.board).toEqual(boardOfSnapshot({ events: [a] }));
+  expect(replacement?.board).not.toEqual(first?.board);
+  const changed = { events: [{ ...a, batchId: "other" }, { kind: "batch" as const, batchId: "undo", commands: [{ op: "undo", transactionId: "other" }] }] };
+  expect(replayVoiceBoard(changed, replacement)?.board).toEqual(boardOfSnapshot(changed));
+  const longer = { events: [a, sum("b")] };
+  expect(replayVoiceBoard(longer, first)?.board).toEqual(boardOfSnapshot(longer));
+});
+
+it("rejects a broken prefix or suffix without publishing partial steps or poisoning a retry", () => {
+  const a = sum("a");
+  const first = replayVoiceBoard({ events: [a] }, null);
+  expect(replayVoiceBoard({ events: [{ ...a, commands: [] }] }, first)).toBeNull();
+  expect(replayVoiceBoard({ events: [a, sum("b"), a] }, first)).toBeNull();
+  const retry = { events: [a, sum("b")] };
+  expect(replayVoiceBoard(retry, first)?.board).toEqual(boardOfSnapshot(retry));
+  expect(replayVoiceBoard({ events: [a] }, first)).toBe(first);
 });

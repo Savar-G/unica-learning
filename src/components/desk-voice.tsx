@@ -7,8 +7,8 @@ import { clock, useMayaVoiceRoom, useMicCheck, type MayaState } from "@/componen
 import type { BoardSnapshot } from "@/lib/board-protocol";
 import type { PlayStep } from "@/lib/board-svg";
 import {
-  afterCallLine, boardOfSnapshot, leftWhileLive, MIC_LINE, roomErrorLine, startErrorLine, voiceLeftLine, voiceScreen, voiceWeekUsed, voiceWeekUsedLine,
-  type VoiceFlow,
+  afterCallLine, leftWhileLive, MIC_LINE, replayVoiceBoard, roomErrorLine, startErrorLine, voiceLeftLine, voiceScreen, voiceWeekUsed, voiceWeekUsedLine,
+  type VoiceBoardReplay, type VoiceFlow,
 } from "@/lib/desk-voice-screen";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceTicket, VoiceUsage } from "@/lib/maya-voice-desk";
 import { withNewLines, type NewLines } from "@/lib/maya-voice-lines";
@@ -61,7 +61,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const { release: releaseMic } = mic;
   const ticket = useRef<VoiceTicket | null>(null);
   const live = useRef({ id: "", hungUp: false });
-  const drawn = useRef(-1);
+  const replay = useRef<VoiceBoardReplay | null>(null);
   const premade = useRef<Premade | null>(null);
   const [joinEarly, setJoinEarly] = useState<string | null>(null);
   const cancelling = useRef<Promise<unknown>>(Promise.resolve());
@@ -108,12 +108,14 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
       if (live.current.hungUp) setFlow((f) => (f === "call" ? "after" : f));
     },
     onBoard(snapshot: BoardSnapshot, restored: boolean) {
-      const next = boardOfSnapshot(snapshot);
-      if (!next) return;
-      if (!restored && next.steps.length === drawn.current) return;
-      setShown(restored ? next.steps.length : Math.max(0, drawn.current));
-      drawn.current = next.steps.length;
-      setBoard(next);
+      if (!callId || callId !== live.current.id) return;
+      const previous = restored ? null : replay.current;
+      const next = replayVoiceBoard(snapshot, previous);
+      const drawn = previous?.board.steps.length;
+      if (!next || next.board.steps.length === drawn) return;
+      setShown(restored ? next.board.steps.length : drawn ?? 0);
+      replay.current = next;
+      setBoard(next.board);
     },
   });
 
@@ -122,7 +124,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const forget = () => {
     live.current.id = "";
     live.current.hungUp = false;
-    drawn.current = -1;
+    replay.current = null;
     ticket.current = null;
     setHungUp(false);
     setCall(null);
@@ -133,6 +135,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
 
   const renew = useCallback(() => {
     const id = crypto.randomUUID();
+    replay.current = null;
     live.current.id = id;
     setCallId(id);
     return id;
