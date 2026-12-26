@@ -44,8 +44,9 @@ function reader(items: ReturnType<typeof mark>[], {
     if (url.searchParams.has("select")) selects.push(`${table}?${url.searchParams.get("select")}`);
     if (table === "rpc/scan_marking_command") {
       const body = JSON.parse(String(init?.body));
-      return Response.json(body.p_action === "revision" ? revisions.shift() ?? 1 : body.p_data.after ? [] : items);
+      return Response.json(body.p_action === "revision" ? revisions.shift() ?? 1 : body.p_data.after ? [] : items.slice(0, 100));
     }
+    if (table === "scan_marking_items") return counted(items.map(item => ({ ...item, parent_id: parent, child_id: child })));
     if (table === "children") return Response.json([{ id: child }]);
     if (table === "workbooks") return Response.json(books.map((id) => ({ id, printed_revision: revision })));
     if (table === "child_profiles") return Response.json([{ build_token: "token", assessment_id: "test-1" }]);
@@ -239,7 +240,7 @@ async function days(pages: Page[], respond: (query: URLSearchParams) => Response
   const admin = reader(pages.map(({ id: pageId, workbook_id: workbookId }, i) => {
     const item = mark("wrong");
     const identity = { ...expected.identity, workbookId, pageId, itemId: `item-${i}`, printedRevision: "old" };
-    return { ...item, id: `row-${i}`, expected: { ...expected, identity }, observation: { ...item.observation, identity } };
+    return { ...item, id: uuid(i + 1), expected: { ...expected, identity }, observation: { ...item.observation, identity } };
   }));
   const requests: URL[] = [];
   const session = createClient<Database>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input) => {
