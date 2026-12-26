@@ -32,6 +32,11 @@ import {
 } from "@/lib/question-package";
 import { upgradedFractionPackage } from "@/lib/workbook-v2-publish/fraction-copy";
 import { mixedSteps, mixedView } from "./mixed";
+import { readOptionsFor } from "./fractions";
+import { packageLines, spokenOffer } from "./lines";
+import { readAnswer } from "./numbers";
+import { scopeReason } from "./scope";
+import { spokenMath } from "@/lib/maya-voice-spoken";
 
 const W = (value: number): FractionOperand => ({ type: "number", value });
 const F = (numerator: number, denominator: number): FractionOperand => ({ type: "fraction", numerator, denominator });
@@ -98,7 +103,7 @@ describe("Maya follows the book for mixed numbers: wholes and fractions apart, t
 });
 
 describe("the mixed-number lines", () => {
-  const KEYS = ["point.wholes", "operation.wholes.add", "operation.wholes.subtract", "point.regroup", "operation.regroup", "operation.regroup.exact",
+  const KEYS = ["point.wholes", "point.wholes.borrowed", "operation.wholes.add", "operation.wholes.subtract", "point.regroup", "operation.regroup", "operation.regroup.exact",
     "point.borrow", "point.borrow.whole", "operation.borrow", "operation.borrow.whole"] as const;
   it("has 5 to 8 plain wordings for every new line (D-202)", () => {
     for (const key of KEYS) {
@@ -110,6 +115,68 @@ describe("the mixed-number lines", () => {
         expect(w, w).not.toMatch(/, (so|then|because|since) /);
       }
     }
+  });
+});
+
+const viewOf = (op: Operation) => mixedView(upgradedFractionPackage(stored(op)) as OperationPackage);
+const BORROW = viewOf(sub(M(5, 1, 14), M(2, 9, 14)));
+const CARRY = viewOf(add(M(7, 12, 17), M(9, 14, 17)));
+const linesOf = (pkg: OperationPackage, id: string) => packageLines(pkg).help(id, "due").flatMap((o) => o.texts);
+
+describe("what a child hears on a borrow question", () => {
+  it("never says 1 parts, or that the page shows 4 when it shows 5", () => {
+    const texts = allLineTexts(BORROW);
+    for (const t of texts) expect(t).not.toMatch(/\b1 parts\b|borrowed whole|extra whole/);
+    for (const t of linesOf(BORROW, "wholes").filter((x) => /whole numbers? (?:is|are)/.test(x))) expect(t).toContain("5");
+  });
+
+  it("keeps a spoken way to show the trade when the first number is whole", () => {
+    const whole = viewOf(sub(W(6), F(3, 11)));
+    const show = packageLines(whole).help("borrow", "due").find((o) => o.line === "step.show")!;
+    expect(spokenOffer(show).texts.join(" ")).toContain("Change the 1 whole into 11/11.");
+  });
+
+  it("says fractions with names up to twentieths, for old fraction questions too", () => {
+    expect(spokenMath("12/17 + 14/17 = 26/17")).toBe("twelve seventeenths plus fourteen seventeenths equals twenty six seventeenths");
+    expect(spokenMath("5 1/14 − 2 9/14")).toBe("five and one fourteenth minus two and nine fourteenths");
+    expect(spokenMath("5/18 + 7/18")).toBe("five eighteenths plus seven eighteenths");
+    expect(spokenMath("9/20 − 3/20")).toBe("nine twentieths minus three twentieths");
+  });
+});
+
+describe("hearing mixed numbers", () => {
+  const mixed = (whole: number, numerator: number, denominator: number) => ({ type: "mixed", whole, numerator, denominator });
+  it.each([
+    ["Seventeen and nine seventeenths.", mixed(17, 9, 17)], ["17 and 9/17.", mixed(17, 9, 17)],
+    ["17 wholes and 9/17", mixed(17, 9, 17)], ["It makes 1 whole and 9/17.", mixed(1, 9, 17)],
+    ["one whole, and nine seventeenths", mixed(1, 9, 17)], ["five wholes and a half", mixed(5, 1, 2)],
+  ])("reads %j as one mixed number", (said, value) => {
+    expect(valuesIn(said, readOptionsFor(CARRY))).toEqual([value]);
+  });
+
+  it("keeps wholes and other counts apart", () => {
+    expect(valuesIn("2 wholes and 3 ones", readOptionsFor(CARRY))).toEqual([{ type: "number", value: 2 }, { type: "number", value: 3 }]);
+  });
+
+  it("reads the step between, and only the one this question has", () => {
+    const parts = (whole: number, numerator: number, denominator: number) => [{ type: "number", value: whole }, { type: "fraction", numerator, denominator }];
+    expect(valuesIn("Four and fifteen fourteenths.", readOptionsFor(BORROW))).toEqual(parts(4, 15, 14));
+    expect(valuesIn("16 and 26/17", readOptionsFor(CARRY))).toEqual(parts(16, 26, 17));
+    expect(readAnswer("5 and 15/14", readOptionsFor(BORROW))).toMatchObject({ kept: [], final: null });
+    expect(readAnswer("4 15/14", readOptionsFor(BORROW))).toMatchObject({ kept: [], final: null });
+    expect(valuesIn("16 and 26/17", { fractions: true })).toEqual([]);
+  });
+});
+
+describe("the child's own order", () => {
+  it.each(["Five minus two is three.", "5 - 2 = 3", "1/14 minus 9/14", "9 minus 1 is 8", "nine take away one is eight", "3 minus 1 is 2", "4 minus 2 is 2", "15 minus 9 is 6"])("takes %j as work on 5 1/14 − 2 9/14", (said) => {
+    expect(scopeReason(BORROW, said, false)).toBeNull();
+  });
+
+  it("takes the wholes and the fractions of a sum in any order, and still turns away other work", () => {
+    for (const said of ["7 plus 9 is 16", "9 plus 7", "12/17 plus 14/17", "14 plus 12"]) expect(scopeReason(CARRY, said, false), said).toBeNull();
+    for (const said of ["8 plus 3 is 11", "5 minus 2 is 3"]) expect(scopeReason(CARRY, said, false), said).toBe("changed_problem");
+    expect(scopeReason(BORROW, "8 minus 3 is 5", false)).toBe("changed_problem");
   });
 });
 

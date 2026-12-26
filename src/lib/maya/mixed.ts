@@ -1,6 +1,7 @@
 import {
   equivalent,
   operationResult,
+  type AnswerValue,
   type EasierExample,
   type FractionOperand,
   type FractionParts,
@@ -24,6 +25,16 @@ function split(v: FractionOperand): { whole: number; part: FractionParts | null 
 const isPair = (op: Operation): op is Pair => op.kind === "fraction-add" || op.kind === "fraction-subtract";
 
 export const isMixedOperation = (op: Operation): op is Pair => isPair(op) && op.operands.some((o) => o.type !== "fraction");
+
+export function partPairs(op: Pair): AnswerValue[][] {
+  const [x, y] = op.operands.map(split);
+  const number = (value: number): AnswerValue => ({ type: "number", value });
+  return [
+    ...(x.whole > 0 && y.whole > 0 ? [[number(x.whole), number(y.whole)]] : []),
+    ...(x.part && y.part ? [[{ type: "fraction" as const, ...x.part }, { type: "fraction" as const, ...y.part }]] : []),
+    ...(x.part && y.part && x.part.denominator === y.part.denominator ? [[number(x.part.numerator), number(y.part.numerator)]] : []),
+  ];
+}
 
 function common(a: FractionParts, b: FractionParts, out: WorkedStep[]): [FractionParts, FractionParts] {
   if (a.denominator === b.denominator) return [a, b];

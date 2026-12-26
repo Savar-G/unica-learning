@@ -350,7 +350,12 @@ export const TEMPLATES = {
   "point.wholes": [
     "Now look at the whole numbers: {a} and {b}.", "Next, find the whole numbers. They are {a} and {b}.",
     "The whole numbers are {a} and {b}.", "Now the whole numbers. One is {a}. The other is {b}.",
-    "Look at the big numbers in front: {a} and {b}.", "Next come the whole numbers, {a} and {b}.",
+    "There are two whole numbers, {a} and {b}.", "Next come the whole numbers, {a} and {b}.",
+  ],
+  "point.wholes.borrowed": [
+    "We took 1 whole from the {w}. Now the whole numbers are {a} and {b}.", "The {w} is now {a}. The other whole number is {b}.",
+    "We used 1 whole from the {w}. That leaves {a}. The other whole number is {b}.", "The {w} gave 1 whole to the fraction. Now it is {a}. The other whole number is {b}.",
+    "Remember, the {w} is now {a}. The whole numbers are {a} and {b}.", "1 whole is gone from the {w}. The whole numbers are now {a} and {b}.",
   ],
   "operation.wholes.add": [
     "Add the whole numbers: {a} + {b}.", "What is {a} + {b}?", "Work out {a} + {b} for the wholes.",
@@ -362,36 +367,36 @@ export const TEMPLATES = {
   ],
   "point.regroup": [
     "Look at {n}/{d}. The numerator is not smaller than the denominator.", "{n}/{d} has {n} parts. {d} parts make 1 whole.",
-    "Check {n}/{d}. It has enough parts to make a whole.", "{d}/{d} is 1 whole. {n}/{d} is at least that much.",
+    "Check {n}/{d}. It has enough parts to make a whole.", "It takes {d} parts to make 1 whole. {n}/{d} has enough.",
     "There are {n} parts of size 1/{d}. That is enough for a whole.", "Look at the fraction {n}/{d}. Is it 1 whole or more?",
   ],
   "operation.regroup": [
     "Take {d}/{d} out of {n}/{d}. That makes 1 more whole. Add it to the {w}.", "Make 1 whole from {d} of the parts. Then add 1 to {w}.",
-    "Change {d}/{d} into 1 whole. Add that whole to the {w}.", "Take out {d} parts to make 1 whole. How many wholes do you have now?",
+    "Change {d}/{d} into 1 whole. Add that whole to the {w}.", "Take out {d} parts to make 1 whole. Add it to the {w}. How many wholes now?",
     "Use {d} of the {n} parts to make 1 whole. Add it to {w}.", "{d}/{d} makes 1 whole. Put it with the {w}. How many wholes now?",
   ],
   "operation.regroup.exact": [
     "{n}/{d} is 1 whole. Add it to the {w}.", "{n}/{d} makes exactly 1 whole. Add 1 to {w}.", "Change {n}/{d} into 1 whole. Add that whole to the {w}.",
-    "{n}/{d} is the same as 1. How many wholes do you have now?", "Write {n}/{d} as 1 whole. Put it with the {w}.", "{n} parts of {d} make 1 whole. Add it to {w}.",
+    "{n}/{d} is the same as 1. Add it to the {w}. How many wholes now?", "Write {n}/{d} as 1 whole. Put it with the {w}.", "All {n} parts make 1 whole. Add it to the {w}.",
   ],
   "point.borrow": [
-    "{a}/{d} is smaller than {b}/{d}. We can't take {b} parts from {a} parts yet.", "Look at the numerators: {a} and {b}. {a} is smaller.",
+    "{a}/{d} is smaller than {b}/{d}. We can't take {b}/{d} away from it yet.", "Look at the numerators: {a} and {b}. {a} is smaller.",
     "We need to take away {b}/{d}, but we only have {a}/{d}.", "There are not enough parts in {a}/{d} to take away {b}/{d}.",
-    "Check the numerators. {a} is less than {b}.", "{a} parts is not enough to take away {b} parts.",
+    "Check the numerators. {a} is less than {b}.", "{a}/{d} is not enough to take away {b}/{d}.",
   ],
   "point.borrow.whole": [
     "{w} has no fraction part. We need to take away {b}/{d}.", "There are no parts yet to take {b}/{d} from.",
-    "{w} is only wholes. We need some parts to take away {b}/{d}.", "We need to take away {b}/{d}, but {w} has no parts.",
-    "Look at {w}. It has no fraction to take {b}/{d} from.", "First we need some parts. {w} is only whole numbers.",
+    "{w} is a whole number. We need some parts to take away {b}/{d}.", "We need to take away {b}/{d}, but {w} has no parts.",
+    "Look at {w}. It has no fraction to take {b}/{d} from.", "First we need some parts. {w} has none yet.",
   ],
   "operation.borrow": [
     "Take 1 whole from the {w}. 1 whole is {d}/{d}. Add it to {a}/{d}.", "Borrow 1 from {w}. That 1 is {d}/{d}. Put it with {a}/{d}.",
-    "Change 1 of the {w} wholes into {d}/{d}. Add it to {a}/{d}.", "Take 1 from {w} and make it {d}/{d}. What is {a}/{d} + {d}/{d}?",
-    "Make 1 whole into {d} parts. Add them to the {a} parts.", "Borrow 1 whole as {d}/{d}. Then {a}/{d} gets {d} more parts.",
+    "Change 1 whole from the {w} into {d}/{d}. Add it to {a}/{d}.", "Take 1 from {w} and make it {d}/{d}. What is {a}/{d} + {d}/{d}?",
+    "Make 1 whole into {d} parts. Add them to {a}/{d}.", "Borrow 1 whole as {d}/{d}. Then {a}/{d} gets {d} more parts.",
   ],
   "operation.borrow.whole": [
     "Take 1 whole from the {w}. Write it as {d}/{d}.", "Borrow 1 from {w}. That 1 is {d}/{d}.",
-    "Change 1 of the {w} wholes into {d}/{d}.", "Take 1 from {w} and make it {d} parts.",
+    "Change 1 whole from the {w} into {d}/{d}.", "Take 1 from {w} and make it {d} parts.",
     "Make 1 whole into {d}/{d}. How many parts is that?", "Borrow 1 whole as {d}/{d}.",
   ],
   "point.simplify": [
@@ -574,9 +579,9 @@ function whereOf(step: WorkedStep): string {
     case "combine-wholes":
       return "the whole numbers";
     case "regroup-fraction":
-      return "the extra whole";
+      return "the new fraction";
     case "borrow-whole":
-      return "the borrowed whole";
+      return step.from.numerator > 0 ? "the fractions" : "the fraction part";
     case "try-factor":
       return "the missing number";
     case "operate":
@@ -674,7 +679,7 @@ function fractionShow(step: WorkedStep): string | null {
       const d = step.from.denominator;
       return step.from.numerator > 0
         ? `Take 1 whole from the ${step.whole}. ${step.left} ${step.left === 1 ? "whole is" : "wholes are"} left. 1 whole is ${d}/${d}. ${parts(step.from)} + ${d}/${d} = ${parts(step.to)}.`
-        : `Take 1 whole from the ${step.whole}. ${step.left} ${step.left === 1 ? "whole is" : "wholes are"} left. Write the 1 whole as ${parts(step.to)}.`;
+        : `Take 1 whole from the ${step.whole}. ${step.left} ${step.left === 1 ? "whole is" : "wholes are"} left. Change the 1 whole into ${parts(step.to)}.`;
     }
     default:
       return null;
@@ -802,7 +807,9 @@ function stepLines(pkg: OperationPackage, step: WorkedStep, framing: FrameState 
       break;
     case "combine-wholes": {
       const [a, b] = step.wholes;
-      add("step.point", "point.wholes", { a, b }, 1);
+      const borrow = pkg.steps.find((s) => s.kind === "borrow-whole");
+      if (borrow?.kind === "borrow-whole") add("step.point", "point.wholes.borrowed", { w: borrow.whole, a, b }, 1);
+      else add("step.point", "point.wholes", { a, b }, 1);
       add("step.operation", step.op === "add" ? "operation.wholes.add" : "operation.wholes.subtract", { a, b }, 2, `${a} ${step.op === "add" ? "+" : "−"} ${b}`);
       break;
     }

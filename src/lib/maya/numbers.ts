@@ -269,18 +269,20 @@ export interface ReadOptions {
   operands?: boolean;
   carries?: number[];
   saidBefore?: number[];
+  stepForms?: number[];
   times?: boolean;
 }
 
 const prepared = (text: string, options?: ReadOptions) => {
   const timed = options?.times ? writtenTimes(text, CLOCK_MARK) : text;
-  return options?.fractions ? writtenFractions(timed.replace(POINTING_ONE, "$1"), options).replace(MIXED, `$1${MIX_MARK}$2/$3`) : timed;
+  return options?.fractions ? writtenFractions(timed.replace(POINTING_ONE, "$1").replace(WHOLES_AND, " and "), options).replace(MIXED, `$1${MIX_MARK}$2/$3`) : timed;
 };
 const POINTING_ONE = /\b(that|this)\s+one\b(?=\s*(?:[.,;:!?\n]|$))/gi;
+const WHOLES_AND = /(?<=[a-z\d]) wholes?,? and (?=(?:(?:a|an|[a-z]+|[a-z]+[ -][a-z]+|\d+) (?:hal(?:f|ves)|quarters?|[a-z]+(?:th|rd)s?)|\d+ ?\/ ?\d+)\b)/gi;
 
 type AnswerParts = { read: AnswerRead; sureApart: boolean };
 const FLAG_OPTIONS = ["fractions", "operands", "times"] as const;
-const LIST_OPTIONS = ["known", "carries", "saidBefore"] as const;
+const LIST_OPTIONS = ["known", "carries", "saidBefore", "stepForms"] as const;
 const OPTION_NAMES = new Set<string>([...FLAG_OPTIONS, ...LIST_OPTIONS]);
 function readKey(text: unknown, options: unknown): string | null {
   if (typeof text !== "string") return null;
@@ -332,6 +334,9 @@ for (const [one, many, value] of [
   DENOMINATORS.set(many, { value, plural: true });
 }
 const AFTER_ONE = /^(?:[.,!?;:\n+=×÷-]|of|and|or|is|plus|minus|so|equals|then|right)$/;
+
+const stepForm = (options: ReadOptions | undefined, ...form: number[]) =>
+  (options?.stepForms ?? []).some((_, i, all) => i % 3 === 0 && form.every((n, k) => all[i + k] === n));
 
 export function writtenFractions(text: string, options?: ReadOptions): string {
   const low = plainMinus(text).toLowerCase().replace(/([a-z])-(?=[a-z])/g, "$1 ");
@@ -388,13 +393,13 @@ export function writtenFractions(text: string, options?: ReadOptions): string {
       /^\d+$/.test(words[from - 1]?.t ?? "") && low.slice(words[from - 1].end, words[from].at) === " ";
     if (and || typedMixed) {
       const w = integer(from - (and ? 2 : 1), -1);
-      if (!w || !adjacent(w.to, from - (and ? 1 : 0)) || w.value < 1 || n.value < 1 || n.value >= d.value ||
+      if (!w || !adjacent(w.to, from - (and ? 1 : 0)) || w.value < 1 || n.value < 1 || (n.value >= d.value && !(and && stepForm(options, w.value, n.value, d.value))) ||
           /^(?:hundred|thousand)$/.test(words[w.to].t)) {
         invalid(k);
         continue;
       }
       from = w.from;
-      value = `${w.value} ${value}`;
+      value = `${w.value}${n.value >= d.value ? "," : ""} ${value}`;
     }
     const joins = (i: number) => /^(?:and|point|minus|negative|dash|over|\/|[+\-])$/.test(words[i]?.t ?? "") || numeric(i);
     const before = from - 1;

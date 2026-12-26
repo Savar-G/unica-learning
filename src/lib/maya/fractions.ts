@@ -30,9 +30,14 @@ export const isFractionQuestion = (pkg: OperationPackage) => FRACTION_KINDS.incl
 export const readOptionsFor = (pkg: OperationPackage | null): ReadOptions => ({
   fractions: pkg !== null && isFractionQuestion(pkg),
   ...(pkg !== null && pkg.operation.kind === "time-add" ? { times: true } : {}),
+  ...(pkg !== null && stepForms(pkg).length > 0 ? { stepForms: stepForms(pkg) } : {}),
   known: pkg === null ? [] : knownNumbers(pkg),
   carries: pkg === null ? [] : [...pkg.steps, ...(evaluateSteps(pkg) ?? [])].flatMap((st) => ("carryOut" in st && st.carryOut > 0 ? [st.carryOut] : [])),
 });
+
+const stepForms = (pkg: OperationPackage): number[] => [...pkg.steps, ...pkg.easierExample.steps].flatMap((st) =>
+  st.kind === "borrow-whole" ? [st.left, st.to.numerator, st.to.denominator]
+    : st.kind === "regroup-fraction" ? [st.whole, st.from.numerator, st.from.denominator] : []);
 
 function knownNumbers(pkg: OperationPackage): number[] {
   const out = new Set<number>();
