@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatBoard, ChatControls, useDeskChat, type DeskChatState } from "@/components/desk-chat";
 import { boardDraftKey, chatBoardKey, childStrokes, createHistory, drawStroke, encodeHistory, inkLog, mayaWrites, penHolder, saveDraft, takePen, type BoardHistory, type Change, type DraftStore } from "@/lib/board-history";
 import type { ChatReply, ChatView } from "@/lib/maya-chat";
@@ -332,6 +332,34 @@ describe("#534: the board in a chat", () => {
     status = 410;
     await reopen(boards);
     expect(localStorage.getItem(OUTBOX)).toBeNull();
+  });
+
+  it("restores ink once per board while late replies still reach the live session", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const rebuild = vi.spyOn(await import("@/lib/board-history"), "historyFromLog");
+    onTestFinished(() => rebuild.mockRestore());
+    const saved = drawn(takePen(createHistory(), 100), 0.1);
+    const log = inkLog(saved);
+    const boards: BoardHistory[] = [];
+    const show = async (chat: ChatView, restore = log) => {
+      await act(async () => root.render(createElement(ChatBoard, { chat, still: true, restore, onBoard: (h) => boards.push(h) })));
+      await advance(1000);
+    };
+
+    await show(view(1));
+    expect(rebuild).toHaveBeenCalledTimes(1);
+    await show({ ...view(2), batches: [work] });
+    await show({ ...view(3), batches: [work] }, [...log]);
+    expect(rebuild).toHaveBeenCalledTimes(1);
+    const live = boards.at(-1)!;
+    expect(childStrokes(live)).toEqual(childStrokes(saved));
+    expect(live.events.flatMap((e) => e.kind === "maya" ? [e.batchId] : [])).toEqual([work.transactionId]);
+    expect(penHolder(live)).toBe("child");
+
+    const other = drawn(takePen(createHistory(), 100), 0.6);
+    await show({ ...view(1), id: "another-chat" }, inkLog(other));
+    expect(rebuild).toHaveBeenCalledTimes(2);
+    expect(inkLog(boards.at(-1)!)).toEqual(inkLog(other));
   });
 
   it("#635: a chat picked up again asks the call for its ink, waits for it, and the board starts from it", async () => {
