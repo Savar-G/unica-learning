@@ -3,6 +3,7 @@ import { recordActivity } from "@/lib/customer-activity-client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Avatar, Icon } from "@/components/desk-icons";
 import { MayaBoard } from "@/components/maya-board";
+import { MicMeter } from "@/components/mic-meter";
 import { clock, useMayaVoiceRoom, useMicCheck, type MayaState } from "@/components/maya-voice-room";
 import type { BoardSnapshot } from "@/lib/board-protocol";
 import type { PlayStep } from "@/lib/board-svg";
@@ -448,11 +449,7 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
           <span className={`desk-dot is-${mic.state === "working" ? "ok" : mic.state === "blocked" || mic.state === "none" || mic.state === "failed" ? "bad" : "idle"}`} aria-hidden="true" />
           <p role="status">{MIC_LINE[mic.state]}</p>
         </div>
-        {mic.state === "working" && (
-          <div className="desk-meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mic.level * 100)}>
-            <span style={{ transform: `scaleX(${mic.level})` }} />
-          </div>
-        )}
+        {mic.state === "working" && <MicMeter className="desk-meter" attach={mic.meter} />}
         <button type="button" className="desk-call" disabled={mic.state !== "working"} onClick={() => void state.begin()}><Icon name="phone" />Start the call</button>
         <div className="desk-voice-row">
           <button type="button" className="desk-chat-end" disabled={mic.state === "asking"} onClick={state.recheck}>Check again</button>
