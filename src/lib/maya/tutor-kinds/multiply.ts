@@ -36,8 +36,9 @@ function textNumbers(text: string): number[] {
 }
 
 function printedOperation(text: string): { sign: "×" | "÷"; a: number; b: number } | null {
-  const m = /^\s*(\d{1,7})\s*([×x÷])\s*(\d{1,7})\s*=\s*\?\s*$/i.exec(text);
-  return m ? { sign: m[2] === "÷" ? "÷" : "×", a: Number(m[1]), b: Number(m[3]) } : null;
+  const m = /^\s*(\d{1,7})\s*([×x÷])\s*(\d{1,7})\s*=\s*([?□])\s*$/i.exec(text);
+  if (!m || (m[2] === "÷" && m[4] === "□")) return null;
+  return { sign: m[2] === "÷" ? "÷" : "×", a: Number(m[1]), b: Number(m[3]) };
 }
 
 const DIVISION_STORY = /\b(?:cut|cuts|piece|pieces|share|shares|shared|sharing|split|splits|equally|equal groups|divide|divides|divided|left over|leftover|each (?:get|gets|receive|receives)|how many (?:groups|teams|bags|boxes|rows|packs|jars|bins|pieces|times))\b/i;

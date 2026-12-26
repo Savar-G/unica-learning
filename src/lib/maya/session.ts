@@ -57,6 +57,7 @@ import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
 import { agreementClause, askedStep as askedOperationStep, bindingReview, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
 import { placeDigitsSaid } from "./tutor-math";
+import { timesSaid } from "./times-said";
 import { MATH_REVIEW_PROMPT_VERSION, mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
 import { reviewStart, reviewSteps } from "./math-review-steps";
 import { hideName as redactChildName } from "../child-name-redaction";
@@ -1081,15 +1082,16 @@ export function step(session: Session, event: SessionEvent): StepResult {
         effects.push({ kind: "cancel_output" });
         break;
       }
+      const said = timesSaid(event.text);
       const alternatives = Array.isArray(event.alternatives) ? event.alternatives.filter((a) => typeof a === "string") : [];
       s.turns.push({ at: event.at, speaker: "child", text: event.text, state: s.state, ...(alternatives.length > 0 ? { alternatives } : {}) });
-      const operands = readNumbers(event.text, { fractions: true, operands: true });
+      const operands = readNumbers(said, { fractions: true, operands: true });
       const readableQuestion = s.package && !operands.unreadable && operands.values.length >= 2 &&
-        !scopeReason(s.package, event.text, s.exampleIntroduced === true || s.exampleShown > 0);
-      const uncertain = event.uncertain === true || (!readableQuestion && unreadableAnswer(event.text, readOptionsFor(s.package)));
+        !scopeReason(s.package, said, s.exampleIntroduced === true || s.exampleShown > 0);
+      const uncertain = event.uncertain === true || (!readableQuestion && unreadableAnswer(said, readOptionsFor(s.package)));
       s.turn = s.turn
-        ? { at: event.at, text: `${s.turn.text}\n${event.text}`, uncertain: s.turn.uncertain || uncertain }
-        : { at: event.at, text: event.text, uncertain };
+        ? { at: event.at, text: `${s.turn.text}\n${said}`, uncertain: s.turn.uncertain || uncertain }
+        : { at: event.at, text: said, uncertain };
       delete s.scopeDue;
       s.mathClaim = mathClaimIn(s.turn.text);
       if (s.package) {
@@ -1100,7 +1102,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
         s.replies = ["about.ai", ...(asksSecret(event.text) ? ["about.no_secret" as const] : []), "question.problem"];
         delete s.scopeDue;
       }
-      const back = s.package && s.lastResult === "right" ? takenBack(event.text, readOptionsFor(s.package)) : null;
+      const back = s.package && s.lastResult === "right" ? takenBack(said, readOptionsFor(s.package)) : null;
       if (back && !(back.kept && (rightForQuestion(s.package!, back.kept) || answersAStep(s.package!, back.kept)))) {
         takeBackResult(s);
       }

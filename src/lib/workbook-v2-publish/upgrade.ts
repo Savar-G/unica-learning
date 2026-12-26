@@ -1,9 +1,11 @@
 import type { QuestionPackage } from "@/lib/question-package";
 import { upgradedFractionPackage } from "./fraction-copy";
 import { upgradedMultiplesPackage } from "./multiples-copy";
+import { upgradedTimesPackage } from "./times-copy";
 
 const UPGRADES: readonly ((pkg: QuestionPackage) => QuestionPackage | null)[] = [
   upgradedFractionPackage,
+  upgradedTimesPackage,
   upgradedMultiplesPackage,
 ];
 
