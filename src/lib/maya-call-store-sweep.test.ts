@@ -1,7 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
+import { TIME_LIMITS } from "@/lib/maya";
 import { mayaCallStore, sweepCallSource } from "@/lib/maya-call-store";
+import { abandonedAt, SWEEP_GRACE_MS } from "@/lib/maya-call-sweep";
+import { VOICE_CALL_STALE_MS } from "@/lib/maya-voice";
 vi.mock("server-only", () => ({}));
 
 function fixture(answer: unknown = []) {
@@ -15,6 +18,52 @@ function fixture(answer: unknown = []) {
   return { source: sweepCallSource(db), store: mayaCallStore(db), urls, bodies };
 }
 
+it("reads live deadlines without the saved lesson, keeping default, shorter and unstarted calls distinct", async () => {
+  const created_at = "2026-11-05T05:21:55.106413+00:00";
+  const started_at = "2026-11-05T05:22:00.000Z";
+  const row = { id: "a", revision: 7, status: "live", mode: "text", created_at, started_at, session_version: 4, limits: null };
+  const limits = { closingAtMs: 60_000, endAtMs: 120_000 };
+  const { source, urls } = fixture([
+    row,
+    { ...row, id: "b", limits },
+    { ...row, id: "c", mode: "voice", limits },
+    { ...row, id: "d", mode: "voice", started_at: null, limits },
+  ]);
+  const before = "2026-11-05T06:00:00.000Z";
+  const calls = await source.liveCalls(before, null, 100);
+  expect(Object.fromEntries(urls[0].searchParams)).toEqual({
+    select: "id,revision,status,created_at,started_at,mode,session_version:live->text->session->version,limits:live->text->session->limits",
+    status: "eq.live", created_at: `lte.${before}`, order: "created_at.asc,id.asc", limit: "50",
+  });
+  expect(calls[0]).toEqual({ id: "a", revision: 7, status: "live", createdAt: created_at, startedAt: started_at, mode: "text", endAtMs: TIME_LIMITS.endAtMs });
+  expect(calls.map(abandonedAt)).toEqual([
+    Date.parse(started_at) + TIME_LIMITS.endAtMs + SWEEP_GRACE_MS,
+    Date.parse(started_at) + limits.endAtMs + SWEEP_GRACE_MS,
+    Date.parse(started_at) + VOICE_CALL_STALE_MS,
+    Date.parse(created_at) + limits.endAtMs + SWEEP_GRACE_MS,
+  ]);
+});
+
+it("does not treat a missing saved session as a session with the default limit", async () => {
+  const created_at = "2026-11-05T05:21:55.106413+00:00";
+  const { source } = fixture([{ id: "a", revision: 7, status: "live", mode: "text", created_at, started_at: null, session_version: null, limits: null }]);
+  const [call] = await source.liveCalls("2026-11-05T06:00:00.000Z", null, 1);
+  expect(() => abandonedAt(call)).toThrow("missing saved session");
+});
+
+it("selects only the cursor and end request fields for all three unfinished cases", async () => {
+  const ended_at = "2026-11-05T05:21:55.106413+00:00";
+  const created_at = "2026-11-05T05:20:00.000Z";
+  const { source, urls } = fixture([{ id: "a", revision: 8, status: "ended", created_at, ended_at }]);
+  const calls = await source.unfinishedCalls("2026-11-04T06:00:00.000Z", "2026-11-05T06:00:00.000Z", null, 0);
+  expect(Object.fromEntries(urls[0].searchParams)).toEqual({
+    select: "id,revision,status,created_at,ended_at", status: "eq.ended",
+    ended_at: "gte.2026-11-04T06:00:00.000Z", updated_at: "lte.2026-11-05T06:00:00.000Z", order: "ended_at.asc,id.asc", limit: "1",
+    or: "(live.not.is.null,note_pending.not.is.null,and(learning_event_id.not.is.null,profile_rebuilt_at.is.null))",
+  });
+  expect(calls).toEqual([{ id: "a", revision: 8, status: "ended", createdAt: created_at, endedAt: ended_at }]);
+});
+
 it("pages after the exact stored time, microseconds kept, so the last row of a page is not read again", async () => {
   const { source, urls } = fixture();
   const id = "00000000-0000-4000-8000-0000000000aa";
@@ -24,8 +73,7 @@ it("pages after the exact stored time, microseconds kept, so the last row of a p
   expect(live).toBe(`(created_at.gt.2026-11-05T05:21:55.106413+00:00,and(created_at.eq.2026-11-05T05:21:55.106413+00:00,id.gt.${id}))`);
   expect(urls[0].searchParams.get("status")).toBe("eq.live");
   const unfinished = urls[1].searchParams.get("or");
-  expect(unfinished).toContain("ended_at.gt.2026-11-05T05:21:55.106413+00:00");
-  expect(unfinished).toContain("live.not.is.null");
+  expect(unfinished).toBe(`(and(or(live.not.is.null,note_pending.not.is.null,and(learning_event_id.not.is.null,profile_rebuilt_at.is.null)),or(ended_at.gt.2026-11-05T05:21:55.106413+00:00,and(ended_at.eq.2026-11-05T05:21:55.106413+00:00,id.gt.${id}))))`);
   expect(urls[1].searchParams.get("updated_at")).toBe("lte.2026-11-05T06:00:00.000Z");
 });
 
