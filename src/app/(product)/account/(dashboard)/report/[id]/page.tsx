@@ -195,7 +195,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
   const shortStart = short && card && v2.status === "found"
-    ? await v2Start(db, parent, v2.report, card, { ...ctx, joined, callHref: reportKey ? `/r/call?key=${reportKey}` : card.next.call?.href ?? null }) : null;
+    ? await v2Start(parent, v2.report, card, { ...ctx, joined, callHref: card.next.call && (reportKey ? `/r/call?key=${reportKey}` : card.next.call.href) }) : null;
   let eligibleOffer = shortStart ? shortStart.plan !== null : !!card?.next.plan && !waitlist;
   const next = !card && !gated && !ctx.paused && v2.status === "found"
     ? waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
@@ -213,7 +213,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     if (error) console.error("[assessment] report count unavailable");
   }
   const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
-  if (admin && reportKey) {
+  if (admin && reportKey && card && !ctx.cancelled) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
   }
   if (requestPreview) after(() => queueWorkbookPreview(parent, id));
@@ -229,7 +229,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
         {ctx.ready && <V2ReportReady childName={view.childName} visuallyHidden />}
       </>} />;
   }
-  const beforePlan = shell && ctx.full && !!card && !!(waitlist || card.next.plan);
+  const beforePlan = shell && ctx.full && !!card && !!(waitlist || card.next.plan || checkoutFailed);
   const content = (
     <>
       {recordVisit}
@@ -267,7 +267,7 @@ function checkoutRetry(id: string, ctx: { src: ReportSrc; step: NextStepKey | nu
   return <p role="status">We could not check your plan options right now. <a href={reportReturnPath(id, ctx)}>Try again</a></p>;
 }
 
-async function v2Start(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, card: ReportCardView, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; joined: boolean; callHref: string | null }): Promise<AssessmentStartProps> {
+async function v2Start(parent: string, report: LoadedV2Report, card: ReportCardView, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; joined: boolean; callHref: string | null }): Promise<AssessmentStartProps> {
   const name = report.view.childName ?? "your child";
   const shared = {
     reportId: report.attemptId, province: curriculumOf(report.province), src: ctx.src, asked: ctx.step !== null, callHref: ctx.callHref,
@@ -276,9 +276,9 @@ async function v2Start(db: Awaited<ReturnType<typeof sessionClient>>, parent: st
   if (report.purchase.kind === "waitlist") {
     return { ...shared, kind: "waitlist", plan: null, copy: waitlistCopy(name, card), start: { saved: null, joined: ctx.joined, cancelled: false } };
   }
-  const [start, offer] = await Promise.all([nextStepStart(db, report.childId), showFamilyPlanOffer(parent, report.childId)]);
+  const offer = await showFamilyPlanOffer(parent, report.childId);
   return { ...shared, kind: "card", plan: cardStep(name, offer).plans[0] ?? null, copy: cardStartCopy(card, name, offer),
-    start: { ...start, saved: null, cancelled: ctx.cancelled } };
+    start: { saved: null, joined: false, cancelled: ctx.cancelled } };
 }
 
 function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, joined: boolean) {

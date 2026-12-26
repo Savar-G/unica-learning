@@ -1178,6 +1178,27 @@ describe("a v2 attempt id", () => {
       expect(checkoutRpc).toHaveBeenCalledOnce();
     });
 
+    it.each<{ query: Record<string, string>; refused: boolean; views: number }>([
+      { query: {}, refused: false, views: 1 },
+      { query: { card: "cancelled" }, refused: false, views: 0 },
+      { query: { step: "plan" }, refused: true, views: 0 },
+    ])("counts a view only when the new result is shown on a first visit: %o", async ({ query, refused, views }) => {
+      keyFor.mockResolvedValue(REPORT_KEY);
+      requestHeaders.mockResolvedValue(new Headers());
+      if (refused) checkoutRpc.mockResolvedValue({ data: { status: "redirect", reportId: ID }, error: null });
+      await place(query);
+      for (const [work] of afterResponse.mock.calls) await work();
+      expect(recordEvent).toHaveBeenCalledTimes(views);
+    });
+
+    it("keeps the full report's title and way back when checkout cannot be checked", async () => {
+      checkoutRpc.mockRejectedValue(new Error("down"));
+      const out = await place({ view: "full" });
+      expect(out).toContain("<h1>Full report</h1>");
+      expect(out).toContain(`href="/account/report/${ID}"`);
+      expect(out).toContain(`href="/account/report/${ID}?view=full">Try again`);
+    });
+
     it("keeps the long report when checkout refuses it, so nothing is sold", async () => {
       checkoutRpc.mockResolvedValueOnce({ data: { status: "redirect", reportId: ID }, error: null });
       const out = await place();
