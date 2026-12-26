@@ -14,35 +14,44 @@ const ORIGIN = "https://unicalearning.com";
 
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
+type ReadOptions = {
+  cap?: number;
+  onRead?: (table: string, columns: string[], data: Row[]) => void;
+};
 
-function fakeAdmin(tables: Tables): SupabaseClient {
+function fakeAdmin(tables: Tables, options: ReadOptions = {}): SupabaseClient {
   const from = (table: string) => {
     let rows = tables[table] ?? [];
     let columns: string[] = [];
-    let count = false;
+    let head = false, exact = false, offset = 0, limit = Infinity;
+    const result = () => {
+      const data = rows.slice(offset, offset + Math.min(limit, options.cap ?? Infinity)).map((r) => Object.fromEntries(columns.map((c) => {
+        if (c === "answers(count)") return ["answers", [{ count: tables.answers.filter((a) => a.assessment_id === r.id).length }]];
+        if (c === "complete:test->adaptive->complete") return ["complete", (r.test as StoredTest | null)?.adaptive?.complete ?? null];
+        return [c, r[c]];
+      })));
+      options.onRead?.(table, columns, data);
+      return { data, count: exact ? rows.length : null, error: null };
+    };
     const query = {
       select(cols: string, opts?: { count?: string; head?: boolean }) {
         columns = cols.split(",").map((c) => c.trim());
-        count = opts?.head === true;
+        head = opts?.head === true;
+        exact = opts?.count === "exact";
         return query;
       },
       in(column: string, values: unknown[]) { rows = rows.filter((r) => values.includes(r[column])); return query; },
       eq(column: string, value: unknown) { rows = rows.filter((r) => r[column] === value); return query; },
       gte(column: string, value: string) { rows = rows.filter((r) => String(r[column]) >= value); return query; },
       lte(column: string, value: string) { rows = rows.filter((r) => String(r[column]) <= value); return query; },
-      order() { return query; },
-      limit(n: number) { rows = rows.slice(0, n); return query; },
-      gt(column: string, value: string) { rows = rows.filter((r) => String(r[column]) > value); return query; },
-      range(a: number, b: number) { rows = rows.slice(a, b + 1); return query; },
-      returns() { return query; },
+      order(column: string) { rows = [...rows].sort((a, b) => String(a[column]).localeCompare(String(b[column]))); return query; },
+      range(a: number, b: number) { offset = a; limit = b - a + 1; return query; },
       maybeSingle() {
-        const pick = (r: Row) => Object.fromEntries(columns.map((c) => [c, r[c]]));
-        return Promise.resolve({ data: rows[0] ? pick(rows[0]) : null, error: null });
+        return Promise.resolve({ data: result().data[0] ?? null, error: null });
       },
       then(resolve: (v: unknown) => unknown) {
-        if (count) return resolve({ count: rows.length, data: null, error: null });
-        const pick = (r: Row) => Object.fromEntries(columns.map((c) => [c, r[c]]));
-        return resolve({ data: rows.map(pick), error: null });
+        const response = result();
+        return resolve(head ? { ...response, data: null } : response);
       },
     };
     return query;
@@ -67,9 +76,9 @@ function mayaTables(route: Route | null, answered: number): Tables {
   };
 }
 
-async function remindersFor(tables: Tables) {
+async function remindersFor(tables: Tables, options?: ReadOptions) {
   const now = lastAnswer + 2 * HOUR;
-  const state = await reminderStore(fakeAdmin(tables)).load(now);
+  const state = await reminderStore(fakeAdmin(tables, options)).load(now);
   return { state, due: dueReminders(state, now) };
 }
 
@@ -133,6 +142,125 @@ function adaptiveTables(blocks: number | "all"): Tables {
   tables.assessments[0].test = test;
   return tables;
 }
+
+function families(n: number): Tables {
+  const source = adaptiveTables(0);
+  const tables: Tables = { parents: [], children: [], assessments: [], answers: [], email_log: [] };
+  for (let i = 0; i < n; i++) {
+    tables.parents.push({ ...source.parents[0], id: `p${i}` });
+    tables.children.push({ ...source.children[0], id: `c${i}`, parent_id: `p${i}` });
+    tables.assessments.push({ ...source.assessments[0], id: `a${i}`, child_id: `c${i}` });
+    tables.answers.push(...source.answers.slice(0, i % 7).map((a) => ({ ...a, assessment_id: `a${i}` })));
+  }
+  return tables;
+}
+
+describe("the reminder job's batched assessment reads", () => {
+  it("matches counts by assessment across chunks without opening unfinished tests or counting historical attempts", async () => {
+    const tables = families(103);
+    tables.assessments.push({ ...tables.assessments[0], id: "old", status: "expired" });
+    const batches: unknown[][] = [];
+    const { state, due } = await remindersFor(tables, { onRead(table, columns, data) {
+      expect(table).not.toBe("answers");
+      expect(columns).not.toContain("test");
+      if (columns.includes("answers(count)")) batches.push(data.reverse().map((row) => row.id));
+    } });
+    expect(batches.map((ids) => ids.length)).toEqual([100, 3]);
+    expect(batches.flat()).not.toContain("old");
+    expect(due).toHaveLength(103);
+    for (const d of due) {
+      const i = Number(d.childId.slice(1));
+      expect(d).toMatchObject({ parentId: `p${i}`, assessmentId: `a${i}` });
+      expect(state.tests.find((t) => t.id === d.assessmentId)?.answered).toBe(i % 7);
+    }
+  });
+
+  it("keeps recipients, retries and copy when the server caps every read, including the log", async () => {
+    const tables = families(6);
+    tables.email_log = ["sent", "sent", "failed", "sent"].map((status, i) => ({
+      id: `log${i}`, kind: i === 3 ? "unsubscribe" : "continue", parent_id: `p${i}`, child_id: `c${i}`,
+      assessment_id: `a${i}`, status, attempts: 1, created_at: iso(T0),
+    }));
+    const expected = await remindersFor(tables);
+    const { state, due } = await remindersFor(tables, { cap: 2 });
+    expect(due).toEqual(expected.due);
+    expect(due.map((d) => d.childId)).toEqual(["c2", "c4", "c5"]);
+    expect(due[0].retry).toEqual({ logId: "log2", attempts: 1 });
+    for (const d of due) expect(reminderMessage(d, "tok", state, ORIGIN)).toEqual(reminderMessage(d, "tok", expected.state, ORIGIN));
+  });
+
+  it("uses the later status and answer time when a child finishes or resumes during the load", async () => {
+    const tables = families(2);
+    const { state, due } = await remindersFor(tables, { onRead(table, columns) {
+      if (table === "assessments" && columns.includes("started_at")) {
+        Object.assign(tables.assessments[0], { status: "completed", completed_at: iso(T0 + HOUR) });
+        tables.assessments[1].last_answer_at = iso(T0 + 90 * MIN);
+      }
+    } });
+    expect(state.tests[0]).toMatchObject({ status: "completed", answered: 0 });
+    expect(due).toEqual([]);
+  });
+
+  it("uses the original count and completion reads for invalid counts and only trusts boolean false", async () => {
+    const tables = mayaTables("up", 42);
+    const reads: string[] = [];
+    for (const answers of [[], [{ count: -1 }], [{ count: "42" }], [{ count: 42 }]]) {
+      const { due } = await remindersFor(tables, { onRead(table, columns, data) {
+        if (columns.includes("answers(count)")) Object.assign(data[0], { answers, complete: "false" });
+        if (table === "answers" || columns.includes("test")) reads.push(table);
+      } });
+      expect(due).toEqual([]);
+    }
+    expect(reads.filter((t) => t === "answers")).toHaveLength(3);
+    expect(reads.filter((t) => t === "assessments")).toHaveLength(4);
+  });
+
+  it("checks the drawn length even when a terminal test has fewer saved answers", async () => {
+    const tables = adaptiveTables("all");
+    tables.answers.pop();
+    const { state, due } = await remindersFor(tables);
+    expect(state.tests[0].answeredAll).toBe(false);
+    expect(due).toMatchObject([{ kind: "continue", assessmentId: "a1" }]);
+  });
+
+  it("fails the load on an aggregate error without starting another count or test read", async () => {
+    const reads: string[] = [];
+    await expect(remindersFor(families(2), { onRead(table, columns) {
+      if (table === "answers" || columns.includes("test")) reads.push(table);
+      if (columns.includes("answers(count)")) throw new Error("unavailable");
+    } })).rejects.toThrow("answers count: unavailable");
+    expect(reads).toEqual([]);
+  });
+
+  it("refuses duplicate progress rows or a changed child", async () => {
+    const tables = families(2);
+    for (const column of ["id", "child_id"]) {
+      await expect(remindersFor(tables, { onRead(_, columns, data) {
+        if (columns.includes("answers(count)")) data[1][column] = data[0][column];
+      } })).rejects.toThrow(column === "id" ? "duplicate row read" : "assessment changed child");
+    }
+  });
+
+  it("uses the grade band for a missing test or an unchosen route, even with an unfinished adaptive flag", async () => {
+    const tables = mayaTables("up", 36);
+    tables.assessments[0].test = null;
+    expect((await remindersFor(tables)).due).toEqual([]);
+    tables.assessments[0].route = null;
+    tables.assessments[0].test = adaptiveTest(0).test;
+    expect((await remindersFor(tables)).due).toEqual([]);
+  });
+
+  it("rejects a partial load before claiming anything if a progress page is empty", async () => {
+    const store = reminderStore(fakeAdmin(families(3), { cap: 2, onRead(_, columns, data) {
+      if (columns.includes("answers(count)") && data.length === 1) data.length = 0;
+    } }));
+    const claim = vi.fn();
+    await expect(runReminders({ ...store, ledger: { ...store.ledger, claim } }, T0 + 2 * HOUR, {
+      newToken: vi.fn(), message: vi.fn(), transport: { send: vi.fn() },
+    })).rejects.toThrow("answers count: incomplete row read");
+    expect(claim).not.toHaveBeenCalled();
+  });
+});
 
 describe("a block (adaptive) test stopped on a block boundary", () => {
   it("with every question of its drawn blocks answered, gets the continue reminder: the next block is not drawn yet", async () => {
