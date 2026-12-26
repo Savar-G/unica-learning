@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { BookPicture } from "@/lib/assessment-summary";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 
@@ -9,8 +10,7 @@ export function AssessmentBookPicture({ childName, level, page }: BookPicture) {
   const cut = label ? label.lastIndexOf(" ") + 1 : 0;
   return (
     <div className="pas-books" aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="pas-page" src={`/workbook-pages/level-${page}.webp`} alt="" width={560} height={725} />
+      <Image className="pas-page" src={`/workbook-pages/level-${page}.webp`} alt="" width={560} height={725} unoptimized />
       <div className="pas-cover">
         <span className="pas-cover-brand">Unica Learning<i /></span>
         {label && <span className="pas-cover-level">{label.slice(0, cut)}<b>{label.slice(cut)}</b></span>}

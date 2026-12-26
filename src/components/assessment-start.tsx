@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
+import { useId, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { PlanAgreement } from "@/components/plan-agreement";
 import { ReferralCard, type ReferralEntryHandle } from "@/components/referral-card";
 import { useReportNext, type NextStepStart, type ReportNextFlow } from "@/components/report-next";
@@ -28,17 +28,15 @@ export interface AssessmentStartProps {
 }
 
 type Panel = "price" | "referral";
+const noChanges = () => () => {};
 
 export function AssessmentStart(props: AssessmentStartProps) {
   const { referral, flow } = useReportNext({ ...props, step: { kind: props.kind } });
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panel, setPanel] = useState<Panel | null | undefined>();
+  const keptCode = useSyncExternalStore(noChanges, () => Boolean(referralDraft(browserReferralStorage())), () => false);
+  const opening = keptCode ? "referral" : null;
 
-  useEffect(() => {
-    if (props.kind !== "card") return;
-    queueMicrotask(() => { if (referralDraft(browserReferralStorage())) setPanel("referral"); });
-  }, [props.kind]);
-
-  return <AssessmentStartView {...props} {...flow} referral={referral} panel={panel} setPanel={setPanel} />;
+  return <AssessmentStartView {...props} {...flow} referral={referral} panel={panel === undefined ? opening : panel} setPanel={setPanel} />;
 }
 
 export function AssessmentStartView({
@@ -94,7 +92,7 @@ export function AssessmentStartView({
         {picture}
       </section>
       <div className="pas-more">
-        {callHref && <p>Questions first? <a href={callHref} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => track("book_call", { src: "report" })}>Book a free 15-minute call</a> with Savar or Cedric, Unica&apos;s founders.</p>}
+        {callHref && <p>Questions first? <a href={callHref} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={() => track("book_call", { src: "report" })}>Book a free 15-minute call</a> with our founders.</p>}
         {selling && paying && <div className="pas-links">
           {copy.details.length > 0 && toggle("price", "Price details")}
           {toggle("referral", "Have a referral code?")}
