@@ -1,6 +1,6 @@
 import "server-only";
-import { newEvidenceSince, prepareNextBook, refreshNextBookSnapshot, type NextBookDeps, type NextBookSnapshotStore,
-  type SnapshotActor } from "./next-book-snapshot";
+import { newEvidenceSince, prepareNextBook, refreshNextBookSnapshot, type NextBookDeps, type NextBookSnapshotRecord,
+  type SavedPlan, type SnapshotActor, type SnapshotEvidenceReader } from "./next-book-snapshot";
 import type { ApproveResult } from "./workbook-ship";
 
 export type DraftNewMarks =
@@ -27,7 +27,14 @@ function dayList(days: readonly number[]): string {
 export const newMarksLine = (days: readonly number[], pages: number) =>
   `New marks since this draft: ${dayList(days)} (${plural(pages, "page")})`;
 
-export async function draftNewMarks(store: NextBookSnapshotStore, draftId: string): Promise<DraftNewMarks> {
+type DraftSnapshot = Pick<NextBookSnapshotRecord, "id" | "revision"> & { plan: Pick<SavedPlan, "planHash"> | null };
+
+export interface DraftMarksStore extends SnapshotEvidenceReader {
+  drawnForDraft(draftId: string): Promise<DraftSnapshot | null>;
+  latestForDraft(draftId: string): Promise<DraftSnapshot | null>;
+}
+
+export async function draftNewMarks(store: DraftMarksStore, draftId: string): Promise<DraftNewMarks> {
   const drawn = await store.drawnForDraft(draftId);
   if (!drawn) return { kind: "none" };
   const latest = (await store.latestForDraft(draftId)) ?? drawn;
@@ -102,7 +109,7 @@ export interface ApprovalNote {
 }
 
 export interface ApprovalCheckDeps {
-  store: NextBookSnapshotStore;
+  store: DraftMarksStore;
   runDraft(runId: string): Promise<{ draftId: string; snapshotId: string | null } | null>;
   approve(): Promise<ApproveResult>;
   note(note: ApprovalNote): Promise<void>;
