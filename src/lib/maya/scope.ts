@@ -1,5 +1,6 @@
 import { BC_SKILL_MAP } from "@/lib/assessment/bc-skill-map";
 import { equivalent, type AnswerValue, type Operation, type OperationPackage } from "@/lib/question-package";
+import { multipleScope } from "./multiples";
 import { missingScope } from "./missing-number";
 import { spotScope } from "./spot-error";
 import { completeExpression, readNumbers } from "./numbers";
@@ -115,6 +116,7 @@ function allowedMath(pkg: OperationPackage, exampleChosen: boolean) {
       }
       for (const [n, ten] of spotScope(st)) { add("multiply", [num(n), num(ten)]); add("divide", [num(n * ten), num(ten)]); }
       if (st.kind === "combine-numerators") add(st.op, st.numerators.map(num));
+      for (const [op, operands] of multipleScope(st, p)) add(op, operands.map(num));
       for (const [op, operands] of missingScope(st)) add(op, operands.map(num));
       if (st.kind === "common-denominator") for (let i = 0; i < st.from.length; i++) {
         add("multiply", [num(st.from[i].numerator), num(st.factors[i])]);

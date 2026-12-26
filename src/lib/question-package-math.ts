@@ -30,6 +30,7 @@ import {
 import { ALGEBRA_KINDS, algebraStepText, evaluateWithin } from "@/lib/question-package-algebra";
 import { MEASURE_KINDS, amountText, measureStepText } from "@/lib/question-package-measures";
 import { COMPARISON_RULES } from "./question-package-comparison";
+import { COMMON_MULTIPLE_RULES, multipleStepText } from "./question-package-multiples";
 import { PLACE_VALUE_RULES, readDigitText } from "@/lib/question-package-place-value";
 import { partsStepText, withPlaceParts } from "@/lib/question-package-place-parts";
 import { missingStepText } from "@/lib/maya/missing-number-text";
@@ -395,6 +396,7 @@ const KINDS: { [K in OperationKind]: KindRules<Of<K>> } = {
   ...ALGEBRA_KINDS,
   "place-value": withPlaceParts(PLACE_VALUE_RULES),
   comparison: COMPARISON_RULES,
+  "common-multiple": COMMON_MULTIPLE_RULES,
 };
 
 function decimalResult(op: { operands: [number, number] }, how: "add" | "subtract" | "multiply"): AnswerValue {
@@ -574,6 +576,9 @@ export function stepText(step: WorkedStep, operation: Operation): string {
     case "drop-zeros":
     case "try-factor":
       return missingStepText(step);
+    case "next-multiple":
+    case "shared-multiple":
+      return multipleStepText(step)!;
     case "claim-compare": {
       const { relation, value, shown, holds } = step;
       const said = `${operationText(operation)} = ${valueText({ type: "number", value })}.`;

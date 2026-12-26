@@ -37,6 +37,7 @@ import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOn
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
+import { multipleAnswers } from "./multiples";
 import { clockAnswers, clockValues } from "./clock-lines";
 import { isPlaceValue, placeAutoDraw, placeBoardOffers, WHY_KEYS } from "./place-value-lines";
 import { asksPlace, digitTemplate, placeStepHeard } from "./place-value-turns";
@@ -73,7 +74,7 @@ export const TEACHABLE_KINDS: readonly OperationKind[] = [
   "add", "subtract", "multiply", "divide", "decimal-add", "decimal-subtract", "decimal-multiply", "fraction-add", "fraction-subtract",
   "place-value",
   "evaluate",
-  "time-add", "comparison",
+  "time-add", "comparison", "common-multiple",
 ];
 
 export const MAIN_STATES = ["READY", "OPEN", "ASSESS", "MODEL_EXAMPLE", "TRY_TARGET", "GUIDE_TARGET", "CHECK", "WRITE_CLOSE", "CLOSE", "CONTENT_HOLD"] as const;
@@ -528,6 +529,9 @@ function stepAnswers(step: WorkedStep): AnswerValue[] {
     case "comparison-count": return [number(step.value)];
     case "count-on":
       return clockAnswers(step);
+    case "next-multiple":
+    case "shared-multiple":
+      return multipleAnswers(step);
     case "add-column":
       return [number(step.total), number(step.write)];
     case "subtract-column":

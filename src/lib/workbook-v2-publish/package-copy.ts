@@ -15,7 +15,8 @@ import {
 } from "@/lib/question-package";
 import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
-import { FRACTION_STANDARD, upgradedFractionPackage } from "./fraction-copy";
+import { FRACTION_STANDARD } from "./fraction-copy";
+import { upgradedPackage } from "./upgrade";
 
 const BLANK = "□";
 
@@ -200,5 +201,5 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
     answer: null, operation: null, steps: [], skill: { standard: standardOf(item.shape), skills: [] },
     level, difficulty: 2, wrongAnswers: [], easierExample: null,
   };
-  return upgradedFractionPackage(stored) ?? stored;
+  return upgradedPackage(stored) ?? stored;
 }

@@ -365,6 +365,7 @@ const CLAUSE_END_AFTER = /^(?:\s+away)?\s*(?:$|[.!?;:](?!\d)|,(?!\d)|\s+(?:so|be
 const TOO_SMALL = new RegExp(String.raw`\b(${N})(?:\s+(${U}))?\s+(?:is|are)\s+(?:too small|too little|not (?:big|large) enough)\s+to\s+(?:take|subtract)\s+(?:away\s+)?(${N})(?:\s+(${U}))?`, "gi");
 
 const REMAINDER_FORM = new RegExp(REMAINDER_SAID, "gi");
+const MULTIPLE_OF = /\b(LCM|multiples?)\s+(?:of|for)\s+(?:both\s+)?[\w-]+(?:\s+(?:and|after)\s+(?:of\s+)?[\w-]+)?(?=\s+(?:is|isn't|isn’t|are|aren't|equals?|=|makes?)(?:\s|$))/gi;
 
 const JUDGES_RIGHT = /^(?:yes|yep|yeah|right|correct|exactly)\b|\b(?:is|that'?s|that is|it'?s|you'?re|you are|you got it)\s+(?:right|correct)\b|\byou got it\b|\bwell done\b/i;
 const JUDGES_WRONG = /\b(?:not quite|not yet|not right|isn'?t right|incorrect|that'?s wrong|is wrong|try again)\b/i;
@@ -395,12 +396,13 @@ export function checkTutorSay(text: string, ctx: TutorCheckContext & { extra?: R
     if (deny) return { ok: false, reason: "never_say", detail: `"${deny}" denies the whole question, but the child's number answered a step. Start with "Not quite." or the step's own true fact, then ask the step's question again with its numbers.` };
   }
   for (const sentence of sentences) {
-    for (const e of equationsOf(sentence.replace(REMAINDER_FORM, " "), { whole: true, guard: fullRead })) {
+    const plain = sentence.replace(MULTIPLE_OF, "$1");
+    for (const e of equationsOf(plain.replace(REMAINDER_FORM, " "), { whole: true, guard: fullRead })) {
       const holds = equationHolds(e);
       if (holds === null) continue;
       if (holds === e.negated) return { ok: false, reason: "false_equation", detail: `"${sentence}" ${e.negated ? "calls a true equation false" : "holds a false equation"}. Every equation Maya says must be true.` };
     }
-    const claim = falseClaims(sentence, ctx.op, ctx.trades)[0] ?? tooSmallProblems(sentence)[0] ?? ctx.claims?.(sentence)[0];
+    const claim = falseClaims(plain, ctx.op, ctx.trades)[0] ?? tooSmallProblems(sentence)[0] ?? ctx.claims?.(sentence)[0];
     if (claim) return { ok: false, reason: "false_equation", detail: `"${sentence}": ${claim}. Every equation and place-value statement must be true.` };
     const wrongAnswer = ctx.answer === undefined ? undefined : answerProblems(sentence, ctx.answer)[0];
     if (wrongAnswer) return { ok: false, reason: "false_equation", detail: `"${sentence}": ${wrongAnswer}.` };

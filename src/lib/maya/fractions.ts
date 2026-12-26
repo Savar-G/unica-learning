@@ -15,6 +15,7 @@ export const TAUGHT_STEP_KINDS: readonly WorkedStep["kind"][] = [
   "operate",
   "claim-compare",
   "count-on", "comparison", "comparison-count",
+  "next-multiple", "shared-multiple",
 ];
 
 export const untaughtSteps = (pkg: OperationPackage): string[] =>

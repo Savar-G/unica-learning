@@ -154,6 +154,10 @@ export function stepWords(step: WorkedStep): string {
       return "taking the same zeros off both numbers";
     case "try-factor":
       return "trying numbers for the missing number";
+    case "next-multiple":
+      return "listing the multiples of a number";
+    case "shared-multiple":
+      return "finding the first multiple the two numbers share";
     case "claim-compare":
       return "comparing the result with the question's number";
     case "result":
