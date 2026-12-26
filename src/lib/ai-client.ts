@@ -18,7 +18,7 @@ export interface AiJsonRequest {
   onText?: (soFar: string) => void;
   maxTokens?: number;
   cacheSystem?: true;
-  onCost?: (usd: number) => void;
+  onCost?: (usd: number, estimated?: true) => void;
 }
 
 export interface AiClient {

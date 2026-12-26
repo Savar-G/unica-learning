@@ -56,7 +56,7 @@ it("sends committed events without holding the caller and waits for delivery dur
   let finish: (value: Response) => void = () => {};
   const request = vi.fn<typeof fetch>(() => new Promise(resolve => { finish = resolve; }));
   const monitoring = registerVoiceMonitoring({ MAYA_VOICE_MONITORING: "production", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: webhook }, request);
-  monitorProduct("maya.started", { callId, transcript: "PRIVATE" });
+  monitorProduct("maya.safety_flagged", { callId, transcript: "PRIVATE" });
   expect(request).not.toHaveBeenCalled(); await Promise.resolve();
   expect(request).toHaveBeenCalledOnce();
   expect(String(request.mock.calls[0][1]?.body)).not.toContain("PRIVATE");
@@ -69,15 +69,15 @@ it("sends committed events without holding the caller and waits for delivery dur
 it("records preview events but sends no Slack request", async () => {
   const request = vi.fn<typeof fetch>();
   const monitoring = registerVoiceMonitoring({ MAYA_VOICE_MONITORING: "preview", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: webhook }, request);
-  monitorProduct("maya.started", { callId }); await monitoring.flush();
-  expect(Sentry.logger.info).toHaveBeenCalledWith("maya.started", expect.objectContaining({ callId }));
+  monitorProduct("maya.safety_flagged", { callId }); await monitoring.flush();
+  expect(Sentry.logger.info).toHaveBeenCalledWith("maya.safety_flagged", expect.objectContaining({ callId }));
   expect(request).not.toHaveBeenCalled();
 });
 
 it("bounds a stalled delivery and records its failure without another Slack request", async () => {
   vi.useFakeTimers(); const request = vi.fn<typeof fetch>(() => new Promise(() => {}));
   const monitoring = registerVoiceMonitoring({ MAYA_VOICE_MONITORING: "production", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: webhook }, request);
-  monitorProduct("maya.ended", { callId }); const draining = monitoring.flush();
+  monitorProduct("maya.safety_flagged", { callId }); const draining = monitoring.flush();
   await vi.advanceTimersByTimeAsync(2_000); await draining;
   expect(request).toHaveBeenCalledOnce();
   expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith("monitoring.delivery_failed", { level: "error", extra: { count: 1 } });

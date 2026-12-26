@@ -7,6 +7,7 @@ import { ASSESSMENT_V2_STATUSES, REGION_COUNTRIES } from "@/lib/assessment-v2-at
 import { TIMING_SOURCES } from "@/lib/assessment-v2-attempt/timing-store";
 import { PLAN_CURRENCIES } from "@/lib/site";
 import { CARD_ALERT_REASONS } from "@/lib/card-alerts";
+import { PROBLEM_AREAS, PROBLEM_SOURCES, PROBLEM_STATUSES } from "@/lib/problems";
 import { REPORT_CHECKOUT_VERSIONS } from "@/lib/saved-card";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
 import { allowedValues, enumCheck } from "@/lib/database-checks";
@@ -42,6 +43,9 @@ import { ASSESSMENT_WAITLIST_PROMO_CODES } from "@/lib/signup-promo";
 const LISTS: { name: string; list: readonly string[]; table: string; column: string }[] = [
   { name: "CUSTOMER_ACTIVITY_KINDS", list: CUSTOMER_ACTIVITY_KINDS, table: "customer_activity", column: "event" },
   { name: "ACTIVITY_PAGES", list: ACTIVITY_PAGES, table: "customer_activity", column: "page" },
+  { name: "PROBLEM_AREAS", list: PROBLEM_AREAS, table: "problems", column: "area" },
+  { name: "PROBLEM_SOURCES", list: PROBLEM_SOURCES, table: "problems", column: "source" },
+  { name: "PROBLEM_STATUSES", list: PROBLEM_STATUSES, table: "problems", column: "status" },
   { name: "REFERRAL_RISKS", list: REFERRAL_RISKS, table: "referral_rewards", column: "risk" },
   { name: "REFERRAL_RISKS", list: REFERRAL_RISKS, table: "referral_invoice_risk", column: "risk" },
   { name: "REFERRAL_OPERATION_STATES", list: REFERRAL_OPERATION_STATES, table: "referral_operations", column: "state" },

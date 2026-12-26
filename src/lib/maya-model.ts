@@ -61,7 +61,7 @@ export interface MayaModel {
   readonly id: string;
   readonly promptVersion: string;
   readonly output?: 3;
-  propose(input: ModelInput, signal: AbortSignal, onText?: (soFar: string) => void, onCost?: (usd: number) => void): Promise<unknown>;
+  propose(input: ModelInput, signal: AbortSignal, onText?: (soFar: string) => void, onCost?: (usd: number, estimated?: true) => void): Promise<unknown>;
 }
 
 const TRANSCRIPT_TURNS = 12;
@@ -335,7 +335,7 @@ export function conversationalMayaModel(client: AiClient, options: { timeoutMs?:
     id: client.model,
     promptVersion: CONVERSATION_PROMPT_VERSION,
     output: 3,
-    propose: (input: unknown, signal: AbortSignal, onText?: (soFar: string) => void, onCost?: (usd: number) => void) =>
+    propose: (input: unknown, signal: AbortSignal, onText?: (soFar: string) => void, onCost?: (usd: number, estimated?: true) => void) =>
       withTimeLimit(timeoutMs, (limit) => {
         const both = AbortSignal.any([signal, limit]);
         const tutor = isTutorBrief(input);
