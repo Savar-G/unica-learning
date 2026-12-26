@@ -81,9 +81,7 @@
 
 .dash-needs ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .dash-needs li { display: flex; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--soft); }
-.dash-needs li.is-warn { border-color: var(--tang); background: var(--dash-warn); }
-.dash-needs li.is-bad { border-color: #c2410c; }
-.dash-needs li.is-info { border-color: var(--sky); }
+.dash-needs li.is-warn { background: var(--dash-warn); }
 .dash-needs li > b { font: 500 26px/1 var(--sans); }
 .dash-needs strong { display: block; font-weight: 500; }
 .dash-needs .dash-muted { display: block; font-size: 13px; }
@@ -158,8 +156,6 @@
 .dash-row-main .dash-muted { font-size: 13px; }
 .dash-row-mail { font-size: 13px; }
 .dash-need { margin-top: 16px; padding: 16px 18px; border-radius: var(--dash-r); background: #fff; border: 1px solid var(--line); }
-.dash-need.is-warn { border-left-color: var(--tang); }
-.dash-need.is-bad { border-left-color: #c2410c; }
 .dash-need h2 span { margin-left: 6px; color: var(--ink-3); }
 .dash-need ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
 

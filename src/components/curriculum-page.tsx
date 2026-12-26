@@ -52,8 +52,7 @@ export function CurriculumPage() {
                 <div className="curp-levels">
                   {g.levels.map((l) => (
                     <article key={l.n} id={`level-${l.n}`} className="curp-level">
-                      <p className="curp-num">Level U{l.n}</p>
-                      <h3>{l.title}</h3>
+                      <h3>Level U{l.n}: {l.title}</h3>
                       <ul>{l.points.map((p) => <li key={p}>{p}</li>)}</ul>
                     </article>
                   ))}

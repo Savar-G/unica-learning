@@ -181,7 +181,7 @@
 .rpt-part { padding: 20px 22px; border-radius: 12px; background: var(--soft); }
 .rpt-part.is-main { background: color-mix(in srgb, var(--tang) 14%, #fff); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tang) 45%, #fff); }
 .rpt-part.is-stretch { background: color-mix(in srgb, var(--sky) 14%, #fff); }
-[data-look="warm"] .rpt .rpt-row-c .rpt-part h3 { margin: 10px 0 2px; font-size: 21px; font-weight: 500; letter-spacing: -0.02em; }
+[data-look="warm"] .rpt .rpt-row-c .rpt-part h3 { margin: 0 0 2px; font-size: 21px; font-weight: 500; letter-spacing: -0.02em; }
 .support-page .rpt .rpt-part-g { font: 400 12.5px/1.4 var(--mono); color: var(--ink-2); }
 .rpt-part ul { display: grid; gap: 4px; margin: 12px 0 0; padding-left: 18px; font-size: 15.5px; line-height: 1.4; }
 .support-page .rpt .rpt-part-why { margin-top: 12px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }

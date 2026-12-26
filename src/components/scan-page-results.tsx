@@ -184,7 +184,7 @@ export function ScanPageResults({ data, photo, parent, photoAction = null }: { d
         <ResultsPhoto key={active.itemId} photo={active.evidencePhoto === photo ? data.photo : active.evidenceImage ?? null} child={data.child} questions={[]} question={active} whole={state.whole} />
         <div className="spr-guide-body" aria-busy={answer?.status === "loading"}>
           {active.questionText && !stale && <h2>{active.questionText}</h2>}
-          {!stale && <p className="spr-reading"><FactLine items={[`${data.child} wrote ${active.readAnswer?.trim() || "no answer"}`, active.correctAnswer && `Answer: ${active.correctAnswer}`]} /></p>}
+          {!stale && <p className="spr-reading"><FactLine items={[`${data.child} wrote ${active.readAnswer?.trim() || "no answer"}`, active.correctAnswer && <span key="answer" className="spr-answer">Answer: {active.correctAnswer}</span>]} /></p>}
           {active.explainable && <div className="spr-modes" role="group" aria-label="Explanation mode">
             <button type="button" aria-pressed={!showAll} onClick={() => dispatch({ type: "mode", mode: "step" })}>Step by step</button>
             <button type="button" aria-pressed={showAll} onClick={() => dispatch({ type: "mode", mode: "all" })}>Show all</button>

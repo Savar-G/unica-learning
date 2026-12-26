@@ -44,7 +44,7 @@ export function ArticleLayout({ meta, section, related, children }: { meta: Arti
       {meta.updated !== meta.published ? <span>Updated <time dateTime={meta.updated}>{formatResourceDate(meta.updated)}</time></span> : null}
     </>
   ) : (
-    <>Updated <time dateTime={meta.updated}>{formatResourceDate(meta.updated)}</time></>
+    <span>Updated <time dateTime={meta.updated}>{formatResourceDate(meta.updated)}</time></span>
   );
   return (
     <ResourcesShell jsonLd={jsonLd} navSrc={`${src}-nav`}>
@@ -60,7 +60,7 @@ export function ArticleLayout({ meta, section, related, children }: { meta: Arti
         <header className="res-head">
           <h1>{meta.title}</h1>
           <p className="res-lead">{meta.lead}</p>
-          <p className="res-updated"><span>Published by <Link href="/our-story">{BRAND}</Link></span><span>{dates}</span></p>
+          <p className="res-updated"><span>Published by <Link href="/our-story">{BRAND}</Link></span>{dates}</p>
         </header>
 
         <article className="res-body">{children}</article>

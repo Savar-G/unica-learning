@@ -53,8 +53,8 @@ export function TopicCard({ topic, open, stage, level, you }: { topic: TopicSumm
   return <article className={`adm-cu-topic${topic.opener?.status === "needed" ? " is-you" : ""}${open ? " is-open" : ""}`} aria-label={`Topic ${topic.code}: ${topic.title}`}>
     <div className="adm-cu-topic-top">
       <div>
-        <span className="adm-cu-meta">{topic.code}, {topicPages(topic)}</span>
         <b>{topic.title}</b>
+        <span className="adm-cu-meta">{topic.code}, {topicPages(topic)}</span>
       </div>
       <span className={`adm-chip is-${chip.tone}`}>{chip.text}</span>
     </div>

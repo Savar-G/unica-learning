@@ -38,8 +38,7 @@
 .curp-level { position: relative; overflow: hidden; border-radius: 8px; padding: 20px 20px 22px; background: #fff; box-shadow: 0 0 0 1px var(--line); scroll-margin-top: 96px; }
 .curp-level::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; }
 .curp-level::before { background: var(--c); }
-.curp-num { margin: 0; font: 400 13px/1 var(--sans); color: var(--ink-2); }
-.curp-level h3 { margin: 10px 0 12px; font-size: 19px; font-weight: 500; line-height: 1.25; letter-spacing: -0.01em; }
+.curp-level h3 { margin: 0 0 12px; font-size: 19px; font-weight: 500; line-height: 1.25; letter-spacing: -0.01em; }
 .curp-level ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 1.45; color: var(--ink-2); }
 .curp-level li { position: relative; padding-left: 14px; }
 .curp-level li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); }

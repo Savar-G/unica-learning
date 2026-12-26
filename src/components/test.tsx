@@ -505,7 +505,7 @@ export function TakeTest({ childId, name, breakAfter, ready, done, mode: firstMo
             return sent;
           }} />
         )}
-        {screen.name === "done" && <End name={name} total={progress?.total} testId={screen.testId ?? null} />}
+        {screen.name === "done" && <End name={name} testId={screen.testId ?? null} />}
       </main>
     </div>
   );
@@ -830,7 +830,7 @@ function TakeYourTime() {
   );
 }
 
-function End({ name, total, testId }: { name: string; total?: number; testId: string | null }) {
+function End({ name, testId }: { name: string; testId: string | null }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [who, setWho] = useState<"child" | "parent">("child");
   useEffect(() => heading.current?.focus(), [who]);

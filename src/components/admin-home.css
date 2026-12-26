@@ -169,5 +169,5 @@
   .adm-main .hm .adm-btn { min-height: 40px; }
   .adm-main .hm-nudge a { min-height: 40px; display: inline-flex; align-items: center; }
 }
-.hm-nudge-row { display: block; }
+.hm-nudge-row { flex-basis: 100%; }
 .hm-row-line b { margin-right: 6px; font-weight: 500; color: var(--ink); }

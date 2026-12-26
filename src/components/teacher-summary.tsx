@@ -32,8 +32,8 @@ export function TeacherSummary({ view, sample = false, rushed = false, button }:
   return (
     <MeetingPrint button={button}>
       <section className="meeting-sheet" aria-label="Math teacher meeting">
-        <p className="meeting-brand"><FactLine items={[BRAND, sample ? "Fictional sample" : "Math assessment"]} /></p>
         <h2>Teacher meeting notes</h2>
+        <p className="meeting-brand"><FactLine items={[BRAND, sample ? "Fictional sample" : "Math assessment"]} /></p>
         <p><FactLine items={[view.childName, gradeLabel(grade), date]} /></p>
         {caution && <p className="meeting-caution">{caution}</p>}
         <h3>What went well</h3>

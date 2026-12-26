@@ -12,11 +12,11 @@ interface Filters { kind: "all" | Kind; category: string; month: string; paidBy:
 const NO_TICKS: Record<string, boolean> = {};
 const NO_FILTER: Filters = { kind: "all", category: "all", month: "all", paidBy: "all", unsettled: false };
 
-function readFilters(params: Pick<URLSearchParams, "get">, categories: readonly BudgetCategory[]): Filters {
+function readFilters(params: Pick<URLSearchParams, "get">, categories: readonly BudgetCategory[], months: readonly string[]): Filters {
   const kind = (["expense", "revenue"] as const).find((k) => k === params.get("kind")) ?? "all";
   const paidBy = PEOPLE.find((p) => p === params.get("paidBy")) ?? "all";
   const category = categories.find((c) => c.id === params.get("category") && (kind === "all" || c.kind === kind))?.id ?? "all";
-  return { kind, category, month: params.get("month") ?? "all", paidBy, unsettled: params.get("unsettled") === "1" };
+  return { kind, category, month: months.find((m) => m === params.get("month")) ?? "all", paidBy, unsettled: params.get("unsettled") === "1" };
 }
 
 function filterQuery(f: Filters): string {
@@ -49,7 +49,8 @@ export function BudgetLedger({ entries, categories, rate, today, cut }: { entrie
   const shown = useMemo(() => entries.map((e) => (e.id in byId ? { ...e, settled: byId[e.id] } : e)), [entries, byId]);
   const pathname = usePathname();
   const params = useSearchParams();
-  const filters = useMemo(() => readFilters(params, categories), [params, categories]);
+  const months = useMemo(() => [...new Set(entries.map((e) => monthOf(e.date)))].sort().reverse(), [entries]);
+  const filters = useMemo(() => readFilters(params, categories, months), [params, categories, months]);
   const setFilters = (next: Filters) => window.history.replaceState(null, "", `${pathname}${filterQuery(next)}`);
   const [form, setForm] = useState<{ entry: BudgetEntry | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,13 +58,11 @@ export function BudgetLedger({ entries, categories, rate, today, cut }: { entrie
   const [deleting, setDeleting] = useState<string | null>(null);
 
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
-  const months = useMemo(() => [...new Set(shown.map((e) => monthOf(e.date)))].sort().reverse(), [shown]);
-  const month = months.includes(filters.month) ? filters.month : "all";
   const rows = shown.filter((e) =>
     (filters.kind === "all" || e.kind === filters.kind) && (filters.category === "all" || e.categoryId === filters.category) &&
-    (month === "all" || monthOf(e.date) === month) && (filters.paidBy === "all" || e.paidBy === filters.paidBy) &&
+    (filters.month === "all" || monthOf(e.date) === filters.month) && (filters.paidBy === "all" || e.paidBy === filters.paidBy) &&
     (!filters.unsettled || (e.kind === "expense" && !e.settled)));
-  const filtered = JSON.stringify({ ...filters, month }) !== JSON.stringify(NO_FILTER);
+  const filtered = filterQuery(filters) !== "";
   const expenseSum = rows.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amountCadCents, 0);
   const revenueSum = rows.filter((e) => e.kind === "revenue").reduce((s, e) => s + e.amountCadCents, 0);
   const setFilter = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters({ ...filters, [k]: v });
@@ -118,7 +117,7 @@ export function BudgetLedger({ entries, categories, rate, today, cut }: { entrie
           </select>
         </label>
         <label>Month
-          <select value={month} onChange={(e) => setFilter("month", e.target.value)}>
+          <select value={filters.month} onChange={(e) => setFilter("month", e.target.value)}>
             <option value="all">All</option>
             {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>

@@ -26,8 +26,8 @@ export function TopicDetail({ topic, level, you, navigation }: {
   return <section className="adm-cu-detail adm-cu-anchor" id={`cu-topic-${topic.number}`} aria-label={`Topic ${topic.code} in detail`}>
     <div className="adm-cu-detail-top">
       <div>
-        <span className="adm-cu-meta">Topic {topic.code}, {topicPages(topic)}</span>
         <h3>{topic.title}</h3>
+        <span className="adm-cu-meta">Topic {topic.code}, {topicPages(topic)}</span>
       </div>
       <div className="adm-cu-approval">
         <p className="adm-sub">Approve if you agree with the teaching method and the order of the pages.

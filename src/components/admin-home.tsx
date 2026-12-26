@@ -7,7 +7,7 @@ import { BookAction, StageTrack } from "@/components/admin-production";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import { dayLabel, since, type Dashboard, type Family } from "@/lib/admin-dashboard";
 import {
-  CHECK_PLAN, PERIOD, changeText, customerAction, customerLine, customersPanel, markingPanel, productionPanel, runningView,
+  CHECK_PLAN, PERIOD, changeText, customerAction, customerLine, customersPanel, homeDate, markingPanel, productionPanel, runningView,
   signupsPanel, sinceYesterday, whenShort, type BarColumn, type CustomerAction, type DayColumn, type DotColumn,
 } from "@/lib/admin-home";
 import type { HomeExtras } from "@/lib/admin-home-load";
@@ -31,7 +31,7 @@ export function HomeView({ d, ctx, extras }: { d: Dashboard; ctx: Ctx; extras: H
       <header className="hm-head">
         <div className="hm-head-text">
           <h1>Home</h1>
-          <p className="adm-head-lead">How the business is doing today, in the order you check it.</p>
+          <p className="adm-head-lead">{homeDate(d.now)}. How the business is doing today, in the order you check it.</p>
         </div>
         <RangeTabs ctx={ctx} range={d.range} />
       </header>

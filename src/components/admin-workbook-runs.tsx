@@ -235,7 +235,7 @@ function DraftPageSection({ page, detail, solves }: { page: StoredPage; detail: 
   const issues = pageIssues(page, problems, detail.workbook.quality);
   const noLayout = problems.length > 0 && problems.every((p) => NO_LAYOUT.test(p.reason));
   return (
-    <section id={`page-${page.number}`} className={`adm-wb-section adm-wb-draft${issues.bad ? " is-bad" : issues.warn ? " is-warn" : ""}`} aria-labelledby={`page-${page.number}-title`}>
+    <section id={`page-${page.number}`} className="adm-wb-section" aria-labelledby={`page-${page.number}-title`}>
       <h2 id={`page-${page.number}-title`}>Page {page.number} <span className="adm-wb-type">{[page.dayLabel, typeText(page.type)].filter(Boolean).join(", ")}</span></h2>
       <p className="adm-wb-flags">
         {issues.fit.length > 0 && <Chip tone="bad">Does not fit the template</Chip>}

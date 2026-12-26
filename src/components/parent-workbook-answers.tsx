@@ -41,7 +41,7 @@ export function ParentWorkbookAnswerKey({ answerKey, day = null }: { answerKey: 
         )}
         <div className="pw-grid">
           {pages.map(page => (
-            <ParentCard key={page.number} title={`${page.dayLabel ? `${page.dayLabel}, ` : ""}page ${page.number}`} labelledBy={`pw-answers-${page.number}`}>
+            <ParentCard key={page.number} title={page.dayLabel ? `${page.dayLabel}, page ${page.number}` : `Page ${page.number}`} labelledBy={`pw-answers-${page.number}`}>
               <ol className="pw-answers">
                 {page.questions.map(question => (
                   <li key={question.number} value={question.number}>

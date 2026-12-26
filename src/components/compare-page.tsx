@@ -46,7 +46,6 @@ export function ComparePage() {
             {ONE_BY_ONE.map((o) => (
               <Rise className="cmpp-one" id={o.id} key={o.id}>
                 <div>
-                  <p className="cmpp-tag">{o.tag}</p>
                   <h3>{o.title}</h3>
                   <p className="cmpp-sum">{o.summary}</p>
                 </div>

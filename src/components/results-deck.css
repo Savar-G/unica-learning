@@ -21,7 +21,7 @@
 .dk-band b { padding-top: 3px; font: 400 13px/1.2 var(--sans); color: var(--dk-low); }
 
 .dk-cover { background: radial-gradient(520px 340px at 12% 14%, #ffc83d 0, transparent 72%), radial-gradient(560px 420px at 86% 16%, #8fb0ff 0, transparent 72%), radial-gradient(620px 240px at 56% 104%, #b7dcae 0, transparent 74%), #fdd2ad; }
-.dk-cover .dk-cover h1 { margin-top: 118px; font-size: 72px; font-weight: 300; line-height: 1.1; letter-spacing: -0.035em; }
+.dk-cover h1 { margin-top: 118px; font-size: 72px; font-weight: 300; line-height: 1.1; letter-spacing: -0.035em; }
 .dk-cover .dk-lead { margin-top: 22px !important; max-width: 640px; }
 .dk-for { margin-top: 18px !important; font-size: 18px; color: var(--dk-2); }
 .dk-lead { font-size: 18px; line-height: 1.5; color: var(--dk-ink); }

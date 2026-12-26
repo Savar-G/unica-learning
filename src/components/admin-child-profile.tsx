@@ -159,7 +159,7 @@ function Evidence({ s, numbers }: { s: ChildStandard; numbers: ReadonlyMap<strin
   return <>
     {assessmentId && <Link href={adminProfilePath(assessmentId)}>Test profile</Link>}
     {assessmentId && events.length > 0 && ", "}
-    {events.length > 0 && <>events <EventLinks ids={events} numbers={numbers} /></>}
+    {events.length > 0 && <>{assessmentId ? "events" : "Events"} <EventLinks ids={events} numbers={numbers} /></>}
     {!assessmentId && events.length === 0 && "-"}
   </>;
 }

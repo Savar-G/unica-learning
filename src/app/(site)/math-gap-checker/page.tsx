@@ -77,6 +77,7 @@ export default function MathGapChecker() {
               <div className="gap-task">
                 <p className="gap-problem">{check.problem}</p>
                 <p>{check.prompt}</p>
+                <p>Skill: {check.skill}</p>
                 <details className="gap-answer">
                   <summary>See the steps and what to try next</summary>
                   <p>{check.solution}</p>

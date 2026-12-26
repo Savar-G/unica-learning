@@ -78,7 +78,6 @@ export function MayaWorkbookPicker({ book, images, voice, initialPage, initialQu
           {busy && <p>Loading question...</p>}
           {message && <p className="mc-error" role="alert">{message}</p>}
           {selected ? <>
-            <p className="adm-crumb">Question selected</p>
             <h3>Page {selected.ref.page}, number {selected.ref.question}</h3>
             <p className="mc-q-text">{selected.text}</p>
             <p className="adm-note">Maya will confirm the question before she helps. This session uses Scripted Maya. It uses no child minutes.</p>

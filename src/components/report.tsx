@@ -384,8 +384,7 @@ export function ReportBookOne({ view }: { view: ReportView }) {
   if (!book) return null;
   const part = (kind: string, label: string, p: { title: string; grade: string; items: string[]; why?: string | null }) => (
     <div className={`rpt-part is-${kind}`}>
-      <p className="rpt-k">{label}</p>
-      <h3>{p.title}</h3>
+      <h3>{label}: {p.title}</h3>
       <p className="rpt-part-g">{p.grade}</p>
       <ul>{p.items.map((item) => <li key={item}>{item}</li>)}</ul>
       {p.why && <p className="rpt-part-why">{p.why}</p>}
