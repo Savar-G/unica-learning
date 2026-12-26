@@ -1,102 +1,63 @@
 /* eslint-disable @next/next/no-img-element -- fixed-size product mockups; next/image wrappers would break the absolute layout */
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import "./whats-included-parts.css";
 
 export const ASSETS = "/whats-included";
-const PAGE_W = 541;
+export const BOOK = `${ASSETS}/book`;
+const PAGE_W = 612;
+const BOX = { w: 80, h: 40, rows: [173, 313, 453, 593] };
 
-const COLS = [153, 316, 480];
-const ROWS = [182, 229, 275, 321, 368, 414, 461, 507, 553, 599];
-const ANSWERS = [[13, 16, 12, 15, 13, 12, 18, 14, 13, 11], [8, 9, 5, 13, 6, 8, 9, 7, 18, 9], [13, 9, 14, 8, 19, 9, 14, 7, 14, 6]];
-const WRONG: Record<string, number> = { "1-3": 7, "1-8": 12 };
-
-type Pen = { x: number; y: number; text: string; size: number; rot?: number };
-const NAME_DATE: Pen[] = [{ x: 96, y: 30, text: "Leah", size: 25, rot: -2 }, { x: 438, y: 32, text: "Oct 27", size: 20, rot: -1 }];
-const PAGE2_PEN: Pen[] = [
-  ...NAME_DATE,
-  { x: 278, y: 414, text: "3", size: 26, rot: -3 },
-  { x: 333, y: 414, text: "16", size: 26, rot: 2 },
-  { x: 64, y: 462, text: "He forgot the 10 ones from the trade.", size: 22, rot: -1 },
-];
+type Answered = { image: string; cols: [number, number]; wrote: number[]; right?: Record<number, number> };
+const MARKED: Answered = { image: "leah-page-2", cols: [94, 322], wrote: [25, 45, 27, 43, 36, 48, 34, 29], right: { 1: 35, 5: 32 } };
+const FACING: Answered = { image: "leah-page-3", cols: [148, 376], wrote: [26, 25, 47, 48, 18, 39, 59, 33] };
 
 const px = (v: number, s: number) => `${(v * s).toFixed(1)}px`;
 
-function PenText({ pens, s }: { pens: Pen[]; s: number }) {
-  return pens.map((p) => (
-    <i key={p.text + p.x} className="wi-pen" style={{ left: px(p.x, s), top: px(p.y, s), fontSize: px(p.size, s), transform: `rotate(${p.rot ?? 0}deg)` }}>{p.text}</i>
-  ));
-}
-
-export function MarkedPage({ width, marks = false, name = false, className = "" }: { width: number; marks?: boolean; name?: boolean; className?: string }) {
+function AnsweredPage({ page, width, marks = false, className = "" }: { page: Answered; width: number; marks?: boolean; className?: string }) {
   const s = width / PAGE_W;
-  const cells: ReactNode[] = [];
+  const pencil: ReactNode[] = [];
   const red: ReactNode[] = [];
-  COLS.forEach((x, c) => ROWS.forEach((y, k) => {
-    const n = c * 10 + k;
-    const dx = (((n * 37) % 7) - 3) * 1.2;
+  page.wrote.forEach((wrote, n) => {
+    const x = page.cols[n % 2];
+    const y = BOX.rows[Math.floor(n / 2)];
+    const dx = (((n * 37) % 7) - 3) * 1.6;
     const rot = (((n * 53) % 5) - 2) * 0.8;
-    cells.push(
-      <i key={`a${n}`} className="wi-hw" style={{ left: px(x - 19 + dx, s), top: px(y - 15, s), width: px(38, s), height: px(30, s), fontSize: px(25, s), transform: `rotate(${rot}deg)` }}>{ANSWERS[c][k]}</i>,
+    pencil.push(
+      <i key={n} className="wi-hw" style={{ left: px(x + dx, s), top: px(y, s), width: px(BOX.w, s), height: px(BOX.h, s), fontSize: px(36, s), transform: `rotate(${rot}deg)` }}>{wrote}</i>,
     );
     if (!marks) return;
-    const wrote = WRONG[`${c}-${k}`];
-    if (wrote) {
-      red.push(<i key={`r${n}`} className="wi-ring" style={{ left: px(x - 30, s), top: px(y - 21, s), width: px(60, s), height: px(42, s) }} />);
-      red.push(<i key={`x${n}`} className="wi-tk" style={{ left: px(x + 21, s), top: px(y - 16, s), fontSize: px(26, s) }}>✗<small style={{ fontSize: px(17, s) }}>{wrote}</small></i>);
-    } else {
-      red.push(<i key={`t${n}`} className="wi-tk" style={{ left: px(x + 21, s), top: px(y - 15, s), fontSize: px(24, s) }}>✓</i>);
-    }
-  }));
+    const right = page.right?.[n];
+    if (right) red.push(<i key={`r${n}`} className="wi-ring" style={{ left: px(x - 8, s), top: px(y - 7, s), width: px(BOX.w + 16, s), height: px(BOX.h + 14, s) }} />);
+    red.push(
+      <i key={`t${n}`} className="wi-tk" style={{ left: px(x + BOX.w + 12, s), top: px(y + 2, s), fontSize: px(38, s) }}>{right ? <>✗<small style={{ fontSize: px(28, s) }}>{right}</small></> : "✓"}</i>,
+    );
+  });
+  const total = page.wrote.length;
   return (
     <div className={`wi-mp ${className}`.trim()} style={{ width }}>
-      <img src={`${ASSETS}/wb/leah-03-d1p1.jpg`} alt="" loading="lazy" style={{ aspectRatio: "880 / 1139" }} />
-      {cells}
-      {name && <PenText pens={NAME_DATE} s={s} />}
+      <img src={`${BOOK}/${page.image}.webp`} alt="" loading="lazy" style={{ aspectRatio: "880 / 1139" }} />
+      {pencil}
       {marks && (
         <div className="wi-ml">
           {red}
-          <i className="wi-score" style={{ left: px(420, s), top: px(70, s), fontSize: px(34, s), padding: `${px(2, s)} ${px(12, s)}`, borderWidth: px(2.4, s) }}>28/30</i>
+          <i className="wi-score" style={{ left: px(486, s), top: px(64, s), fontSize: px(42, s), padding: `${px(3, s)} ${px(14, s)}`, borderWidth: px(2.8, s) }}>{total - Object.keys(page.right ?? {}).length}/{total}</i>
         </div>
       )}
     </div>
   );
 }
 
-export function PageTwo({ width, className = "" }: { width: number; className?: string }) {
-  return (
-    <div className={`wi-mp ${className}`.trim()} style={{ width }}>
-      <img src={`${ASSETS}/wb/leah-04-d1p2.jpg`} alt="" loading="lazy" style={{ aspectRatio: "880 / 1139" }} />
-      <PenText pens={PAGE2_PEN} s={width / PAGE_W} />
-    </div>
-  );
-}
+type PageProps = { width: number; marks?: boolean; className?: string };
+export const MarkedPage = (props: PageProps) => <AnsweredPage page={MARKED} {...props} />;
+export const FacingPage = (props: Omit<PageProps, "marks">) => <AnsweredPage page={FACING} {...props} />;
 
 export function Mark({ className = "" }: { className?: string }) {
   return <div className={`wi-mk ${className}`.trim()} aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>;
 }
 
-export type Change = { tag: "more" | "new" | "less" | "rev"; label: string; text: string; from: number[] };
-export const TAG_LABEL: Record<Change["tag"], string> = { more: "More", new: "New", less: "Less", rev: "Review" };
+export type ChangeTag = "more" | "new" | "less" | "rev";
+export const TAG_LABEL: Record<ChangeTag, string> = { more: "More", new: "New", less: "Less", rev: "Review" };
 
-export function NextCover({ changes, zoom = 1, style }: { changes?: Change[]; zoom?: number; style?: CSSProperties }) {
-  return (
-    <div className="wi-cv" style={{ zoom, ...style }}>
-      <div className="wi-cv-top"><span className="wi-cv-wm">Unica Learning<i /></span><span className="wi-cv-n">Workbook 04</span></div>
-      <Mark className="wi-cv-mk" />
-      <div className="wi-cv-for">Made for Leah · Grade 3 · Adding and subtracting to 1000</div>
-      <div className="wi-cv-t">Subtracting<br /><mark>3-digit numbers</mark></div>
-      <div className="wi-cv-box">
-        <b>Made from Leah&apos;s Workbook 03</b>
-        {changes ? (
-          <ul className="wi-cvl">
-            {changes.map((c) => (
-              <li key={c.label}><b className={`wi-t ${c.tag}`}>{TAG_LABEL[c.tag]}</b>{c.text}{c.from.map((n) => <i key={n}>{n}</i>)}</li>
-            ))}
-          </ul>
-        ) : (
-          <ul><li>More practice: subtracting from numbers like 300</li><li>Less practice: adding, now strong</li><li>A step ahead: 3-digit word problems</li></ul>
-        )}
-      </div>
-    </div>
-  );
+export function NextCover({ width, alt = "" }: { width: number; alt?: string }) {
+  return <img className="wi-cv" src={`${BOOK}/leah-next-cover.webp`} alt={alt} loading="lazy" width={880} height={1139} style={{ width }} />;
 }

@@ -86,7 +86,7 @@
 .ua-scan .us-camera { top: 0; height: 860px; background: #1d1b19; opacity: 0; }
 .ua-scan .us-camera[data-on] { opacity: 1; }
 .ua-scan .us-cam-page { position: absolute; left: 50px; top: 120px; width: 293px; transform: rotate(-4deg); transform-origin: center; }
-.ua-scan .us-cam-page .us-page { box-shadow: 0 30px 50px -20px rgba(0, 0, 0, .6); }
+.ua-scan .us-cam-page .wi-mp { box-shadow: 0 30px 50px -20px rgba(0, 0, 0, .6); }
 .ua-scan .us-corner { position: absolute; width: 34px; height: 34px; border: 4px solid #fff; transition: transform .7s var(--travel); }
 .ua-scan .us-corner.tl { left: 26px; top: 96px; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
 .ua-scan .us-corner.tr { right: 26px; top: 96px; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
@@ -109,15 +109,11 @@
 .ua-scan .us-score { margin: 2px 0 14px; font: 300 22px/1.2 var(--ss-font); color: var(--ss-text); }
 .ua-scan .us-score b { font: 300 40px/1.1 var(--ss-font); letter-spacing: -.02em; color: var(--ss-text-strong); margin-right: 4px; }
 
-.ua-scan .us-page { padding: 18px 20px 20px; background: #fff; border-radius: 4px; color: #1d1d22; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06); }
-.ua-scan .us-page-h { font: 400 17px/1.3 var(--ss-font); margin-bottom: 12px; }
-.ua-scan .us-grid { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 16px; }
-.ua-scan .us-q { position: relative; display: grid; justify-items: end; width: 54px; font: 400 17px/1.25 var(--ss-mono); font-variant-numeric: tabular-nums; }
-.ua-scan .us-q span:nth-child(2) { border-bottom: 1.5px solid #1d1d22; padding-bottom: 2px; }
-.ua-scan .us-a { font: 600 21px/1.2 var(--pen, "Caveat", cursive); color: #3c5ae8; }
-.ua-scan .us-mk { position: absolute; right: -30px; top: 6px; font: 600 24px/1 var(--pen, "Caveat", cursive); font-style: normal; color: #e5484d; opacity: 0; transform: scale(.6); transition: opacity .3s var(--arrive), transform .5s var(--arrive); }
-.ua-scan .us-mk[data-on] { opacity: 1; transform: none; }
-.ua-scan .us-marked .us-page { box-shadow: none; background: #f2f1ef; border-radius: 12px; }
+.ua-scan .us-sheet .wi-ml { opacity: 0; transition: opacity .4s var(--arrive); }
+.ua-scan .us-sheet[data-on] .wi-ml { opacity: 1; }
+.ua-scan .us-sheet { overflow: hidden; border: 1px solid rgba(0, 0, 0, .06); border-radius: 12px; }
+.ua-scan .us-sheet .wi-mp { margin-top: -56px; box-shadow: none; }
+.ua-scan .us-sheet .wi-score { display: none; }
 
 /* External (Browsers): keep transformed text on its own compositor layer to prevent subpixel snap when transitions settle. */
-.ua-report .ur-pill, .ua-report .ur-marker, .ua-ta .ut-marks i, .ua-ta .ut-steps li, .ua-scan .us-mk, .ua-scan .us-found, .ua-scan .us-marked { will-change: transform; }
+.ua-report .ur-pill, .ua-report .ur-marker, .ua-ta .ut-marks i, .ua-ta .ut-steps li, .ua-scan .us-found, .ua-scan .us-marked { will-change: transform; }
