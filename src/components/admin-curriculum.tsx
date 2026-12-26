@@ -29,7 +29,7 @@ function Tracker({ view, stage, openTopic }: { view: CurriculumBoardView; stage:
   ];
   return <section className="adm-cu-lead" aria-labelledby="cu-stages">
     <div className="adm-cu-lead-head">
-      <h2 className="eyebrow" id="cu-stages">Level {view.level} by stage</h2>
+      <h2 id="cu-stages">Level {view.level} by stage</h2>
       <span className="adm-cu-hint">Pick a stage to show only its topics.</span>
       {stage !== "all" && <Link className="adm-cu-clear" href={curriculumHref({ topic: openTopic })} scroll={false} prefetch={false}>Show all</Link>}
     </div>

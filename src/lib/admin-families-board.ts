@@ -68,7 +68,7 @@ const KIDS_SHOWN = 3;
 export function kidsLine(f: Family): string {
   if (f.children.length === 0) return "No child yet";
   if (f.children.length === 1) return `${f.children[0].name}, ${gradeLabel(f.children[0].grade)}`;
-  const shown = f.children.slice(0, KIDS_SHOWN).map((c) => `${c.name}, ${c.grade === 0 ? "K" : `Gr ${c.grade}`}`).join(" · ");
+  const shown = f.children.slice(0, KIDS_SHOWN).map((c) => `${c.name} (${c.grade === 0 ? "K" : `Gr ${c.grade}`})`).join(", ");
   const rest = f.children.length - KIDS_SHOWN;
   return rest > 0 ? `${shown} and ${rest} more` : shown;
 }

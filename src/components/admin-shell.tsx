@@ -269,9 +269,3 @@ export function AdminShell({ email, showTests, badges, pending, children }: {
     </div>
   );
 }
-
-export function AdminEyebrow() {
-  const current = adminSectionForPath(usePathname());
-  const folder = current ? adminFolderOf(current) : null;
-  return <p className="eyebrow adm-eyebrow">{folder ?? "Admin"}</p>;
-}

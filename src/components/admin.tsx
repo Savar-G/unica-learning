@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AdminEyebrow } from "@/components/admin-shell";
 import { helpLikely } from "@/lib/assessment/flags";
 import { gradeLabel } from "@/lib/assessment/grades";
 import {
@@ -29,7 +28,6 @@ export function AdminPage({ title, lead, actions, wide = false, note, children }
   const head = title === null ? null : (
     <header className="adm-head">
       <div className="adm-head-text">
-        <AdminEyebrow />
         <h1>{title}</h1>
         {lead && <p className="adm-head-lead">{lead}</p>}
       </div>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
 import { COMPARE_FAQ, ONE_BY_ONE } from "@/lib/compare";
-import { Eyebrow, Faq as FaqList, Nav as NavBar } from "@/ds";
+import { Faq as FaqList, Nav as NavBar } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
 import { Footer, START_LABEL } from "@/components/sections";
@@ -24,7 +24,6 @@ export function ComparePage() {
       <div className="frame">
         <main id="main" className="cmpp">
           <Rise className="cmpp-head">
-            <Eyebrow>How we compare</Eyebrow>
             <h1><span className="cmpp-hl">How {BRAND} compares</span> to tutors, learning centres and online learning platforms.</h1>
             <p className="lead">Side by side: how personal each one is, whether there is a plan, who helps when your child is stuck, what you see about their gaps, how much is on a screen, and what it costs.</p>
           </Rise>

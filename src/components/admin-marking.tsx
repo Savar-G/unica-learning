@@ -44,7 +44,7 @@ export function PageBars({ books, href }: { books: ReturnType<typeof pagesByBook
   const used = PAGE_BUCKETS.filter((b) => books.some((x) => x.n[b.bucket] > 0));
   return <section className="adm-mk-bars" aria-labelledby="mk-bars">
     <div className="adm-mk-bars-head">
-      <h3 className="eyebrow" id="mk-bars">Pages by book</h3>
+      <h3 id="mk-bars">Pages by book</h3>
       <span className="adm-mk-hint">Of the pages listed below. Real families only.</span>
     </div>
     <ul className="adm-mk-bar-list">{books.map((b) => {

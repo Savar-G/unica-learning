@@ -101,7 +101,6 @@
 .support-page .pd-tests li { margin: 0; border-bottom: 1px solid var(--line-soft); }
 .pd-tests a { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--ink); text-decoration: none; font-size: 15px; }
 .pd-tests a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.pd-tests a[aria-current="page"] { font-weight: 500; }
 .pd-tests a[aria-current="page"] span { font: 400 12px/1.3 var(--sans); color: var(--ink-2); }
 .pd-new-test { width: 100%; justify-content: center; }
 [data-look="warm"] .pd-main .support-page .rpt-head h1 { margin: 6px 0 0; font: 400 12.5px/1.3 var(--sans); letter-spacing: 0.06em; }

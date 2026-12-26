@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
-import { BeliefList, Eyebrow, Nav as NavBar } from "@/ds";
+import { BeliefList, Nav as NavBar } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
 import { Footer, PromiseCards, START_LABEL } from "@/components/sections";
@@ -23,7 +23,6 @@ export function Story() {
       <div className="frame">
         <main id="main" className="story">
           <Rise className="story-head">
-            <Eyebrow>Our story</Eyebrow>
             <h1>Why we built {BRAND}</h1>
           </Rise>
 

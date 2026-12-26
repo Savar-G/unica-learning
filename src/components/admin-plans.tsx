@@ -108,7 +108,7 @@ function Summary({ cards, waitlist, waitMore, cardsMore, isTest }: { cards: Plan
   const label = `${pl(f.total, "family", "families")} with a card: ${f.states.map((s) => `${s.text} ${s.n}`).join(", ")}. ${pl(waiting, "family", "families")} on the waitlist.`;
   return <section className="adm-pl-sum" aria-labelledby="pl-sum">
     <div className="adm-pl-sum-head">
-      <h2 className="eyebrow" id="pl-sum">Families by plan</h2>
+      <h2 id="pl-sum">Families by plan</h2>
       <span className="adm-pl-hint">Real families only{cardsMore ? ", from the newest cards listed below" : ""}. A family with two children counts once, at its furthest child.</span>
     </div>
     <div className="adm-pl-sum-body">

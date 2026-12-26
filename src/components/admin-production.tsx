@@ -118,7 +118,7 @@ function Tracker({ books, stage }: { books: Book[]; stage: Stage | null }) {
   const total = stageCounts(books).reduce((n, s) => n + s.count, 0);
   return <section className="adm-pd-lead" aria-labelledby="pd-stages">
     <div className="adm-pd-lead-head">
-      <h2 className="eyebrow" id="pd-stages">{pl(total, "book", "books")} by stage</h2>
+      <h2 id="pd-stages">{pl(total, "book", "books")} by stage</h2>
       <span className="adm-pd-hint">Pick a stage to show only its books.</span>
       {stage && <Link className="adm-pd-clear" href={stageHref(null)}>Show all</Link>}
     </div>

@@ -73,7 +73,6 @@ export function ParentReviews() {
   return (
     <section className="prv" aria-labelledby="prvT">
       <div className="prv-panel">
-        <p className="eyebrow prv-label">Parent reviews</p>
         <h2 id="prvT">Parents love us</h2>
         <div
           ref={observeStage}

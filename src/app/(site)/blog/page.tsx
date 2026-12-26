@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArticleCard, AssessmentCta, ResourcesShell } from "@/components/article";
-import { Eyebrow } from "@/ds";
 import { pageMetadata } from "@/lib/metadata";
 import { blogCard, blogPath, BLOG_POSTS } from "@/lib/blog";
 import { hubJsonLd } from "@/lib/structured-data";
@@ -17,7 +16,6 @@ export default function BlogHub() {
     <ResourcesShell jsonLd={jsonLd} navSrc="blog-nav">
       <main id="main" className="res res-hub">
         <header className="res-head">
-          <Eyebrow>Blog</Eyebrow>
           <h1>Math help for parents</h1>
           <p className="res-lead">
             How to help with math at home, how tutors and learning programs compare, and what school in BC expects. For grade-by-grade

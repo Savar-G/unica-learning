@@ -7,7 +7,7 @@ import { BookAction, StageTrack } from "@/components/admin-production";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import { dayLabel, since, type Dashboard, type Family } from "@/lib/admin-dashboard";
 import {
-  CHECK_PLAN, PERIOD, changeText, customerAction, customerLine, customersPanel, homeDate, markingPanel, productionPanel, runningView,
+  CHECK_PLAN, PERIOD, changeText, customerAction, customerLine, customersPanel, markingPanel, productionPanel, runningView,
   signupsPanel, sinceYesterday, whenShort, type BarColumn, type CustomerAction, type DayColumn, type DotColumn,
 } from "@/lib/admin-home";
 import type { HomeExtras } from "@/lib/admin-home-load";
@@ -30,7 +30,6 @@ export function HomeView({ d, ctx, extras }: { d: Dashboard; ctx: Ctx; extras: H
       {d.tests.shown && d.tests.count > 0 && <p className="adm-testbar" role="note"><span className="adm-chip is-test">test</span>{TESTS_SHOWING_NOTE}</p>}
       <header className="hm-head">
         <div className="hm-head-text">
-          <p className="eyebrow adm-eyebrow">{homeDate(d.now)}</p>
           <h1>Home</h1>
           <p className="adm-head-lead">How the business is doing today, in the order you check it.</p>
         </div>
@@ -50,7 +49,7 @@ export function HomeView({ d, ctx, extras }: { d: Dashboard; ctx: Ctx; extras: H
 
 function PanelHead({ id, title, href, see }: { id: string; title: string; href: string; see: string }) {
   return <div className="hm-panel-head">
-    <h2 className="eyebrow" id={id}>{title}</h2>
+    <h2 id={id}>{title}</h2>
     <Link className="hm-see" href={href} prefetch={false} aria-label={see}>See all</Link>
   </div>;
 }
@@ -137,7 +136,7 @@ function Customers({ d, ctx, extras }: { d: Dashboard; ctx: Ctx; extras: HomeExt
             <FamilyFace f={f} />
             <span className="hm-who">
               <span><Link className="hm-name" href={familyHref(ctx, f.id)}>{f.name}</Link><TestTag test={f.test} /></span>
-              <span className="hm-row-line">{f.children.map((k) => k.name).join(", ") || "No child yet"} · {customerLine(f, books)}{act?.kind === "check-plan" ? ` ${CHECK_PLAN}` : ""}</span>
+              <span className="hm-row-line"><b>{f.children.map((k) => k.name).join(", ") || "No child yet"}</b> {customerLine(f, books)}{act?.kind === "check-plan" ? ` ${CHECK_PLAN}` : ""}</span>
             </span>
             <span className="hm-row-end">
               <time dateTime={f.reached.card_saved}>{whenShort(f.reached.card_saved, d.now)}</time>
@@ -163,7 +162,7 @@ function Production({ extras, demo }: { extras: HomeExtras | null; demo: boolean
     <div className="hm-track"><StageTrack books={books} /></div>
     {p.running && <Running book={p.running} others={p.otherRunning} now={extras.now} />}
     {p.next && <div className="hm-next">
-      <span className="hm-next-text"><span className="hm-sub">Next</span><b>{p.next.child} · Book {p.next.number}</b><TestTag test={p.next.test} /> <span className="hm-muted">{STAGE_TEXT[p.next.stage]}</span></span>
+      <span className="hm-next-text"><span className="hm-sub">Next</span><b>{p.next.child}, Book {p.next.number}</b><TestTag test={p.next.test} /> <span className="hm-muted">{STAGE_TEXT[p.next.stage]}</span></span>
       <span className="hm-next-act">{p.next.stage === "none" && !p.offerPrepare
         ? <Link className="btn ghost adm-btn" href={ADMIN_WORKBOOKS_PATH} prefetch={false}>Open Production</Link>
         : <BookAction book={p.next} runner={extras.runner} />}</span>
@@ -180,7 +179,7 @@ function Running({ book, others, now }: { book: Book; others: number; now: Date 
   return <div className="hm-run">
     <span className="hm-run-top">
       {v && !v.waiting && !v.warn && <span className="adm-pd-pulse" aria-hidden="true" />}
-      <Link href={adminWorkbookRunPath(run.id)} prefetch={false}><b>{book.child} · Book {book.number}</b></Link><TestTag test={book.test} />
+      <Link href={adminWorkbookRunPath(run.id)} prefetch={false}><b>{book.child}, Book {book.number}</b></Link><TestTag test={book.test} />
       <span className="hm-run-left">{right}</span>
     </span>
     {v && v.percent !== null && <span className="adm-pd-meter" role="progressbar" aria-label={`${book.child}, Book ${book.number}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={v.percent}><i style={{ width: `${v.percent}%` }} /></span>}
@@ -219,7 +218,7 @@ function Signups({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
       </div>
     </div>
     {s.nudges.length > 0 && <p className="hm-nudge"><span className="hm-sub">May need a nudge</span>
-      {s.nudges.map((n, i) => <span key={n.words}>{i > 0 && " · "}<Names ctx={ctx} families={n.families} /> ({n.words})</span>)}
+      {s.nudges.map((n) => <span key={n.words} className="hm-nudge-row"><Names ctx={ctx} families={n.families} /> ({n.words})</span>)}
     </p>}
   </section>;
 }
