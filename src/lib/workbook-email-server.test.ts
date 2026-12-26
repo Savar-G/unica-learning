@@ -22,7 +22,7 @@ function fixture() {
       if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1", currency: "CAD", card_saved_at: saved ? "2026-11-01T00:00:00Z" : null }]);
       if (url.pathname.endsWith("/parents")) return json([{ name: "Priya", email: "real-parent@example.com" }]);
       if (url.pathname.endsWith("/children")) return json([{ first_name: "Asha" }]);
-      if (url.pathname.endsWith("_family_plan_offer") || url.pathname.endsWith("/family_plan_offer_v3")) return offer ? json(offer) : json({ message: "Not recorded" }, 403);
+      if (url.pathname.endsWith("/tell_family_plan_offer_v2") || url.pathname.endsWith("/family_plan_offer_v3")) return offer ? json(offer) : json({ message: "Not recorded" }, 403);
       if (url.pathname.endsWith("/rpc/claim_workbook_email")) {
         if (claimError) return json({ message: "Claim failed" }, 503);
         const p = JSON.parse(String(init?.body));
@@ -82,7 +82,7 @@ describe("workbook email delivery through its public server interface", () => {
       f.offer(recorded ? { monthly_cents: 7999, window: "new", ends_at: null } : null);
       await sendWorkbookNotice(f.db, { ...notice, kind: "welcome", workbookNumber: 0, delivery: null }, f.transport);
       const paths = f.requests.map((u) => u.pathname);
-      const told = paths.indexOf("/rest/v1/rpc/tell_family_plan_offer");
+      const told = paths.indexOf("/rest/v1/rpc/tell_family_plan_offer_v2");
       expect(told).toBeGreaterThan(-1);
       expect(told).toBeLessThan(paths.indexOf("/rest/v1/rpc/claim_workbook_email"));
       expect(paths).not.toContain("/rest/v1/rpc/family_plan_offer_v3");

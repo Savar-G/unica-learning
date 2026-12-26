@@ -113,11 +113,15 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     />;
     return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />, id);
   }
+  const [start, region] = await Promise.all([
+    nextStepStart(db, childId),
+    offersPlan ? db.from("children").select("country").eq("id", childId).maybeSingle() : null,
+  ]);
+  if (region && !start.saved && (region.error || region.data?.country === "US")) return readOnly;
   const view = { ...report.view, planOffer: offersPlan ? await showFamilyPlanOffer(parent, childId) : null };
 
   const shown = (await parentDashboard())?.children.find((c) => c.id === childId) ?? null;
-  const [start, learning, newTest, pages] = await Promise.all([
-    nextStepStart(db, childId),
+  const [learning, newTest, pages] = await Promise.all([
     learningStart(db, childId),
     view.model.reliability || shown ? newTestOffer(parent, childId) : null,
     offersPlan && !view.model.workbookStart ? firstPagesForReport(parent, report.assessmentId) : null,

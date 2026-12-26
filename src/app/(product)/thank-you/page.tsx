@@ -8,7 +8,7 @@ import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import { showFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import { recordCardSaved } from "@/lib/next-step-server";
 import { checkoutEvidence } from "@/lib/saved-card-server";
-import { BRAND } from "@/lib/site";
+import { BRAND, isPlanCurrency, type PlanCurrency } from "@/lib/site";
 import { REPORT_SOURCE, stripe } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 import { awaitsFirstWorkbook } from "@/lib/workbook-delivery-store";
@@ -30,6 +30,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
   let currentReport: string | null = null;
   let offer: FamilyPlanOffer | null = null;
   let awaitingWorkbook = false;
+  let currency: PlanCurrency | undefined;
   if (client && typeof session_id === "string" && /^cs_(test_|live_)?[A-Za-z0-9]{10,200}$/.test(session_id)) {
     try {
       const session = await client.checkout.sessions.retrieve(session_id, { expand: ["setup_intent"] });
@@ -44,6 +45,7 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
           : "pending";
         if (card === "saved") confirmationRef = evidence.ref;
         const { parent_id: parent, child_id: child } = evidence.metadata;
+        if (isPlanCurrency(evidence.metadata.currency)) currency = evidence.metadata.currency;
         if (card === "saved" && path === "report" && parent && child) {
           offer = await showFamilyPlanOffer(parent, child);
           const db = adminClient();
@@ -55,6 +57,6 @@ export default async function ThankYou({ searchParams }: PageProps<"/thank-you">
   }
   if (currentReport) redirect(reportPath(currentReport));
   return <SupportPage label="Your next step" title="">
-    <BookingResult card={card} confirmationRef={confirmationRef} path={path} offer={offer} awaitingWorkbook={awaitingWorkbook} />
+    <BookingResult card={card} confirmationRef={confirmationRef} path={path} offer={offer} currency={currency} awaitingWorkbook={awaitingWorkbook} />
   </SupportPage>;
 }

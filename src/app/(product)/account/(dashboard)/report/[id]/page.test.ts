@@ -62,6 +62,8 @@ const state = vi.hoisted(() => ({
   retake: null as Awaited<ReturnType<typeof import("@/lib/test-attempt-server").parentRetakeState>>,
   offer: { monthly: 79.99, window: "none" } as import("@/lib/family-plan-words").FamilyPlanOffer | null,
   saved: false,
+  country: null as string | null,
+  regionError: false,
   checkout: null as { status: string; reportId?: string } | null,
   joined: false,
   testAccount: false,
@@ -109,7 +111,8 @@ vi.mock("@/lib/supabase-auth", () => ({
           maybeSingle: async () => ({
             data: table === "card_setups" ? (state.saved ? { plan: "one", card_saved_at: "2026-11-01T00:00:00Z" } : null)
               : table === "waitlist_joins" ? (state.joined ? { child_id: CHILD } : null)
-              : table === "parents" ? { created_at: state.createdAt } : {},
+              : table === "parents" ? { created_at: state.createdAt } : table === "children" ? { country: state.country } : {},
+            error: table === "children" && state.regionError ? { message: "down" } : null,
           }),
         }),
       }),
@@ -264,6 +267,8 @@ beforeEach(() => {
   state.retake = null;
   state.offer = { monthly: 79.99, window: "none" };
   state.saved = false;
+  state.country = null;
+  state.regionError = false;
   state.checkout = null;
   state.joined = false;
   state.testAccount = false;
@@ -333,6 +338,24 @@ describe("a family the switch does not open to", () => {
     await expect(out).toMatchFileSnapshot("./report-waitlist.golden.html");
     expect(out).toContain("Join the waitlist");
     expect(out).not.toContain("pd-");
+  });
+});
+
+describe("an older report of a child in the United States", () => {
+  it.each(["US", "unread"])("shows the report with no plan or price (%s)", async (country) => {
+    if (country === "unread") state.regionError = true;
+    else state.country = country;
+    const out = await open();
+    expect(out).toContain("Leah");
+    expect(out).not.toMatch(/CAD|USD|Start Leah/);
+    expect(planOffer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the saved card's own page after a move", async () => {
+    state.country = "US";
+    state.saved = true;
+    await open();
+    expect(planOffer).toHaveBeenCalled();
   });
 });
 

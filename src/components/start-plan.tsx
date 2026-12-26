@@ -5,6 +5,7 @@ import { adminStartCharge, familyPlanWords as w } from "@/lib/family-plan-words"
 import { localDay, PACIFIC_ZONE } from "@/lib/family-time";
 
 import { useEffect, useState } from "react";
+import { isPlanCurrency, type PlanCurrency } from "@/lib/site";
 import { DELIVERY_RECEIPT_TEXT, type StartPlanError } from "@/lib/plan-start-errors";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 
@@ -37,11 +38,12 @@ export interface StartedAnswer {
   access: "open" | "pending";
   confirmation: string;
   monthlyPrice?: number | null;
+  currency?: PlanCurrency;
 }
 
-export function StartedPlan({ firstChargeAt, access, confirmation, monthlyPrice }: StartedAnswer) {
+export function StartedPlan({ firstChargeAt, access, confirmation, monthlyPrice, currency }: StartedAnswer) {
   return <>
-    <span className="adm-note">Started. {monthlyPrice != null && <>{w.monthly(monthlyPrice)} </>}First payment due {localDay(firstChargeAt, PACIFIC_ZONE)}</span>
+    <span className="adm-note">Started. {monthlyPrice != null && <>{w.monthly(monthlyPrice, currency)} </>}First payment due {localDay(firstChargeAt, PACIFIC_ZONE)}</span>
     {access === "pending" && <p role="alert" className="adm-note">The plan started in Stripe, but we could not confirm that this child can use Unica. Automatic checks will try again. Check this child&apos;s plan state later today. Do not start another plan.</p>}
     {confirmation !== "sent" && <p role="alert" className="adm-note">{w.emailUnconfirmed} If it was refused, we try again every 15 minutes. Reload this page later and check Workbook emails on this card. If it still did not go, send the parent its text by hand.</p>}
   </>;
@@ -78,7 +80,7 @@ export function StartPlan({ cardId, parentId, child, familyOffer = null }: { car
       if (res.status === 403) { setError(START_REFUSED); return; }
       const result = await res.json().catch(() => null);
       if (!result || typeof result !== "object") { setError(res.status >= 400 && res.status < 500 && res.status !== 409 ? START_REFUSED : START_LOST); return; }
-      if (result.ok) { window.dispatchEvent(new CustomEvent(STARTED_EVENT, { detail: parentId })); setDone({ firstChargeAt: result.firstChargeAt, access: result.access === "open" ? "open" : "pending", confirmation: String(result.confirmation), monthlyPrice: result.monthlyPrice ?? null }); return; }
+      if (result.ok) { window.dispatchEvent(new CustomEvent(STARTED_EVENT, { detail: parentId })); setDone({ firstChargeAt: result.firstChargeAt, access: result.access === "open" ? "open" : "pending", confirmation: String(result.confirmation), monthlyPrice: result.monthlyPrice ?? null, ...(isPlanCurrency(result.currency) && { currency: result.currency }) }); return; }
       setError(Object.hasOwn(ERRORS, result.error) ? ERRORS[result.error as StartPlanError] : ERRORS.failed);
     } catch { setError(START_LOST); }
     finally { setBusy(false); }

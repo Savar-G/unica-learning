@@ -88,8 +88,8 @@ function fakeSupabase() {
           return json({ status: "eligible" });
         }
         if (url.pathname.endsWith("/rpc/report_event_key_for")) return json(checkoutEventKey);
-        if (url.pathname.endsWith("/rpc/tell_family_plan_offer")) return json(planOfferAnswer);
-        if (url.pathname.endsWith("/rpc/record_plan_checkout_terms")) {
+        if (url.pathname.endsWith("/rpc/tell_family_plan_offer_v2")) return json(planOfferAnswer);
+        if (url.pathname.endsWith("/rpc/record_plan_checkout_terms_v2")) {
           termsSaved.push(JSON.parse(String(init?.body)));
           return Response.json(termsAnswer.body, { status: termsAnswer.status });
         }
@@ -267,6 +267,16 @@ describe("an older report of a child since placed in Level 2", () => {
   });
 });
 
+describe("an older report of a child in the United States", () => {
+  it("opens no payment page and writes no card", async () => {
+    v1Report = { ...v1Report, child: { first_name: "Asha", country: "US" } };
+    planOfferAnswer = { monthly_cents: 5599, window: "none", ends_at: null, currency: "USD" };
+    expect(await startCard(PARENT, REPORT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(cardWrites).toEqual([]);
+    expect(rpcCalls).not.toContain("tell_family_plan_offer_v2");
+  });
+});
+
 describe("the card step of a v2 report", () => {
   const ATTEMPT = "9a1b2c3d-2222-4b2b-9c3d-0000000000bb";
   const start = { levelId: "lvl-4", topicId: "4-7" };
@@ -435,7 +445,7 @@ describe("the card step of a v2 report", () => {
       registerAnswer = { status: 200, body: { status: "eligible" } };
       expect(await started()).toEqual({ ok: true, state: "stripe", cardUrl: "https://checkout.test/c" });
       expect(checkoutOffer).toEqual({ monthly: 79.99, window: "none" });
-      expect(termsSaved).toEqual([{ p_card: "card-1", p_session: "cs_live_fake", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none" }]);
+      expect(termsSaved).toEqual([{ p_card: "card-1", p_session: "cs_live_fake", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none", p_currency: "CAD" }]);
     });
 
     it("shows a US family its US dollar terms and saves them", async () => {
@@ -444,7 +454,7 @@ describe("the card step of a v2 report", () => {
       registerAnswer = { status: 200, body: { status: "eligible" } };
       expect(await started()).toEqual({ ok: true, state: "stripe", cardUrl: "https://checkout.test/c" });
       expect(checkoutOffer).toEqual({ monthly: 55.99, currency: "USD", window: "none" });
-      expect(termsSaved).toEqual([{ p_card: "card-1", p_session: "cs_live_fake", p_agreed_cents: 7999, p_monthly_cents: 5599, p_window: "none" }]);
+      expect(termsSaved).toEqual([{ p_card: "card-1", p_session: "cs_live_fake", p_agreed_cents: 7999, p_monthly_cents: 5599, p_window: "none", p_currency: "USD" }]);
     });
 
     it.each([["the family's terms changed", { status: 200, body: false }], ["the save failed", { status: 500, body: { message: "Synthetic failure" } }]])("closes the payment page when %s", async (_, answer) => {
@@ -468,7 +478,7 @@ describe("the card step of a v2 report", () => {
         noticeAnswers = [down];
         expect(await started()).toMatchObject({ ok: true, state: "stripe" });
         expect(noticeSaved).toEqual([shown, shown]);
-        expect(rpcCalls.indexOf("record_plan_checkout_notice")).toBeGreaterThan(rpcCalls.indexOf("record_plan_checkout_terms"));
+        expect(rpcCalls.indexOf("record_plan_checkout_notice")).toBeGreaterThan(rpcCalls.indexOf("record_plan_checkout_terms_v2"));
       });
 
       it.each([["the call fails", down], ["the function is missing", { status: 404, body: { code: "PGRST202", message: "Could not find the function" } }]])("closes the payment page when %s", async (_, answer) => {

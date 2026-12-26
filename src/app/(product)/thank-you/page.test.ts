@@ -25,7 +25,7 @@ const { recordCardSaved } = await import("@/lib/next-step-server");
 
 async function cardShown(state: RecordedCard | CardUnavailable) {
   recorded.value = state;
-  const page = await ThankYou({ searchParams: Promise.resolve({ session_id: "cs_test_aaaaaaaaaaaa", from: "report" }) } as never) as ReactElement<{ children: ReactElement<{ card: string; confirmationRef: string | null; path: string }> }>;
+  const page = await ThankYou({ searchParams: Promise.resolve({ session_id: "cs_test_aaaaaaaaaaaa", from: "report" }) } as never) as ReactElement<{ children: ReactElement<{ card: string; confirmationRef: string | null; path: string; currency?: string }> }>;
   return page.props.children.props;
 }
 
@@ -43,6 +43,13 @@ describe("the thank-you page for a report's card", () => {
     delivery.awaits.mockImplementation(awaits);
     try { expect(await cardShown({ state: "saved", plan: "one" })).toMatchObject({ card: "saved", awaitingWorkbook: shown }); }
     finally { delete family.parent_id; delete family.child_id; }
+  });
+
+  it("takes the currency from the finished payment page when the offer cannot be read", async () => {
+    expect((await cardShown({ state: "saved", plan: "one" })).currency).toBeUndefined();
+    family.currency = "USD";
+    try { expect(await cardShown({ state: "saved", plan: "one" })).toMatchObject({ offer: null, currency: "USD" }); }
+    finally { delete family.currency; }
   });
 
   it("records the time the payment page was opened, not the time this page is read", async () => {

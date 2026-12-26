@@ -14654,6 +14654,18 @@ export type Database = {
         Args: { p_session: string; p_version: string }
         Returns: undefined
       }
+      record_plan_checkout_terms_v2: {
+        Args: {
+          p_agreed_cents: number
+          p_card: string
+          p_currency: string
+          p_ends_at?: string
+          p_monthly_cents: number
+          p_session: string
+          p_window: string
+        }
+        Returns: boolean
+      }
       record_plan_checkout_terms: {
         Args: {
           p_agreed_cents: number
@@ -15727,6 +15739,10 @@ export type Database = {
         Returns: boolean
       }
       tell_family_plan_offer: {
+        Args: { p_agreed_cents: number; p_child: string; p_parent: string }
+        Returns: Json
+      }
+      tell_family_plan_offer_v2: {
         Args: { p_agreed_cents: number; p_child: string; p_parent: string }
         Returns: Json
       }

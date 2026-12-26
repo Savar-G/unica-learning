@@ -27,7 +27,7 @@ export const readFamilyPlanOffer = async (db: SupabaseClient<Database>, parent: 
   offerOf(db, parent, await db.rpc("family_plan_offer_v3", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS }));
 
 export const tellFamilyPlanOffer = async (db: SupabaseClient<Database>, parent: string, child: string) =>
-  offerOf(db, parent, await db.rpc("tell_family_plan_offer", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS }));
+  offerOf(db, parent, await db.rpc("tell_family_plan_offer_v2", { p_parent: parent, p_child: child, p_agreed_cents: AGREED_CENTS }));
 
 export async function loadFamilyPlanOffer(parent: string, child: string): Promise<FamilyPlanOffer | null> {
   const db = adminClient();
@@ -47,9 +47,9 @@ export async function showFamilyPlanOffer(parent: string, child: string): Promis
 }
 
 export async function recordCheckoutTerms(db: SupabaseClient<Database>, p: { cardId: string; sessionId: string; offer: FamilyPlanOffer }): Promise<boolean> {
-  const { data, error } = await db.rpc("record_plan_checkout_terms", {
+  const { data, error } = await db.rpc("record_plan_checkout_terms_v2", {
     p_card: p.cardId, p_session: p.sessionId, p_agreed_cents: AGREED_CENTS, p_monthly_cents: Math.round(p.offer.monthly * 100),
-    p_window: p.offer.window, ...(p.offer.window === "open" && { p_ends_at: p.offer.endsAt }),
+    p_window: p.offer.window, p_currency: p.offer.currency ?? "CAD", ...(p.offer.window === "open" && { p_ends_at: p.offer.endsAt }),
   });
   if (error) throw new Error(`Checkout terms: ${error.message}`);
   return data === true;

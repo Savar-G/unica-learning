@@ -26,18 +26,18 @@ it("names the free month's end on the family's own date", async () => {
 
 it("saves the exact terms of the payment page", async () => {
   const sent: unknown[] = [];
-  const db = answers((path, body) => { expect(path).toBe("/rest/v1/rpc/record_plan_checkout_terms"); sent.push(body); return true; });
+  const db = answers((path, body) => { expect(path).toBe("/rest/v1/rpc/record_plan_checkout_terms_v2"); sent.push(body); return true; });
   expect(await recordCheckoutTerms(db, { cardId: "card", sessionId: "cs_1", offer: { monthly: 79.99, window: "none" } })).toBe(true);
   expect(await recordCheckoutTerms(db, { cardId: "card", sessionId: "cs_2", offer: { monthly: 59.99, window: "open", endsAt: "2026-12-11T04:00:00Z", endsOn: "December 10, 2026" } })).toBe(true);
   expect(sent).toEqual([
-    { p_card: "card", p_session: "cs_1", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none" },
-    { p_card: "card", p_session: "cs_2", p_agreed_cents: 7999, p_monthly_cents: 5999, p_window: "open", p_ends_at: "2026-12-11T04:00:00Z" },
+    { p_card: "card", p_session: "cs_1", p_agreed_cents: 7999, p_monthly_cents: 7999, p_window: "none", p_currency: "CAD" },
+    { p_card: "card", p_session: "cs_2", p_agreed_cents: 7999, p_monthly_cents: 5999, p_window: "open", p_currency: "CAD", p_ends_at: "2026-12-11T04:00:00Z" },
   ]);
   expect(await recordCheckoutTerms(answers(() => false), { cardId: "card", sessionId: "cs_3", offer: { monthly: 79.99, window: "new" } })).toBe(false);
 });
 
 it.each([["new", true], ["own", true], ["none", false], ["ended", false]] as const)("reads whether a family keeps a free month: %s", async (window, keeps) => {
-  const db = answers(path => path.endsWith("/children") ? [{ id: "child" }] : path.endsWith("/tell_family_plan_offer") ? { monthly_cents: 7999, window, ends_at: null } : null);
+  const db = answers(path => path.endsWith("/children") ? [{ id: "child" }] : path.endsWith("/tell_family_plan_offer_v2") ? { monthly_cents: 7999, window, ends_at: null } : null);
   expect(await familyKeepsFreeMonth(db, "parent")).toBe(keeps);
 });
 

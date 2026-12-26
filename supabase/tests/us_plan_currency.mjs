@@ -52,7 +52,7 @@ async function check(db, migration) {
   const offer = (f, n, agreed) => rpc("family_plan_offer_v3", [f.parent, f.children[n], agreed]);
   const open = async (f, n, session, agreed) => {
     const o = await offer(f, n, agreed);
-    assert.equal(await rpc("record_plan_checkout_terms", [f.cards[n], session, agreed, o.monthly_cents, o.window, o.ends_at]), true);
+    assert.equal(await rpc("record_plan_checkout_terms_v2", [f.cards[n], session, agreed, o.monthly_cents, o.window, o.currency, o.ends_at]), true);
     return o;
   };
 
@@ -67,8 +67,19 @@ async function check(db, migration) {
   const us = await family("US", "US");
   assert.equal((await offer(us, 0, 5599)).currency, "USD");
   assert.equal((await offer(us, 0, 7999)).monthly_cents, 5599, "a Canadian price is never offered in US dollars");
-  assert.equal((await rpc("tell_family_plan_offer", [us.parent, us.children[0], 7999])).currency, "USD");
-  assert.equal(await rpc("record_plan_checkout_terms", [us.cards[0], "cs_old_site", 7999, 7999, "none", null]), false, "the site before this change cannot open a US page at the Canadian price");
+  assert.equal((await rpc("tell_family_plan_offer_v2", [us.parent, us.children[0], 7999])).currency, "USD");
+  assert.equal(await rpc("record_plan_checkout_terms_v2", [us.cards[0], "cs_wrong_currency", 7999, 5599, "none", "CAD", null]), false);
+
+  await assert.rejects(rpc("tell_family_plan_offer", [us.parent, us.children[0], 7999]), /plan_currency_unsupported/, "the earlier site is told no US price");
+  for (const cents of [5599, 7999]) {
+    await assert.rejects(rpc("record_plan_checkout_terms", [us.cards[0], "cs_old_site", 7999, cents, "none", null]), /plan_currency_unsupported/, "the earlier site opens no US page");
+  }
+  assert.equal((await db.query("select count(*)::integer n from plan_checkout_terms where session_id in ('cs_old_site', 'cs_wrong_currency')")).rows[0].n, 0);
+  assert.deepEqual(await rpc("tell_family_plan_offer", [canada.parent, canada.children[0], 7999]), { monthly_cents: 7999, window: "none", ends_at: null });
+  assert.equal(await rpc("record_plan_checkout_terms", [canada.cards[0], "cs_old_canada", 7999, 7999, "none", null]), true);
+  assert.equal((await db.query("select currency from plan_checkout_terms where session_id = 'cs_old_canada'")).rows[0].currency, "CAD");
+  await move(before, 0, "US");
+  assert.equal((await rpc("tell_family_plan_offer", [before.parent, before.children[0], 7999])).monthly_cents, 7999, "a card saved in Canada keeps working on the earlier site");
   await quote(us, 0, "USD", 55.99);
   await open(us, 0, "cs_us", 7999);
   await save(us, 0, "cs_us", 55.99);

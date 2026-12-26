@@ -100,7 +100,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
       const access = await openAccess({ customer: card.stripe_customer_id, cardSetup: card.id, generation: result.generation, startedAt });
       const confirmation = await confirm(card.id, result.generation, result.monthlyPrice ?? price, result.firstChargeAt, new URL(request.url).origin);
       await placementAudit;
-      return Response.json({ ...result, access, confirmation });
+      return Response.json({ ...result, currency, access, confirmation });
     } finally {
       if (releaseHold) await endCardOperation(service, card.id);
     }

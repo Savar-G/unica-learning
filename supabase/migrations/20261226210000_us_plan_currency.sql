@@ -116,8 +116,23 @@ $$;
 revoke all on function public.family_plan_offer_v3(uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function public.family_plan_offer_v3(uuid, uuid, integer) to service_role;
 
--- compat: the arguments, locks and permissions stay the same. The answer gains "currency", which offerOf on origin/main ignores.
+-- compat: the arguments, answer, locks and permissions stay the same for a child priced in Canadian dollars. The live site
+-- reads every price as Canadian, so a child priced in US dollars is refused. Each caller on origin/main then offers no plan,
+-- and record_plan_checkout_terms, which calls this, opens no payment page.
 create or replace function public.tell_family_plan_offer(p_parent uuid, p_child uuid, p_agreed_cents integer) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  offer jsonb;
+begin
+  if public.child_plan_currency(p_child) <> 'CAD' then raise exception 'plan_currency_unsupported' using errcode = 'P0001'; end if;
+  perform public.assert_family_writable(p_parent);
+  perform pg_advisory_xact_lock(hashtextextended('family_free_month:' || p_parent::text, 0));
+  offer := public.family_plan_offer_v2(p_parent, p_child, p_agreed_cents);
+  if offer->>'window' = 'new' then perform public.promise_family_free_month(p_parent, now()); end if;
+  return offer;
+end $$;
+
+create function public.tell_family_plan_offer_v2(p_parent uuid, p_child uuid, p_agreed_cents integer) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   offer jsonb;
@@ -128,9 +143,11 @@ begin
   if offer->>'window' = 'new' then perform public.promise_family_free_month(p_parent, now()); end if;
   return offer;
 end $$;
+revoke all on function public.tell_family_plan_offer_v2(uuid, uuid, integer) from public, anon, authenticated;
+grant execute on function public.tell_family_plan_offer_v2(uuid, uuid, integer) to service_role;
 
--- compat: the arguments and the boolean answer stay the same. The currency comes from the offer, not from the caller.
-create or replace function public.record_plan_checkout_terms(p_card uuid, p_session text, p_agreed_cents integer, p_monthly_cents integer, p_window text, p_ends_at timestamptz default null)
+-- false also when the page shows another currency than the offer.
+create function public.record_plan_checkout_terms_v2(p_card uuid, p_session text, p_agreed_cents integer, p_monthly_cents integer, p_window text, p_currency text, p_ends_at timestamptz default null)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
   c record;
@@ -138,18 +155,21 @@ declare
 begin
   select parent_id, child_id into c from public.card_setups where id = p_card;
   if not found then raise exception 'checkout_terms_no_card' using errcode = 'P0002'; end if;
-  offer := public.tell_family_plan_offer(c.parent_id, c.child_id, p_agreed_cents);
+  offer := public.tell_family_plan_offer_v2(c.parent_id, c.child_id, p_agreed_cents);
   if (offer->>'monthly_cents')::integer is distinct from p_monthly_cents or offer->>'window' is distinct from p_window
-    or (offer->>'ends_at')::timestamptz is distinct from p_ends_at then
+    or (offer->>'ends_at')::timestamptz is distinct from p_ends_at
+    or offer->>'currency' is distinct from p_currency then
     return false;
   end if;
   insert into public.plan_checkout_terms(session_id, card_setup_id, plan_window, monthly_cents, ends_at, currency)
-  values (p_session, p_card, p_window, p_monthly_cents, p_ends_at, offer->>'currency')
+  values (p_session, p_card, p_window, p_monthly_cents, p_ends_at, p_currency)
   on conflict (session_id) do nothing;
   return found or exists (select 1 from public.plan_checkout_terms where session_id = p_session and card_setup_id = p_card
     and plan_window = p_window and monthly_cents = p_monthly_cents and ends_at is not distinct from p_ends_at
-    and currency = offer->>'currency');
+    and currency = p_currency);
 end $$;
+revoke all on function public.record_plan_checkout_terms_v2(uuid, text, integer, integer, text, text, timestamptz) from public, anon, authenticated;
+grant execute on function public.record_plan_checkout_terms_v2(uuid, text, integer, integer, text, text, timestamptz) to service_role;
 
 create or replace function public.seed_family_plan_history(p_parent uuid) returns void
 language plpgsql security definer set search_path='' as $$

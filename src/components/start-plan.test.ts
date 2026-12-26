@@ -87,6 +87,14 @@ it("shows the admitted sibling price with both pending warnings after a successf
   expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
 });
 
+it("shows a US plan's price in US dollars", async () => {
+  f.fetch.mockResolvedValue(Response.json({ ok: true, firstChargeAt: "2026-12-08T20:00:00.000Z", monthlyPrice: 55.99, currency: "USD", access: "open", confirmation: "sent" }));
+  await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
+  await clickStart();
+  expect(container.textContent).toContain("USD 55.99 a month.");
+  expect(container.textContent).not.toContain("CAD");
+});
+
 it("a refused request (403) says it did not reach Stripe and the admin can press again", async () => {
   fetcher.mockResolvedValue(new Response("Forbidden", { status: 403 }));
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));

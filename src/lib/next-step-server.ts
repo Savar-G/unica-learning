@@ -165,6 +165,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     if (!report.cardOffered) return fail("invalid", 409);
   }
   const currency: PlanCurrency = report.child?.country === "US" ? "USD" : "CAD";
+  if (!report.v2 && currency !== "CAD") return fail("invalid", 409);
   const option = reportPlans(currency).find((p) => p.plan === plan);
   if (!option || (report.v2 && plan !== "one")) return fail("invalid", 400);
   const enrolled = await refuseEnrolled(admin, parentId, report, readEnrolment, "card");

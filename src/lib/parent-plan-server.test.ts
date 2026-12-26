@@ -41,7 +41,7 @@ describe("the plan page's read of a family's plans", () => {
 
   it("puts a free month on record before the plan page names it", async () => {
     list.mockResolvedValue({ data: [], has_more: false });
-    rpc.mockImplementation(async (name: string) => name === "tell_family_plan_offer" ? { data: { monthly_cents: 7999, window: "new", ends_at: null }, error: null } : { data: null, error: null });
+    rpc.mockImplementation(async (name: string) => name === "tell_family_plan_offer_v2" ? { data: { monthly_cents: 7999, window: "new", ends_at: null }, error: null } : { data: null, error: null });
     expect(await familyPlans("parent-1")).toEqual([{ cardId: "card-1", childName: "Iris", plan: { kind: "not_started" }, offer: { monthly: 79.99, window: "new" } }]);
     rpc.mockResolvedValue({ data: null, error: { message: "Not recorded" } });
     expect(await familyPlans("parent-1")).toEqual([{ cardId: "card-1", childName: "Iris", plan: { kind: "not_started" }, offer: null }]);
