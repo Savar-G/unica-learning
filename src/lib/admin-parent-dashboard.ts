@@ -43,6 +43,10 @@ export const PARENT_PREVIEW_VIEWS = [
     scenario("saved", "BC: card saved before reload", "report_ready_bc"), scenario("waitlist", "Other curriculum: join waitlist", "report_ready_waitlist"),
     scenario("busy_waitlist", "Other curriculum: joining", "report_ready_waitlist"),
     scenario("joined", "Other curriculum: joined", "report_ready_waitlist"), scenario("waitlist_error", "Waitlist unavailable", "report_ready_waitlist"),
+    scenario("full", "BC: full report", "report_ready_bc"),
+    scenario("new_choose", "New test: start plan", "report_ready_bc"), scenario("new_waitlist", "New test: join waitlist", "report_ready_bc"),
+    scenario("new_joined", "New test: joined waitlist", "report_ready_bc"), scenario("new_full", "New test: full report", "report_ready_bc"),
+    scenario("quick", "Quick answers, before the plan", "report_ready_bc"),
     scenario("unreliable", "Result needs a new test", "active"), scenario("ended", "Past report after plan ended", "ended"),
   ] },
   { id: "overview", label: "Home", scenarios: [

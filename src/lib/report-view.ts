@@ -56,6 +56,8 @@ type PlacementView = Pick<ReportView, "childName" | "completedAt" | "province" |
 
 export const workResult = (correct: boolean) => (correct ? "Right answer" : "Not right");
 
+export const fullReportPath = (id: string) => `${reportPath(id)}?view=full`;
+
 export const retakeSentence = (name: string) => `${name} answered many questions very quickly, so please have ${name} take the test again.`;
 
 export const levelSentence = (v: PlacementView) => {
@@ -370,10 +372,12 @@ export function waitlistStep(name: string, province: Province): NextStep {
 
 export { NEXT_STEP_ANCHOR };
 
-export function reportReturnPath(id: string, { src, step }: { src: ReportSrc; step: NextStepKey | null }): string {
+export function reportReturnPath(id: string, { src, step, full = false, cancelled = false }: { src: ReportSrc; step: NextStepKey | null; full?: boolean; cancelled?: boolean }): string {
   const query = new URLSearchParams();
   if (src === "email") query.set("src", "email");
   if (step) query.set("step", step);
+  if (full) query.set("view", "full");
+  if (cancelled) query.set("card", "cancelled");
   const qs = query.toString();
   return `${reportPath(id)}${qs ? `?${qs}` : ""}${step ? `#${NEXT_STEP_ANCHOR}` : ""}`;
 }

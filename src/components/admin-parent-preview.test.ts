@@ -149,7 +149,7 @@ it.each(PARENT_PREVIEW_VIEWS.flatMap(view => view.scenarios.map(s => ({ view: vi
   const output = dom(rendered(view, scenario));
   expect(output.querySelector("h1")?.textContent?.length).toBeGreaterThan(0);
   expect(output.querySelector(view === "feedback" && scenario === "admin_rows" ? '.adm-root[data-look="warm"]' : '.pd-shell[data-look="warm"]')).not.toBeNull();
-  expect(output.querySelector("script, form, iframe, object, embed, base, [href], [src]:not([src=\"/desk/maya.webp\"]), [action], [formaction], [onclick], [download], [contenteditable]")).toBeNull();
+  expect(output.querySelector("script, form, iframe, object, embed, base, [href], [src]:not([src=\"/desk/maya.webp\"]):not([src^=\"/workbook-pages/level-\"]):not([src^=\"/_next/image?url=%2Fwhats-included%2F\"]), [action], [formaction], [onclick], [download], [contenteditable]")).toBeNull();
   for (const control of output.querySelectorAll("button, input, select, textarea")) {
     expect(control.hasAttribute("disabled")).toBe(true);
     control.dispatchEvent(new Event("click", { bubbles: true, cancelable: true }));
@@ -192,12 +192,14 @@ it("renders the actual confirmation, late mailing, paid restart, decline and sca
   expect(text("report", "waitlist")).toContain("Join the waitlist");
   expect(text("report", "waitlist")).not.toContain("BC topics");
   expect(text("report", "choose")).toContain("Start plan");
-  const areas = dom(rendered("report", "choose")).querySelectorAll(".rpt-areas tbody tr");
+  expect(text("report", "choose")).toContain("See the full report");
+  expect(dom(rendered("report", "choose")).querySelector(".paf-areas")).toBeNull();
+  const areas = dom(rendered("report", "full")).querySelectorAll(".paf-areas > li");
   const strands = sampleReportView().model.strands;
   expect(areas).toHaveLength(strands.length);
   for (const [index, strand] of strands.entries()) {
     expect(areas[index].textContent).toContain(strand.name);
-    expect(areas[index].querySelector(".rpt-count")?.textContent).toBe(`${strand.correct} of ${strand.total}`);
+    expect(areas[index].querySelector(".paf-area-count")?.textContent).toBe(`${strand.correct} of ${strand.total} right`);
   }
 });
 

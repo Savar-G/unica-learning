@@ -28,11 +28,10 @@ function SampleExpression({ expression }: { expression: string }) {
 function SampleWorksheets({ level }: { level: string }) {
   return <div className="report-v2-paper-stack">
     {reportSampleWorksheets(level).map(({ title, example, exercises }) => <div className="report-v2-sample-sheet" key={title}>
-      <div className="report-v2-sample-heading">Workbook 1</div>
-      <div className="report-v2-sample-title">{title}</div>
+      <div className="report-v2-sample-head"><div className="report-v2-sample-title">{title}</div><span className="report-v2-sample-time">Time</span></div>
       <div className="report-v2-sample-example"><SampleExpression expression={example} /></div>
       <ol>{exercises.map((exercise, index) => <li key={exercise}>
-        <span>{index + 1}.</span><SampleExpression expression={exercise} /><span>=</span><span className="report-v2-sample-answer" />
+        <b>({index + 1})</b><SampleExpression expression={exercise} /><span>=</span><span className="report-v2-sample-answer" />
       </li>)}</ol>
     </div>)}
   </div>;
