@@ -26,7 +26,6 @@ export interface SampleChild {
   name: string;
   she: "she" | "he";
   level: string;
-  learnsWith: string;
   nextBook: string;
 }
 
@@ -38,7 +37,6 @@ export const SAMPLE_CHILDREN: Record<SampleChildId, SampleChild> = {
     name: "Leah",
     she: "she",
     level: "Struggles with borrowing, so taking away big numbers is hard for her.",
-    learnsWith: "Stories and real-life problems.",
     nextBook: "Borrowing, one step at a time: worked examples, then practice.",
   },
   b: {
@@ -46,7 +44,6 @@ export const SAMPLE_CHILDREN: Record<SampleChildId, SampleChild> = {
     name: "Kai",
     she: "he",
     level: "Has mastered all Grade\u00a03 math and is ready for Grade\u00a04.",
-    learnsWith: "Pictures and diagrams.",
     nextBook: "Grade\u00a04 multiplication and division: worked examples, then practice.",
   },
 };

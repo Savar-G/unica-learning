@@ -13,7 +13,7 @@ import { WorkbookReader } from "./whats-included-book";
 import { ScanPhone } from "./whats-included-scan";
 import { DashboardDemo } from "./whats-included-dash";
 import { SourceWires } from "./whats-included-wires";
-import { ASSETS, BOOK, ChangeList, FacingPage, MarkedPage, NextCover, TAG_LABEL, type Change } from "./whats-included-parts";
+import { ASSETS, BOOK, FacingPage, MarkedPage, NextCover, TAG_LABEL, type ChangeTag } from "./whats-included-parts";
 import "@/ds/styles/guidance.css";
 import "./whats-included.css";
 
@@ -59,7 +59,7 @@ function ScanPhoto() {
   );
 }
 
-const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: string; changes: Change["tag"][]; labels: string[] }[] = [
+const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: string; changes: ChangeTag[]; labels: string[] }[] = [
   {
     title: "From her marked pages", sub: "Every page scanned on our website",
     thumb: <div className="th-page"><MarkedPage width={260} marks /></div>,
@@ -78,12 +78,6 @@ const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: str
     showed: "Her working level, and the skills still to come at that level.",
     changes: ["new", "rev"], labels: ["3-digit subtraction with two borrows", "adding and subtracting 2-digit numbers"],
   },
-];
-const COVER_CHANGES: Change[] = [
-  { tag: "more", text: "Borrowing when there is a zero", from: [1, 2] },
-  { tag: "new", text: "3-digit subtraction, two borrows", from: [3] },
-  { tag: "less", text: "Carrying, now strong", from: [1] },
-  { tag: "rev", text: "Adding and subtracting 2-digit numbers", from: [3] },
 ];
 
 function Sources() {
@@ -104,7 +98,6 @@ function Sources() {
       </ol>
       <div className="wi-cvw">
         <NextCover width={280} alt="Leah's next workbook cover: Level 2, Book 4, Adding and subtracting, made from her last workbook" />
-        <ChangeList title="Made from Leah's Workbook 03" changes={COVER_CHANGES} />
         <p className="wi-cvn">It arrives before this workbook runs out. You can pause it from your account.</p>
       </div>
     </div>

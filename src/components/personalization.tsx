@@ -23,7 +23,6 @@ function Lines({ child }: { child: SampleChild }) {
   const her = child.she === "she" ? "Her" : "His";
   const lines: [string, string][] = [
     [`Where ${child.she} is`, child.level],
-    ["Likes to learn with", child.learnsWith],
     [`${her} next book`, child.nextBook],
   ];
   return (

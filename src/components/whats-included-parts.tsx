@@ -55,22 +55,9 @@ export function Mark({ className = "" }: { className?: string }) {
   return <div className={`wi-mk ${className}`.trim()} aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>;
 }
 
-export type Change = { tag: "more" | "new" | "less" | "rev"; text: string; from: number[] };
-export const TAG_LABEL: Record<Change["tag"], string> = { more: "More", new: "New", less: "Less", rev: "Review" };
+export type ChangeTag = "more" | "new" | "less" | "rev";
+export const TAG_LABEL: Record<ChangeTag, string> = { more: "More", new: "New", less: "Less", rev: "Review" };
 
 export function NextCover({ width, alt = "" }: { width: number; alt?: string }) {
   return <img className="wi-cv" src={`${BOOK}/leah-next-cover.webp`} alt={alt} loading="lazy" width={880} height={1139} style={{ width }} />;
-}
-
-export function ChangeList({ title, changes }: { title: string; changes: Change[] }) {
-  return (
-    <div className="wi-cvl">
-      <b>{title}</b>
-      <ul>
-        {changes.map((c) => (
-          <li key={c.tag}><b className={`wi-t ${c.tag}`}>{TAG_LABEL[c.tag]}</b>{c.text}{c.from.map((n) => <i key={n}>{n}</i>)}</li>
-        ))}
-      </ul>
-    </div>
-  );
 }
