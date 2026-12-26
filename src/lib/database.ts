@@ -208,6 +208,7 @@ type WithNullReturns<F extends keyof Fns, Fn> = F extends keyof NullableResultCo
 type Functions = {
   [F in keyof Fns]: WithNullReturns<F, F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F]>
 } & {
+  report_comparison_v1: { Args: { p_assessment: string; p_cutoff: string }; Returns: Json };
   report_checkout_billing: { Args: { p_card: string }; Returns: Json };
   card_update_issued_at: { Args: { p_parent: string; p_card: string }; Returns: string | null };
   due_report_checkouts: { Args: { p_limit: number }; Returns: { id: string; stripe_customer_id: string }[] };

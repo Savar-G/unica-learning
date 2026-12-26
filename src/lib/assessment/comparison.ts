@@ -13,7 +13,7 @@ export interface ComparisonTest {
   status: string;
   completedAt: string | null;
   email: string;
-  placement: Placement | null;
+  placement: ComparisonPlacement | null;
 }
 
 export interface ComparisonInput {
@@ -22,7 +22,9 @@ export interface ComparisonInput {
   excludedEmails?: readonly string[];
 }
 
-function compare(a: Placement, b: Placement): number {
+type ComparisonPlacement = Pick<Placement, "grade" | "workingLevel" | "levels" | "flags">;
+
+function compare(a: ComparisonPlacement, b: ComparisonPlacement): number {
   if (a.workingLevel === null || b.workingLevel === null) return 0;
   if (a.workingLevel !== b.workingLevel) return a.workingLevel - b.workingLevel;
   const x = a.levels.find((l) => l.level === a.workingLevel && l.total > 0);

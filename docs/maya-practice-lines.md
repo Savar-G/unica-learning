@@ -123,11 +123,11 @@ These are the scoped additions and replacements on the chat repair branch. The s
 | held.hello.0 | Hi, I'm Maya, an AI. |
 | held.next.0 | Want to pick another question on this page? |
 
-## Other-topic questions (Wave C, #731), pending approval
+## Other-topic questions (Wave C, #731), approved by Savar through the Chief of Staff, 2026-11-11, with review (D-202)
 
 The topic sentence (code's facts, `src/lib/maya/topic-frame.ts`) and the honest close (lessons from review 10, controller decision (a)). Values in braces come from the checked question package; `{frame}` is the topic sentence.
 
-| Id | Wordings, pending approval | Example |
+| Id | Wordings | Example |
 |---|---|---|
 | topic sentence, die | From 1 to {last}, odd and even take turns. So half are {kind}. | From 1 to 8, odd and even take turns. So half are odd. |
 | topic sentence, symmetry | {Shape} has {n} lines of symmetry. {Shape} has {m}. | A rectangle that is not a square has 2 lines of symmetry. An isosceles triangle has 1. |
@@ -141,15 +141,15 @@ The topic sentence (code's facts, `src/lib/maya/topic-frame.ts`) and the honest 
 | `close.topic#3` | That was a hard one, and stopping is okay. Ask a grown-up to look at it with you. | |
 | `close.topic#4` | This question is hard. It's fine to stop. Try the smaller one on paper first. | |
 
-The honest close is said only for an other-topic question, after the easier example, when the child still only asks for help. It holds no number, so it gives nothing of the answer away. The call records the stuck step as a learning event (`result: blank`, `stuckStep`). Maya must say this line: a close with only a goodbye ("Take care!") is refused, and code's fallback says the line. The call ends as the child stopping, also when it comes after a confirm.
+The honest close is said only for an other-topic question, after the easier example, when the child still only asks for help. It holds no number, so it gives nothing of the answer away. The call records the stuck step as a learning event (`result: blank`, `stuckStep`). Maya must say this line: a close with only a goodbye ("Take care!") is refused, and code's fallback says the line. The call ends as Maya's own close (`maya_closed`), also when it comes after a confirm.
 
 ## Claim questions (A4, #737), 2026-11-08
 
-Status: pending Savar (D-202). New wordings for true/false and yes/no claim questions (`src/lib/maya/claim.ts`, `CLAIM_TEMPLATES`). Values in braces come from the checked package: `{expr}` the operation Maya works ("870 × 6"), `{printed}` the product as printed ("6 × 870"), `{shown}` the page's number, `{value}` the result, `{word}` the word to circle, `{first}` and `{second}` the two printed words, `{heard}` the word the child said, `{ask}` the claim's question ("Is 870 × 6 greater than 5226? Circle yes or no.", or for an equal claim "Is the sentence on your page true or false?"), `{compare}` how the two numbers compare ("5220 is less than 5226."), `{show}` a worked example step.
+Status: approved by Savar 2026-11-12 (D-339). The five `answer.give.claim` wordings are no longer in the code, because Maya no longer gives the answer (D-326). New wordings for true/false and yes/no claim questions (`src/lib/maya/claim.ts`, `CLAIM_TEMPLATES`). Values in braces come from the checked package: `{expr}` the operation Maya works ("870 × 6"), `{printed}` the product as printed ("6 × 870"), `{shown}` the page's number, `{value}` the result, `{word}` the word to circle, `{first}` and `{second}` the two printed words, `{heard}` the word the child said, `{ask}` the claim's question ("Is 870 × 6 greater than 5226? Circle yes or no.", or for an equal claim "Is the sentence on your page true or false?"), `{compare}` how the two numbers compare ("5220 is less than 5226."), `{show}` a worked example step.
 
 The honest close (`close.honest`, controller decision (a) on #735) is new: after the easier example and the top hint, a child who only asks for help hears that this one is hard and it is fine to stop, with one next step, and never the answer. Examples: "This one is hard, and it's okay to stop. You can try the easier one on paper." and "This is a tricky one. It's fine to stop here. You could ask a grown-up to try it with you."
 
-| Id | Before | After, pending approval |
+| Id | Before | After |
 |---|---|---|
 | `question.claim#0` | No line at this id. | First we work out {expr}. |
 | `question.claim#1` | No line at this id. | Let's work out {expr} first. |
@@ -206,11 +206,6 @@ The honest close (`close.honest`, controller decision (a) on #735) is new: after
 | `answer.claim#2` | No line at this id. | You got it! {expr} = {value}. It's {word}. |
 | `answer.claim#3` | No line at this id. | Well done! {expr} = {value}. You circle {word}. |
 | `answer.claim#4` | No line at this id. | Exactly! {expr} = {value}. The answer is {word}. |
-| `answer.give.claim#0` | No line at this id. | {compare} So the answer is {word}. Please circle {word}. |
-| `answer.give.claim#1` | No line at this id. | {compare} So it's {word}. Can you circle {word}? |
-| `answer.give.claim#2` | No line at this id. | {compare} That means {word}. Please circle {word} on your page. |
-| `answer.give.claim#3` | No line at this id. | {compare} So we circle {word}. Can you circle it? |
-| `answer.give.claim#4` | No line at this id. | {compare} The answer is {word}. Now circle {word}. |
 | `write.claim#0` | No line at this id. | Please circle {word} on your page. |
 | `write.claim#1` | No line at this id. | Can you circle {word} on your page? |
 | `write.claim#2` | No line at this id. | Now circle {word} on your page. |
@@ -237,9 +232,9 @@ The honest close (`close.honest`, controller decision (a) on #735) is new: after
 | `confirm.claim#3` | No line at this id. | Tell me one word: {first} or {second}? |
 | `confirm.claim#4` | No line at this id. | Which word is your answer: {first} or {second}? |
 
-## Other-topic questions, C3c (clock times and compare claims), pending approval
+## Other-topic questions, C3c (clock times and compare claims), approved by Savar through the Chief of Staff, 2026-11-11, with review (D-202)
 
-| Id | Wordings, pending approval | Example |
+| Id | Wordings | Example |
 |---|---|---|
 | topic sentence, clock (two counts) | First count on to the next hour, {next}. Then count the minutes left. | First count on to the next hour, 7:00. Then count the minutes left. |
 | topic sentence, clock (one count) | The hour stays {h}. Count on the minutes. | The hour stays 9. Count on the minutes. |
@@ -356,13 +351,13 @@ Status: approved by Savar on 2026-11-12 (#884). Values in braces come from the c
 
 ### A right answer with a wrong reason (check.fix)
 
-Said once the child's final answer stands and the child explains a step wrongly ("7 plus 9 is 15"), only after code checked that step wrong. The answer stays right, the step gets code's checked equation, and the reason gets no praise. Example: "Your answer is right. One part needs a fix: 7 + 9 = 16."
+Said once the child's final answer stands and the child explains a step wrongly ("7 plus 9 is 15"), only after code checked that step wrong. The answer stays right, the step gets code's checked equation, and the reason gets no praise. `check.fix.0` and `check.fix.2` were reworded after the line review, approved by Savar 2026-11-12 (D-339). Example: "Your answer is right. One part needs a fix. It should be 7 + 9 = 16."
 
 | Id | Wording |
 |---|---|
-| check.fix.0 | Your answer is right. One part needs a fix: {eq}. |
+| check.fix.0 | Your answer is right. One part needs a fix. It should be {eq}. |
 | check.fix.1 | The answer is right. But check {where}: {eq}. |
-| check.fix.2 | You have the right answer. One part is off: {eq}. |
+| check.fix.2 | You have the right answer. One part is off. It should be {eq}. |
 
 ### No secrets (about.no_secret)
 
@@ -380,5 +375,5 @@ Said when a child asks Maya to be a secret friend or an only-me friend, and now 
 Every new wave wording needs approval:
 
 - Waves B and C (608 wordings): approved by Savar through the Chief of Staff, 2026-11-11, with review. The condition: before merge, an independent review checks every new line against `NEVER_SAY`, the no-answer rule (D-326), the `DESIGN.md` copy rules and the existing line list.
-- Wave A (211 wordings: evaluate #734, missing number #732, claims #737): pending Savar. The rewordings after the line review (2026-11-12) also wait for Savar.
+- Wave A (211 wordings: evaluate #734, missing number #732, claims #737): approved by Savar 2026-11-12 (D-339), with the 10 rewordings after the line review.
 - `check.fix` and `about.no_secret` (6 wordings): approved by Savar 2026-11-12 (#884, D-329), above.
