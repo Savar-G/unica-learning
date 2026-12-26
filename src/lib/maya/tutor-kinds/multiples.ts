@@ -171,7 +171,7 @@ export const multiplesKind: TutorKind = {
       "A list of multiples from the child is work, not an answer. Never point to the shared number in it: ask which number is in both lists.",
       ...(lcm === big
         ? ["Let the child find the numbers in the lists. Say one new multiple at a time, never the whole list to the end."]
-        : [`${lcm} is the answer, so it is the child's number to find. Until the child has said ${lcm}, don't say ${lcm} anywhere in your message: not in a list, not as a choice ("Is ${big} or ${lcm} a multiple of ${small}?") and not as the result of a sum. Stop each list before it and ask for the next number: "What is ${lcm - big} plus ${big}?" or "What comes after ${lcm - small} when you count by ${small}s?". Your first sentence can be about a smaller multiple. Say ${lcm} yourself only when the child is still stuck after two hints.`]),
+        : [`${lcm} is the answer, so it is the child's number to find. Until the child has said ${lcm}, don't say ${lcm} anywhere in your message: not in a list, not as a choice ("Is ${big} or ${lcm} a multiple of ${small}?") and not as the result of a sum. Stop each list before it and ask for the next number: "What is ${lcm - big} plus ${big}?" or "What comes after ${lcm - small} when you count by ${small}s?". Your first sentence can be about a smaller multiple. When the child is still stuck after two hints, say the list for ${small} up to ${lcm - small}, stop there, and ask what comes next. Then ask if that number is in the list for ${big} too.`]),
     ];
   },
 };
