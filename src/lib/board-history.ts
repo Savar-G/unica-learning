@@ -624,10 +624,47 @@ function evict(store: DraftStore, key: string, now: number): void {
 
 export type SaveResult = { status: "saved"; history: BoardHistory } | { status: "reload"; history: BoardHistory | null } | { status: "failed" };
 
+interface VerifiedDraft {
+  key: string;
+  raw: string;
+  end: number;
+  count: number;
+}
+
+const verifiedDrafts = new WeakMap<DraftStore, WeakMap<BoardHistory, VerifiedDraft>>();
+
+function verifyStrokeAppend(previous: VerifiedDraft, raw: string): VerifiedDraft | null {
+  if (previous.count === 0 || previous.count >= MAX_LOG) return null;
+  const events = previous.raw.slice(previous.raw.indexOf("[", previous.raw.indexOf(STAMP)) + 1, -2);
+  const start = raw.indexOf("[") + 1;
+  const comma = start + events.length;
+  if (!raw.startsWith(',{"kind":"stroke",', comma) || raw.slice(start, comma) !== events) return null;
+  const tail = raw.slice(raw.indexOf(STAMP) + 1, start) + raw.slice(comma + 1);
+  const single = decodeHistory(tail);
+  const stroke = single?.events[0];
+  if (!single || single.events.length !== 1 || stroke?.kind !== "stroke" || stroke.page !== 1 || startOf(stroke) < previous.end || encodeHistory(single) !== tail) return null;
+  return { key: previous.key, raw, end: historyLength(single), count: previous.count + 1 };
+}
+
 export function saveDraft(store: DraftStore, key: string, h: BoardHistory, base: BoardHistory | null, now: number): SaveResult {
-  const held = loadDraft(store, key);
-  if (held && (!base || encodeHistory(held) !== encodeHistory(base))) return { status: "reload", history: held };
-  if (h.events.length === 0) {
+  const raw = store.read(key);
+  const last = base && verifiedDrafts.get(store)?.get(base);
+  verifiedDrafts.delete(store);
+  let previous: VerifiedDraft | null = null;
+  if (base && last && last.key === key && last.raw === raw) {
+    if (encodeHistory(base) !== raw.slice(raw.indexOf(STAMP) + 1)) return { status: "reload", history: decodeDraft(raw) };
+    previous = last;
+  } else {
+    const held = decodeDraft(raw);
+    if (held && raw) {
+      if (!base) return { status: "reload", history: held };
+      const encoded = encodeHistory(held);
+      if (encoded !== encodeHistory(base)) return { status: "reload", history: held };
+      if (encoded === raw.slice(raw.indexOf(STAMP) + 1)) previous = { key, raw, count: held.events.length, end: historyLength(held) };
+    }
+  }
+  const count = h.events.length;
+  if (count === 0) {
     store.remove(key);
     return { status: "saved", history: h };
   }
@@ -635,5 +672,9 @@ export function saveDraft(store: DraftStore, key: string, h: BoardHistory, base:
   const value = `${Math.round(now)}${STAMP}${encodeHistory(h)}`;
   if (!store.write(key, value)) return { status: "failed" };
   if (store.read(key) !== value) return { status: "reload", history: loadDraft(store, key) };
+  if (previous && count === previous.count + 1) {
+    const next = verifyStrokeAppend(previous, value);
+    if (next) verifiedDrafts.set(store, new WeakMap([[h, next]]));
+  }
   return { status: "saved", history: h };
 }
