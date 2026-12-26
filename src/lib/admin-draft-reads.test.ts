@@ -73,11 +73,16 @@ it("reads and signs only the PDF path from the requested run's latest revision",
   expect(a.signatures).toEqual([{ path: `${sign}/${pdfPath}`, body: { expiresIn: 600 } }]);
 });
 
-it.each([
-  {}, { pdfPath: null }, { pdfPath: "" }, { pdfPath: 42 }, { pdfPath: true },
-  { pdfPath: ["other.pdf"] }, { pdfPath: { path: "other.pdf" } },
-])("does not sign a missing or malformed PDF path (%j)", async revision => {
+it.each([{}, { pdfPath: null }, { pdfPath: "" }, { pdfPath: 0 }, { pdfPath: false }])("does not sign a missing PDF path (%j)", async revision => {
   const a = session({ workbook_runs: [{ draft_id: id(21) }], workbook_draft_revisions: [revision] });
   expect(await draftPdfUrl(a, id(11))).toBeNull();
+  expect(a.signatures).toEqual([]);
+});
+
+it.each([
+  { pdfPath: 42 }, { pdfPath: true }, { pdfPath: ["other.pdf"] }, { pdfPath: { path: "other.pdf" } },
+])("rejects a malformed PDF path before signing (%j)", async revision => {
+  const a = session({ workbook_runs: [{ draft_id: id(21) }], workbook_draft_revisions: [revision] });
+  await expect(draftPdfUrl(a, id(11))).rejects.toThrow(TypeError);
   expect(a.signatures).toEqual([]);
 });

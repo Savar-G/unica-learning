@@ -623,7 +623,9 @@ export async function draftPdfUrl(a: AdminSession, runId: string): Promise<strin
   if (!run?.draft_id) return null;
   const revision = await a.db.from("workbook_draft_revisions").select("pdfPath:rendering->pdfPath").eq("draft_id", run.draft_id).order("revision", { ascending: false }).limit(1).maybeSingle()
     .then((r) => must<{ pdfPath: unknown } | null>(r, "draft revision"));
-  return typeof revision?.pdfPath === "string" ? signPdf(a, revision.pdfPath) : null;
+  if (!revision?.pdfPath) return null;
+  if (typeof revision.pdfPath !== "string") throw new TypeError("Invalid draft PDF path");
+  return signPdf(a, revision.pdfPath);
 }
 
 export async function draftSamplePages(a: AdminSession, childId: string, assessmentId: string): Promise<{ draftId: string | null; urls: string[] }> {
