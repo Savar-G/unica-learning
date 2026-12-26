@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, Profiler } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 const context = vi.hoisted(() => ({ auth: null as null | ((_event: string, session: { user: { id: string } } | null) => void), prepare: null as null | (() => Promise<Blob>), code: null as null | "read" | "unread", encodings: [] as number[], shrunk: [] as Blob[], small: true }));
@@ -497,6 +497,90 @@ it("shrinks the photo on the phone when the server sends the full one", async ()
   context.small = false; seed("ready", "p11");
   await render();
   expect(await Promise.all(context.shrunk.map((b) => b.text()))).toEqual(["private photo"]);
+});
+
+describe("prefetching photos that have already been sent", () => {
+  const sentAt = "2026-11-05T04:59:59Z";
+  const mount = async () => {
+    let clock = Date.parse(sentAt);
+    const reply = Promise.withResolvers<void>();
+    const commit = vi.fn();
+    const server = global.fetch;
+    seed("sent", "p10", { sentAt });
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/image")) throw new TypeError("offline");
+      const response = await server(path, init);
+      if (path.endsWith("/image?size=thumb")) await reply.promise;
+      return response;
+    });
+    await act(async () => root.render(createElement(Profiler, { id: "scan", onRender: commit },
+      createElement(ScanPages, { childrenList: kids, parent: "parent", noticeAcknowledged: true, now: () => clock, timeZone: "America/Toronto" }))));
+    expect(host.querySelectorAll(".scan-results li")).toHaveLength(1);
+    expect(calls.filter((c) => c.endsWith("/image?size=thumb"))).toHaveLength(1);
+    commit.mockClear();
+    return {
+      commit,
+      deliver: async (ms = 0) => { clock += ms; await act(async () => reply.resolve()); },
+      open: async () => act(async () => button("Page 10, sent for marking")!.click()),
+      image: () => host.querySelector(".scan-sheet-ph img")?.getAttribute("src"),
+    };
+  };
+
+  it("caches a hidden thumbnail without re-rendering and opens it offline in one update", async () => {
+    const scan = await mount();
+    await scan.deliver();
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(scan.commit).not.toHaveBeenCalled();
+    await scan.open();
+    expect(scan.image()).toBe("blob:photo");
+    expect(scan.commit).toHaveBeenCalledTimes(1);
+    expect(calls.filter((c) => c.endsWith("/image?size=thumb"))).toHaveLength(1);
+  });
+
+  it("shows a late thumbnail in an already open offline preview", async () => {
+    const scan = await mount();
+    await scan.open();
+    expect(scan.image()).toBeUndefined();
+    await scan.deliver();
+    expect(scan.image()).toBe("blob:photo");
+  });
+
+  it("refreshes Today when the last thumbnail arrives across the family's midnight", async () => {
+    const scan = await mount();
+    await scan.deliver(1000);
+    expect(host.querySelector(".scan-today")).toBeNull();
+  });
+
+  it("revokes a cached thumbnail when the account changes", async () => {
+    const scan = await mount();
+    await scan.deliver();
+    await act(async () => context.auth?.("SIGNED_OUT", null));
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:photo");
+    expect(host.querySelector(".scan-today")).toBeNull();
+    expect(text()).toContain("Your account changed");
+  });
+
+  it.each(["before", "after"])("shows the photo if a retake is requested %s the thumbnail arrives", async (when) => {
+    const scan = await mount();
+    if (when === "after") await scan.deliver();
+    seed("sent", "p10", { check: "refused", reason: "marks-missing" });
+    await act(async () => window.dispatchEvent(new Event("online")));
+    if (when === "before") await scan.deliver();
+    expect(host.querySelector(".scan-pair-ph img")?.getAttribute("src")).toBe("blob:photo");
+    expect(calls.filter((c) => c.endsWith("/image?size=thumb"))).toHaveLength(1);
+  });
+
+  it.each(["before", "after"])("clears the photo if the child changes %s the thumbnail arrives", async (when) => {
+    twoChildren();
+    const scan = await mount();
+    if (when === "after") await scan.deliver();
+    await changeChild();
+    if (when === "before") await scan.deliver();
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(when === "before" ? 0 : 1);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(when === "before" ? 0 : 1);
+    expect(host.querySelector(".scan-today")).toBeNull();
+    expect(host.querySelector("img")).toBeNull();
+  });
 });
 
 it("shows and deletes a sent photo when the only open page is one ready photo", async () => {
@@ -1050,6 +1134,27 @@ describe("the strip's ‹ and › step through the book's days (2026-11-14)", ()
     await step("Previous day");
     await act(async () => button("Page 7, marked")!.click()); await settle();
     expect(document.querySelector('.scan-sheet a[href="/account/scan/results/d3"]')?.textContent).toBe("View page results");
+  });
+
+  it("updates a visible thumbnail when checks are off and opens the right photo", async () => {
+    checks = false;
+    markingOn = false;
+    const delayed = Promise.withResolvers<void>();
+    const server = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/d1b/image?size=thumb")) await delayed.promise;
+      return server(path, init);
+    });
+    await render();
+    const opener = button("Page 2: Saved")!;
+    expect(button("Page 1: Saved")!.querySelector("img")).not.toBeNull();
+    expect(opener.querySelector("img")).toBeNull();
+    await act(async () => delayed.resolve());
+    expect(opener.querySelector("img")?.getAttribute("src")).toBe("blob:photo");
+    await act(async () => opener.click());
+    expect(calls.filter((c) => c.endsWith("/image"))).toEqual(["GET /api/account/scans/d1b/image"]);
+    await act(async () => host.querySelector<HTMLButtonElement>(".scan-sheet-x")!.click());
+    expect(document.activeElement).toBe(opener);
   });
 
   it("gives the arrows their accessible labels", async () => {
