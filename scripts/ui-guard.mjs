@@ -4,8 +4,9 @@ import { join } from "node:path";
 import ts from "typescript";
 import { baseRevision } from "./rpc-compat.mjs";
 
-const TOKEN_FILES = new Set(["src/ds/styles/warm.css", "src/ds/styles/base.css"]);
-const DOT = /(?:^|\s|\})(?:[·•]|&middot;|&bull;)(?:\s|\$|$)/;
+const DOT = /(?<=^|\s)(?:[·•]|&middot;|&bull;)(?=\s|$)/g;
+const BAR = /(?<=\s)\|(?=\s)/g;
+const PULSE = /(?:@keyframes\s|\banimation(?:-name)?\s*:)[^;{}]*(?<![a-z])(?:pulse|ping|glow)(?![a-z])/gi;
 const ZERO_PADDED = /^0[1-9]$/;
 const VAGUE_BUTTON = /^(?:submit|ok|okay|proceed|confirm|click here)$/i;
 const STATE = /:hover|\[aria-(?:selected|current|pressed)|\[data-(?:active|selected|state)|\.(?:is-)?(?:on|active|selected|current)(?![\w-])/;
@@ -29,7 +30,7 @@ function cssHits(css) {
   const hits = [];
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
   const add = (rule, index) => hits.push({ rule, line: lineAt(clean, index) });
-  for (const match of clean.matchAll(/@keyframes\s+[\w-]*(?:pulse|ping|glow)[\w-]*/gi)) add("ui-pulse", match.index);
+  for (const match of clean.matchAll(PULSE)) add("ui-pulse", match.index);
   for (const match of clean.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
     const [, selector, body] = match;
     const at = match.index + selector.length - selector.trimStart().length;
@@ -57,10 +58,10 @@ function tsxHits(file, text) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const add = (rule, node) => hits.push({ rule, line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1 });
   const visit = (node) => {
-    if (ts.isJsxText(node) || ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
-      const raw = ts.isTemplateExpression(node) ? node.getText().slice(1, -1) : node.text;
-      if (DOT.test(raw) || (raw.includes(" | ") && inJsx(node))) add("ui-separator", node);
-      if (ZERO_PADDED.test(raw.trim())) add("ui-zero-number", node);
+    if (ts.isJsxText(node) || ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+      const marks = [...node.text.matchAll(DOT), ...(inJsx(node) ? node.text.matchAll(BAR) : [])];
+      for (const _ of marks) add("ui-separator", node);
+      if (ZERO_PADDED.test(node.text.trim())) add("ui-zero-number", node);
     }
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "padStart"
       && /\+\s*1\b|\b(?:n|i|index|step|number)\b/.test(node.expression.expression.getText())) add("ui-zero-number", node);
@@ -82,7 +83,7 @@ function tsxHits(file, text) {
 }
 
 const isUiFile = (file) => /^src\/(?:app|components|ds)\/.*\.(?:css|tsx)$/.test(file)
-  && !TOKEN_FILES.has(file) && !/\.test\.tsx$|\/__fixtures__\//.test(file);
+  && !/\.test\.tsx$|\/__fixtures__\//.test(file);
 
 export function uiHits(file, text) {
   if (!isUiFile(file)) return [];
@@ -115,6 +116,7 @@ export function checkUi(root, base = baseRevision(root)) {
       if (at >= 0) kept.splice(at, 1);
       return at < 0;
     });
-    return fresh.slice(0, 5).map(({ file, line }) => ({ rule, file, message: `${file}:${line} ${fix}` }));
+    const places = new Map(fresh.map(({ file, line }) => [`${file}:${line}`, file]));
+    return [...places].slice(0, 5).map(([place, file]) => ({ rule, file, message: `${place} ${fix}` }));
   });
 }

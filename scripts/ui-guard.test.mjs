@@ -25,6 +25,13 @@ test("markup that repeats a rejected habit is found", () => {
   for (const jsx of FINE) assert.deepEqual(tsx(jsx), [], jsx);
 });
 
+test("each separator counts once, however the text is written", () => {
+  assert.equal(tsx("{a} · {b} · {c}").length, 2);
+  assert.equal(tsx("{`${a} · ${b} · ${c}`}").length, 2);
+  assert.equal(tsx('{`Prefix: ${items.join(" · ")}`}').length, 1);
+  assert.equal(tsx("{`mask=${a | b}`}").length, 0);
+});
+
 test("an open tab or filter held only in component state is found", () => {
   const state = (line) => uiHits("src/components/x.tsx", `function X() { ${line} }`).map((hit) => hit.rule);
   assert.deepEqual(state('const [tab, setTab] = useState("all");'), ["ui-tab-state"]);
@@ -39,14 +46,15 @@ test("styles that repeat a rejected habit are found", () => {
   assert.deepEqual(css('@media (min-width: 1px) { .a[aria-current="page"] { font-weight: 500 } }'), ["ui-weight-shift"]);
   assert.deepEqual(css(".a:hover { font-weight: bold }"), ["ui-weight-shift"]);
   assert.deepEqual(css("@keyframes live-pulse { to { opacity: 0 } }"), ["ui-pulse"]);
+  assert.deepEqual(css(".a { animation: soft-pulse 1s infinite }"), ["ui-pulse"]);
   for (const fine of [
     ".a { border-left: 1px solid var(--line) }", ".a { border-left: 4px solid transparent }", ".a { border-left: 2px solid red; border-bottom: 2px solid red }",
-    ".a { box-shadow: inset 6px 0 0 rgba(0,0,0,.08) }", ".a:hover { color: red }", ".open { font-weight: 500 }", "/* .a { text-transform: uppercase } */", "@keyframes spin { to { rotate: 1turn } }",
+    ".a { box-shadow: inset 6px 0 0 rgba(0,0,0,.08) }", ".a:hover { color: red }", ".open { font-weight: 500 }", "/* .a { text-transform: uppercase } */", "@keyframes spin { to { rotate: 1turn } }", ".a { animation: mapping 1s }",
   ]) assert.deepEqual(css(fine), [], fine);
 });
 
 test("tests, fixtures and code outside the pages are left alone", () => {
-  for (const file of ["src/components/x.test.tsx", "src/components/__fixtures__/x.tsx", "src/lib/x.tsx", "src/vendor/x.css", "src/ds/styles/base.css"]) {
+  for (const file of ["src/components/x.test.tsx", "src/components/__fixtures__/x.tsx", "src/lib/x.tsx", "src/vendor/x.css"]) {
     assert.deepEqual(uiHits(file, file.endsWith("css") ? ".a { text-transform: uppercase }" : "export const X = () => <p>a · b</p>;"), [], file);
   }
 });

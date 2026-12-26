@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CODE = /^(?:src|scripts|worker\/maya-voice\/src)\/.*\.[cm]?[jt]sx?$/;
-const UI = /^src\/.*\.(?:css|tsx)$/;
+const UI = /^src\/(?:app|components|ds)\/.*\.(?:css|tsx)$/;
 const INLINE_SCRIPT = /<<|\b(?:node|python3?|perl|sed|jq)\b/;
 
 export function lostBackslashes(command, platform = process.platform) {
