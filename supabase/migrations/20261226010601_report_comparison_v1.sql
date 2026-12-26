@@ -19,7 +19,7 @@ as $$
         and a.placement ->> 'grade' ~ '^([0-9]|1[0-2])$'
         and coalesce(jsonb_typeof(a.placement -> 'workingLevel'), '') in ('number', 'null')
         and jsonb_typeof(a.placement -> 'levels') is not distinct from 'array'
-        and jsonb_typeof(a.placement -> 'flags') is not distinct from 'array'
+        and coalesce(jsonb_typeof(a.placement -> 'flags'), 'array') = 'array'
       ) as complete
     from public.assessments a
     left join public.parents p on p.id = a.parent_id
@@ -45,7 +45,7 @@ as $$
       'tests', json_agg(json_build_object(
         'id', p.id, 'childId', p.child_id, 'status', a.status, 'completedMs', extract(epoch from p.completed) * 1000, 'email', parent.email,
         'grade', a.placement -> 'grade', 'workingLevel', a.placement -> 'workingLevel',
-        'levels', a.placement -> 'levels', 'flags', a.placement -> 'flags'
+        'levels', a.placement -> 'levels', 'flags', coalesce(a.placement -> 'flags', '[]'::jsonb)
       ) order by p.id)
     )
     from peers p

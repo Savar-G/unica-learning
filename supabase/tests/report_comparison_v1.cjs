@@ -26,6 +26,7 @@ async function check(db, sql) {
       from generate_series(1, 6) i;
     update pg_temp.assessments set placement = jsonb_set(placement, '{grade}', '5'),
       completed_at = '2026-01-01T00:00:00.123001Z' where id in ('${id(4)}','${id(5)}');
+    update pg_temp.assessments set placement = placement - 'flags' where id = '${id(3)}';
     update pg_temp.assessments set parent_id = '${id(1)}' where id = '${id(4)}';
     update pg_temp.assessments set completed_at = '${cutoff}'::timestamptz + interval '1 microsecond' where id = '${id(6)}';
   `);
@@ -40,7 +41,8 @@ async function check(db, sql) {
   }
   await db.query("set local role service_role");
   const earlier = await read(1);
-  assert.equal(earlier.count, 3);
+  assert.equal(earlier?.count, 3);
+  assert.deepEqual(earlier.tests[1].flags, []);
   assert.equal(earlier.latestId, id(4));
   assert.deepEqual(earlier.tests.map((row) => row.id), [id(1), id(3), id(4)]);
   assert.deepEqual(earlier.tests.map((row) => [row.email, row.grade, row.status]), [
@@ -48,7 +50,15 @@ async function check(db, sql) {
   ]);
   assert.deepEqual((await read(4)).tests.map((row) => row.id), [id(4), id(5)]);
   assert.equal(await read(6), null);
-  for (const invalid of ["parent_id = null", "placement = null", "placement = 'null'", "completed_at = '-infinity'", "placement = jsonb_set(placement, '{grade}', 'null')"]) {
+  for (const invalid of [
+    "placement = jsonb_set(placement, '{flags}', 'null')",
+    "placement = jsonb_set(placement, '{flags}', '{}')",
+    "parent_id = null",
+    "placement = null",
+    "placement = 'null'",
+    "completed_at = '-infinity'",
+    "placement = jsonb_set(placement, '{grade}', 'null')",
+  ]) {
     await db.query(`savepoint old_row; reset role; update pg_temp.assessments set ${invalid} where id = '${id(2)}'; set local role service_role`);
     assert.equal(await read(1), null, invalid);
     await db.query("rollback to old_row");
