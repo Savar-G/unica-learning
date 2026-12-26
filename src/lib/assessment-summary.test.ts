@@ -62,14 +62,16 @@ describe("the plan start words", () => {
     expect(text).toContain("your family's first workbook");
   });
 
-  it.each(offers)("never says at most beside the button in the $window window", (planOffer) => {
-    expect(priceWords(planOffer).text).not.toMatch(/at most/i);
+  it.each(offers)("never says at most on the assessment page in the $window window, and still says when the price is less", (planOffer) => {
+    const copy = reportStartCopy({ ...sampleReportView(), planOffer });
+    expect(words(copy)).not.toMatch(/at most/i);
+    expect(copy.details.join(" ")).toContain("It can be less:");
   });
 
-  it("says the first payment the way the payment page does", () => {
+  it("says the same first payment as the payment page, which adds at most", () => {
     const offer: FamilyPlanOffer = { monthly: price, window: "none" };
-    const first = "Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived.";
-    expect(cardTerms(offer)).toContain(first);
+    const first = "Your first payment is CAD 79.99, charged when we confirm your child's first workbook has arrived.";
+    expect(cardTerms(offer).replaceAll("at most ", "")).toContain(first);
     expect(words(reportStartCopy({ ...sampleReportView(), planOffer: offer }))).toContain(first);
   });
 
