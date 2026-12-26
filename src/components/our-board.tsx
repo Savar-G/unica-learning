@@ -5,7 +5,7 @@ import { boardDraftKey, chatBoardKey, chatBoardView, chatViewKey, childStrokes, 
 import type { Batch } from "@/lib/board";
 import { BATCH_GAP_MS, timeline } from "@/lib/board-svg";
 import { createBoardSession, type SessionNote } from "@/lib/board-session";
-import { boardWidthOf, canvasViewBox, eraserLine, inkLayers, inkOutline, parseViewBox, toBoard, type Box, type CapturePoint, type InkLayer, type ViewBox } from "@/lib/child-ink-svg";
+import { boardWidthOf, canvasViewBox, createInkPathCache, eraserLine, inkLayers, inkOutline, parseViewBox, toBoard, type Box, type CapturePoint, type InkLayer, type ViewBox } from "@/lib/child-ink-svg";
 import { leaseLocks, openBoardTab, type BoardChannel, type BoardLocks, type BoardMessage, type BoardTab, type TabTimers } from "@/lib/board-tab";
 import type { QuestionBoard } from "@/lib/desk-board";
 import { newPalmGuard, pointerDown, pointerUp, type PalmGuard } from "@/lib/whiteboard";
@@ -207,7 +207,8 @@ function LiveBoard({ question, chat, onChange, restore, label, caption, still, d
     const on = new Set(ink.map((s) => JSON.stringify(s)));
     return [...ink, ...kept.filter((s) => !on.has(JSON.stringify(s)))];
   }, [ink, kept]);
-  const inkPaths = useMemo(() => shown.map((s) => (s.erase ? eraserLine(s.pts) : inkOutline(s.pts, s.w / s.boardWidth, true))), [shown]);
+  const finishedPath = useMemo(() => createInkPathCache(), []);
+  const inkPaths = useMemo(() => shown.map(finishedPath), [shown, finishedPath]);
 
   const say = (text: string) => {
     lastNote.current = text;
