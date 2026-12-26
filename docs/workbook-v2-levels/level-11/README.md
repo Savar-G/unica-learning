@@ -6,11 +6,11 @@ Level 11 follows the 20 topic blocks of reference Level K. Each block has ten fr
 | --- | --- |
 | [Approvals](approvals.json) | Approved Unica titles, internal BC and US standards tags, ladder sign-off and bank drafting decisions |
 | [Topic map](topic-map.md) | Topic order, working titles, Unica page ranges and evidence inventory |
-| [Ladders](ladders.md) | 400 proposed sides, with a worked opener and a two-sided, same-topic word sheet |
+| [Ladders](ladders.md) | 400 approved sides, with a worked opener and a two-sided, same-topic word sheet |
 | [Missing pages](missing-pages.md) | Side-by-side inventory and next step for every opener, front and back without verified method evidence |
-| [Method evidence](method-evidence.md) | The teaching decision left open in each topic |
+| [Method evidence](method-evidence.md) | The approved teaching method of each topic |
 | [Shape list](shape-list.md) and [shape map](shape-map.md) | Print and answer requirements for the proposed ladder and existing shape coverage of verified items |
-| [Founder questions](founder-questions.md) | Decisions before the bank draft |
+| [Founder questions](founder-questions.md) | Questions asked before the bank draft; the answers are in the approvals |
 
 The compare records contain 95 captured sides with checked questions and answers. The page descriptions remain single-read, so these records retain their original status and the method tool withholds method facts for all 95. Another 305 sides have no record. The 20 private method records each propose one teaching approach and mark it as a guess. Every ladder line is `own`. Covered questions contribute no inferred text, answer or method.
 

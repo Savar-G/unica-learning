@@ -1,5 +1,7 @@
 # Level 11 decisions for UNI-214
 
+Answered 2026-12-01. The answers are in [approvals.json](approvals.json).
+
 ## 1. Keep the proposed topic titles and assign standards tags?
 
 Use the 20 proposed Unica titles in the review and record the standards tags by topic. Flag any title that promises more than the ladder teaches. Keep the reference order.
