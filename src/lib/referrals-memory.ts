@@ -14,6 +14,7 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
   const riskOrders = new Map<string, number>(), payers = new Map<string, string>(), risks = new Map<string, "clear" | "hold" | "revoke">();
   const previews = new Map<string, { parent: string; from: string | null; to: string; reason: string; actor: string }>();
   const audits: { actor: string; reason: string; parent: string }[] = [];
+  const checked = new Map<string, number>();
   let serial = 0, queue = Promise.resolve();
   const family = (id: string) => { const f = families.get(id); if (!f) throw new Error("Family missing"); return f; };
   const reward = (parent: string, source: string, kind: Reward["kind"]) => {
@@ -117,7 +118,8 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
       case "due": return { ok: true, due: { customers: [...families.values()].filter(f => !f.deleted).flatMap(f => [...f.customers].map(([customer, child]) => ({ parent: f.id, child, customer }))),
         reservations: operations.filter(o => o.state === "reserved" || o.state === "applied").map(o => ({ ...o })),
         emails: rewards.filter(r => r.kind === "earned" && r.risk === "clear" && r.email === null && !family(r.parent).deleted).map(r => ({ reward: r.id, parent: r.parent, email: `${r.parent}@example.test` })) } satisfies ReferralDue };
-      case "tried": case "checked": return { ok: true };
+      case "tried": return { ok: true };
+      case "checked": checked.set(c.customer!, now()); return { ok: true };
       case "preview": {
         const to = [...families.values()].find(f => f.code === c.code && !f.deleted);
         if (!to || to.id === f!.id || !c.actor || !c.reason?.trim()) return { ok: false, error: "invalid" };
@@ -149,6 +151,7 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
     command(c) {
       const result = queue.then(() => command(c)); queue = result.then(() => {}, () => {}); return result;
     },
+    async saved(parent) { const f = family(parent); return { codeClosed: f.hadPaid || !!f.from, noCustomer: !f.customers.size, unsettled: operations.some(o => o.parent === parent && o.state !== "used") }; },
     async customers(parent) { return [...family(parent).customers.keys()]; },
     async owner(customer) { for (const f of families.values()) { const child = f.customers.get(customer); if (f.customers.has(customer)) return { parent: f.id, child: child ?? null, customer }; } return null; },
     async readOrder() { return ++serial; },
@@ -158,6 +161,11 @@ export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
         operations: operations.filter(o => o.parent === f?.id).map(o => ({ invoice: o.invoice, startKey: o.startKey, state: o.state })) };
     },
     async earliest(_parent, invoices) { return invoices.toSorted((a, b) => (a < b ? -1 : 1))[0]; },
+    async idle(customers, checkedSince) {
+      const waits = (f: Family) => (!!f.from && !f.first) || rewards.some(r => (r.parent === f.id || r.source === f.id) && (!r.started || [...r.children.values()].includes("unused")
+        || operations.some(o => o.reward === r.id && (o.state === "reserved" || o.state === "applied"))));
+      return new Map(customers.flatMap(c => { const at = checked.get(c) ?? -Infinity; return at >= checkedSince && ![...families.values()].some(f => f.customers.has(c) && waits(f)) ? [[c, at] as const] : []; }));
+    },
   };
   return { store,
     addFamily(id: string, code: string, children: string[] = []) { families.set(id, { id, code, enrolled: new Set(children), customers: new Map(children.map(child => [`cus-${child}`, child])), deleted: false, complete: true, blocked: false, hadPaid: false, paidAt: null, first: null, from: null, appliedAt: 0, attempts: [] }); },

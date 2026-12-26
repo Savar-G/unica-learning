@@ -1,6 +1,6 @@
 import "server-only";
 import { homedir } from "node:os";
-import { REFERENCE_TABLE } from "@/lib/reference-record/import";
+import { REFERENCE_TABLE } from "@/lib/reference-record/storage-names";
 import { presignR2Get, readR2Config } from "@/lib/reference-record/r2";
 import { adminClient } from "@/lib/supabase-admin";
 import { openRenderer, projectAssets } from "@/lib/workbook-v2/render/typst";

@@ -43,13 +43,16 @@ export interface ReferralKnown {
   risks: Map<string, ReferralInvoice["risk"]>;
   operations: Pick<ReferralReservation, "invoice" | "startKey" | "state">[];
 }
+export interface ReferralSaved { codeClosed: boolean; noCustomer: boolean; unsettled: boolean }
 export interface ReferralStore {
   command(command: ReferralCommand): Promise<ReferralReply>;
+  saved(parent: string): Promise<ReferralSaved>;
   owner(customer: string): Promise<ReferralOwner | null>;
   customers(parent: string): Promise<string[]>;
   readOrder(): Promise<number>;
   known(by: { parent: string } | { first: string }): Promise<ReferralKnown>;
   earliest(parent: string, invoices: string[]): Promise<string>;
+  idle(customers: string[], checkedSince: number): Promise<Map<string, number>>;
 }
 function parentError(reply: ReferralReply): ReferralError {
   return reply.error === "email_pending" ? "unavailable" : reply.error ?? "unavailable";
@@ -63,6 +66,7 @@ export interface ReferralInvoice {
 }
 export type ReferralListed = Pick<ReferralInvoice, "id" | "customer" | "subscription" | "startKey" | "status" | "cents" | "paidCents" | "paidAt" | "modeMatches" | "renewal" | "couponIds">
   & { detail?(): Promise<ReferralInvoice> };
+export interface ReferralChange { customer: string | null; at: number }
 export interface ReferralProvider {
   familyCustomers?(parent: string): Promise<string[]>;
   retire?(reservation: ReferralReservation): Promise<"closed" | "absent" | "pending">;
@@ -70,6 +74,7 @@ export interface ReferralProvider {
   startAllowed?(customer: string): Promise<boolean>;
   withdraw?(invoice: ReferralInvoice, reservation: ReferralReservation): Promise<"committed" | void>;
   invoices(customer: string): Promise<ReferralListed[]>;
+  changes?(since: number): Promise<ReferralChange[]>;
   invoice(id: string): Promise<ReferralInvoice>;
   look(id: string): Promise<ReferralListed | null>;
   coupon(): Promise<{ id: string; product: string }>;
@@ -218,13 +223,36 @@ function withinFreeMonthRead(read: Promise<boolean>): Promise<boolean> {
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
 
-export async function referralOverview(parent: string, services: Referrals, origin: string): Promise<ReferralResult> {
+async function provenOverview(parent: string, { store }: Referrals, keepsFreeMonth: Promise<boolean>): Promise<ReferralOverview | "recheck-history" | null> {
+  const saved = await store.saved(parent);
+  if (saved.unsettled || !(saved.codeClosed || saved.noCustomer)) return null;
+  await keepsFreeMonth;
+  const { ok, overview } = await store.command({ action: "overview", parent });
+  if (!ok || !overview) return null;
+  if (saved.codeClosed || overview.appliedCode || overview.benefitApplied) return { ...overview, canApply: false };
+  const latest = await store.saved(parent).catch(() => null);
+  if (!latest || (!latest.codeClosed && !latest.noCustomer)) return "recheck-history";
+  if (latest.unsettled) return null;
+  if (!latest.codeClosed) return { ...overview, canApply: true };
+  const fresh = await store.command({ action: "overview", parent });
+  return fresh.ok && fresh.overview ? { ...fresh.overview, canApply: false } : null;
+}
+
+export async function referralOverview(parent: string, services: Referrals, origin: string, later?: (work: () => Promise<void>) => void): Promise<ReferralResult> {
   try {
     const keepsFreeMonth = withinFreeMonthRead(Promise.resolve().then(() => services.freeMonth?.(parent)).then(keeps => keeps === true, () => false));
-    await refreshReferralHistory(parent, services);
-    const reply = await services.store.command({ action: "overview", parent });
-    if (!reply.ok || !reply.overview) return { ok: false, error: parentError(reply) };
-    return { ok: true, overview: { ...reply.overview, shareUrl: new URL(`/start?referral=${reply.overview.code}`, origin).href, keepsFreeMonth: await keepsFreeMonth } };
+    const refresh = refreshReferralHistory(parent, services);
+    refresh.catch(() => {});
+    let overview = later ? await provenOverview(parent, services, keepsFreeMonth).catch(() => null) : null;
+    if (overview && overview !== "recheck-history") later!(() => refresh.then(() => {}, (e) => notChecked("family history", e)));
+    else {
+      const invoices = await refresh;
+      if (overview === "recheck-history" && !invoices.some(positive)) await refreshReferralHistory(parent, services);
+      const reply = await services.store.command({ action: "overview", parent });
+      if (!reply.ok || !reply.overview) return { ok: false, error: parentError(reply) };
+      overview = reply.overview;
+    }
+    return { ok: true, overview: { ...overview, shareUrl: new URL(`/start?referral=${overview.code}`, origin).href, keepsFreeMonth: await keepsFreeMonth } };
   } catch { return { ok: false, error: "unavailable" }; }
 }
 
@@ -359,8 +387,28 @@ function notChecked(what: string, e: unknown) {
 
 const awaitsDiscount = (invoice: ReferralListed) => invoice.renewal && invoice.cents > 0 && (invoice.status === "draft" || (["open", "uncollectible"].includes(invoice.status) && invoice.couponIds.length > 0));
 
+const CUSTOMERS_AT_ONCE = 8;
+const IDLE_RECHECK_MS = 3 * 3_600_000;
+const CHECK_TAKES_MS = 5 * 60_000;
+
+function idleReader(customers: string[], { store, provider }: Referrals) {
+  let changes: Promise<ReferralChange[]> | undefined;
+  return async () => {
+    if (!provider.changes) throw new Error("Referral changes unavailable");
+    const since = Date.now() - IDLE_RECHECK_MS, idle = await store.idle(customers, since);
+    if (!idle.size) return idle;
+    for (const { customer, at } of await (changes ??= provider.changes(since - CHECK_TAKES_MS))) {
+      for (const c of customer ? [customer] : customers) {
+        const checkedAt = idle.get(c);
+        if (checkedAt !== undefined && at >= Math.floor(checkedAt / 1000) * 1000 - CHECK_TAKES_MS) idle.delete(c);
+      }
+    }
+    return idle;
+  };
+}
+
 export async function recoverReferrals(services: Referrals, inTime: () => boolean): Promise<{ checked: number; failed: number }> {
-  const due = accepted(await services.store.command({ action: "due", limit: 8 })).due;
+  const due = accepted(await services.store.command({ action: "due", limit: CUSTOMERS_AT_ONCE })).due;
   if (!due) throw new Error("Referral recovery read failed");
   let checked = 0, failed = 0;
   const families = new Map<string, ReturnType<typeof recordFamilyPayments>>();
@@ -383,9 +431,22 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
       checked++;
     } catch (e) { failed++; notChecked("reservation", e); }
   }
+  const readIdle = idleReader(due.customers.map((c) => c.customer), services);
+  const othersWait = due.customers.length >= CUSTOMERS_AT_ONCE;
+  let idle: Map<string, number> | null = null, stale = false;
   for (const owner of due.customers) {
     if (!inTime()) break;
     try {
+      if (!idle || (stale && idle.has(owner.customer))) {
+        idle = await readIdle().catch((e: unknown) => { notChecked("last checks", e); return new Map<string, number>(); });
+        stale = false;
+      }
+      const age = Date.now() - (idle.get(owner.customer) ?? -Infinity);
+      if (age >= 0 && age < IDLE_RECHECK_MS) {
+        if (othersWait) accepted(await services.store.command({ action: "tried", customer: owner.customer }));
+        continue;
+      }
+      stale = true;
       accepted(await services.store.command({ action: "overview", parent: owner.parent }));
       accepted(await services.store.command({ action: "tried", customer: owner.customer }));
       const { customers, invoices } = await family(owner.parent);

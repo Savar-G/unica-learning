@@ -67,15 +67,15 @@ const db = createClient<Database>("https://marking-launch.example.test", "synthe
         : Response.json([{ revision: rev, profile_revision: state.profilePending ? 1 : rev, sheet_results_revision: state.sheetResultsPending ? 1 : rev }]);
     }
     if (url.pathname.endsWith("/scan_marking_items")) {
-      expect(url.searchParams.get("parent_id")).toBe(`eq.${parent}`); expect(url.searchParams.get("item_id")).toBe(`eq.${expected.identity.itemId}`);
-      return Response.json([{ result_version: state.mark.resultVersion, observation: state.mark }]);
+      expect(["parent_id", "child_id", "workbook_id", "printed_revision", "page_id"].map((f) => url.searchParams.get(f))).toEqual([`eq.${parent}`, `eq.${child}`, "in.(book)", "in.(print)", "in.(page)"]);
+      return Response.json([persisted()], { headers: { "content-range": "0-0/1" } });
     }
     if (url.pathname.endsWith("/rpc/recover_scan_marking_oldest")) return Response.json([{ parent, photo: "expired-photo" }]);
     if (url.pathname.endsWith("/rpc/scan_marking_command")) {
       const body = JSON.parse(String(init?.body));
       expect(body.p_parent).toBe(parent); state.commands.push(body.p_action);
       if (body.p_action === "detail") return Response.json({ job: null });
-      if (body.p_action === "effective") return Response.json(body.p_data.after ? [] : [persisted()]);
+      if (body.p_action === "revision") return Response.json(1);
       if (body.p_action === "outbox") return Response.json(state.outbox && !body.p_data?.after ? [{ ...persisted(), original_event: outboxEvent }] : []);
       if (body.p_action === "ack") { state.outbox = false; state.profilePending = true; return Response.json(true); }
       if (body.p_action === "change") {

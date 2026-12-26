@@ -14,6 +14,8 @@ async function everyRow<T>(what: string, load: (from: number, to: number) => Pro
   throw new Error(`${what}: list incomplete`);
 }
 
+const EVERY_CUSTOMER_KEPT_SINCE = Date.parse("2026-12-01T00:00:00Z");
+
 export function referralStore(db: SupabaseClient<Database>): ReferralStore {
   return {
     async command(command: ReferralCommand) {
@@ -21,6 +23,20 @@ export function referralStore(db: SupabaseClient<Database>): ReferralStore {
       if (error) throw new Error(`Referral store: ${error.code}`);
       if (!data || typeof data !== "object" || Array.isArray(data) || typeof data.ok !== "boolean") throw new Error("Referral reply unreadable");
       return data as unknown as ReferralReply;
+    },
+    async saved(parent) {
+      const { data, error } = await db.from("parents").select(`created_at,
+        referral_accounts!referral_accounts_parent_id_fkey(had_paid,referrer,history_complete,referral_customers(customer)),
+        card_setups!card_setups_parent_id_fkey(stripe_customer_id),
+        referral_operations!referral_operations_parent_id_fkey(id)`).eq("id", parent).neq("referral_operations.state", "used").single();
+      if (error) throw new Error(`Referral saved state: ${error.code}`);
+      const account = data.referral_accounts;
+      return {
+        codeClosed: !!account && (account.had_paid || account.referrer !== null),
+        noCustomer: !account?.referral_customers.length && data.card_setups.every((c) => c.stripe_customer_id === null)
+          && (!!account?.history_complete || Date.parse(data.created_at) >= EVERY_CUSTOMER_KEPT_SINCE),
+        unsettled: data.referral_operations.length > 0,
+      };
     },
     async owner(customer) {
       const { data, error } = await db.from("card_setups").select("parent_id,child_id,stripe_customer_id").eq("stripe_customer_id", customer).maybeSingle();
@@ -66,6 +82,17 @@ export function referralStore(db: SupabaseClient<Database>): ReferralStore {
       const { data, error } = await db.rpc("referral_next_read");
       if (error || typeof data !== "number" || !Number.isSafeInteger(data)) throw new Error("Referral read order unavailable");
       return data;
+    },
+    async idle(customers, checkedSince) {
+      const { data, error } = await db.from("referral_customers").select(`customer,checked_at,family:referral_accounts!inner(referrer,first_invoice,
+        moved:referral_corrections!referral_corrections_before_id_fkey(applied_at),
+        got:referral_rewards!referral_rewards_account_id_fkey(started_at,referral_entitlements(child_id,used_at,referral_operations(state))),
+        gave:referral_rewards!referral_rewards_source_id_fkey(started_at,referral_entitlements(child_id,used_at,referral_operations(state))))`)
+        .in("customer", customers).gte("checked_at", new Date(checkedSince).toISOString());
+      if (error) throw new Error(`Referral last checks: ${error.code}`);
+      const moved = (c: typeof data[number]) => c.family.moved.some((m) => m.applied_at && Date.parse(m.applied_at) >= Date.parse(c.checked_at));
+      return new Map(data.filter((c) => !moved(c)).filter(({ family }) => !(family.referrer && !family.first_invoice) && ![...family.got, ...family.gave].some((reward) => !reward.started_at
+        || reward.referral_entitlements.some((e) => (e.child_id !== null && !e.used_at) || e.referral_operations.some((o) => o.state === "reserved" || o.state === "applied")))).map((c) => [c.customer, Date.parse(c.checked_at)]));
     },
   };
 }

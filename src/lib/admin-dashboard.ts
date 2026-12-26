@@ -298,6 +298,11 @@ export function teamEmails(rows: DashboardRows): EmailEvent[] {
   return (rows.sends ?? []).filter((s) => s.parent_id === null).map((s) => sendEvent(s, null, null, deliveryOf.get(sendEmailId(s.id)) ?? null)).sort(newestFirst);
 }
 
+function byParent<T extends { parent_id: string | null }>(rows: readonly T[]): (parentId: string) => T[] {
+  const groups = Map.groupBy(rows, (row) => row.parent_id);
+  return (parentId) => groups.get(parentId) ?? [];
+}
+
 export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
   const cutoff = signupPauseCutoff();
   const testIds = new Set(rows.testIds);
@@ -305,24 +310,26 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
   const testById = new Map(rows.tests.map((t) => [t.id, t]));
   const reportByTest = new Map(rows.reports.map((r) => [r.assessment_id, r.id]));
   const deliveryOf = deliveriesByEmail(rows.deliveries);
-  const sends = (rows.sends ?? []).filter((s): s is RawSend & { parent_id: string } => s.parent_id !== null);
-  const workbookEmails = rows.workbookEmails ?? [];
+  const childrenOf = byParent(rows.children), testsOf = byParent(rows.tests), cardsOf = byParent(rows.cards), waitsOf = byParent(rows.waitlist);
+  const logsOf = byParent(rows.emails), reportsOf = byParent(rows.reports);
+  const sendsOf = byParent(rows.sends ?? []);
+  const workbookEmailsOf = byParent(rows.workbookEmails ?? []), planStartEmailsOf = byParent(rows.planStartEmails ?? []);
   const subsOf = new Map<string, RawSubscription[]>();
   for (const s of rows.subscriptions) if (!NEVER_STARTED.has(s.status)) subsOf.set(s.customer, [...(subsOf.get(s.customer) ?? []), s]);
 
   return rows.parents.map((p) => {
-    const mine = <T extends { parent_id: string }>(xs: T[]) => xs.filter((x) => x.parent_id === p.id);
-    const children = mine(rows.children);
-    const tests = mine(rows.tests).sort((a, b) => b.started_at.localeCompare(a.started_at));
-    const cards = mine(rows.cards).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-    const waits = mine(rows.waitlist);
+    const children = childrenOf(p.id);
+    const tests = testsOf(p.id).sort((a, b) => b.started_at.localeCompare(a.started_at));
+    const cards = cardsOf(p.id).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    const waits = waitsOf(p.id);
     const customers = new Set(cards.flatMap((c) => (c.stripe_customer_id ? [c.stripe_customer_id] : [])));
     const subs = [...customers].flatMap((c) => subsOf.get(c) ?? []).sort((a, b) => a.created.localeCompare(b.created));
     const paying = subs.filter((s) => PAYING.has(s.status));
     const trialing = subs.filter((s) => s.status === "trialing");
     const shown = paying.at(-1) ?? trialing.at(-1) ?? subs.at(-1) ?? null;
 
-    const emails: EmailEvent[] = mine(rows.emails).map((e) => {
+    const logs = logsOf(p.id);
+    const emails: EmailEvent[] = logs.map((e) => {
       const child = e.child_id ? (childName.get(e.child_id) ?? null) : null;
       const grade = e.assessment_id ? (testById.get(e.assessment_id)?.grade ?? null) : null;
       const state: DeliveryState = isUnsubscribe(e.kind) ? "sent" : logDeliveryState(e.status, e.error);
@@ -334,7 +341,7 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
         clicks: e.clicks > 0 && e.first_clicked_at ? { count: e.clicks, first: e.first_clicked_at } : null,
       };
     });
-    for (const r of mine(rows.reports)) {
+    for (const r of reportsOf(p.id)) {
       const child = childName.get(r.child_id) ?? null;
       const grade = testById.get(r.assessment_id)?.grade ?? null;
       const base = { familyId: p.id, familyName: p.name, childName: child, attempts: 1 };
@@ -345,12 +352,12 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
     }
     const family = { id: p.id, name: p.name };
     const nameOf = (id: string | null) => (id ? (childName.get(id) ?? null) : null);
-    for (const s of mine(sends)) emails.push(sendEvent(s, family, nameOf(s.child_id), deliveryOf.get(sendEmailId(s.id)) ?? null));
-    for (const w of mine(workbookEmails)) {
+    for (const s of sendsOf(p.id)) emails.push(sendEvent(s, family, nameOf(s.child_id), deliveryOf.get(sendEmailId(s.id)) ?? null));
+    for (const w of workbookEmailsOf(p.id)) {
       const e = workbookEvent(w, family, nameOf(w.child_id), deliveryOf.get(workbookEmailId(w.id)) ?? null);
       if (e) emails.push(e);
     }
-    for (const r of mine(rows.planStartEmails ?? [])) {
+    for (const r of planStartEmailsOf(p.id)) {
       if (!r.email_send_status) continue;
       const child = nameOf(cards.find((c) => c.id === r.card_setup_id)?.child_id ?? null);
       const state = WORKBOOK_STATE[r.email_send_status];
@@ -380,11 +387,10 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
     const stage = (Object.keys(reached) as Stage[]).reduce<Stage>((best, s) => (RANK[s] > RANK[best] || (RANK[s] === RANK[best] && (s === "waitlist" || s === "cancelled")) ? s : best), "account");
     const card = cards[0] ?? null;
     const unsubscribed = emails.some((e) => e.kind === "unsubscribe");
-    const logOf = mine(rows.emails);
     const nextReminders = signupPauseAt(cutoff, p.created_at) !== "open" || unsubscribed || !canGetEmail(p.email) ? [] : children.flatMap((c) => {
       if (tests.some((t) => t.child_id === c.id)) return [];
-      const first = logOf.find((e) => e.kind === "start" && e.child_id === c.id);
-      const followup = logOf.some((e) => e.kind === "start_followup" && e.child_id === c.id);
+      const first = logs.find((e) => e.kind === "start" && e.child_id === c.id);
+      const followup = logs.some((e) => e.kind === "start_followup" && e.child_id === c.id);
       const next = nextStartReminder(Date.parse(c.created_at), { firstStartAt: first ? Date.parse(first.created_at) : null, followup }, now.getTime());
       return next ? [{ childName: c.first_name, kind: next.kind, at: new Date(next.dueAt).toISOString() }] : [];
     });
@@ -492,6 +498,19 @@ const PICK: Record<Exclude<keyof DayCounts, "day">, Pick> = {
   emails: (f) => f.emails.filter((e) => e.status === "sent" && !isUnsubscribe(e.kind) && !isTeamEmail(e.kind)).map((e) => e.at),
 };
 const pickSubscriptions: Pick = (f) => f.subscriptions.map((s) => s.created);
+const pickFinishedStarts: Pick = (f) => f.tests.filter((t) => t.completedAt).map((t) => t.startedAt);
+const percent = (part: number, whole: number) => (whole === 0 ? 0 : Math.round((part / whole) * 100));
+function rememberedDayKey(): (iso: string) => string {
+  const known = new Map<string, string>();
+  return (iso) => {
+    let day = known.get(iso);
+    if (day === undefined) {
+      day = dayKey(iso);
+      known.set(iso, day);
+    }
+    return day;
+  };
+}
 const STUCK_DAYS = 2;
 const DAY_MS = 86_400_000;
 
@@ -509,46 +528,47 @@ export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, 
   const cur = new Set(days);
   const prev = new Set(days.map((d) => shiftDay(d, -days.length)));
   const prevEnd = now.getTime() - days.length * DAY_MS;
-  const inCur = (iso: string | null | undefined) => !!iso && cur.has(dayKey(iso)) && new Date(iso).getTime() <= now.getTime();
-  const inPrev = (iso: string | null | undefined) => !!iso && prev.has(dayKey(iso)) && new Date(iso).getTime() <= prevEnd;
-  const onDay = (day: string) => (iso: string | null | undefined) => !!iso && dayKey(iso) === day;
+  const dayOf = rememberedDayKey();
+  const inCur = (iso: string) => cur.has(dayOf(iso)) && new Date(iso).getTime() <= now.getTime();
+  const inPrev = (iso: string) => prev.has(dayOf(iso)) && new Date(iso).getTime() <= prevEnd;
 
-  const count = (pick: Pick, test: (iso: string | null | undefined) => boolean) => counted.reduce((n, f) => n + pick(f).filter(test).length, 0);
-  const kpi = (key: string, label: string, pick: Pick, hint: string): Kpi => ({
-    key, label, hint,
-    value: all ? count(pick, Boolean) : count(pick, inCur),
-    prev: all ? null : count(pick, inPrev),
-    spark: sparkDays.map((d) => count(pick, onDay(d))),
-  });
-
-  const tests = counted.flatMap((f) => f.tests);
-  const rate = (inSpan: (iso: string) => boolean) => {
-    const begun = tests.filter((t) => inSpan(t.startedAt));
-    return begun.length === 0 ? 0 : Math.round((begun.filter((t) => t.completedAt).length / begun.length) * 100);
+  const tally = (pick: Pick) => {
+    const times = counted.flatMap(pick).filter((iso): iso is string => !!iso);
+    const byDay = Map.groupBy(times, dayOf);
+    return {
+      value: all ? times.length : times.filter(inCur).length,
+      prev: all ? 0 : times.filter(inPrev).length,
+      onDay: (day: string) => byDay.get(day)?.length ?? 0,
+    };
   };
+  const accounts = tally(PICK.accounts), started = tally(PICK.started), finished = tally(PICK.finished), cards = tally(PICK.cards), emailed = tally(PICK.emails);
+  const finishedStarts = tally(pickFinishedStarts);
+  const kpi = (key: string, label: string, { value, prev, onDay }: ReturnType<typeof tally>, hint: string): Kpi => ({
+    key, label, hint, value, prev: all ? null : prev, spark: sparkDays.map(onDay),
+  });
   const payingFamilies = counted.filter((f) => f.stage === "paying");
   const mrr = Math.round(payingFamilies.reduce((n, f) => n + (f.subscription?.monthly ?? 0), 0) * 100) / 100;
 
   const kpis: Kpi[] = [
-    kpi("accounts", "New accounts", PICK.accounts, "Parents who finished making an account (email confirmed)"),
-    kpi("started", "Tests started", PICK.started, "Tests begun. A child who starts again after a test expired counts again."),
-    kpi("finished", "Tests finished", PICK.finished, "Tests finished. Each one sends the parent a report."),
+    kpi("accounts", "New accounts", accounts, "Parents who finished making an account (email confirmed)"),
+    kpi("started", "Tests started", started, "Tests begun. A child who starts again after a test expired counts again."),
+    kpi("finished", "Tests finished", finished, "Tests finished. Each one sends the parent a report."),
     {
       key: "completion", label: "Finish rate", format: "%", hint: "Of the tests started in these days, the share finished by now. Tests still in progress count as not finished.",
-      value: rate(all ? () => true : inCur), prev: all ? null : rate(inPrev), spark: sparkDays.map((d) => rate(onDay(d))),
+      value: percent(finishedStarts.value, started.value), prev: all ? null : percent(finishedStarts.prev, started.prev),
+      spark: sparkDays.map((d) => percent(finishedStarts.onDay(d), started.onDay(d))),
     },
-    kpi("saved", "Cards saved", PICK.cards, "Cards saved in Stripe, one per child. Nothing is charged."),
-    kpi("subscribed", "Subscriptions started", pickSubscriptions, "Stripe subscriptions you started on a saved card"),
+    kpi("saved", "Cards saved", cards, "Cards saved in Stripe, one per child. Nothing is charged."),
+    kpi("subscribed", "Subscriptions started", tally(pickSubscriptions), "Stripe subscriptions you started on a saved card"),
     { key: "trial", label: "In free trial", hint: "Families in their free first month, before the first charge on day 30", value: counted.filter((f) => f.stage === "trial").length, prev: null, spark: [] },
     { key: "paying", label: "Paying now", hint: "Families with a Stripe subscription that is active or past due, right now (not in the free trial)", value: payingFamilies.length, prev: null, spark: [] },
     { key: "mrr", label: "Monthly revenue", format: "cad", hint: "The monthly price of every paying subscription", value: mrr, prev: null, spark: [] },
-    kpi("emails", "Emails to parents", PICK.emails, "Every email sent to a parent"),
+    kpi("emails", "Emails to parents", emailed, "Every email sent to a parent"),
   ];
 
-  const series = days.map((day) => {
-    const on = onDay(day);
-    return { day, accounts: count(PICK.accounts, on), started: count(PICK.started, on), finished: count(PICK.finished, on), cards: count(PICK.cards, on), emails: count(PICK.emails, on) };
-  });
+  const series = days.map((day) => ({
+    day, accounts: accounts.onDay(day), started: started.onDay(day), finished: finished.onDay(day), cards: cards.onDay(day), emails: emailed.onDay(day),
+  }));
 
   const reachedStage = (f: Family, s: FunnelStage) => !!f.reached[s] || (s === "finished" && !!f.reached.waitlist);
   const funnel = STAGES.map((stage) => ({
@@ -558,8 +578,9 @@ export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, 
   }));
   const stageCounts = Object.fromEntries(ALL_STAGES.map((s) => [s, counted.filter((f) => f.stage === s).length])) as Record<Stage, number>;
 
+  const emailsByKind = Map.groupBy(countedEmails, (e) => e.kind);
   const emailSummary = EMAIL_KINDS.map((k) => {
-    const list = countedEmails.filter((e) => e.kind === k.kind);
+    const list = emailsByKind.get(k.kind) ?? [];
     const sent = list.filter((e) => e.status === "sent");
     return { ...k, sent: sent.length, failed: list.filter(emailFailed).length, pending: list.filter((e) => e.status === "pending").length, sentInRange: sent.filter((e) => all || inCur(e.at)).length, last: sent[0]?.at ?? null, clicked: sent.filter((e) => e.clicks).length };
   });
