@@ -248,7 +248,6 @@
   "src/lib/admin-family-production.test.ts": 23,
   "src/lib/admin-family-rows.test.ts": 144,
   "src/lib/admin-free-month.test.ts": 36,
-  "src/lib/admin-health-server.test.ts": 10,
   "src/lib/admin-health.test.ts": 5,
   "src/lib/admin-home-reads.test.ts": 153,
   "src/lib/admin-home.test.ts": 37,

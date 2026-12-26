@@ -2,8 +2,10 @@ import "server-only";
 import { after } from "next/server";
 import { vercelWaitUntil } from "@sentry/core/server";
 import * as Sentry from "@sentry/nextjs";
+import { problemRecorder, type ProblemRecorder } from "@/lib/problem-record";
 import { type ProductObserver, type ProductEvent } from "@/lib/product-monitoring";
-import { productDelivery, type AlertRepeats } from "@/lib/product-monitoring-delivery";
+import { PRODUCT_ALERT_TIMEOUT_MS, productDelivery, type AlertRepeats } from "@/lib/product-monitoring-delivery";
+import { adminClient } from "@/lib/supabase-admin";
 export { productAlertText } from "@/lib/product-alert-text";
 export { PRODUCT_ALERT_TIMEOUT_MS } from "@/lib/product-monitoring-delivery";
 
@@ -15,7 +17,10 @@ interface DeliveryDeps {
   log?: (event: ProductEvent) => void;
   issue?: (code: string, attributes: ProductEvent["attributes"]) => void;
   repeats?: AlertRepeats;
+  problems?: ProblemRecorder;
 }
+
+const problems = problemRecorder(() => adminClient(AbortSignal.timeout(PRODUCT_ALERT_TIMEOUT_MS), { retry: false }));
 
 const issue = (code: string, attributes: ProductEvent["attributes"]) => {
   const scope = new Sentry.Scope();
@@ -32,6 +37,7 @@ const issue = (code: string, attributes: ProductEvent["attributes"]) => {
 
 export function productObserver(deps: DeliveryDeps = {}): ProductObserver {
   return productDelivery({
+    problems,
     ...deps,
     env: deps.env ?? process.env,
     schedule: deps.schedule ?? after,
