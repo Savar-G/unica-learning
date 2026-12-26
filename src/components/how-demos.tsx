@@ -196,7 +196,7 @@ export function ScanDemo() {
             </div>
             <span className="us-eyebrow">Marked</span>
             <div className="us-score"><b>6 of 8</b> right</div>
-            <div className="us-sheet" data-on={s.marks || undefined}><MarkedPage width={353} marks /></div>
+            <div className="us-sheet" data-on={s.marks || undefined}><MarkedPage width={360} marks /></div>
           </div>
         </Phone>
       )}

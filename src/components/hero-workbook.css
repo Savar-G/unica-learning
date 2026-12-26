@@ -39,7 +39,7 @@
   background-size: auto, auto, 180px; mix-blend-mode: multiply; opacity: .4;
 }
 .hwb-back { width: 100%; left: 34%; top: 3%; transform: rotate(4deg); box-shadow: var(--paper-shadow); }
-.hwb-page { inset: 0 auto auto 0; z-index: 2; width: 440px; height: 569.5px; zoom: 1.04545; box-shadow: var(--paper-shadow); }
+.hwb-page { inset: 0; z-index: 2; box-shadow: var(--paper-shadow); }
 .hwb-fold { position: absolute; left: 0; top: 0; bottom: 0; width: 14px; z-index: 3; pointer-events: none; background: linear-gradient(90deg, rgba(40, 30, 20, .16), rgba(40, 30, 20, .03) 40%, rgba(255, 255, 255, .5) 55%, rgba(0, 0, 0, 0)); }
 @keyframes hwb-in { from { opacity: 0; translate: 0 28px; } }
 

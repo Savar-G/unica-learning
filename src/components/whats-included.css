@@ -175,7 +175,7 @@
 .wi-pulse.big { filter: drop-shadow(0 0 6px rgba(255,106,61,.55)); }
 .wi-srcs { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; position: relative; z-index: 1; }
 .wi-srcc { display: grid; grid-template-columns: 170px 1fr; gap: 16px; background: #fff; border-radius: 16px; padding: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 16px 32px -20px rgba(20,30,60,.4); }
-.wi-srcc .th { height: 150px; border-radius: 10px; overflow: hidden; position: relative; background: #f4f4f5; }
+.wi-srcc .th { height: 150px; border-radius: 10px; overflow: hidden; position: relative; background: #fff; }
 .wi-srcc .th img { position: absolute; max-width: none; }
 .wi-srcc .th-page { position: absolute; left: -104px; top: -50px; }
 .wi-srcc .th-page .wi-mp { box-shadow: none; }

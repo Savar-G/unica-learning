@@ -55,7 +55,7 @@ export function Mark({ className = "" }: { className?: string }) {
   return <div className={`wi-mk ${className}`.trim()} aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>;
 }
 
-export type Change = { tag: "more" | "new" | "less" | "rev"; label: string; text: string; from: number[] };
+export type Change = { tag: "more" | "new" | "less" | "rev"; text: string; from: number[] };
 export const TAG_LABEL: Record<Change["tag"], string> = { more: "More", new: "New", less: "Less", rev: "Review" };
 
 export function NextCover({ width, alt = "" }: { width: number; alt?: string }) {
@@ -68,7 +68,7 @@ export function ChangeList({ title, changes }: { title: string; changes: Change[
       <b>{title}</b>
       <ul>
         {changes.map((c) => (
-          <li key={c.label}><b className={`wi-t ${c.tag}`}>{TAG_LABEL[c.tag]}</b>{c.text}{c.from.map((n) => <i key={n}>{n}</i>)}</li>
+          <li key={c.tag}><b className={`wi-t ${c.tag}`}>{TAG_LABEL[c.tag]}</b>{c.text}{c.from.map((n) => <i key={n}>{n}</i>)}</li>
         ))}
       </ul>
     </div>

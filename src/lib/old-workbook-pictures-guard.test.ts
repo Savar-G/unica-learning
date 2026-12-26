@@ -1,7 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const RETIRED_FILES = /^(?:whats-included\/(?:wb\/.*|app-next\.png|dash-main\.webp)|samples\/.*-v2\.webp|deck\/(?:workbook-cover|practice-page)\.jpg)$/;
 const RETIRED_PATHS = /whats-included\/wb\b|ASSETS\}\/wb\/|\b(?:leah|mateo)-\d\d-(?:cover|plan|d\dp\d)|samples\/[^"'`\s]*-v2\.webp|deck\/(?:workbook-cover|practice-page)\.jpg|\bapp-next\.png|\bdash-main\.webp/;
 const THIS_FILE = "src/lib/old-workbook-pictures-guard.test.ts";
 const under = (root: string) => readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => `${entry.parentPath}/${entry.name}`);
@@ -24,12 +23,11 @@ describe("pictures of the old printed workbook", () => {
   });
 
   it("are not in the public folder", () => {
-    const files = PUBLIC.map((file) => file.replace(/^public\//, ""));
-    expect(files).toContain("whats-included/book/leah-cover.webp");
-    expect(files.filter((file) => RETIRED_FILES.test(file))).toEqual([]);
+    expect(PUBLIC.filter((file) => RETIRED_PATHS.test(file))).toEqual([]);
   });
 
-  it("have current pictures in every place that shows a workbook", () => {
-    for (const file of ["leah-cover", "leah-plan", "leah-next-cover", "mateo-cover", "mateo-plan", ...["leah", "mateo"].flatMap((name) => Array.from({ length: 8 }, (_, i) => `${name}-page-${i + 1}`))]) expect(existsSync(`public/whats-included/book/${file}.webp`), file).toBe(true);
+  it("have a current picture for every cover, plan and page of the sample books", () => {
+    const pages = ["leah", "mateo"].flatMap((name) => ["cover", "plan", ...Array.from({ length: 8 }, (_, i) => `page-${i + 1}`)].map((page) => `${name}-${page}`));
+    expect(PUBLIC).toEqual(expect.arrayContaining([...pages, "leah-next-cover"].map((page) => `public/whats-included/book/${page}.webp`)));
   });
 });

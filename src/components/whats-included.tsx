@@ -63,8 +63,8 @@ const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: str
   {
     title: "From her marked pages", sub: "Every page scanned on our website",
     thumb: <div className="th-page"><MarkedPage width={260} marks /></div>,
-    showed: "When she subtracts across a zero, she takes the smaller digit from the bigger one, like 5 − 0 instead of 0 − 5. Adding: all right.",
-    changes: ["more", "less"], labels: ["subtracting across a zero", "adding"],
+    showed: "When the ones digit is 0, as in 60 − 25, she forgets to borrow: she does 5 − 0 instead of 0 − 5. Adding: all right.",
+    changes: ["more", "less"], labels: ["borrowing when there is a zero", "adding"],
   },
   {
     title: "From her sessions with Maya", sub: "The AI Teaching Assistant",
@@ -80,10 +80,10 @@ const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: str
   },
 ];
 const COVER_CHANGES: Change[] = [
-  { tag: "more", label: "more", text: "Subtracting across a zero", from: [1, 2] },
-  { tag: "new", label: "new", text: "3-digit subtraction, two borrows", from: [3] },
-  { tag: "less", label: "less", text: "Carrying, now strong", from: [1] },
-  { tag: "rev", label: "rev", text: "Adding and subtracting 2-digit numbers", from: [3] },
+  { tag: "more", text: "Borrowing when there is a zero", from: [1, 2] },
+  { tag: "new", text: "3-digit subtraction, two borrows", from: [3] },
+  { tag: "less", text: "Carrying, now strong", from: [1] },
+  { tag: "rev", text: "Adding and subtracting 2-digit numbers", from: [3] },
 ];
 
 function Sources() {
