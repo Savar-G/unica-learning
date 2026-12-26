@@ -1,7 +1,7 @@
 import { pick } from "../hash";
 import type { Answer, Step, StepMark } from "../contract";
 import {
-  chooseQuestion, columnHas, columnSpace, countQuestions, NOT_ONLY, NUMBER_RANGES, numberRules, readColumnLimits, scoreOf, scoreRange, widestQuestion, WORD, ZERO_WORDS,
+  columnHas, columnSpaces, countQuestions, NOT_ONLY, NUMBER_RANGES, numberRules, readColumnLimits, scoreOf, scoreRange, widestQuestion, WORD, ZERO_WORDS,
   type ColumnQuestion, type ColumnRules, type NumberLimits, type Word,
 } from "./column-count";
 import { wholeNumber, type Item, type Range, type Shape } from "./shape";
@@ -99,12 +99,17 @@ function difficulty(q: SubColumnQuestion): number {
   return scoreOf({ digits: tops.length, passes, chain, zerosCrossed }, q);
 }
 
+const spaceOf = columnSpaces(subColumnRules);
+
 export const subColumn: Shape<SubColumnLimits, SubColumnQuestion> = {
   id: "sub.column",
   version: 1,
   answerKind: "whole-number",
   readLimits: (raw) => readColumnLimits(raw, RANGES, WORDS, subColumnRules),
-  generate: (limits, seed) => item(chooseQuestion(subColumnRules(limits), (n) => pick(seed, n))),
+  generate(limits, seed) {
+    const space = spaceOf(limits);
+    return item(space.at(pick(seed, space.count)));
+  },
   answer,
   solveAgain,
   steps,
@@ -113,7 +118,7 @@ export const subColumn: Shape<SubColumnLimits, SubColumnQuestion> = {
   worstCase: (limits) => item(widestQuestion(subColumnRules(limits))),
   count: (limits) => countQuestions(subColumnRules(limits)),
   space(limits) {
-    const space = columnSpace(subColumnRules(limits));
+    const space = spaceOf(limits);
     return { count: space.count, at: (index) => item(space.at(index)) };
   },
   contains: (question, limits) => columnHas(subColumnRules(limits), question),

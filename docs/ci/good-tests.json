@@ -67,7 +67,7 @@
    "keeps assistant tags out of the ad funnel unless the visit also carries paid evidence": "Mac"
   },
   "src/lib/assessment-v2-attempt/answer-performance.test.ts": {
-   "checks the live versions on every start and isolates copies, clients, and mismatched pins": "Windows"
+   "checks the live versions on every start, hands out one sealed ladder, and isolates clients and mismatched pins": "Windows"
   },
   "src/lib/assessment-v2-attempt/attempt.test.ts": {
    "keeps the pinned ladder and rules when a level is frozen again mid-attempt, in every store": "PR run with test edits 50469030641"

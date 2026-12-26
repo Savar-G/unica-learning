@@ -1,7 +1,9 @@
 import type { Ladder, PlacementLevelRange } from "@/lib/assessment-v2";
-import { ladderLevelOf, snapshotKeys, type QuestionAnswer, type ReadLevel } from "./ladder-level";
+import { deepFreeze, shareLadder } from "@/lib/assessment-v2/run-cache";
+import { checkedLevel, ladderLevelOf, type QuestionAnswer, type ReadLevel } from "./ladder-level";
 import { levelNumber, topicCodeParts } from "./level-names";
-import { sharedKeys } from "./own-questions";
+import { keysOf, sharedKeys } from "./own-questions";
+import { readSavedLadder } from "./saved-ladder";
 import { readSnapshotGroup } from "./snapshot-read";
 import type { BankStore, LevelListing, SnapshotMeta } from "./types";
 
@@ -40,12 +42,13 @@ export async function frozenLevels(store: BankStore, except?: string): Promise<F
 async function readLevels(store: BankStore, sources: readonly PinnedLevel[]): Promise<LadderRead> {
   const read = await readSnapshots(store, sources);
   if (!read.ok) return read;
-  const shared = sharedKeys(read.levels.map((level) => snapshotKeys(level.snapshot)));
+  const checked = read.levels.map((level) => checkedLevel(level.snapshot, level.levelName));
+  const shared = sharedKeys(checked.map(({ questions }) => keysOf(questions)));
   const problems: string[] = [];
   const rungs: ReadLevel[] = [];
   const versions: PinnedLevel[] = [];
-  for (const { snapshot, ...pinned } of read.levels) {
-    const level = ladderLevelOf(snapshot, pinned.levelId, pinned.levelName, undefined, shared);
+  for (const [i, { snapshot, ...pinned }] of read.levels.entries()) {
+    const level = ladderLevelOf(snapshot, pinned.levelId, pinned.levelName, undefined, shared, checked[i]);
     if (!level.ok) { problems.push(...level.problems); continue; }
     rungs.push(level.read);
     versions.push(pinned);
@@ -129,13 +132,18 @@ export async function readLadder(store: BankStore, range?: PlacementLevelRange):
   return read;
 }
 
+function sealed(read: LadderRead): LadderRead {
+  if (read.ok) shareLadder(read.ladder);
+  return deepFreeze(read);
+}
+
 const pinnedLadders = new WeakMap<object, Map<string, Promise<LadderRead>>>();
 const MAX_LADDERS = 8;
 
 export async function readLadderAtVersions(store: BankStore, versions: readonly PinnedLevel[]): Promise<LadderRead> {
   if (versions.length === 0) return { ok: false, problems: ["The pinned ladder has no levels."] };
   const scope = store.snapshotCacheScope;
-  if (!scope) return readLevels(store, versions);
+  if (!scope) return sealed(await readLevels(store, versions));
   // External (PostgreSQL jsonb): reorders object keys by length then bytewise.
   const key = JSON.stringify(versions.map(v => [v.levelId, v.levelName, v.position, v.snapshotId, v.snapshotName, v.version, v.contentHash]));
   let cache = pinnedLadders.get(scope);
@@ -145,14 +153,14 @@ export async function readLadderAtVersions(store: BankStore, versions: readonly 
   }
   let pending = cache.get(key);
   if (!pending) {
-    pending = readLevels(store, versions);
+    pending = readSavedLadder(key, () => readLevels(store, versions)).then(sealed);
     if (cache.size >= MAX_LADDERS) cache.delete(cache.keys().next().value!);
     cache.set(key, pending);
   }
   let read: LadderRead | undefined;
   try {
     read = await pending;
-    return structuredClone(read);
+    return read;
   } finally {
     if (!read?.ok && cache.get(key) === pending) cache.delete(key);
   }
