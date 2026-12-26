@@ -1,6 +1,6 @@
 import { statusFor } from "@/lib/signup";
 import { REPORT_WORK_MAX, REPORTED_STRAND_NAMES } from "./constants";
-import { comparisonFor, type Comparison, type ComparisonInput } from "./comparison";
+import { comparisonFor, type Comparison, type ReportComparisonInput } from "./comparison";
 export type { Comparison } from "./comparison";
 import { factsReport, type ReportFacts } from "./facts";
 import { helpLikely } from "./flags";
@@ -27,7 +27,7 @@ export interface ShownWork {
 }
 
 export interface ReportContext {
-  comparison?: ComparisonInput;
+  comparison?: ReportComparisonInput;
   workReviews: WorkReview[];
   shownWork?: ShownWork[];
   reportText?: string | null;

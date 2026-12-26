@@ -7,7 +7,6 @@ import {
   storedProfile,
   storedReportModel,
   type AttemptStatus,
-  type ComparisonInput,
   type Grade,
   type HelpAnswer,
   type MisconceptionId,
@@ -18,6 +17,7 @@ import {
   type ShownWork,
   type StoredTest,
 } from "@/lib/assessment";
+import type { ReportComparisonInput } from "@/lib/assessment/comparison";
 import type { ReportView } from "@/lib/report-view";
 import { familyZone } from "@/lib/family-time";
 import type { ReviewPiece } from "@/lib/work-review";
@@ -89,12 +89,12 @@ export interface ReportInputs {
   shownWork: ShownWork[];
   reviewPieces(): ReviewPiece[];
   profileAnswers(): ProfileAnswer[];
-  comparison(): Promise<ComparisonInput>;
+  comparison(): Promise<ReportComparisonInput>;
   questions: number;
   minutes: number;
 }
 
-export type ComparisonRead = (assessmentId: string) => Promise<ComparisonInput>;
+export type ComparisonRead = (assessmentId: string) => Promise<ReportComparisonInput>;
 
 export async function loadReportInputs(reader: ReportReader, assessmentId: string, comparison: ComparisonRead): Promise<ReportInputs | null> {
   const a = await reader.assessment(assessmentId);

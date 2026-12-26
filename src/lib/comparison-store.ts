@@ -2,11 +2,37 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ComparisonInput } from "@/lib/assessment";
+import type { ReportComparisonInput } from "@/lib/assessment/comparison";
+import { comparisonRows } from "@/lib/comparison-rows";
+import { isUuid } from "@/lib/uuid";
+
+function excludedEmails() {
+  return (process.env.ASSESSMENT_COMPARISON_EXCLUDED_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean);
+}
+
+export async function loadReportComparison(admin: SupabaseClient<Database>, assessmentId: string): Promise<ReportComparisonInput> {
+  const cutoff = new Date().toISOString();
+  const deadline = AbortSignal.timeout(20_000);
+  if (isUuid(assessmentId)) {
+    const signal = AbortSignal.any([deadline, AbortSignal.timeout(2_500)]);
+    try {
+      const { data, error } = await admin.rpc("report_comparison_v1", { p_assessment: assessmentId, p_cutoff: cutoff })
+        .retry(false).abortSignal(signal);
+      const tests = !error && comparisonRows(data, assessmentId, Date.parse(cutoff));
+      if (tests && !signal.aborted) return { assessmentId, tests, excludedEmails: excludedEmails() };
+    } catch {
+      deadline.throwIfAborted();
+    }
+  }
+  return pagedComparison(admin, assessmentId, cutoff, deadline);
+}
+
+export function loadComparisonInput(admin: SupabaseClient<Database>, assessmentId: string): Promise<ComparisonInput> {
+  return pagedComparison(admin, assessmentId, new Date().toISOString(), AbortSignal.timeout(20_000));
+}
 
 // External (PostgREST): max-rows can cap responses below .limit(500), so paginate until an empty page.
-export async function loadComparisonInput(admin: SupabaseClient<Database>, assessmentId: string): Promise<ComparisonInput> {
-  const cutoff = new Date().toISOString();
-  const signal = AbortSignal.timeout(20_000);
+async function pagedComparison(admin: SupabaseClient<Database>, assessmentId: string, cutoff: string, signal: AbortSignal): Promise<ComparisonInput> {
   const tests: ComparisonInput["tests"][number][] = [];
   let cursor: string | null = null;
   let expected: number | null = null;
@@ -31,9 +57,5 @@ export async function loadComparisonInput(admin: SupabaseClient<Database>, asses
     }
   }
   if (tests.length !== expected) throw new Error("comparison source: completed set changed during read");
-  return {
-    assessmentId,
-    tests,
-    excludedEmails: (process.env.ASSESSMENT_COMPARISON_EXCLUDED_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean),
-  };
+  return { assessmentId, tests, excludedEmails: excludedEmails() };
 }

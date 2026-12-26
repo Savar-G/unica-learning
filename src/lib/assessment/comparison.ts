@@ -22,7 +22,11 @@ export interface ComparisonInput {
   excludedEmails?: readonly string[];
 }
 
-function compare(a: Placement, b: Placement): number {
+type ComparisonPlacement = Pick<Placement, "grade" | "workingLevel" | "levels" | "flags">;
+type ComparisonRow = Omit<ComparisonTest, "placement"> & { placement: ComparisonPlacement | null };
+export type ReportComparisonInput = Omit<ComparisonInput, "tests"> & { tests: readonly ComparisonRow[] };
+
+function compare(a: ComparisonPlacement, b: ComparisonPlacement): number {
   if (a.workingLevel === null || b.workingLevel === null) return 0;
   if (a.workingLevel !== b.workingLevel) return a.workingLevel - b.workingLevel;
   const x = a.levels.find((l) => l.level === a.workingLevel && l.total > 0);
@@ -31,8 +35,8 @@ function compare(a: Placement, b: Placement): number {
   return x.correct * y.total - y.correct * x.total;
 }
 
-export function comparisonFor({ assessmentId, tests, excludedEmails = [] }: ComparisonInput): Comparison {
-  const latest = new Map<string, ComparisonTest>();
+export function comparisonFor({ assessmentId, tests, excludedEmails = [] }: ReportComparisonInput): Comparison {
+  const latest = new Map<string, ComparisonRow>();
   for (const t of tests) {
     if (t.status !== "completed" || !t.completedAt || !t.placement) continue;
     const previous = latest.get(t.childId);
