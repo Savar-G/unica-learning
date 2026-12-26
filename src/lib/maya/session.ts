@@ -35,6 +35,7 @@ import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety
 import { neutralTalk } from "./neutral-talk";
 import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
+import { otherRemainder, partOfRemainder } from "./remainder-answer";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
 import { clockAnswers, clockValues } from "./clock-lines";
@@ -3316,7 +3317,7 @@ function heardAnswers(session: Session): ChildAnswer[] {
   }
   const copiedValue = read.final && workSteps(pkg).some((st) => (session.passed ?? []).includes(st.id) && stepAnswers(st).some((value) => equivalent(value, read.final!)));
   if (session.solved === null && currentStep(pkg, closeParts(pkg, behind(session))) === "result" && !sessionClaim(pkg) &&
-      read.final && read.sure && !rightForQuestion(pkg, read.final) && !copiedValue && committedValue(session, { value: read.final, step: "result", verdict: "wrong" }) && !notClear(session, {}) &&
+      read.final && read.sure && !rightForQuestion(pkg, read.final) && !partOfRemainder(pkg, read.final) && !copiedValue && committedValue(session, { value: read.final, step: "result", verdict: "wrong" }) && !notClear(session, {}) &&
       wholeTurn(session.turn.text) !== null && sentenceCount(session.turn.text) === 1 && !helpInWords(session.turn.text) &&
       !hedgedTurn(session) && takenBack(session.turn.text, readOptionsIn(session)) === null && !copiesShown(session) && !copiesShownTry(session)) {
     found.push({ value: read.final, step: "result", verdict: "wrong" });
@@ -3941,12 +3942,24 @@ function committedRead(base: Session): { read: ReturnType<typeof turnRead>; expl
   return { read, explicitAnswer, committed };
 }
 
+function remainderVerdict(s: Session, credited: readonly ChildAnswer[]): { value: string; verdict: "right" | "wrong" | "unknown" } | null {
+  const pkg = s.package;
+  if (pkg?.answer.value.type !== "remainder" || !s.turn) return null;
+  const { final } = turnRead(s);
+  if (final?.type !== "remainder") return null;
+  const value = valueText(final);
+  if (credited.some((a) => a.step === "result" && sameValue(a.value, final))) return { value, verdict: "right" };
+  const text = s.turn.text;
+  const wrong = otherRemainder(pkg, text, readOptionsIn(s)) && !notClear(s, {}) && !hedgedTurn(s) && !saysGuess(text) && !helpInWords(text) && !saysStuck(text);
+  return { value, verdict: wrong ? "wrong" : "unknown" };
+}
+
 export function childAnswerOf(s: Session, hide: (text: string) => string): MathReviewInput["childAnswer"] {
   const pkg = s.package;
   if (!pkg || !s.turn) return null;
   const text = s.turn.text;
   const raw = (pkg.answer.value as { value?: unknown }).value;
-  const right = typeof raw === "number" ? raw : typeof raw === "string" ? hide(raw) : null;
+  const right = typeof raw === "number" ? raw : typeof raw === "string" ? hide(raw) : pkg.answer.value.type === "remainder" ? valueText(pkg.answer.value) : null;
   if (mentionsExample(text)) return valuesIn(text, readOptionsIn(s)).length > 0 ? { value: null, verdict: "unknown", right } : null;
   if (unreadNumberRuns(text).length > 0) return { value: null, verdict: "unknown", right };
   const credits = heardAnswers(s);
@@ -3961,6 +3974,8 @@ export function childAnswerOf(s: Session, hide: (text: string) => string): MathR
   if (childSaysFalse(text, { whole: true })) return { value: null, verdict: "wrong", right };
   const word = wordVerdict(s);
   if (word) return { value: null, verdict: word, right };
+  const remainder = remainderVerdict(s, credited);
+  if (remainder) return { ...remainder, right };
   const unknown = { value: null, verdict: "unknown" as const, right };
   const FINAL = /^(?:my|the)\s+(?:final\s+|whole\s+)?answer\s+is\b/i;
   const OWN = /^(?:(?:my|the)\s+(?:final\s+|whole\s+)?answer\s+is|i\s+got|it'?s|it\s+is)\b/i;
@@ -3979,11 +3994,11 @@ export function childAnswerOf(s: Session, hide: (text: string) => string): MathR
     if (!final) {
       if (credited.some((a) => numOf(a.value) === n)) return { value: n, verdict: "right", right };
       if (credits.some((a) => a.verdict === "wrong" && numOf(a.value) === n)) return { value: n, verdict: "wrong", right };
-      const work = isTutorQuestion(pkg) && tutorKind(pkg).workValues(pkg).includes(n);
+      const work = partOfRemainder(pkg, { type: "number", value: n }) || (isTutorQuestion(pkg) && tutorKind(pkg).workValues(pkg).includes(n));
       if (isRight || work || sentenceCount(text) !== 1) return { value: n, verdict: "unknown", right };
       return { value: n, verdict: "wrong", right };
     }
-    if (!isRight) return { value: n, verdict: "wrong", right };
+    if (!isRight) return { value: n, verdict: partOfRemainder(pkg, { type: "number", value: n }) ? "unknown" : "wrong", right };
     return credited.some((a) => numOf(a.value) === n) ? { value: n, verdict: "right", right } : { value: n, verdict: "unknown", right };
   }
   const values = [...new Set(credited.map((a) => numOf(a.value)))];
@@ -3993,7 +4008,7 @@ export function childAnswerOf(s: Session, hide: (text: string) => string): MathR
   const { read, committed } = committedRead(s);
   const n = numOf(read.final ?? undefined);
   if (committed && n !== null && Number.isSafeInteger(n) && wholeTurn(text) !== null && sentenceCount(text) === 1 && valuesIn(text, readOptionsIn(s)).length === 1 && credited.length === 0) {
-    const work = isTutorQuestion(pkg) && tutorKind(pkg).workValues(pkg).includes(n);
+    const work = partOfRemainder(pkg, read.final) || (isTutorQuestion(pkg) && tutorKind(pkg).workValues(pkg).includes(n));
     if (!rightForQuestion(pkg, read.final!) && !work) return { value: n, verdict: "wrong", right };
   }
   if (read.final || valuesIn(text, readOptionsIn(s)).length > 0) return unknown;
@@ -4247,6 +4262,8 @@ function boardTexts(cmd: unknown, key = ""): string[] {
 
 interface TurnCredit { progress: boolean; stance: "right" | "wrong" | "none"; childValues: number[] }
 
+const NO_LONGER_SOLVED: Pick<Session, "solved" | "lastResult" | "wrote" | "writeAsked" | "paper"> = { solved: null, lastResult: "wrong", wrote: false, writeAsked: false, paper: "unknown" };
+
 function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {
   const pkg = base.package!;
   const credited: ChildAnswer[] = [];
@@ -4295,18 +4312,19 @@ function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {
       childValues.push(n);
       const asAnswer = /\banswer\b/i.test(base.turn.text);
       const workValue = tutorKind(pkg).workValues(pkg).includes(n);
-      const fits = rightForQuestion(pkg, read.final) || (!asAnswer && workValue);
+      const fits = rightForQuestion(pkg, read.final) || partOfRemainder(pkg, read.final) || (!asAnswer && workValue);
       if (!fits) stance = "wrong";
       else if (stance === "none" && rightForQuestion(pkg, read.final)) stance = "right";
       else if (stance === "none" && !asAnswer && stepFacts(pkg).find((st) => !base.done.includes(st.id))?.result === n) stance = "right";
       const finalSaid = asAnswer || (!workValue && wholeTurn(base.turn.text) !== null && sentenceCount(base.turn.text) === 1);
       if (!fits && finalSaid && (explicitAnswer || (read.sure && !hedgedTurn(base))) && s.lastResult === "right") {
-        s.solved = null;
-        s.lastResult = "wrong";
-        s.wrote = false;
-        s.writeAsked = false;
-        s.paper = "unknown";
+        Object.assign(s, NO_LONGER_SOLVED);
       }
+    }
+    if (pkg.answer.value.type === "remainder" && read.final?.type === "remainder") childValues.push(read.final.quotient, read.final.remainder);
+    if (remainderVerdict(base, credited)?.verdict === "wrong") {
+      stance = "wrong";
+      if (s.lastResult === "right") Object.assign(s, NO_LONGER_SOLVED);
     }
     for (const a of credited) if (a.value.type === "number" && !childValues.includes(a.value.value)) childValues.push(a.value.value);
   }

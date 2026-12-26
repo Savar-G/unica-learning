@@ -42,7 +42,7 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
   const done = new Set(s.done);
   const notes = teachingNotes(s);
   if ((s.thinking ?? 0) > 0) notes.push("The child took time to think before this turn: be patient, and answer what they say now.");
-  const answer = pkg?.answer.value.type === "number" ? pkg.answer.value.value : null;
+  const answer = pkg?.answer.value.type === "number" ? pkg.answer.value.value : pkg?.answer.value.type === "remainder" ? valueText(pkg.answer.value) : null;
   const now = committed(s, (t) => hide(t, name));
   if (s.solved === null && now?.verdict === "right" && now.value !== null && now.value === answer) {
     notes.push(`The child just said the right final answer. Say ONE short, specific good-job sentence about what they did, in their words and tied to the math, then ask exactly: "${FINAL_ASK}" Do not ask how they got it. The board shows the whole answer.`);

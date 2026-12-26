@@ -6,6 +6,7 @@ import { childTurnFacts, childAnswerOf, liveHelp, withHelp, withoutSolved } from
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
 import { aboutEarlier, bareAnswer, changesAnswer, changesNew, cleanAnswer, givesOther, goesBack, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
+import { otherRemainder } from "@/lib/maya/remainder-answer";
 import { childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, readable, saidJustBefore, statesWhole } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNumbers } from "@/lib/maya-live-line";
@@ -356,7 +357,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const before = { solved: session.solved, done: [...session.done] };
     session.turn = null;
     const { solved, lastResult, wrote, writeAsked, paper, state, resume } = session;
-    const changed = solved === "child" && (revisits || givesOther(heard, pkgSum, right, { known, step: !aboutWhole && !goesOn }) || (goesOn && PART_MORE.test(line)));
+    const changed = solved === "child" && (revisits || otherRemainder(pkg, plainAnswer(heard)) || givesOther(heard, pkgSum, right, { known, step: !aboutWhole && !goesOn }) || (goesOn && PART_MORE.test(line)));
     const keeps = solved === "child" && !changed && !changesAnswer(heard, pkgSum, right, { known, step: !aboutWhole });
     const stillSolved = () => {
       if (keeps && session.solved === null) session = { ...session, solved, lastResult, wrote, writeAsked, paper, state, resume };
@@ -372,7 +373,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const way = miss === null ? null : inQuestion(pkgSum, miss) ?? plain.find((f) => f.includes(": right for")) ?? onTheWay(pkgSum, miss) ?? (known.has(miss) ? `${miss} is in the question or its steps` : null);
     const asked = askedFor(pkg.text);
     const held = miss !== null && (either.length > 0 || (!stated && !(aboutWhole && asked && (asked === "whole" && claims || (sureMiss(miss) && way === null)))));
-    const sure = aboutWhole && !held && (allHeard || stated);
+    const sure = typeof read?.value === "string" || (aboutWhole && !held && (allHeard || stated));
     const answer = sure && !(either.length && read?.verdict !== "right") ? read : null;
     const unsure = either.length > 0 && read?.verdict !== "right";
     const facts = unsure ? [] : [...new Set([...(sure ? childTurnFacts(session, answer) : plain), ...turnFacts(session).filter((f) => (!held && (allHeard || stated)) || !f.wrong).filter((f) => aboutWhole || !f.wrong || before.solved !== "child").map((f) => (aboutWhole || !f.wrong ? f.text : `If you had asked for this question's own numbers and not another sum: ${f.text}`))])]
