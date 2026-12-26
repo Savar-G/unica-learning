@@ -108,8 +108,8 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     const nextSlot = <ReportPlanWaitlist
       state={waitlist}
       id="legacy-report-waitlist" title={null}
-      heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
-      joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}
+      heading={fillWording("next.head", { child })} label={fixedWording("next.waitlistJoin")} joinedTitle={fixedWording("next.waitlistJoined")}
+      joinedMessage={fillWording("next.waitlistAvailability", { child })}
     />;
     return reportFrame(shell, reportTitle, <ReportCard view={report.view} readOnly nextSlot={nextSlot} />, id);
   }

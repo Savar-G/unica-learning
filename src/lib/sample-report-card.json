@@ -219,7 +219,6 @@
   "id": "rpt-next",
   "title": "Next step",
   "heading": "Ready to start CHILDNAME's learning program?",
-  "startLabel": "Start CHILDNAME's Plan",
   "plan": {
    "label": "Start CHILDNAME's Plan",
    "href": "/account/report/sample-report?step=plan#rpt-next"
