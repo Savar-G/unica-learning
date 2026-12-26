@@ -58,7 +58,11 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     parentDashboard(),
     db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
     parentStartStates(parentUser),
-    db.from("reports").select("id, child_id, adaptive_version:model->level->adaptiveVersion, assessment:assessments(completed_at)").order("created_at"),
+    db.from("reports").select(`
+      id, child_id, adaptive_version:model->level->adaptiveVersion,
+      grade:model->level->grade, working:model->level->working, mastered:model->level->mastered,
+      assessment:assessments(completed_at)
+    `).order("created_at"),
     prefetchV2ChildAttempts(parentUser),
   ]);
   const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
@@ -93,7 +97,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     const homeReports = (reports ?? []).filter(r =>
       (!dashboard || !opening || r.child_id === opening.id) && (!current.has(r.child_id) || r.adaptive_version === 2),
     );
-    const progress = await homeProgress(db, parentUser, homeReports, new Set(current.keys()));
+    const progress = await homeProgress(db, parentUser, homeReports, { shipped: new Set(current.keys()), children, timeZone });
     return { current, progress };
   });
   const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview, now] = await Promise.all([
