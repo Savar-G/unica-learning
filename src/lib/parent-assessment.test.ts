@@ -151,7 +151,7 @@ describe("how it works, before the test", () => {
       const words = testWords(state, "Leah", false);
       expect(words.info.steps?.[2]).toEqual({
         title: "You choose what comes next",
-        detail: "For the BC curriculum, start the plan from the report. You won't pay anything until the workbooks are ready to order.",
+        detail: "In Canada, start the plan from the report. You won't pay anything until the workbooks are ready to order.",
       });
       expect(JSON.stringify(words)).not.toMatch(/free month|Nothing is charged/);
     }

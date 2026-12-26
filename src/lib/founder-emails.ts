@@ -10,7 +10,7 @@ export function welcomeEmail({ parentName, childName, url }: { parentName: strin
     parentName,
     paragraphs: [
       `Thanks for signing up. ${childName} can take the free math test on a laptop or tablet, alone and in one sitting.`,
-      `It takes about 20 minutes. You'll get ${childName}'s report by email within minutes of finishing.`,
+      `It takes about 20 minutes. We'll email you a link to ${childName}'s report within minutes of finishing.`,
     ],
     action: { label: `Start ${childName}'s test`, url },
     why: SIGNUP_REASON,
@@ -39,19 +39,18 @@ export function parentReportEmail({ subject, preview, parentName, message, label
   });
 }
 
-export function waitlistEmail({ parentName, childName, curriculum, reportUrl }: {
-  parentName: string | null; childName: string; curriculum: string | null; reportUrl: string;
+export function waitlistEmail({ parentName, childName, curriculum, planOpen = curriculum === "BC", reportUrl }: {
+  parentName: string | null; childName: string; curriculum: string | null; planOpen?: boolean; reportUrl: string;
 }) {
   const child = childName.replace(/\s+/g, " ").trim() || "your child";
-  const bc = curriculum === "BC";
   const where = curriculum ? `the ${curriculum} curriculum` : `${child}'s curriculum`;
   const outsideBcFollowUp = `We'll email you if we add workbooks for ${where}.`;
-  const ready = bc
+  const ready = planOpen
     ? `We'll email you when ${child}'s workbooks are ready to order.`
     : `Our workbooks follow the BC curriculum for now. ${outsideBcFollowUp}`;
   return parentReportEmail({
     subject: `You're on the waitlist for ${child}'s workbooks`,
-    preview: `${bc ? "We'll email you when they're ready." : outsideBcFollowUp} You won't pay anything until then.`,
+    preview: `${planOpen ? "We'll email you when they're ready." : outsideBcFollowUp} You won't pay anything until then.`,
     parentName,
     message: `Thanks for joining the waitlist. ${ready} You won't pay anything until then.`,
     label: `See ${child}'s report`, reportUrl,

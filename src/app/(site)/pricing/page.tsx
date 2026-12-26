@@ -41,7 +41,7 @@ export default function PricingPage() {
           <Section title="When you pay">
             <ol>
               <li>Take the <Link href="/math-assessment">free online math assessment</Link> anywhere in Canada or the United States. No card is needed.</li>
-              <li>The paid program is currently open only to families on the British Columbia curriculum. After the report, choose a plan and add a card only if you want to continue. Nothing is charged when you add it. {workbookWaitlist}</li>
+              <li>The paid program is open to families across Canada. It is not open in the United States yet. Workbooks follow the British Columbia curriculum. After the report, choose a plan and add a card only if you want to continue. Nothing is charged when you add it. {workbookWaitlist}</li>
               <li>{familyPricing.payment}</li>
             </ol>
             <p>{familyPricing.cancel}</p>
