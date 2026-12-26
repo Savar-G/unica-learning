@@ -18,10 +18,17 @@ export const pack = value => gzipSync(JSON.stringify(value)).toString("base64");
 export const unpack = value => JSON.parse(gunzipSync(Buffer.from(value, "base64"), { maxOutputLength: 1024 * 1024 }));
 const emit = (name, value) => appendFileSync(process.env.GITHUB_OUTPUT, name + "=" + value + "\n");
 
-export function combine(outputs, expected) {
+export function unitShards(activeRuns) {
+  return Array.from({ length: activeRuns === "1" ? 12 : 8 }, (_, i) => i + 1);
+}
+
+export function combine(outputs, expected, shards) {
   const times = new Map();
-  if (Object.keys(outputs).length !== 8) throw Error("Expected exactly eight unit shards");
-  for (let i = 1; i <= 8; i++) {
+  if (!Array.isArray(shards) || ![8, 12].includes(shards.length) || shards.some((id, i) => id !== i + 1)) {
+    throw Error("Invalid unit shard plan");
+  }
+  if (Object.keys(outputs).length !== shards.length) throw Error("Expected exactly " + shards.length + " unit shards");
+  for (const i of shards) {
     const encoded = outputs["shard_" + i];
     if (!encoded) throw Error("Missing unit shard " + i);
     const entries = unpack(encoded);
@@ -54,12 +61,14 @@ export default class UnitReceipt {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const path = join(process.env.RUNNER_TEMP, "main-unit-times.json");
   if (process.argv[2] === "plan") {
+    emit("shards", JSON.stringify(unitShards(process.env.ACTIVE_RUNS)));
     emit("expected", digest(trackedUnits()));
     const timings = process.env.RESTORED ? JSON.parse(readFileSync(path, "utf8")) : {};
     emit("timings", pack(timings));
   } else if (process.argv[2] === "verify") {
-    const timings = combine(JSON.parse(process.env.RECEIPTS), process.env.EXPECTED);
-    console.log("Verified " + Object.keys(timings).length + " distinct unit files across all eight shards.");
+    const shards = JSON.parse(process.env.UNIT_SHARDS);
+    const timings = combine(JSON.parse(process.env.RECEIPTS), process.env.EXPECTED, shards);
+    console.log("Verified " + Object.keys(timings).length + " distinct unit files across " + shards.length + " shards.");
     writeFileSync(path, JSON.stringify(timings));
   } else throw Error("Expected plan or verify");
 }
