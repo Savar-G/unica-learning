@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookOver, bookToday, dayNumber, doneStreak, earliestOpenDay, weekCircles, weekProgress, workbookDay } from "@/lib/parent-week";
+import { bookOver, bookToday, dayNumber, doneStreak, earliestOpenDay, weekCircles, workbookWeek, workbookDay } from "@/lib/parent-week";
 
 const states = (today: string, start: string | null, done: number[]) => weekCircles(today, start, new Set(done)).map((d) => `${d.label}:${d.state}`);
 
@@ -95,7 +95,7 @@ describe("the Home's day row", () => {
 });
 
 describe("how the week is going (#990)", () => {
-  const week = (today: string, done: number[], start: string | null = "2026-11-02", opts: Parameters<typeof weekProgress>[3] = {}) => weekProgress(today, start, new Set(done), opts);
+  const week = (today: string, done: number[], start: string | null = "2026-11-02", opts: Parameters<typeof workbookWeek>[3] = {}) => workbookWeek(today, start, new Set(done), opts).progress;
 
   it("on track: every day behind us is done", () => {
     expect(week("2026-11-04", [1, 2])).toEqual({ done: 2, due: 2, missed: [], catchingUp: false });

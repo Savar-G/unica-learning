@@ -9,7 +9,7 @@ The weekly routine takes the first `todo` row from the top. Research behind this
 - One post per week (Sunday). Quality and real BC facts beat volume on a new site.
 - Do not target the main query of an existing guide or post. Link to it instead. Guides: `/resources/bc-grade-1-math-and-reading`
   to `-7-`, `bc-proficiency-scale`, `bc-fsa-grade-4-and-7`, `tutor-cost-bc`, `kumon-cost-bc`, `is-kumon-worth-it`,
-  `kumon-alternatives`, `kumon-vs-mathnasium`; also `/compare`.
+  `kumon-alternatives`, `kumon-vs-mathnasium`, `math-workbook-placement`, `high-school-math-assessment`; also `/compare`.
 - Competitor names follow D-074 and D-152 (cited facts from the provider's own pages, dated, no disparagement, no outcome claims).
 - Prices change: re-check every price on the provider's page on the day you write. If a provider prints no price, say so.
 - "Season" lists the months when the row may be picked (the month of the run or the next month must be in it). "any" means any month.

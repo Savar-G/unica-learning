@@ -47,7 +47,6 @@ export function configureDelivery(options: { callId?: string | null; settings?: 
   if (options.log) sink = options.log;
 }
 export const delivery = () => settings;
-export const deliveryCallId = () => callId;
 
 export function deliveryLog(line: string, fields: Record<string, unknown>) {
   try { sink(line, fields); } catch { }

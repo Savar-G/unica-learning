@@ -3,8 +3,8 @@
   --line:#111; --line-soft:#e7e7e7;
   --sun:#FFD23F; --sky:#3366F0; --tang:#FF6430; --leaf:#16A06A; --red:#E0322B;
   --paper:#FFFDF7; --graphite:#2a2a2a;
-  --serif:var(--font-zodiak, Georgia), Georgia, 'Times New Roman', serif;
-  --sans:var(--font-switzer, system-ui), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --serif:var(--font-geist, "Geist"), ui-sans-serif, system-ui, sans-serif;
+  --sans:var(--font-geist, "Geist"), ui-sans-serif, system-ui, sans-serif;
   --kid:var(--font-kid, "Gochi Hand"), 'Comic Sans MS', cursive;
   --pen:var(--font-pen, "Caveat"), cursive;
   --max:1280px; --gut:clamp(16px, 4vw, 48px);

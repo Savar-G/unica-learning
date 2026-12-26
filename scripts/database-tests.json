@@ -14,6 +14,7 @@
   "assessment_waitlist_open_email.mjs": "checkout",
   "finish_once.mjs": "checkout",
   "report_comparison_v1.cjs": "checkout",
+  "family_retention_v2.mjs": "checkout",
   "family_free_month.mjs": "checkout",
   "plan_start_recovery.mjs": "isolated",
   "maya_notice_basis.mjs": "isolated",

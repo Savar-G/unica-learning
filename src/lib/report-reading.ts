@@ -6,7 +6,6 @@ export type ReportOpener = (typeof REPORT_OPENERS)[number];
 
 export const SCROLL_DEPTHS = [25, 50, 75, 100] as const;
 export const TIME_CAP_SECONDS = 600;
-export const HIGH_INTENT = { depth: 75, seconds: 60 } as const;
 
 // External (IntersectionObserver): ratio thresholds (e.g., 0.1) never fire for elements taller than 10x viewport height, so also qualify by viewport fraction.
 export function sectionQualifies(box: { top: number; bottom: number }, viewport: number): boolean {

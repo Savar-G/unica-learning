@@ -7,14 +7,12 @@ export const REAL_LADDER: RealLadder = parseRealLadder(committed);
 export const LEVELS = SIM_LEVELS;
 export const TOPICS_PER_LEVEL = 20;
 export const TOP = LEVELS * TOPICS_PER_LEVEL;
-export const KEY_INDICES: readonly number[] = [6, 13, 19];
 const GROUPS: readonly (readonly [number, number])[] = [[0, 6], [7, 13], [14, 19]];
 
 export const MOST_ON_KEY = 15;
 export const MOST_ON_OTHER = 8;
 
 export const topicId = (t: number) => `L${Math.floor(t / TOPICS_PER_LEVEL) + 1}.t${t % TOPICS_PER_LEVEL}`;
-export const isKey = (t: number) => KEY_INDICES.includes(t % TOPICS_PER_LEVEL);
 
 export function buildsOn(t: number): number[] {
   const index = t % TOPICS_PER_LEVEL;
@@ -163,8 +161,4 @@ export function launchLadder(): SimLadder {
 
 export function inventedLadder(): Ladder {
   return structuredClone(INVENTED.ladder);
-}
-
-export function topicIndex(id: string): number {
-  return INVENTED.topicIndex(id);
 }

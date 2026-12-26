@@ -4,7 +4,6 @@ export const adminTestPath = (id: string) => `${ADMIN_PATH}/assessments/${id}`;
 export const adminParentPath = (id: string) => `${ADMIN_PATH}/parents/${id}`;
 export const adminWorkbookPath = (id: string) => `${ADMIN_PATH}/workbooks/${id}`;
 export const ADMIN_WORKBOOKS_PATH = `${ADMIN_PATH}/workbooks`;
-export const ADMIN_CURRICULUM_PATH = `${ADMIN_PATH}/curriculum`;
 export const adminWorkbookRunPath = (id: string) => `${ADMIN_PATH}/workbooks/runs/${id}`;
 export const workbookPdfPath = (id: string) => `/api/admin/workbooks/${id}/pdf`;
 export const workbookCoverPath = (id: string) => `/api/admin/workbooks/${id}/cover`;
