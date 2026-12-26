@@ -33,7 +33,7 @@ function steps(pkg: OperationPackage): TutorStepFact[] {
   const { small, big } = factsIn(pkg);
   return factsIn(pkg).steps.map((s) => s.kind === "next-multiple"
     ? { id: s.id, work: `${s.of} + ${s.of} = ${s.value}; ${s.value} is the next multiple of ${s.of}`, result: s.value }
-    : { id: s.id, work: `${small} × ${s.value / small} = ${s.value}; ${big} × ${s.value / big} = ${s.value}; ${s.value} is the first number in both lists`, result: s.value });
+    : { id: s.id, work: `${small} × ${s.value / small} = ${s.value}; ${big} × ${s.value / big} = ${s.value}; ${s.value} is the first number in both lists; the book's way is to list the multiples of both numbers, starting with either one; counting by ${big}s alone and stopping at the first multiple of ${small} is right too`, result: s.value });
 }
 
 const listed = ({ small, big, lcm }: Facts) => [...new Set([...multiplesTo(big, lcm), ...multiplesTo(small, lcm)])];
