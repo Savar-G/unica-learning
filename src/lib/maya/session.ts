@@ -1780,6 +1780,11 @@ function yesAnswer(s: Session): ChildAnswer | null {
   return st && stepTurnHeard(s, st, value) ? { value, step: st.id, verdict: "right" } : null;
 }
 
+const operandFractions = (pkg: OperationPackage): AnswerValue[] => (pkg.operation.operands as unknown[]).flatMap((v) => {
+  const o = v as AnswerValue | null;
+  return o && typeof o === "object" && o.type === "mixed" ? [{ type: "fraction" as const, numerator: o.numerator, denominator: o.denominator }] : [];
+});
+
 function ownSentences(pkg: OperationPackage, step: WorkedStep, value: AnswerValue, text: string): boolean {
   const own = new Set<number>();
   const walk = (x: unknown) => {
@@ -1791,7 +1796,7 @@ function ownSentences(pkg: OperationPackage, step: WorkedStep, value: AnswerValu
   for (const v of valuesIn(stepText(step, pkg.operation))) if (v.type === "number") own.add(v.value);
   const opts = readOptionsFor(pkg);
   const operandOptions = { ...opts, operands: true };
-  const ownFractions = [...readNumbers(operationText(pkg.operation), operandOptions).values, ...readNumbers(stepText(step, pkg.operation), operandOptions).values]
+  const ownFractions = [...operandFractions(pkg), ...readNumbers(operationText(pkg.operation), operandOptions).values, ...readNumbers(stepText(step, pkg.operation), operandOptions).values]
     .filter(v => v.type === "fraction" || v.type === "mixed");
   for (const n of opts.known ?? []) own.add(n);
   for (const st of pkg.steps) if (st.kind === "add-column") own.add(st.digits.reduce((a, b) => a + b, 0));
@@ -2762,7 +2767,7 @@ function ownTurn(s: Session, target: WorkedStep | null, value: AnswerValue, opti
   const own = new Set<number>([...scope.flatMap((st) => stepNumbers(pkg, st)), ...(target ? [] : [...(opts.known ?? []), ...(pkg.answer.value.type === "number" ? [pkg.answer.value.value] : [])])]);
   const known = new Set<number>([...(opts.known ?? []), ...steps.flatMap((st) => stepNumbers(pkg, st)), ...(pkg.answer.value.type === "number" ? [pkg.answer.value.value] : [])]);
   const operandOptions = { ...opts, operands: true };
-  const knownFractions = [...readNumbers(operationText(pkg.operation), operandOptions).values, ...steps.flatMap((st) => readNumbers(stepText(st, pkg.operation), operandOptions).values)]
+  const knownFractions = [...operandFractions(pkg), ...readNumbers(operationText(pkg.operation), operandOptions).values, ...steps.flatMap((st) => readNumbers(stepText(st, pkg.operation), operandOptions).values)]
     .filter((v) => v.type === "fraction" || v.type === "mixed");
   const isKnown = (v: AnswerValue) => saidAs(v, value) || saidAs(v, pkg.answer.value) || (v.type === "number" ? known.has(v.value) : knownFractions.some((k) => saidAs(v, k)));
   let echoed = false;
@@ -3476,7 +3481,7 @@ function codeProposals(given: Session, refused: readonly unknown[] = [], plan?: 
         const due = (view.regroup ?? []).some((c) => c.at === ladderStep);
         const hint = ladderStep === s.ladder.step ? helpHint(s) : -1;
         const own = reading?.help === undefined && claimResultUnconfirmable(session);
-        const target = reading?.help === "show" ? 3 : equal && !plan ? 1 : session.turn && !own && !(given.conversational && !plan) ? hint + 1 : 0;
+        const target = reading?.help === "show" ? 3 : !plan && (equal || (s.equalForm && ladderStep === "result" && s.solved === null)) ? 1 : session.turn && !own && !(given.conversational && !plan) ? hint + 1 : 0;
         const lv = (o: LineOffer) => o.level ?? 0;
         const levelled = [...byLevel(free).filter((o) => lv(o) >= target), ...byLevel(free).filter((o) => lv(o) < target).reverse()];
         const why = asksWhyIn(s) && carryLinesLeft(s, ladderStep);
@@ -3811,9 +3816,33 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
     ...stanceRules(before, after, p, released, wrong.length > 0),
     ...columnRules(before),
     ...(pkg ? { childDid: childDidOf(before, pkg) } : {}),
-    equalForms: facts.filter((f) => f.equalForm).flatMap((f) => [...f.numbers, ...(f.form ?? [])].map((v) => v.key)),
+    equalForms: [
+      ...facts.filter((f) => f.equalForm).flatMap((f) => [...f.numbers, ...(f.form ?? [])].map((v) => v.key)),
+      ...(after.equalForm && !released ? [...sayValues(after.equalForm), ...partsOf(after.equalForm)].map((v) => v.key) : []),
+      ...(pkg ? credited.filter((v) => v.key.includes("/") && valueIn(v, answer) && !answer.some((a) => a.key === v.key)).map((v) => v.key) : []),
+    ],
+    ...(pkg && isFractionQuestion(pkg) && before.turn && (trueRemark(before.turn.text) || dividesForm(before.turn.text, before.equalForm ?? null)) ? { trueRemark: true } : {}),
     ...(pkg && !released ? { ownPart: ownPartOf(facts, pkg) } : {}),
   };
+}
+
+function dividesForm(text: string, form: AnswerValue | null): boolean {
+  const said = valuesOf(text);
+  if (!form || (form.type !== "fraction" && form.type !== "mixed") || said.length !== 1 || !said[0].q || said[0].q[1] !== 1 || /[?]|n['’]t|not/i.test(text)) return false;
+  const by = said[0].q[0];
+  return by > 1 && /divid|goes into|go into/i.test(text) && form.numerator % by === 0 && form.denominator % by === 0;
+}
+
+function trueRemark(text: string): boolean {
+  const said = sentencesOf(text.replace(/[’]/g, "'")).filter((x) => valuesOf(x).length > 0);
+  const only = (x: string) => { const found = valuesOf(x); return found.length === 1 && found[0].q ? found[0].q[0] / found[0].q[1] : null; };
+  return said.length > 0 && said.every((x) => {
+    const cannot = /^(.*?)(?:can't|cannot|can not) (?:take|subtract) (.+) from (.+?)[.!]*$/i.exec(x);
+    const compared = /^(.+?) (?:is|are) (smaller|less|lower|bigger|greater|larger|more) than (.+?)[.!]*$/i.exec(x);
+    const [a, b] = cannot ? [only(cannot[2]), only(cannot[3])] : compared ? [only(compared[1]), only(compared[3])] : [null, null];
+    if (a === null || b === null || (cannot && valuesOf(cannot[1]).length > 0)) return false;
+    return cannot || !/^(?:smaller|less|lower)$/i.test(compared![2]) ? a > b : a < b;
+  });
 }
 
 function ownPartOf(facts: readonly TurnFact[], pkg: OperationPackage): SayRules["ownPart"] {

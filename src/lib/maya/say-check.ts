@@ -44,6 +44,7 @@ export interface SayRules {
   heardColumn?: { operands: readonly [number, number]; op: "minus" | "plus" } | null;
   childDid?: ChildDid;
   equalForms?: readonly string[];
+  trueRemark?: boolean;
   ownPart?: { fraction: string | null; whole: string; wholeRight: boolean } | null;
 }
 
@@ -461,6 +462,7 @@ export function neverSayProblem(text: string): string | null {
 export const affirms = (sentence: string) => AFFIRM.test(sentence.trim());
 
 export const MATH_WORD = /\b(?:ones|tens|hundreds|thousands|column|columns|digit|digits|regroup\w*|carr(?:y|ied)|plus|minus|times|divided|equals|subtract\w*|add\w*|multiply\w*|fraction\w*|numerator|denominator|ten|answer|example)\b/i;
+const PART_WORD = /(?<![a-z])(?:halves|thirds|quarters|fourths|fifths|[a-z]+(?:nths|xths|hths|elfths)|wholes|(?:one|a) whole|denominators|numerators|tops|bottoms|(?:top|bottom) numbers?|simplest form)(?![a-z])/i;
 const AFFIRM = /^(?:yes|yep|yeah|right|correct|exactly|that'?s (?:right|correct|it)|good job|well done|nice)\b/i;
 
 function stepLeak(tokens: readonly SayToken[], step: { operands: readonly SayValue[]; result: SayValue }): boolean {
@@ -637,7 +639,7 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
   if (HYPE.test(text)) return no("hype", `Stay calm, with no hype words: "${sentence}"`);
   const plain = plainLanguageProblem(text);
   if (plain) return no("hard_words", `${plain}: use the plain words of the workbook.`);
-  const long = wordsIn(text).map((w) => w.replace(/[^\p{L}]/gu, "").toLowerCase()).find((w) => w.length > 12 && !LONG_OK.has(w));
+  const long = wordsIn(text.replace(/[—–]/g, " ")).map((w) => w.replace(/[^\p{L}]/gu, "").toLowerCase()).find((w) => w.length > 12 && !LONG_OK.has(w));
   if (long) return no("hard_words", `"${long}" is a hard word for a young child.`);
   if (rules.noIntro && /\b(?:i'?m maya|i am maya|my name is maya)\b|\bwe'?re doing\b.*\btoday\b|\bwhere do you want to start\b/i.test(text)) {
     return no("reintroduces", "The opening already said who Maya is and the question: answer what the child said instead.");
@@ -658,7 +660,7 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
     if (!e.negated && (rules.hidden ?? []).includes(equationKey(e)) && !rules.shownEquations.includes(equationKey(e))) {
       return no("reveals_step", `"${sentence}" works out a step the child has not done: never say its result.`);
     }
-    if (hidden && !e.negated && !rules.shownEquations.includes(equationKey(e))) {
+    if (hidden && !e.negated && !rules.equalForms?.includes(e.result.key) && !rules.shownEquations.includes(equationKey(e))) {
       return no(within(e.result, rules.answer) ? "reveals_answer" : "reveals_step", `"${e.result.text}" is a value the child has not found yet: never say it.`);
     }
   }
@@ -684,7 +686,7 @@ export function checkSentence(sentence: string, rules: SayRules, index = 0): Say
     return no("reveals_answer", `"${sentence}" says the answer as its places: the child has not found it yet.`);
   }
   const judged = withoutPartPraise(text, rules.ownPart);
-  if ((rules.stance === "wrong" && AFFIRM_WORDS.test(judged.replace(DENIED, " "))) || (rules.stance === "none" && index === 0 && AFFIRM_START.test(text.trim()))) {
+  if ((rules.stance === "wrong" && AFFIRM_WORDS.test(judged.replace(DENIED, " "))) || (rules.stance === "none" && index === 0 && !rules.trueRemark && AFFIRM_START.test(text.trim()))) {
     return no("wrong_stance", "The child's answer is not right this turn: do not call it right or the step done.");
   }
   if ((rules.stance === "wrong" || rules.stance === "none") && movesTo(text, rules.laterPlaces ?? [])) {
@@ -769,6 +771,6 @@ export function endsWithAsk(text: string, named = true): boolean {
   const last = xs.at(-1);
   if (!last || !(/\?\s*$/.test(last) || INSTRUCTION.test(last))) return false;
   if (!named) return true;
-  const names = (x: string | undefined) => !!x && (MATH_WORD.test(x) || sayNumbers(x).length > 0);
+  const names = (x: string | undefined) => !!x && (MATH_WORD.test(x) || PART_WORD.test(x) || sayNumbers(x).length > 0);
   return names(last) || names(xs.at(-2));
 }

@@ -26,6 +26,18 @@ const BORROW = question("fraction-subtract", M(5, 1, 14), M(2, 9, 14));
 const HALF = question("fraction-subtract", F(5, 6), F(1, 3));
 const answered = (value: AnswerValue, verdict: string, step = "result") => ({ answers: [{ value, step, problem: "target", verdict }] });
 
+async function talk(pkg: OperationPackage, turns: readonly (readonly [string, string, unknown?])[]) {
+  let i = 0;
+  const said: string[] = [];
+  const session = createTextSession({
+    callId: "mixed-talk", package: pkg, clock: () => 10_000, random: 3, childName: "Ava", reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(),
+    model: conversationalFake({ answer: () => reply(turns[i][1], "guide", { step: "combine", ...(turns[i][2] ? { reading: turns[i][2] as never } : {}) }) }),
+  });
+  await session.start();
+  for (; i < turns.length; i++) said.push((await session.child(turns[i][0])).say.join(" "));
+  return said;
+}
+
 async function turn(pkg: OperationPackage, child: string, say: string, options: { reading?: unknown; act?: string; stream?: boolean } = {}) {
   const parts: string[] = [];
   const math = fakeMathReviewer();
@@ -109,4 +121,45 @@ it("a right mixed answer lets Maya say why it is in simplest form", async () => 
   const line = "3 and 7 share no number except 1.";
   const r = await turn(BORROW, "2 and 3/7.", `That's right: 2 and 3/7. ${line}`, { act: "accept_answer", reading: answered(M(2, 3, 7), "right") });
   expect(r.said).toContain(line);
+});
+
+describe("the steps on the way", () => {
+  it("lets Maya repeat a fraction the child has found, before it is made simpler", async () => {
+    const say = [
+      ["4 and 15/14.", "Yes, 15/14 is right. What is 15 minus 9?", answered(F(15, 14), "right", "borrow")],
+      ["15 take away 9 is 6, so 6/14.", "That's right: the fraction part is 6/14. What is 4 minus 2 for the whole numbers?", answered(F(6, 14), "right", "combine")],
+      ["4 take away 2 is 2.", "Right, 4 minus 2 is 2. Now look at 6/14: what number divides both 6 and 14?", answered({ type: "number", value: 2 }, "right", "wholes")],
+    ] as const;
+    expect(await talk(BORROW, say)).toEqual(say.map((x) => x[1]));
+    const leak = [...say.slice(0, 2), ["4 take away 2 is 2.", "Right, 6/14 is the same as 3/7. What is the whole answer?", answered({ type: "number", value: 2 }, "right", "wholes")]] as const;
+    expect((await talk(BORROW, leak)).at(-1)).not.toContain("3/7");
+  });
+
+  it("stays on the simplest form until the child finds it", async () => {
+    const first = ["3/6.", "3/6 is the right amount. Can you write it in simplest form?"] as const;
+    const agree = "Right, 3 divides both. What do you get when you divide the top and bottom of 3/6 by 3?";
+    expect((await talk(HALF, [first, ["You can divide them by 3.", agree]])).at(-1)).toBe(agree);
+    expect((await talk(HALF, [first, ["You can divide them by 4.", agree]])).at(-1)).not.toContain("Right,");
+    const scripted = (await talk(HALF, [first, ["Hmm, okay.", "3/6 is the same as 1/2. Do you see it?"]])).at(-1)!;
+    expect(scripted).not.toContain("5/6 − 1/3");
+    expect(scripted).not.toContain("1/2");
+  });
+
+  it("does not take two words joined by a dash for one hard word", async () => {
+    const say = "You used 15 after borrowing—that is the way. What is 15 minus 9?";
+    expect(await talk(BORROW, [["4 and 15/14.", say, answered(F(15, 14), "right", "borrow")]])).toEqual([say]);
+  });
+
+  it("credits a step said with the fraction part of a mixed number", async () => {
+    const pkg = question("fraction-add", M(1, 3, 4), M(2, 1, 2));
+    const say = "Right, 2/4 is the same amount as 1/2. What is 3/4 plus 2/4?";
+    expect(await talk(pkg, [["1/2 is 2/4.", say, answered(F(2, 4), "right", "common")]])).toEqual([say]);
+  });
+
+  it.each([
+    ["I can't take 9 from 1.", true], ["1/14 is smaller than 9/14.", true], ["1/14 is bigger than 9/14.", false], ["I can't take 1 from 9.", false], ["It is 8.", false],
+  ])("agrees with a remark only when it is true: %s", async (child, agrees) => {
+    const say = "Right, so we need more fourteenths. What could you take from the 5?";
+    expect((await talk(BORROW, [[child, say]]))[0] === say).toBe(agrees);
+  });
 });
