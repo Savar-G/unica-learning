@@ -7,8 +7,7 @@ name: CI
 # - The final job, named exactly `test`, aggregates every job and verifies nothing required was skipped or failed.
 #   Vercel lists `test` as a Deployment Check (Settings → Build and Deployment), so a main commit whose full suite fails
 #   is built but never promoted to production. Branches get no Vercel build (main-only deploys, #774), so `lint-and-types`
-#   runs the native app type check (`next typegen && tsgo --noEmit`). A push made with GITHUB_TOKEN starts no workflow, so
-#   the blog publish job (blog-publish.yml) starts this one with workflow_dispatch on its merge commit before pushing main.
+#   runs the native app type check (`next typegen && tsgo --noEmit`).
 
 on:
   pull_request:
@@ -79,6 +78,11 @@ jobs:
         run: node .github/scripts/verified-push.mjs >> "$GITHUB_OUTPUT"
       - name: Check links in repository instructions
         run: node scripts/guide-links.mjs
+      # The Sunday blog routine reads docs/blog-automation.md and docs/blog-style.md, and merges its own pull request.
+      # Do not delete those files: the link check above fails when one is missing, and the routine cannot run without them.
+      - name: A weekly blog post changes only blog files
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/blog-')
+        run: node scripts/blog-publish-guard.mjs HEAD^1 HEAD
       - id: initial-scope
         run: node .github/scripts/pr-scope.mjs >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
