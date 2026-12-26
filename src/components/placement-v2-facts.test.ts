@@ -273,5 +273,11 @@ describe("a preview on a slow connection", () => {
     await tick(800);
     expect(saved()).toEqual(rights(2));
     expect(showing()).toBe(shownAs(2));
+    await answer(2);
+    expect(answersSent().at(-1)?.body?.browserMs).toBe(3300);
+    await tick(800);
+    await answer(3);
+    await tick(FACTS_SHOW_NEXT_MS);
+    expect(showing()).toBe(shownAs(3));
   });
 });

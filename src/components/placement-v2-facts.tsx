@@ -140,6 +140,7 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
   const [busy, setBusy] = useState<FactsBusy>(null);
   const [continueFailed, setContinueFailed] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const firstPreview = useRef<{ id: string; at: number } | null>(null);
   const previousQuickAnswerSavedSlowly = useRef(false);
   const inFlight = useRef(false);
   const opened = useRef(false);
@@ -208,10 +209,9 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
 
       const spent = spendBudget(auto);
       const clock = (sentAt: number, view: FactsStepV2View | null) => clockAt(now(), reportedDeadline(sentAt, view));
-      let previewAt: number | undefined;
       const preview = previousQuickAnswerSavedSlowly.current && followingId ? () => {
         if (!alive.current || navigator.onLine === false) return;
-        previewAt = now();
+        if (firstPreview.current?.id !== followingId) firstPreview.current = { id: followingId, at: now() };
         setPreviewing(true);
       } : undefined;
       const result = await requestFacts(attempt, action, { now, budget: spent, clock, live: () => alive.current, preview });
@@ -237,7 +237,8 @@ export function PlacementFacts({ attempt, mode, onPlacement, onClosed, now = mon
       if (deadline === null || (next.kind !== "current" && next.kind !== "retry-answer")) return;
 
       const factKey = factKeyOf(next);
-      const firstShownAt = next.fact.id === followingId ? previewAt : undefined;
+      const firstShownAt = firstPreview.current?.id === next.fact.id ? firstPreview.current.at : undefined;
+      if (firstShownAt !== undefined) firstPreview.current = null;
       const nextTiming = {
         factKey,
         position: next.view.position,
