@@ -22,7 +22,7 @@ import type { OverviewView } from "@/lib/parent-view";
 import { overviewDesk, pickChild, tabLinks } from "@/lib/parent-shell";
 import { CURRICULA, type CurriculumId } from "@/lib/signup";
 import { stateFor } from "@/lib/test-attempt";
-import type { WorkbookSummary } from "@/lib/workbook-content";
+import type { CurrentWorkbook } from "@/lib/account-workbooks";
 
 type Kid = { id: string; first_name: string; grade: number; province: CurriculumId } & LearningRow;
 
@@ -40,7 +40,7 @@ export interface DashboardHomeProps {
   states: Parameters<typeof stateFor>[0];
   reportFor: (id: string, state: StartState) => string | undefined;
   lateFor: (id: string, state: StartState) => boolean;
-  current: ReadonlyMap<string, WorkbookSummary>;
+  current: ReadonlyMap<string, CurrentWorkbook>;
   chats: ReadonlyMap<string, ChatUsage>;
   notes: ReadonlyMap<string, ParentNote>;
   scansEnabled: boolean;

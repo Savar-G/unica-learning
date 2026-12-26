@@ -17,8 +17,7 @@ import { reportPath } from "@/lib/report-view";
 import { reportLateNow } from "@/lib/report-late";
 import { interestPath, INTEREST_QUESTION, LEARNING_COLUMNS, learningPath } from "@/lib/learning-style";
 import { pinIsSet } from "@/lib/parent-pin-server";
-import { workbookStore } from "@/lib/workbook-store";
-import type { WorkbookSummary } from "@/lib/workbook-content";
+import { currentWorkbooks } from "@/lib/account-workbooks";
 import { SendLink } from "@/components/account";
 import { AddChild } from "@/components/account-add-child";
 import { SignOut } from "@/components/sign-out";
@@ -161,14 +160,3 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
 }
 
 async function requestNow() { return Date.now(); }
-
-async function currentWorkbooks(db: Awaited<ReturnType<typeof sessionClient>>, childIds: string[]): Promise<Map<string, WorkbookSummary>> {
-  const store = workbookStore(db);
-  try {
-    const lists = await Promise.all(childIds.map((id) => store.childWorkbooks(id)));
-    return new Map(lists.flatMap((list) => list.filter((w) => w.status === "shipped").slice(0, 1).map((w) => [w.childId, w] as const)));
-  } catch (error) {
-    console.error("[account] workbooks load failed", error instanceof Error ? error.message : error);
-    return new Map();
-  }
-}

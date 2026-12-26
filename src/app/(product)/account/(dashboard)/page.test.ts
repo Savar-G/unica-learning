@@ -21,7 +21,11 @@ const chats = vi.hoisted(() => ({ value: new Map<string, import("@/lib/maya-chat
 vi.mock("@/lib/maya-chat-server", () => ({ parentChatUsage: async () => chats.value }));
 vi.mock("@/lib/parent-pin-server", () => ({ pinIsSet: async () => false }));
 const mayaNotice = vi.hoisted(() => ({ due: false, books: [] as { id: string; childId: string; number: number; status: string }[] }));
-vi.mock("@/lib/workbook-store", () => ({ workbookStore: () => ({ childWorkbooks: async (child: string) => mayaNotice.books.filter((b) => b.childId === child) }) }));
+vi.mock("@/lib/account-workbooks", () => ({
+  currentWorkbooks: async (_db: unknown, ids: readonly string[]) => new Map(mayaNotice.books
+    .filter((book) => ids.includes(book.childId) && book.status === "shipped")
+    .map((book) => [book.childId, { number: book.number }])),
+}));
 vi.mock("@/lib/maya-notice-server", () => ({ mayaNoticeDueForFamily: async () => mayaNotice.due }));
 const planNote = vi.hoisted(() => ({ closed: null as null | { reason: string; child: string | null } }));
 vi.mock("@/components/plan-closed-note", () => ({
@@ -248,7 +252,7 @@ it("shows no goal sentence once the child has a shipped workbook, and reads only
   family.report = true;
   const loadProgress = vi.spyOn(progressServer, "homeProgress");
   vi.spyOn(preview, "progressPreview").mockImplementation(preview.createProgressPreview(() => curriculumFor("bc")));
-  mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
+  mayaNotice.books = [{ id: "w1", childId: "c1", number: 11, status: "shipped" }];
   let out: string;
   try {
     out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
@@ -256,6 +260,7 @@ it("shows no goal sentence once the child has a shipped workbook, and reads only
     mayaNotice.books = [];
   }
   expect(loadProgress.mock.lastCall?.[2]).toEqual([]);
+  expect(out).toContain("<b>Workbook 11</b>");
   expect(out).not.toContain("We can help");
 });
 
