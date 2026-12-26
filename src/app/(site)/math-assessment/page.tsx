@@ -84,7 +84,7 @@ export default function MathAssessmentPage() {
             <p>The assessment cannot diagnose a learning condition, measure reading or predict FSA results. Ask your child&apos;s teacher how the results fit with their work in class.</p>
           </Section>
           <Section title="Can I use the report on its own?">
-            <p>Yes. Use it at home, <Link href="/resources/math-workbook-placement">choose a workbook level</Link> or take it to a teacher meeting. Families in Canada can also <Link href="/pricing">choose a paid plan</Link> after the report. Workbooks follow the British Columbia curriculum. We deliver workbooks across Canada. {workbookWaitlist}</p>
+            <p>Yes. Use it at home, <Link href="/resources/math-workbook-placement">choose a workbook level</Link> or take it to a teacher meeting. You can also <Link href="/pricing">choose a paid plan</Link> after the report. Workbooks follow the British Columbia curriculum. We deliver workbooks across Canada and the United States. {workbookWaitlist}</p>
             <p><Link href="/curriculum">See the math curriculum</Link> or <Link href="/compare">compare types of math support</Link>.</p>
           </Section>
         </div>

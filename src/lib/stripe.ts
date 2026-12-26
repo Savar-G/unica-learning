@@ -11,7 +11,7 @@ import { PLAN_KEY_MS, planNotOver, pressStep, settleNewestCard, startedOutcome, 
 import { liveCardRows } from "@/lib/card-reconcile-server";
 import { legacyReportCardStatus } from "@/lib/report-checkout-store";
 import { RUNNING_PLAN } from "@/lib/parent-plan";
-import { ADDITIONAL_CHILD_PRICE, PLANS, cad, priceWithOffer } from "@/lib/site";
+import { PLAN_PRICES, cad, isPlanCurrency, priceWithOffer, type PlanCurrency } from "@/lib/site";
 import { CARD_READ, CARD_WRITE, cancelSubscriptionNow, customerSubscriptions, planCancelTerms, planCard as planCardOf, refusedByStripe, stripeCards } from "@/lib/stripe-subscriptions";
 import { PLAN_PRODUCT, planTerms } from "@/lib/subscription-plan";
 
@@ -44,6 +44,7 @@ export interface CardSetup {
   subject: string;
   grade: number;
   price: number;
+  currency: PlanCurrency;
   curriculum: string;
   postal: string | null;
   origin: string;
@@ -51,24 +52,29 @@ export interface CardSetup {
 }
 
 const cardMetadata = (p: CardSetup): Record<string, string> => ({
-  ref: p.ref, plan: p.plan, subject: p.subject, grade: String(p.grade), price: String(p.price),
+  ref: p.ref, plan: p.plan, subject: p.subject, grade: String(p.grade), price: String(p.price), currency: p.currency,
   curriculum: p.curriculum, ...(p.postal ? { postal: p.postal } : {}),
 });
-const cardDescription = (p: CardSetup) => `${p.subject}, ${gradeName(p.grade)}, ${priceWithOffer(p.price)} from the first workbook`;
+const cardDescription = (p: CardSetup) => `${p.subject}, ${gradeName(p.grade)}, ${priceWithOffer(p.price, p.currency)} from the first workbook`;
+
+const SHIPPING: Readonly<Record<PlanCurrency, { country: "CA" | "US"; message: string }>> = {
+  CAD: { country: "CA", message: "We use this address to ship your workbook. Delivery within Canada is included." },
+  USD: { country: "US", message: "We use this address to ship your workbook. Delivery within the United States is included." },
+};
 
 // External (Stripe / Card Networks): setup-mode Checkout requires disclosing recurring charge amount, timing, and cancellation terms.
 async function checkoutUrl(s: Stripe, customer: string, p: CardSetup, metadata: Record<string, string>, description: string, urls: { success: string; cancel: string }, options?: Stripe.RequestOptions) {
   return s.checkout.sessions.create({
     mode: "setup",
-    currency: "cad",
+    currency: p.currency.toLowerCase(),
     customer,
-    shipping_address_collection: { allowed_countries: ["CA"] },
+    shipping_address_collection: { allowed_countries: [SHIPPING[p.currency].country] },
     customer_update: { shipping: "auto" },
     client_reference_id: p.ref,
     metadata,
     setup_intent_data: { description, metadata },
     custom_text: {
-      shipping_address: { message: "We use this address to ship your workbook. Delivery within Canada is included." },
+      shipping_address: { message: SHIPPING[p.currency].message },
       submit: { message: `${cardTerms(p.offer)}\n\n${planAgreementMarkdown("start", p.origin, MAYA_NOTICE_VERSION)}` },
     },
     success_url: urls.success,
@@ -134,9 +140,9 @@ export async function reportCardCustomer(s: Stripe, p: ReportCardSetup): Promise
 
 export async function keepSavedPlan(s: Stripe, customer: string, metadata: Record<string, string>) {
   if (!metadata.plan || !metadata.price) return;
-  const keys = ["plan", "price", "first_month_price", "subject", "grade", ...RECORD_KEYS].filter((k) => metadata[k]);
+  const keys = ["plan", "price", "currency", "first_month_price", "subject", "grade", ...RECORD_KEYS].filter((k) => metadata[k]);
   const kept = Object.fromEntries(keys.map((k) => [k, metadata[k]]));
-  const price = priceWithOffer(Number(metadata.price));
+  const price = priceWithOffer(Number(metadata.price), isPlanCurrency(metadata.currency) ? metadata.currency : "CAD");
   await s.customers.update(customer, {
     description: `${metadata.subject}, ${gradeName(Number(metadata.grade))}, ${price} from the first workbook`,
     metadata: RECORD_KEYS.some((k) => metadata[k]) ? withOnlyRecord(kept) : kept,
@@ -179,12 +185,13 @@ async function planProduct(s: Stripe) {
   }
 }
 
-async function monthlyPrice(s: Stripe, monthlyCents: number): Promise<Stripe.SubscriptionCreateParams.Item> {
-  if (monthlyCents !== Math.round(PLANS.one.price * 100) && monthlyCents !== Math.round(ADDITIONAL_CHILD_PRICE * 100)) return { price_data: { currency: "cad", product: PLAN_PRODUCT.id, unit_amount: monthlyCents, recurring: { interval: "month" } } };
-  const lookup = `unica_math_cad_monthly_${monthlyCents}`;
+async function monthlyPrice(s: Stripe, monthlyCents: number, planCurrency: PlanCurrency): Promise<Stripe.SubscriptionCreateParams.Item> {
+  const currency = planCurrency.toLowerCase(), listed = PLAN_PRICES[planCurrency];
+  if (monthlyCents !== Math.round(listed.first * 100) && monthlyCents !== Math.round(listed.sibling * 100)) return { price_data: { currency, product: PLAN_PRODUCT.id, unit_amount: monthlyCents, recurring: { interval: "month" } } };
+  const lookup = `unica_math_${currency}_monthly_${monthlyCents}`;
   const found = await s.prices.list({ lookup_keys: [lookup], limit: 1 }, CARD_READ);
-  const price = found.data[0] ?? await s.prices.create({ currency: "cad", product: PLAN_PRODUCT.id, unit_amount: monthlyCents, recurring: { interval: "month" }, lookup_key: lookup }, { ...CARD_WRITE, idempotencyKey: `price-${lookup}` });
-  if (price.currency !== "cad" || price.product !== PLAN_PRODUCT.id || price.unit_amount !== monthlyCents
+  const price = found.data[0] ?? await s.prices.create({ currency, product: PLAN_PRODUCT.id, unit_amount: monthlyCents, recurring: { interval: "month" }, lookup_key: lookup }, { ...CARD_WRITE, idempotencyKey: `price-${lookup}` });
+  if (price.currency !== currency || price.product !== PLAN_PRODUCT.id || price.unit_amount !== monthlyCents
     || price.recurring?.interval !== "month" || price.recurring.interval_count !== 1 || price.recurring.usage_type !== "licensed" || !price.active) throw Error("Plan price mismatch");
   return { price: price.id };
 }
@@ -211,7 +218,7 @@ async function planCard(s: Stripe, customer: string, excluded: ReadonlySet<strin
   return undefined;
 }
 
-export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; recoverOnly?: boolean; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string }; expect?: { monthlyCents: number; free: boolean }; preview?: string }, now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral, again = true): Promise<StartPlanOutcome> {
+export async function startPlan(s: Stripe, p: { cardSetup: string; customer: string; price: number; deliveryConfirmed: boolean; purpose?: "initial" | "restart"; restartRevision?: string; excludedMethods?: readonly string[]; checkLegacyReportSave?: boolean; acceptance?: { id: string; paymentMethod: string }; expect?: { monthlyCents: number; free: boolean }; preview?: string } & ({ currency: PlanCurrency; recoverOnly?: boolean } | { currency?: undefined; recoverOnly: true }), now = new Date(), rows: CardRows | null = liveCardRows(), referrals?: StartReferral, again = true): Promise<StartPlanOutcome> {
   const purpose = p.purpose ?? "initial";
   if (purpose === "initial" && p.deliveryConfirmed !== true) return { ok: false, error: "not_delivered" };
   if (!rows) throw new Error("No card rows");
@@ -295,7 +302,7 @@ export async function startPlan(s: Stripe, p: { cardSetup: string; customer: str
     if (signup && (!kept || kept === "missing" || kept.coupon !== signup.coupon)) return { ok: false, error: "unconfirmed" };
     const applicable = acceptance?.paymentMethod ?? row?.paymentMethod;
     if (applicable && held.card !== applicable) return { ok: false, error: "unconfirmed" };
-    const item = await monthlyPrice(s, monthlyCents);
+    const item = await monthlyPrice(s, monthlyCents, p.currency);
     const referral = trialEnd === null && !signup && referrals ? await referrals.reserve({ card: p.cardSetup, customer: p.customer, key: held.key, cents: monthlyCents }) : null;
     if (referral && (referral.customer !== p.customer || referral.cents !== monthlyCents || referral.startKey !== held.key || referral.product !== PLAN_PRODUCT.id)) throw new Error("Referral start parameters mismatch");
     if (referral && !referral.allowed) return { ok: false, error: "unconfirmed" };

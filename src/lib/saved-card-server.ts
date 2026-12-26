@@ -2,8 +2,8 @@ import "server-only";
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { REPORT_PLANS } from "@/lib/report-view";
-import type { SavedPlanId } from "@/lib/site";
+import { reportPlans } from "@/lib/report-view";
+import { isPlanCurrency, type SavedPlanId } from "@/lib/site";
 import type { CardEvidence, CardProvider, CardStore, CardWrite, SavedCards } from "@/lib/saved-card";
 import { CARD_UPDATE_SOURCE, keepSavedPlan, REPORT_SOURCE } from "@/lib/stripe";
 import { customerSubscriptions, refusedByStripe } from "@/lib/stripe-subscriptions";
@@ -26,7 +26,7 @@ export function checkoutEvidence(session: Stripe.Checkout.Session, savedAt = new
     || !customer || !intent || typeof intent === "string" || intent.status !== "succeeded") return null;
   const intentCustomer = idOf(intent.customer);
   if (intentCustomer && intentCustomer !== customer) return null;
-  const option = REPORT_PLANS.find((p) => p.plan === metadata.plan);
+  const option = reportPlans(isPlanCurrency(metadata.currency) ? metadata.currency : "CAD").find((p) => p.plan === metadata.plan);
   const price = Number(metadata.price);
   return {
     ref: metadata.ref,
@@ -145,12 +145,12 @@ export function supabaseCardStore(db: SupabaseClient<Database>, decide: CardDeci
   };
   return {
     load,
-    async choose(key, { reportId, plan, price }) {
-      const added = await table().upsert({ parent_id: key.parentId, child_id: key.childId, report_id: reportId, plan, price }, { onConflict: "child_id", ignoreDuplicates: true })
+    async choose(key, { reportId, plan, price, currency }) {
+      const added = await table().upsert({ parent_id: key.parentId, child_id: key.childId, report_id: reportId, plan, price, currency }, { onConflict: "child_id", ignoreDuplicates: true })
         .select(CARD_COLUMNS);
       if (added.error) throw new Error(`Card row insert failed: ${added.error.message}`);
       if (added.data.length) return added.data[0];
-      const changed = await table().update({ report_id: reportId, plan, price, updated_at: new Date().toISOString() })
+      const changed = await table().update({ report_id: reportId, plan, price, currency, updated_at: new Date().toISOString() })
         .eq("child_id", key.childId).eq("parent_id", key.parentId).is("card_saved_at", null).select(CARD_COLUMNS);
       if (changed.error) throw new Error(`Card row update failed: ${changed.error.message}`);
       if (changed.data.length) return changed.data[0];

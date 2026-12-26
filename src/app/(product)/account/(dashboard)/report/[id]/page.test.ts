@@ -1302,7 +1302,7 @@ describe("a v2 attempt id", () => {
     expect(out.includes('id="child-region-' + CHILD + '-country"')).toBe(unknown);
     expect(out.includes("Choose where Kai lives.")).toBe(unknown);
     expect(out).not.toMatch(/to see the next step|learns at school|match the test/);
-    expect(out.includes("Start Kai&#x27;s plan")).toBe(g === "CA" && r === "gaps");
+    expect(out.includes("Start Kai&#x27;s plan")).toBe((g === "CA" || g === "US") && r === "gaps");
   });
 
   it("shows a saved card on a v2 report, never a second card step", async () => {
@@ -1330,10 +1330,10 @@ describe("a v2 attempt id", () => {
     expect(out.includes("This report does not offer a plan right now.")).toBe(askForPlan);
   });
 
-  it.each([false, true])("skips checkout when the report has no price (plan requested: %s)", async (askForPlan) => {
+  it.each([false, true])("skips checkout when the child's region is not known (plan requested: %s)", async (askForPlan) => {
     checkoutRpc.mockRejectedValueOnce(new Error("temporary"));
     const query: Record<string, string> = askForPlan ? { step: "plan" } : {};
-    const out = await v2Report("placed", { country: "US", province: "other" }, "Washington", "Sam", false, false, query);
+    const out = await v2Report("placed", { country: null, province: "other" }, null, "Sam", false, false, query);
 
     expect(checkoutRpc).not.toHaveBeenCalled();
     expect(out).not.toContain("Try again");
@@ -1381,13 +1381,14 @@ describe("a v2 attempt id", () => {
     expect(out).toContain(`href="/account/report/${ID}?src=email&amp;step=plan#rpt-next">Try again</a>`);
   });
 
-  it.each(["placed", "early-sign"] as const)("stops a US child (%s) before the card step while no USD price exists (R4)", async (status) => {
+  it.each(["placed", "early-sign"] as const)("offers a US child (%s) the plan in US dollars", async (status) => {
+    planOffer.mockResolvedValueOnce({ monthly: 55.99, currency: "USD", window: "none" });
     const out = await v2Report(status, { country: "US", province: "other" }, "Texas");
     expect(out).toContain("Level 4 looks like the right place for Kai to start.");
-    expect(out).not.toContain('id="rpt-next"');
-    expect(out).not.toMatch(/CAD|Start Kai|rpt-first-pages|Join the waitlist/);
-    expect(planOffer).not.toHaveBeenCalled();
-    expect(firstPages).not.toHaveBeenCalled();
+    expect(out).toContain('id="rpt-next"');
+    expect(out).toContain("Start Kai&#x27;s plan");
+    expect(out).toContain("USD 55.99");
+    expect(out).not.toMatch(/CAD|Join the waitlist/);
   });
 
   it.each([

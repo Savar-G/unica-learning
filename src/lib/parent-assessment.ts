@@ -57,7 +57,7 @@ export const HOW_IT_WORKS = (name: string) => ({
   steps: [
     { title: `${name} takes the test`, detail: "On a laptop or tablet, alone, in one sitting." },
     { title: "You get the report", detail: `We email you a link within minutes. It shows ${name}'s math level and the gaps to work on.` },
-    { title: "You choose what comes next", detail: "In Canada, start the plan from the report. You won't pay anything until the workbooks are ready to order." },
+    { title: "You choose what comes next", detail: "Start the plan from the report. You won't pay anything until the workbooks are ready to order." },
   ],
 });
 

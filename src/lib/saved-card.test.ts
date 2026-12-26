@@ -3,7 +3,7 @@ import { checkCard, chooseCardPlan, findSavedCard, recordFoundCards, recordSaved
 import { memorySavedCards, type MemoryCardRow } from "@/lib/saved-card-memory";
 
 const KEY = { parentId: "parent-1", childId: "child-1" };
-const CHOICE = { reportId: "report-2", plan: "one" as const, price: 99 };
+const CHOICE = { reportId: "report-2", plan: "one" as const, price: 99, currency: "CAD" as const };
 const SAVED_AT = "2026-10-15T18:00:00.000Z";
 
 const row = (over: Partial<MemoryCardRow> = {}): MemoryCardRow => ({

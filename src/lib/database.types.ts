@@ -1959,6 +1959,7 @@ export type Database = {
           checkout_version: string | null
           child_id: string
           created_at: string
+          currency: string
           id: string
           parent_id: string
           plan: string
@@ -1976,6 +1977,7 @@ export type Database = {
           checkout_version?: string | null
           child_id: string
           created_at?: string
+          currency?: string
           id?: string
           parent_id: string
           plan: string
@@ -1992,6 +1994,7 @@ export type Database = {
           checkout_version?: string | null
           child_id?: string
           created_at?: string
+          currency?: string
           id?: string
           parent_id?: string
           plan?: string
@@ -5314,6 +5317,7 @@ export type Database = {
         Row: {
           card_setup_id: string
           created_at: string
+          currency: string
           ends_at: string | null
           monthly_cents: number
           plan_window: string
@@ -5323,6 +5327,7 @@ export type Database = {
         Insert: {
           card_setup_id: string
           created_at?: string
+          currency?: string
           ends_at?: string | null
           monthly_cents: number
           plan_window: string
@@ -5331,6 +5336,7 @@ export type Database = {
         Update: {
           card_setup_id?: string
           created_at?: string
+          currency?: string
           ends_at?: string | null
           monthly_cents?: number
           plan_window?: string
@@ -12129,6 +12135,7 @@ export type Database = {
           checkout_version: string | null
           child_id: string
           created_at: string
+          currency: string
           id: string
           parent_id: string
           plan: string

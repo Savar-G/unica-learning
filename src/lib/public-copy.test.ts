@@ -69,8 +69,9 @@ describe("the FAQ describes the online math assessment", () => {
   it("states the sibling price and what each child receives", () => {
     const a = answer(/sibling discount/);
     expect(a).toMatch(/first child is CAD 79\.99 a month/);
-    expect(a).toMatch(/additional child is CAD 59\.99 a month/);
-    expect(a).toMatch(/Before discounts.*CAD 139\.98 a month for two children.*CAD 199\.97 for three/);
+    expect(a).toMatch(/additional child is CAD 59\.99/);
+    expect(a).toMatch(/first child is USD 55\.99 a month and each additional child is USD 39\.99/);
+    expect(a).toMatch(/Before discounts, two children come to CAD 139\.98 or USD 95\.98 a month, and three come to CAD 199\.97 or USD 135\.97\./);
     expect(a).toMatch(/own assessment/);
     expect(a).toMatch(/own progress report/);
   });
@@ -110,20 +111,21 @@ describe("the FAQ describes the online math assessment", () => {
   it("says no card is needed for the assessment, and the card comes after the report", () => {
     const a = answer(/card/);
     expect(a).toMatch(/You do not need a card for the assessment\./);
-    expect(a).toMatch(/After the report, families in Canada can choose a plan and add a card\./);
+    expect(a).toMatch(/After the report, you can choose a plan and add a card\./);
     expect(a).toMatch(/If your report offers a workbook waitlist, you can join without a card\./);
     expect(a).toMatch(/after delivery of your first workbook is confirmed/);
     expect(a).not.toMatch(/when you sign up/);
   });
 
-  it("says plans are open in Canada, not in the United States", () => {
+  it("says plans are open in Canada and the United States, on the BC curriculum", () => {
     const a = answer(/curriculum/);
     expect(a).toMatch(/Workbooks follow the British Columbia curriculum today\./);
     expect(a).toMatch(/free assessment is available across Canada/);
-    expect(a).toMatch(/families in Canada can choose a plan\. Plans are not open in the United States yet\./);
+    expect(a).toMatch(/families in Canada and the United States can choose a plan\./);
+    expect(a).toMatch(/not matched to US state standards/);
     expect(a).toMatch(/If your report offers a workbook waitlist/);
     expect(a).toMatch(/province-specific curriculum alignment/);
-    expect(answer(/Where do you deliver/)).toMatch(/deliver workbooks across Canada/);
+    expect(answer(/Where do you deliver/)).toMatch(/deliver workbooks across Canada and the United States/);
   });
 
   it("separates the online assessment from daily practice on paper", () => {
@@ -144,7 +146,8 @@ describe("the plain-text summaries for AI assistants", () => {
     expect(text).toMatch(/\/start\)/);
     expect(text).toMatch(/Assess: your child takes the free math assessment online, on a laptop or tablet\./);
     expect(text).not.toMatch(/assessment on paper|card at signup/);
-    expect(text).toMatch(/After the report, families in Canada can choose a plan\. Plans are not open in the United States yet\./);
+    expect(text).toMatch(/After the report, families in Canada and the United States can choose a plan\./);
+    expect(text).not.toMatch(/not open in the United States/);
     expect(text).toMatch(/If your report offers a workbook waitlist, you can join without a card/);
   });
 
@@ -153,7 +156,7 @@ describe("the plain-text summaries for AI assistants", () => {
     expect(text).not.toMatch(/at signup/);
     expect(text).toMatch(/after the report/i);
     expect(text).toMatch(/Families across Canada and the United States can take the free online math assessment\./);
-    expect(text).toMatch(/After the report, families in Canada can choose the plan and add a card\. Plans are not open in the United States yet\./);
+    expect(text).toMatch(/After the report, families in Canada and the United States can choose the plan and add a card\./);
     expect(text).toMatch(/If your report offers a workbook waitlist, you can join without a card/);
   });
 });
@@ -178,7 +181,7 @@ describe("a space follows every full stop and colon in public copy", () => {
 describe("page metadata", () => {
   it("the site description names the free online math assessment and keeps the price", () => {
     expect(SITE_DESCRIPTION).toMatch(/Free online math assessment\./);
-    expect(SITE_DESCRIPTION).toMatch(/CAD 79\.99\/month/);
+    expect(SITE_DESCRIPTION).toMatch(/CAD 79\.99 or USD 55\.99\/month/);
   });
 
   it("names assessment access and the curriculum the plan follows", () => {
@@ -188,7 +191,7 @@ describe("page metadata", () => {
     expect(service).toBeDefined();
     if (!service || !("offers" in service) || !service.offers?.length) throw new Error("Missing program offer");
     expect(service.offers[0].description).toMatch(/BC curriculum/i);
-    expect(service.offers[0]).not.toHaveProperty("eligibleRegion");
+    expect(service.offers.map((offer) => [offer.eligibleRegion.name, offer.priceCurrency, offer.price])).toEqual([["Canada", "CAD", 79.99], ["United States", "USD", 55.99]]);
   });
 });
 
@@ -216,7 +219,7 @@ it("separates assessment availability from plan eligibility", () => {
   expect(page.indexOf('href="/sample-report"')).toBeGreaterThan(0);
   expect(page.indexOf('href="/sample-report"')).toBeLessThan(page.indexOf('href="/start"'));
   expect(text).toMatch(/Leah.*22 of 24.*9 \+ 5.*10 \+ 4.*9 \+ 6.*teacher/);
-  expect(text).toMatch(/Families in Canada can also choose a paid plan.*waitlist/);
+  expect(text).toMatch(/You can also choose a paid plan.*across Canada and the United States.*waitlist/);
 });
 
 it.each([undefined, "off", "test-only", "on"])("explains the public assessment flow for %s", async mode => {

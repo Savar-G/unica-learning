@@ -34,8 +34,11 @@ function provider(overrides: Record<string, unknown> = {}, refund = 0, disputed 
 it("reads captured CAD after refunds with no payment writes", async () => {
   expect(await assessmentReceipts(provider({}, 1200), due)).toEqual([{ invoice: "in_1", paid_at: "2026-12-17T18:00:00.000Z", net_cents: 6799 }]);
 });
-it.each([{ status: "open" }, { currency: "usd" }, { amount_paid: 0 }, { status_transitions: { paid_at: paidAt + 86401 } }])("excludes ineligible invoices %o", async invoice => {
+it.each([{ status: "open" }, { currency: "eur" }, { amount_paid: 0 }, { status_transitions: { paid_at: paidAt + 86401 } }])("excludes ineligible invoices %o", async invoice => {
   expect(await assessmentReceipts(provider(invoice), due)).toEqual([]);
+});
+it("counts a US dollar invoice in Canadian dollars", async () => {
+  expect(await assessmentReceipts(provider({ currency: "usd", amount_paid: 5599 }, 0, false, 5599), due, { usdToCad: 1.4 })).toEqual([{ invoice: "in_1", paid_at: "2026-12-17T18:00:00.000Z", net_cents: 7839 }]);
 });
 it.each([{ customer: "cus_other" }, { parent: { subscription_details: { subscription: "sub_other" } } }, { livemode: false }])("fails closed for %o", async invoice => {
   await expect(assessmentReceipts(provider(invoice), due)).rejects.toThrow();

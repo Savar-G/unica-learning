@@ -5,12 +5,13 @@ import type { Database } from "./database";
 import { stripeWithin } from "./stripe";
 import { invoiceCollection, referralPages } from "./referral-stripe";
 import { CARD_READ } from "./stripe-subscriptions";
+import { spendConfig } from "./maya-spend";
 
 type Due = Database["public"]["Functions"]["assessment_revenue_due"]["Returns"][number];
 const id = (value: string | { id: string } | null | undefined) => typeof value === "string" ? value : value?.id;
 const requireLive = (live: boolean) => { if (!live) throw new Error("Test payment excluded"); };
 
-export async function assessmentReceipts(client: Stripe, due: Due) {
+export async function assessmentReceipts(client: Stripe, due: Due, { usdToCad }: { usdToCad: number } = spendConfig()) {
   const invoices = await referralPages(after => client.invoices.list({
     customer: due.customer, subscription: due.subscription, status: "paid", limit: 100,
     ...(after ? { starting_after: after } : {}),
@@ -27,11 +28,12 @@ export async function assessmentReceipts(client: Stripe, due: Due) {
       throw new Error("Payment does not match the report checkout");
     }
     const paid = paidAt(invoice);
-    if (invoice.currency !== "cad" || !paid || paid * 1000 > observed) continue;
+    const toCad = invoice.currency === "cad" ? 1 : invoice.currency === "usd" ? usdToCad : null;
+    if (toCad === null || !paid || paid * 1000 > observed) continue;
     if (foundFirstNetPayment && paid * 1000 < oldestReportingDate) continue;
     const { netCents, actualPayment } = await invoiceCollection(client, invoice, due.customer, requireLive);
     if (netCents > 0) foundFirstNetPayment = true;
-    if (actualPayment) receipts.push({ invoice: invoice.id, paid_at: new Date(paid * 1000).toISOString(), net_cents: netCents });
+    if (actualPayment) receipts.push({ invoice: invoice.id, paid_at: new Date(paid * 1000).toISOString(), net_cents: Math.round(netCents * toCad) });
   }
   return receipts;
 }

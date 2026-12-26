@@ -4,7 +4,7 @@ import type { Database, Json } from "@/lib/database";
 import { formatInZone } from "@/lib/family-time";
 import { loadFamilyZone } from "@/lib/family-time-server";
 import { hasFreeMonth, type FamilyPlanOffer } from "@/lib/family-plan-words";
-import { PLANS } from "@/lib/site";
+import { PLANS, isPlanCurrency } from "@/lib/site";
 import { adminClient } from "@/lib/supabase-auth";
 
 const AGREED_CENTS = Math.round(PLANS.one.price * 100);
@@ -14,13 +14,13 @@ type OfferAnswer = { data: Json | null; error: { message: string } | null };
 async function offerOf(db: SupabaseClient<Database>, parent: string, { data, error }: OfferAnswer): Promise<FamilyPlanOffer | null> {
   if (error) throw new Error(`Family plan offer: ${error.message}`);
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
-  const { monthly_cents: cents, window, ends_at: endsAt } = data;
-  if (typeof cents !== "number" || !Number.isInteger(cents) || cents <= 0) return null;
-  const monthly = cents / 100;
-  if (window === "new" || window === "own" || window === "none" || window === "ended") return { monthly, window };
+  const { monthly_cents: cents, window, ends_at: endsAt, currency = "CAD" } = data;
+  if (typeof cents !== "number" || !Number.isInteger(cents) || cents <= 0 || !isPlanCurrency(currency)) return null;
+  const terms = { monthly: cents / 100, ...(currency !== "CAD" && { currency }) };
+  if (window === "new" || window === "own" || window === "none" || window === "ended") return { ...terms, window };
   if (window !== "open" || typeof endsAt !== "string" || !Number.isFinite(Date.parse(endsAt))) return null;
   const zone = await loadFamilyZone(db, parent);
-  return { monthly, window, endsAt, endsOn: formatInZone(endsAt, zone, { year: "numeric", month: "long", day: "numeric" }) };
+  return { ...terms, window, endsAt, endsOn: formatInZone(endsAt, zone, { year: "numeric", month: "long", day: "numeric" }) };
 }
 
 export const readFamilyPlanOffer = async (db: SupabaseClient<Database>, parent: string, child: string) =>

@@ -7,6 +7,7 @@ import { supabaseCardRows } from "@/lib/card-reconcile-server";
 import type { Database } from "@/lib/database";
 import { stripePlanProvider, supabasePlanStore } from "@/lib/plan-state-server";
 import { CARD_UPDATE_SOURCE, stripe } from "@/lib/stripe";
+import { isPlanCurrency } from "@/lib/site";
 import { stripeCards } from "@/lib/stripe-subscriptions";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -56,12 +57,12 @@ export function stripeBillingProvider(
       }
       throw new Error("Too many invoices");
     },
-    async createCardUpdate({ ref, customer, parentId, childId, returnUrl, cancelUrl }) {
+    async createCardUpdate({ ref, currency, customer, parentId, childId, returnUrl, cancelUrl }) {
       const issuedAt = await updateIssuedAt?.(parentId, ref);
       const metadata = { ref, source: CARD_UPDATE_SOURCE, parent_id: parentId, child_id: childId, ...(issuedAt && { card_update_issued_at: issuedAt }) };
       const session = await s().checkout.sessions.create({
         mode: "setup",
-        currency: "cad",
+        currency: currency.toLowerCase(),
         // External (Stripe Checkout API): setup-mode Checkout refuses payment_method_types here and requires allowed_payment_method_types: ['card'].
         allowed_payment_method_types: ["card"],
         customer,
@@ -115,9 +116,11 @@ export function supabaseBillingStore(db: SupabaseClient<Database>): BillingStore
       });
     },
     async card(parentId, cardId) {
-      const { data, error } = await db.from("card_setups").select("id, child_id, stripe_customer_id, card_saved_at").eq("id", cardId).eq("parent_id", parentId).maybeSingle();
+      const { data, error } = await db.from("card_setups").select("id, child_id, currency, stripe_customer_id, card_saved_at").eq("id", cardId).eq("parent_id", parentId).maybeSingle();
       if (error) throw new Error(`card read: ${error.message}`);
-      return data && { cardId: data.id, childId: data.child_id, customer: data.stripe_customer_id, cardSaved: !!data.card_saved_at };
+      if (!data) return null;
+      if (!isPlanCurrency(data.currency)) throw new Error("card read: unknown currency");
+      return { cardId: data.id, childId: data.child_id, currency: data.currency, customer: data.stripe_customer_id, cardSaved: !!data.card_saved_at };
     },
   };
 }

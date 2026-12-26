@@ -12,6 +12,7 @@ import type { WorkbookEmailKind, WorkbookEmailStatus } from "@/lib/workbook-emai
 import type { DeliveryType } from "@/lib/resend-webhook";
 import { DELIVERY_STATUS, logDeliveryState, reportAlertState, reportEmailState, type DeliveryState } from "@/lib/delivery-state";
 import { PLAN_REMINDER_ADMIN } from "@/lib/plan-reminder";
+import { spendConfig } from "@/lib/maya-spend";
 import { signupSourceLabel } from "@/lib/visit-source";
 
 export interface RawParent { id: string; created_at: string; name: string; email: string; postal: string | null; source: Record<string, string> | null }
@@ -97,6 +98,14 @@ export const STAGE_ACTION: Record<Stage, string> = {
 const RANK: Record<Stage, number> = { account: 0, started: 1, finished: 2, waitlist: 2, card_started: 3, card_saved: 4, trial: 5, paying: 6, cancelled: 6 };
 const PAYING = new Set(["active", "past_due"]);
 const NEVER_STARTED = new Set(["incomplete", "incomplete_expired"]);
+const currencyOf = (s: RawSubscription) => (s.currency ?? "cad").toUpperCase();
+const inCad = (s: RawSubscription, usdToCad: number) => monthlyAmount(s) * (currencyOf(s) === "USD" ? usdToCad : 1);
+function monthlyText(subs: readonly RawSubscription[]): string {
+  const totals = new Map<string, number>();
+  for (const s of subs) totals.set(currencyOf(s), (totals.get(currencyOf(s)) ?? 0) + monthlyAmount(s));
+  return [...totals].map(([currency, amount]) => `${currency} ${amount.toFixed(2)}`).join(" and ");
+}
+
 export function monthlyAmount(s: RawSubscription): number {
   if (s.amount === null || !s.interval) return 0;
   const months = { day: 12 / 365, week: 12 / 52, month: 1, year: 12 }[s.interval] * Math.max(1, s.intervalCount);
@@ -234,7 +243,7 @@ export interface Family {
   expired: boolean;
   card: { plan: string; price: number; savedAt: string | null; updatedAt: string; customerId: string | null } | null;
   cards: { childId: string; savedAt: string | null; createdAt: string; customerId: string | null; foundInStripe: boolean }[];
-  subscription: { status: string; since: string; endedAt: string | null; monthly: number } | null;
+  subscription: { status: string; since: string; endedAt: string | null; monthlyCad: number; monthlyText: string } | null;
   subscriptions: RawSubscription[];
   emails: EmailEvent[];
   lastEmail: EmailEvent | null;
@@ -303,7 +312,7 @@ function byParent<T extends { parent_id: string | null }>(rows: readonly T[]): (
   return (parentId) => groups.get(parentId) ?? [];
 }
 
-export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
+export function buildFamilies(rows: DashboardRows, now = new Date(), { usdToCad } = spendConfig()): Family[] {
   const cutoff = signupPauseCutoff();
   const testIds = new Set(rows.testIds);
   const childName = new Map(rows.children.map((c) => [c.id, c.first_name]));
@@ -386,6 +395,7 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
     for (const [s, when] of Object.entries(at)) if (when) reached[s as Stage] = when;
     const stage = (Object.keys(reached) as Stage[]).reduce<Stage>((best, s) => (RANK[s] > RANK[best] || (RANK[s] === RANK[best] && (s === "waitlist" || s === "cancelled")) ? s : best), "account");
     const card = cards[0] ?? null;
+    const charged = paying.length > 0 ? paying : trialing;
     const unsubscribed = emails.some((e) => e.kind === "unsubscribe");
     const nextReminders = signupPauseAt(cutoff, p.created_at) !== "open" || unsubscribed || !canGetEmail(p.email) ? [] : children.flatMap((c) => {
       if (tests.some((t) => t.child_id === c.id)) return [];
@@ -404,7 +414,7 @@ export function buildFamilies(rows: DashboardRows, now = new Date()): Family[] {
       expired: tests.length > 0 && tests.every((t) => t.status === "expired"),
       card: card ? { plan: card.plan === "one" ? "Math" : "Math and reading", price: card.price, savedAt: card.card_saved_at, updatedAt: card.updated_at, customerId: card.stripe_customer_id } : null,
       cards: [...cards].reverse().map((c) => ({ childId: c.child_id, savedAt: c.card_saved_at, createdAt: c.created_at, customerId: c.stripe_customer_id, foundInStripe: !!c.saved_in_stripe_only })),
-      subscription: shown ? { status: shown.status, since: shown.created, endedAt: shown.endedAt, monthly: (paying.length > 0 ? paying : trialing).reduce((n, s) => n + monthlyAmount(s), 0) } : null,
+      subscription: shown ? { status: shown.status, since: shown.created, endedAt: shown.endedAt, monthlyCad: charged.reduce((n, s) => n + inCad(s, usdToCad), 0), monthlyText: monthlyText(charged) } : null,
       subscriptions: subs,
       emails,
       lastEmail: emails.find((e) => !isTeamEmail(e.kind) && !isUnsubscribe(e.kind)) ?? null,
@@ -434,7 +444,7 @@ export function activities(families: Family[]): Activity[] {
     add(f.reached.card_started, "card_start", "opened the payment page");
     for (const c of f.cards) add(c.savedAt, "card_saved", `saved a card for ${f.children.find((k) => k.id === c.childId)?.name ?? "a child"}`);
     for (const s of f.subscriptions) {
-      add(s.created, "paying", `subscription started in Stripe (CAD ${monthlyAmount(s).toFixed(2)}/month)`);
+      add(s.created, "paying", `subscription started in Stripe (${monthlyText([s])}/month)`);
       if (s.endedAt) add(s.endedAt, "cancelled", "subscription ended in Stripe");
     }
     add(f.reached.waitlist, "waitlist", "joined the waitlist");
@@ -547,7 +557,7 @@ export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, 
     key, label, hint, value, prev: all ? null : prev, spark: sparkDays.map(onDay),
   });
   const payingFamilies = counted.filter((f) => f.stage === "paying");
-  const mrr = Math.round(payingFamilies.reduce((n, f) => n + (f.subscription?.monthly ?? 0), 0) * 100) / 100;
+  const mrr = Math.round(payingFamilies.reduce((n, f) => n + (f.subscription?.monthlyCad ?? 0), 0) * 100) / 100;
 
   const kpis: Kpi[] = [
     kpi("accounts", "New accounts", accounts, "Parents who finished making an account (email confirmed)"),
@@ -562,7 +572,7 @@ export function buildDashboard(rows: DashboardRows, range: RangeKey, now: Date, 
     kpi("subscribed", "Subscriptions started", tally(pickSubscriptions), "Stripe subscriptions you started on a saved card"),
     { key: "trial", label: "In free trial", hint: "Families in their free first month, before the first charge on day 30", value: counted.filter((f) => f.stage === "trial").length, prev: null, spark: [] },
     { key: "paying", label: "Paying now", hint: "Families with a Stripe subscription that is active or past due, right now (not in the free trial)", value: payingFamilies.length, prev: null, spark: [] },
-    { key: "mrr", label: "Monthly revenue", format: "cad", hint: "The monthly price of every paying subscription", value: mrr, prev: null, spark: [] },
+    { key: "mrr", label: "Monthly revenue", format: "cad", hint: "The monthly price of every paying subscription. US dollar prices are converted to Canadian dollars.", value: mrr, prev: null, spark: [] },
     kpi("emails", "Emails to parents", emailed, "Every email sent to a parent"),
   ];
 
@@ -623,7 +633,7 @@ export const dayLabel = (day: string) => formatCalendarDate(day, { month: "short
 export function paymentText(f: Family): string {
   const s = f.subscription;
   if (s?.endedAt && f.stage === "cancelled") return `Stripe subscription ended ${at(s.endedAt)} (started ${at(s.since)}).`;
-  if (s) return `Stripe subscription ${s.status.replace("_", " ")} since ${at(s.since)}: CAD ${s.monthly.toFixed(2)} a month.`;
+  if (s) return `Stripe subscription ${s.status.replace("_", " ")} since ${at(s.since)}: ${s.monthlyText} a month.`;
   const saved = f.cards.filter((c) => c.savedAt).length;
   if (saved > 0) return `${saved} card${saved === 1 ? "" : "s"} saved, no subscription yet.`;
   if (f.card) return "Opened the payment page, no card saved.";

@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 const deliveredAt = new Date("2026-11-05T18:00:00Z");
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(deliveredAt); });
 afterEach(() => vi.useRealTimers());
-const setup = { cardSetup: "card-1", customer: "cus_family", price: 79.99 };
+const setup = { cardSetup: "card-1", customer: "cus_family", currency: "CAD" as const, price: 79.99 };
 const locks = () => memoryBilling({ children: [{ parentId: "p", childId: "c", firstName: "Leah", card: { id: "card-1", customer: "cus_family", saved: true } }], freeMonth: true }).store;
 
 function provider(alreadyStarted = false, pages: unknown[] = [{ data: alreadyStarted ? [{ id: "sub_existing", status: "trialing" }] : [], has_more: false }], customer: unknown = { id: "cus_family", invoice_settings: { default_payment_method: null } }) {

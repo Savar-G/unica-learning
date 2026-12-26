@@ -42,7 +42,7 @@ export default function WorkbookPlacement() {
         <p>For an older student, try the <Link href="/math-assessment/us#homeschool">fifth grade fraction example</Link> or the <Link href="/resources/high-school-math-assessment">high school algebra example</Link>.</p>
       </Section>
       <Section title="How does Unica Learning choose the first workbook?">
-        <p>The first book starts with the level and gaps found in the assessment. Later books use your child’s work on earlier pages. The paid program follows the British Columbia curriculum and ships within Canada. See <Link href="/pricing">pricing and availability</Link>.</p>
+        <p>The first book starts with the level and gaps found in the assessment. Later books use your child’s work on earlier pages. The paid program follows the British Columbia curriculum and ships within Canada and the United States. See <Link href="/pricing">pricing and availability</Link>.</p>
         <p>Families in Canada and the United States can keep the <Link href="/math-assessment">free assessment report</Link> without buying a book. Bring the teacher summary to school and ask which skill to practise first.</p>
       </Section>
     </>

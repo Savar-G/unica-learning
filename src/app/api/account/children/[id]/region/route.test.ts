@@ -109,10 +109,10 @@ describe("setting a child's region", () => {
     expect(await (await send(MINE, { country: "CA", subdivision: "ON" })).json()).toEqual({ ok: false, error: "store_failed" });
   });
 
-  it("stores a US state; a US child still has no purchase step", async () => {
+  it("stores a US state; a US child can buy the plan in US dollars", async () => {
     expect((await send(MINE, { country: "US", subdivision: "TX" })).status).toBe(200);
     expect(child(MINE)).toMatchObject({ country: "US", subdivision: "TX" });
-    expect(v2Purchase({ status: "placed", reportOnly: false, country: "US", province: "other" })).toEqual({ kind: "none", reason: "no-price" });
+    expect(v2Purchase({ status: "placed", reportOnly: false, country: "US", province: "other" })).toEqual({ kind: "purchase", currency: "USD", monthly: 55.99 });
   });
 
   it("answers not found for another family's child, and changes nothing", async () => {

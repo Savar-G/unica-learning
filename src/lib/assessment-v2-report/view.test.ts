@@ -21,7 +21,7 @@ const { buildV2ReportFromStore, buildV2TokenReport, loadV2ReportView, regionLabe
 const { supabaseV2ChildReader } = await import("./child-reader");
 const { generateAttemptToken, hashAttemptToken } = await import("@/lib/assessment-v2-attempt/token");
 const { CA_SUBDIVISIONS, US_SUBDIVISIONS } = await import("@/lib/assessment-v2-attempt/regions");
-const { attemptPurchase, opensCardPage, PLAN_PRICES, purchaseCurrency, v2Purchase } = await import("./purchase");
+const { attemptPurchase, opensCardPage, purchaseCurrency, v2Purchase } = await import("./purchase");
 const { memoryBankStore } = await import("@/lib/workbook-v2-bank/memory-store");
 const { createClient } = await import("@supabase/supabase-js");
 const { frozenBank, importAndFreeze, levelDraft, levelIdOf } = await import("@/lib/assessment-v2-attempt/attempt.fixtures");
@@ -499,41 +499,33 @@ function engineRun(grade: number, child: (question: ServedQuestion, index: numbe
 const CAD_STEP = { kind: "purchase", currency: "CAD", monthly: 79.99 } as const;
 const REGION_GRID = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
   country, province,
-  country === "US" ? { kind: "none", reason: "no-price" } as const
+  country === "US" ? { kind: "purchase", currency: "USD", monthly: 55.99 } as const
     : country === "CA" || (province !== null && province !== "other") ? CAD_STEP : { kind: "none", reason: "no-region" } as const,
 ] as const));
 
 describe("v2Purchase", () => {
-  const CAD_ONLY = PLAN_PRICES;
-  const WITH_USD = { CAD: 79.99, USD: 59 };
   const regions = [
     ["British Columbia", { country: "CA", province: "BC" }],
     ["another province", { country: "CA", province: "other" }],
     ["a US state", { country: "US", province: "other" }],
   ] as const;
 
-  it("has no USD price: US price and shipping wait for a founder (R4)", () => {
-    expect(PLAN_PRICES.USD).toBeNull();
-    expect(PLAN_PRICES.CAD).toBe(79.99);
-  });
-
   it.each(regions.flatMap(([place, region]) => (["placed", "early-sign"] as const).map((status) => [place, status, region] as const)))("opens the step in %s for a %s child", (_place, status, region) => {
     const currency = region.country === "US" ? "USD" : "CAD";
-    expect(v2Purchase({ status, reportOnly: false, ...region }, WITH_USD)).toEqual({ kind: "purchase", currency, monthly: WITH_USD[currency] });
-    expect(v2Purchase({ status, reportOnly: false, ...region }, CAD_ONLY)).toEqual(currency === "USD" ? { kind: "none", reason: "no-price" } : { kind: "purchase", currency, monthly: 79.99 });
+    expect(v2Purchase({ status, reportOnly: false, ...region })).toEqual({ kind: "purchase", currency, monthly: currency === "USD" ? 55.99 : 79.99 });
   });
 
-  it("opens the card page for a CAD purchase only", () => {
+  it("opens the card page for a purchase in either country", () => {
     expect(opensCardPage({ kind: "purchase", currency: "CAD", monthly: 79.99 })).toBe(true);
-    expect(opensCardPage({ kind: "purchase", currency: "USD", monthly: 59 })).toBe(false);
+    expect(opensCardPage({ kind: "purchase", currency: "USD", monthly: 55.99 })).toBe(true);
     expect(opensCardPage({ kind: "none", reason: "clear" })).toBe(false);
   });
 
   it("never opens checkout for a Clear child", () => {
     fc.assert(fc.property(
-      fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(), fc.option(fc.double({ min: 1, max: 500, noNaN: true }), { nil: null }),
-      (country, province, reportOnly, usd) => {
-        expect(v2Purchase({ status: "clear", reportOnly, country, province }, { CAD: 79.99, USD: usd })).toEqual({ kind: "none", reason: "clear" });
+      fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(),
+      (country, province, reportOnly) => {
+        expect(v2Purchase({ status: "clear", reportOnly, country, province })).toEqual({ kind: "none", reason: "clear" });
       },
     ));
   });
@@ -594,7 +586,7 @@ describe("v2Purchase", () => {
     [{ country: null, province: "other" }, null], [{ country: null, province: null }, null], [{ country: "MX", province: "other" }, null],
   ] as const)("names the currency of %j: %s", (child, currency) => {
     expect(purchaseCurrency(child)).toBe(currency);
-    if (!currency) expect(v2Purchase({ status: "placed", reportOnly: false, ...child }, WITH_USD)).toEqual({ kind: "none", reason: "no-region" });
+    if (!currency) expect(v2Purchase({ status: "placed", reportOnly: false, ...child })).toEqual({ kind: "none", reason: "no-region" });
   });
 
   it.each(REGION_GRID)("decides the step of a child in country %s, province %s: %j", (country, province, purchase) => {
@@ -1007,8 +999,8 @@ describe("buildV2ReportFromStore", () => {
     ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
     ["Quebec", { country: "CA", subdivision: "QC", province: "other" }, "placed", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
     ["Quebec", { country: "CA", subdivision: "QC", province: "other" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
-    ["California", { country: "US", subdivision: "CA", province: "other" }, "placed", { kind: "none", reason: "no-price" }],
-    ["California", { country: "US", subdivision: "CA", province: "other" }, "early-sign", { kind: "none", reason: "no-price" }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "placed", { kind: "purchase", currency: "USD", monthly: 55.99 }],
+    ["California", { country: "US", subdivision: "CA", province: "other" }, "early-sign", { kind: "purchase", currency: "USD", monthly: 55.99 }],
     ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "clear", { kind: "none", reason: "clear" }],
     ["California", { country: "US", subdivision: "CA", province: "other" }, "clear", { kind: "none", reason: "clear" }],
   ] as const)("gives a child in %s (%s) the purchase step %j", async (_place, child, outcome, purchase) => {

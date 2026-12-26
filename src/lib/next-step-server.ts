@@ -12,9 +12,9 @@ import type { SendTag } from "@/lib/email-send-kinds";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { waitlistEmail } from "@/lib/founder-emails";
 import type { CardCheckResult, CardResult, NextStepError, ReportSrc, WaitlistResult } from "@/lib/next-step";
-import { REPORT_PLANS, reportPath, type PlanOption } from "@/lib/report-view";
+import { reportPath, reportPlans, type PlanOption } from "@/lib/report-view";
 import { CURRICULA, curriculumOf } from "@/lib/signup";
-import { priceWithOffer, type PlanId } from "@/lib/site";
+import { priceWithOffer, type PlanCurrency, type PlanId } from "@/lib/site";
 import { reportCardCustomer, reportCardCheckout, stripe, type ReportCardSetup } from "@/lib/stripe";
 import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
@@ -51,7 +51,7 @@ interface ReportRow {
   assessment_id: string | null;
   cta: string | null;
   assessment: { province: Province; grade: number } | null;
-  child: { first_name: string } | null;
+  child: { first_name: string; country?: string | null } | null;
   v2?: boolean;
   cardOffered?: boolean;
   planOpen?: boolean;
@@ -67,7 +67,7 @@ interface ParentRow {
 async function load(admin: SupabaseClient<Database>, parentId: string, reportId: string, cta: "card" | "waitlist"): Promise<{ report: ReportRow; parent: ParentRow } | Fail> {
   const [{ data: report, error }, { data: parent, error: parentError }] = await Promise.all([
     admin.from("reports")
-      .select("id, child_id, assessment_id, cta:model->>callToAction, assessment:assessments(province, grade), child:children(first_name)")
+      .select("id, child_id, assessment_id, cta:model->>callToAction, assessment:assessments(province, grade), child:children(first_name, country)")
       .eq("id", reportId).eq("parent_id", parentId).maybeSingle(),
     admin.from("parents").select("name, email, postal").eq("id", parentId).maybeSingle(),
   ]);
@@ -105,8 +105,8 @@ async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, at
   return {
     id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true,
     cta: offer.purchase.kind === "waitlist" ? "waitlist" : "card", cardOffered: offer.card,
-    planOpen: purchaseCurrency(child) === "CAD",
-    assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child" },
+    planOpen: purchaseCurrency(child) !== null,
+    assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child", country: child.country },
   };
 }
 
@@ -164,7 +164,8 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     if (decision.status === "not_found") return fail("not_found", 404);
     if (!report.cardOffered) return fail("invalid", 409);
   }
-  const option = REPORT_PLANS.find((p) => p.plan === plan);
+  const currency: PlanCurrency = report.child?.country === "US" ? "USD" : "CAD";
+  const option = reportPlans(currency).find((p) => p.plan === plan);
   if (!option || (report.v2 && plan !== "one")) return fail("invalid", 400);
   const enrolled = await refuseEnrolled(admin, parentId, report, readEnrolment, "card");
   if (enrolled) return enrolled;
@@ -179,7 +180,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   };
 
   const s = stripe();
-  const chosen = await chooseCardPlan({ parentId, childId: report.child_id }, { reportId: report.v2 ? null : report.id, plan, price: option.price }, savedCards(admin, s));
+  const chosen = await chooseCardPlan({ parentId, childId: report.child_id }, { reportId: report.v2 ? null : report.id, plan, price: option.price, currency }, savedCards(admin, s));
   if (chosen.state === "saved") {
     if (report.v2) {
       const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
@@ -200,9 +201,9 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   }
   const { row } = chosen;
   const offer = await tellFamilyPlanOffer(admin, parentId, report.child_id).catch(() => null);
-  if (!offer) {
+  if (!offer || (offer.currency ?? "CAD") !== currency) {
     planFailed();
-    console.error("[next-step] plan offer unread", row.id);
+    console.error(offer ? "[next-step] plan offer in another currency" : "[next-step] plan offer unread", row.id);
     return fail("store_failed", 502);
   }
   const key = await eventKey;
@@ -215,6 +216,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     plan,
     subject: option.subject,
     price: option.price,
+    currency,
     grade: report.assessment!.grade,
     curriculum: report.assessment!.province,
     parentId,
@@ -371,7 +373,7 @@ function cardAlert(setup: ReportCardSetup, report: ReportRow, option: PlanOption
     text: [
       `Plan chosen from the report, but ${reason}: email them a link to add a card.`,
       `Parent: ${setup.name} <${setup.email}>`,
-      `Plan: ${option.subject}, ${priceWithOffer(option.price)}`,
+      `Plan: ${option.subject}, ${priceWithOffer(option.price, setup.currency)}`,
       `Child: ${report.child!.first_name}, school ${gradeName(setup.grade)}`,
       ...(setup.postal ? [`Postal code: ${setup.postal}`] : []),
       `Opened from: ${src === "email" ? "the report email" : "the account"}`,

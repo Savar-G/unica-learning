@@ -32,6 +32,7 @@ import { WORKBOOK_FILES_BUCKET, type Workbook, type WorkbookSummary } from "@/li
 import type { RunActivity } from "@/lib/workbook-run-progress";
 import { workbookStore } from "@/lib/workbook-store";
 import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
+import type { PlanCurrency } from "@/lib/site";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { WorkbookEmailRecord, WorkbookEmailStatus } from "@/lib/workbook-email";
 import { READABLE_DRAFT_VERSIONS, type DraftRendering, type RenderProblem, type StoredWorkbook } from "@/lib/stored-workbook";
@@ -377,6 +378,7 @@ export interface CardSetupRow {
   report_id: string | null;
   plan: "one" | "both";
   price: number;
+  currency?: PlanCurrency;
   stripe_customer_id: string | null;
   card_saved_at: string | null;
   planMonthly?: number | null;

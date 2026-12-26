@@ -10,6 +10,7 @@ import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 export function BookingResult({ card, confirmationRef, path = "signup", offer = null, awaitingWorkbook = false }: { awaitingWorkbook?: boolean; offer?: FamilyPlanOffer | null; card: CardResult; confirmationRef: string | null; path?: "report" | "signup" }) {
   const fromReport = path === "report" && card !== null;
   const reported = useRef(false);
+  const currency = offer?.currency;
   useEffect(() => {
     if (card === "saved" && !reported.current) {
       reported.current = true;
@@ -21,9 +22,9 @@ export function BookingResult({ card, confirmationRef, path = "signup", offer = 
           sessionStorage.setItem("pw-card-saved-events", JSON.stringify([...seen.slice(-19), confirmationRef]));
         } catch {}
       }
-      track("card_saved", fromReport ? { src: "report" } : {});
+      track("card_saved", fromReport ? { src: "report" } : {}, { currency });
     }
-  }, [card, confirmationRef, fromReport]);
+  }, [card, confirmationRef, currency, fromReport]);
   const copy = resultCopy({ card, fromReport, awaitingWorkbook, offer });
 
   return <>

@@ -19,7 +19,7 @@ function fixture() {
     global: { fetch: async (input, init) => {
       const url = new URL(String(input)); requests.push(url);
       const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
-      if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1", card_saved_at: saved ? "2026-11-01T00:00:00Z" : null }]);
+      if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1", currency: "CAD", card_saved_at: saved ? "2026-11-01T00:00:00Z" : null }]);
       if (url.pathname.endsWith("/parents")) return json([{ name: "Priya", email: "real-parent@example.com" }]);
       if (url.pathname.endsWith("/children")) return json([{ first_name: "Asha" }]);
       if (url.pathname.endsWith("_family_plan_offer") || url.pathname.endsWith("/family_plan_offer_v2")) return offer ? json(offer) : json({ message: "Not recorded" }, 403);
@@ -158,7 +158,7 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
         const url = new URL(String(input)); requests.push(url);
         const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
         const body = init?.body ? JSON.parse(String(init.body)) : {};
-        if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1" }]);
+        if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1", currency: "CAD" }]);
         if (url.pathname.endsWith("/parents")) return json([{ name: "Priya", email: "real-parent@example.com", postal: family ? family.postal : "V3S 1A1", time_zone: null }]);
         if (url.pathname.endsWith("/children") && url.searchParams.get("select")?.includes("created_at")) {
           if (url.searchParams.get("parent_id") !== "eq.parent-1" || url.searchParams.get("order") !== "created_at.asc,id.asc") throw Error(`Unexpected family read: ${url.search}`);

@@ -122,7 +122,7 @@ function family({ stripe = stripeFake(), children = [child], freeMonth = false }
     return delivered;
   };
   const sweep = () => sweepCards(seams, { now: () => Date.now(), startBy: Date.now() + 25_000 });
-  const start = (purpose: "initial" | "restart" = "initial") => startPlan(stripe.client, { purpose, cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, b.store);
+  const start = (purpose: "initial" | "restart" = "initial") => startPlan(stripe.client, { purpose, cardSetup: "card-1", customer: "cus_1", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, b.store);
   return { b, stripe, seams, updates, announced, alerts, deliver, sweep, start };
 }
 const dropEvents = (f: ReturnType<typeof family>) => f.stripe.events.splice(0);
@@ -430,7 +430,7 @@ describe("two presses, and a record that stays", () => {
     const atAdmission = new Promise<void>((r) => { reached = r; });
     const released = new Promise<void>((r) => { go = r; });
     const rows = { ...f.b.store, claimPlanStart: async (...args: Parameters<typeof f.b.store.claimPlanStart>) => { reached(); await released; return f.b.store.claimPlanStart(...args); } };
-    const answer = startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, rows);
+    const answer = startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, rows);
     return { answer, atAdmission, go };
   };
 
@@ -520,7 +520,7 @@ describe("a request settles only the start it claimed", () => {
       if (first) { first = false; reached(); await released; }
       return found;
     } };
-    return { answer: startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true, ...terms }, undefined, rows), read, go };
+    return { answer: startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", currency: "CAD", price: 79.99, deliveryConfirmed: true, ...terms }, undefined, rows), read, go };
   };
   const keys = (f: ReturnType<typeof family>) => new Set(f.stripe.creates().map((c) => (c as { key: string }).key)).size;
   const made = (f: ReturnType<typeof family>) => Object.keys(f.stripe.state.plans);
@@ -580,7 +580,7 @@ describe("a request settles only the start it claimed", () => {
     let reached!: () => void, go!: () => void;
     const claimed = new Promise<void>((r) => { reached = r; }), released = new Promise<void>((r) => { go = r; });
     const rows = { ...f.b.store, sendPlanStart: async (...args: Parameters<typeof f.b.store.sendPlanStart>) => { reached(); await released; return f.b.store.sendPlanStart(...args); } };
-    const one = startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, rows);
+    const one = startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, rows);
     await claimed;
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
     later(PLAN_ANSWER_MS + 1);
@@ -603,7 +603,7 @@ describe("a request settles only the start it claimed", () => {
       if (answer === "cannot be read") vi.spyOn(f.stripe.client.subscriptions, "list").mockImplementationOnce(() => { throw new Error("Synthetic read failure"); });
       return sent;
     } };
-    const again = startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, rows);
+    const again = startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, rows);
     if (answer === "cannot be read") await expect(again).rejects.toThrow("Synthetic read failure");
     else expect(await again).toMatchObject(answer === "made a plan" ? { ok: true, subscription: "sub_made_1", generation: 1 } : { ok: false, error: "offer_changed" });
     expect(f.stripe.creates()).toHaveLength(1);
@@ -625,7 +625,7 @@ describe("a request settles only the start it claimed", () => {
 });
 
 describe("the agreement a start is made with", () => {
-  const params = { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true };
+  const params = { cardSetup: "card-1", customer: "cus_1", currency: "CAD" as const, price: 79.99, deliveryConfirmed: true };
 
   it("sends nothing without the parent's agreement, and starts once the parent agreed", async () => {
     const f = family();
@@ -657,7 +657,7 @@ describe("the agreement a start is made with", () => {
 });
 
 describe("the answer when a start is refused", () => {
-  const params = { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true };
+  const params = { cardSetup: "card-1", customer: "cus_1", currency: "CAD" as const, price: 79.99, deliveryConfirmed: true };
   const lost = async () => {
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
@@ -978,7 +978,7 @@ describe("a plan start with the row", () => {
 
   it("starts no plan without the row's store, or for a card setup that does not exist", async () => {
     const f = family({ children: [] });
-    await expect(startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true }, undefined, null)).rejects.toThrow("No card rows");
+    await expect(startPlan(f.stripe.client, { cardSetup: "card-1", customer: "cus_1", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, null)).rejects.toThrow("No card rows");
     await expect(f.start()).rejects.toThrow();
     expect(f.stripe.creates()).toEqual([]);
   });
@@ -1134,7 +1134,7 @@ describe("the memory store and the provider's rules", () => {
 
 describe("initial billing for an accepted report", () => {
   const terms = {
-    cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true,
+    cardSetup: "card-1", customer: "cus_1", currency: "CAD" as const, price: 79.99, deliveryConfirmed: true,
     acceptance: { id: "acceptance", paymentMethod: "pm_winner" },
   };
 
@@ -1232,7 +1232,7 @@ describe("initial billing for an accepted report", () => {
 it.each(["pm_excluded", null])("skips an excluded report card even when Stripe lists it first (default %s)", async (customerDefault) => {
   const f = family({ stripe: stripeFake({ customerDefault, newestMethod: "pm_excluded" }) });
   const result = await startPlan(f.stripe.client, {
-    cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true, excludedMethods: ["pm_excluded"],
+    cardSetup: "card-1", customer: "cus_1", currency: "CAD" as const, price: 79.99, deliveryConfirmed: true, excludedMethods: ["pm_excluded"],
   }, undefined, f.b.store);
   expect(result).toMatchObject({ ok: true });
   expect(f.stripe.creates()).toEqual([expect.objectContaining({ card: "pm_allowed" })]);

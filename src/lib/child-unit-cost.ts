@@ -30,6 +30,7 @@ export interface CostPlan {
   endsAt: string | null;
   endingFree: boolean;
   agreedCents: number | null;
+  currency?: string | null;
 }
 export interface CostChild { id: string; firstName: string; createdAt: string; province: string | null; country?: string | null; subdivision?: string | null; plan: CostPlan }
 export interface CostFamily {
@@ -145,7 +146,8 @@ export function buildView(input: {
   const row = (f: CostFamily, child: CostChild | null, s: CostSums | undefined): ChildMonth | null => {
     const from = fromOf.get(f.parentId);
     if (!from) return null;
-    const paid = child ? paidInMonth(child.plan, from) : 0;
+    const charged = child ? paidInMonth(child.plan, from) : 0;
+    const paid = charged !== null && child?.plan.currency === "USD" ? Math.round(charged * rate) : charged;
     const workbooks = s?.workbooksShipped ?? 0;
     const physical = workbooks * WORKBOOK_PHYSICAL_COST_CENTS;
     const aiUnits = nanoUsd(s?.aiUsd ?? 0) * rateMillionths(rate) + microsUnits(s?.mayaModelMicros ?? 0);
@@ -215,7 +217,7 @@ export function parseFamilies(raw: unknown): CostFamily[] {
         return [{
           id, firstName: str(c.first_name) ?? "Child", createdAt: str(c.created_at) ?? "", province: str(c.province), country: str(c.country), subdivision: str(c.subdivision),
           plan: { kind: str(c.plan_kind), monthlyCents: c.monthly_cents === null || c.monthly_cents === undefined ? null : num(c.monthly_cents), endsAt: str(c.ends_at), endingFree: c.ending_free === true,
-            agreedCents: c.agreed_cents === null || c.agreed_cents === undefined ? null : num(c.agreed_cents) },
+            agreedCents: c.agreed_cents === null || c.agreed_cents === undefined ? null : num(c.agreed_cents), currency: str(c.currency) },
         }];
       }),
     }];

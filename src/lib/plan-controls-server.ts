@@ -7,6 +7,7 @@ import { familyZone, localDay } from "@/lib/family-time";
 import { stripePauses } from "@/lib/plan-pause-stripe";
 import type { PauseContext, PauseOperation, PauseQuote, PauseSeams } from "@/lib/plan-pause";
 import type { ParentPlan } from "@/lib/parent-plan";
+import { isPlanCurrency, type PlanCurrency } from "@/lib/site";
 import { planPrice } from "@/lib/subscription-plan";
 import { lowerPlacement } from "@/lib/lower-placement";
 import { customerSubscriptions, CARD_READ } from "@/lib/stripe-subscriptions";
@@ -97,12 +98,12 @@ export async function finishControl(db: SupabaseClient<Database>, id: string, st
   if (error) throw new Error(`plan control finish: ${error.message}`);
 }
 
-type RestartResult = { ok: false; error: string } | { ok: true; state: "preview"; price: number; token: string; notice: RestartNotice } | { ok: true; state: "started"; price: number; access: "open" | "pending" };
+type RestartResult = { ok: false; error: string } | { ok: true; state: "preview"; price: number; currency: PlanCurrency; token: string; notice: RestartNotice } | { ok: true; state: "started"; price: number; access: "open" | "pending" };
 
 export async function restartFamilyPlan(parent: string, card: string, token?: string, press?: RestartPress): Promise<RestartResult> {
   const db = adminClient();
   if (!db) return { ok: false as const, error: "unavailable" };
-  const { data, error } = await db.from("card_setups").select("id,child_id,stripe_customer_id,card_saved_at,price,plan").eq("id", card).eq("parent_id", parent).maybeSingle();
+  const { data, error } = await db.from("card_setups").select("id,child_id,stripe_customer_id,card_saved_at,price,currency,plan").eq("id", card).eq("parent_id", parent).maybeSingle();
   if (error) throw new Error(`restart owner: ${error.message}`);
   if (!data?.stripe_customer_id || !data.card_saved_at) return { ok: false as const, error: "not_found" };
   const rows = supabaseCardRows(db);
@@ -123,7 +124,9 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
   if (!client) return { ok: false as const, error: "unavailable" };
   const context = await planControlContext(db, parent, card);
   if (!context) return { ok: false as const, error: "not_found" };
-  const agreed = planPrice(Number(data.price), data.plan), revision = nullable(context.revision) ?? "";
+  const { currency } = data;
+  if (!isPlanCurrency(currency)) return { ok: false as const, error: "unavailable" };
+  const agreed = planPrice(Number(data.price), data.plan, currency), revision = nullable(context.revision) ?? "";
   const priced = await db.rpc("family_plan_price", { p_parent: parent, p_card: card, p_agreed_cents: Math.round(agreed * 100) });
   if (priced.error || typeof priced.data !== "number") throw new Error("Restart family price unavailable");
   const price = priced.data / 100;
@@ -143,7 +146,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
       return null;
     });
     if (!notice) return { ok: false as const, error: "unconfirmed" };
-    return { ok: true as const, state: "preview" as const, price, token: expected, notice };
+    return { ok: true as const, state: "preview" as const, price, currency, token: expected, notice };
   }
   if (token !== expected) return { ok: false as const, error: "stale" };
   if (context.blocked && !recovering) return { ok: false as const, error: "pending" };
@@ -167,7 +170,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
       return { ok: false as const, error: "placed_lower" };
     }
     const result = await startPlan(client, {
-      cardSetup: card, customer: data.stripe_customer_id, price, deliveryConfirmed: false,
+      cardSetup: card, customer: data.stripe_customer_id, price, currency, deliveryConfirmed: false,
       purpose: "restart", restartRevision: revision, preview: press?.notice, excludedMethods, recoverOnly: billing.status === "refused",
       checkLegacyReportSave: billing.status === "legacy" && !billing.explicit,
     }, undefined, rows, liveReferralStarts(client));

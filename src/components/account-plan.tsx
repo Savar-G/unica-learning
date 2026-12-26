@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PlanAgreement } from "@/components/plan-agreement";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
+import { isPlanCurrency, type PlanCurrency } from "@/lib/site";
 
 export function UpdateCard({ cardId, name }: { cardId: string; name: string }) {
   const [busy, setBusy] = useState(false);
@@ -64,7 +65,7 @@ export interface PausePreview {
   token: string; weeks: number; remaining: number; year: number; late: boolean; targetNumber: number;
   charge: string; earliest: string | null; latest: string | null;
 }
-export interface RestartPreview { price: number; token: string; notice: { id: string; version: string } }
+export interface RestartPreview { price: number; currency?: PlanCurrency; token: string; notice: { id: string; version: string } }
 const controlErrors: Record<string, string> = {
   allowance: "This pause exceeds the eight weeks available this calendar year. Choose fewer weeks.",
   not_delivered: "You can pause after the first workbook arrives.",
@@ -102,7 +103,8 @@ export function PlanControl({ cardId, name, mode, pending = false }: { cardId: s
       if (body.state === "applied" || body.state === "started") { setDone(mode); setPreview(null); setRestart(null); router.refresh(); return null; }
       if (mode === "pause") setPreview(body);
       else if (typeof body.notice?.id !== "string" || typeof body.notice.version !== "string") { setError(controlErrors.unconfirmed); return null; }
-      else setRestart({ price: body.price, token: body.token, notice: body.notice });
+      else if (!isPlanCurrency(body.currency)) { setError(controlErrors.unconfirmed); return null; }
+      else setRestart({ price: body.price, currency: body.currency, token: body.token, notice: body.notice });
       return mode === "restart" ? body.notice.version : null;
     } catch { setError(controlErrors.pending); return null; }
     finally { setBusy(false); }
@@ -136,7 +138,7 @@ export function PlanControlView({ name, mode, pending, open, busy, weeks, previe
             {preview.late && <p>The next workbook keeps its mailing range. The pause applies from workbook {preview.targetNumber}. We will show that mailing range after the next workbook ships.</p>}
             <p>{preview.remaining} weeks remain in {preview.year} after this pause.</p>
           </>}
-          {mode === "restart" && <p>{restart ? `We charge no more than CAD ${restart.price.toFixed(2)} immediately. If a referral reward applies, this charge is CAD ${(Math.floor(Math.round(restart.price * 100) / 2) / 100).toFixed(2)}. Your regular price is CAD ${restart.price.toFixed(2)} a month until you cancel. ` : "Restart begins a paid plan immediately. Review the price before you confirm. "}A restart has no free month.</p>}
+          {mode === "restart" && <p>{restart ? `We charge no more than ${restart.currency ?? "CAD"} ${restart.price.toFixed(2)} immediately. If a referral reward applies, this charge is ${restart.currency ?? "CAD"} ${(Math.floor(Math.round(restart.price * 100) / 2) / 100).toFixed(2)}. Your regular price is ${restart.currency ?? "CAD"} ${restart.price.toFixed(2)} a month until you cancel. ` : "Restart begins a paid plan immediately. Review the price before you confirm. "}A restart has no free month.</p>}
           {mode === "restart" && restart && <PlanAgreement action="restart" version={restart.notice.version} />}
           <div className="acct-plan-buttons">
             <button type="button" className="btn" disabled={busy} onClick={() => send(!!(preview || restart))}>{busy ? "Please wait..." : preview || restart ? `Confirm ${mode}` : pending ? `Check ${mode}` : mode === "pause" ? "Review new dates" : "Review price"}</button>

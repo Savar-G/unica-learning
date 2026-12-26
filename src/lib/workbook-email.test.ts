@@ -83,6 +83,11 @@ describe("the free month confirmation", () => {
     expect(email.text).toContain('open https://unicalearning.com/account/plan, then press "Cancel plan". If you cancel before December 5, 2026, you pay nothing.');
     expect(email.text).toContain("contact@unicalearning.com");
   });
+  it("names a US family's price in US dollars", () => {
+    const us = planStartEmail({ parentName: "Priya", childName: "Asha", grade: 3, price: 55.99, currency: "USD", firstCharge: "December 5, 2026", marking: true, explain: true });
+    expect(us.text).toContain("we charge up to USD 55.99 to your saved card. Your regular price is USD 55.99 a month");
+    expect(us.text + us.html).not.toContain("CAD");
+  });
   it("links the plan page and escapes names in the html", () => {
     expect(email.html).toContain('<a href="https://unicalearning.com/account/plan"');
     expect(email.html).toContain("Asha &amp; Co");

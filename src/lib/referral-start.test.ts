@@ -22,23 +22,23 @@ function fixture(paid=false,freeMonth=false) {
  return{billing,s,referrals,requests,order};
 }
 it("reserves and attaches the referral before an immediate paid Restart can charge",async()=>{
- const f=fixture(true);const result=await startPlan(f.s,{cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:false,purpose:"restart"},undefined,f.billing.store,f.referrals);
+ const f=fixture(true);const result=await startPlan(f.s,{cardSetup:"card",customer:"cus",currency:"CAD",price:79.99,deliveryConfirmed:false,purpose:"restart"},undefined,f.billing.store,f.referrals);
  expect(result.ok).toBe(true);expect(f.order).toEqual(["reserve","charge"]);expect(f.requests[0].get("discounts[0][coupon]")).toBe("half");expect(f.requests[0].has("trial_end")).toBe(false);
 });
 it("leaves the shared 30-day trial free and does not reserve or use its coupon",async()=>{
- const f=fixture(false,true);await startPlan(f.s,{cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:true},undefined,f.billing.store,f.referrals);
+ const f=fixture(false,true);await startPlan(f.s,{cardSetup:"card",customer:"cus",currency:"CAD",price:79.99,deliveryConfirmed:true},undefined,f.billing.store,f.referrals);
  expect(f.order).toEqual(["charge"]);expect(f.requests[0].has("trial_end")).toBe(true);expect(f.requests[0].has("discounts[0][coupon]")).toBe(false);
 });
 it("uses the referral on the first payment of a family with no free month",async()=>{
- const f=fixture();expect(await startPlan(f.s,{cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:true},undefined,f.billing.store,f.referrals)).toMatchObject({ok:true});
+ const f=fixture();expect(await startPlan(f.s,{cardSetup:"card",customer:"cus",currency:"CAD",price:79.99,deliveryConfirmed:true},undefined,f.billing.store,f.referrals)).toMatchObject({ok:true});
  expect(f.order).toEqual(["reserve","charge"]);expect(f.requests[0].get("discounts[0][coupon]")).toBe("half");expect(f.requests[0].has("trial_end")).toBe(false);
 });
 it("sends no immediate charge when durable referral admission fails",async()=>{
- const f=fixture(true);f.referrals.reserve=async()=>{throw Error("Database admission failed");};await expect(startPlan(f.s,{cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:false,purpose:"restart"},undefined,f.billing.store,f.referrals)).rejects.toThrow("admission failed");expect(f.requests).toHaveLength(0);
+ const f=fixture(true);f.referrals.reserve=async()=>{throw Error("Database admission failed");};await expect(startPlan(f.s,{cardSetup:"card",customer:"cus",currency:"CAD",price:79.99,deliveryConfirmed:false,purpose:"restart"},undefined,f.billing.store,f.referrals)).rejects.toThrow("admission failed");expect(f.requests).toHaveLength(0);
  expect(f.billing.planStarts.get("card")?.at(-1)).toMatchObject({state:"refused"});
 });
 
-const start={cardSetup:"card",customer:"cus",price:79.99,deliveryConfirmed:true};
+const start={cardSetup:"card",customer:"cus",currency:"CAD" as const,price:79.99,deliveryConfirmed:true};
 describe("while an earlier start of the family still holds the referral reward",()=>{
  const waiting=(state:ReferralReservation["state"],open:boolean)=>{
   const f=fixture(),settled:string[]=[];let undecided=true;

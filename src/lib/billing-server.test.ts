@@ -64,7 +64,7 @@ function recordingStripe(answer: (url: string, method: string) => { status?: num
   return { client, requests };
 }
 
-const REQUEST = { ref: "card-1", customer: "cus_1", parentId: "p1", childId: "c1", returnUrl: "https://unica.test/return", cancelUrl: "https://unica.test/cancel" };
+const REQUEST = { ref: "card-1", currency: "CAD" as const, customer: "cus_1", parentId: "p1", childId: "c1", returnUrl: "https://unica.test/return", cancelUrl: "https://unica.test/cancel" };
 
 describe("the card update on Stripe", () => {
   it("makes a hosted page in setup mode for this customer, with no address, plan or child's name", async () => {
@@ -85,6 +85,13 @@ describe("the card update on Stripe", () => {
     expect(body.get("cancel_url")).toBe("https://unica.test/cancel");
     expect(body.get("shipping_address_collection[allowed_countries][0]")).toBeNull();
     expect(body.get("custom_text[submit][message]")).not.toMatch(/nothing is charged/i);
+  });
+
+  it("opens a US family's page in US dollars", async () => {
+    const { client, requests } = recordingStripe(() => ({ body: { id: "cs_test_1", url: "https://checkout.stripe.com/c/1" } }));
+    await stripeBillingProvider(client).createCardUpdate(REQUEST);
+    await stripeBillingProvider(client).createCardUpdate({ ...REQUEST, currency: "USD" });
+    expect(requests.map((r) => r.body.get("currency"))).toEqual(["cad", "usd"]);
   });
 
   const session = (over: Record<string, unknown> = {}, intent: Record<string, unknown> = {}) => ({
@@ -201,7 +208,7 @@ describe("the billing store", () => {
     const requests: URL[] = [];
     const store = supabaseBillingStore(db(requests, {
       children: [{ id: "c1", first_name: "Leah" }, { id: "c2", first_name: "Omar" }],
-      card_setups: [{ id: "card-1", child_id: "c1", stripe_customer_id: "cus_1", card_saved_at: "2026-11-01T00:00:00Z" }],
+      card_setups: [{ id: "card-1", child_id: "c1", currency: "CAD", stripe_customer_id: "cus_1", card_saved_at: "2026-11-01T00:00:00Z" }],
     }));
     expect(await store.family(P1)).toEqual([
       { childId: "c1", firstName: "Leah", cardId: "card-1", customer: "cus_1", cardSaved: true },
@@ -212,8 +219,8 @@ describe("the billing store", () => {
 
   it("reads one card by the row and the parent, so another family's row reads as none", async () => {
     const requests: URL[] = [];
-    const store = supabaseBillingStore(db(requests, { card_setups: { id: "card-1", child_id: "c1", stripe_customer_id: "cus_1", card_saved_at: null } }));
-    expect(await store.card(P1, "card-1")).toEqual({ cardId: "card-1", childId: "c1", customer: "cus_1", cardSaved: false });
+    const store = supabaseBillingStore(db(requests, { card_setups: { id: "card-1", child_id: "c1", currency: "USD", stripe_customer_id: "cus_1", card_saved_at: null } }));
+    expect(await store.card(P1, "card-1")).toEqual({ cardId: "card-1", childId: "c1", currency: "USD", customer: "cus_1", cardSaved: false });
     expect(requests[0].searchParams.get("id")).toBe("eq.card-1");
     expect(requests[0].searchParams.get("parent_id")).toBe(`eq.${P1}`);
   });

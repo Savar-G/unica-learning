@@ -22,13 +22,14 @@ it("makes both guides discoverable from the assessment page and AI summary", () 
   expect(renderToStaticMarkup(createElement(Sample))).toContain('href="' + guide + '"');
 });
 
-it("explains free US access and the delivery limit before the body CTA", () => {
+it("explains free US access, the US price and the BC curriculum before the body CTA", () => {
   const html = renderToStaticMarkup(createElement(USAssessment));
   const main = html.slice(html.indexOf("<main"));
   const offer = main.split('href="/start"')[0];
   expect(offer).toContain("Grades 3 to 12");
   expect(offer).toContain("No credit card, paid trial or school login");
-  expect(offer).toContain("only within Canada");
+  expect(offer).toMatch(/USD (<!-- -->)?55\.99(<!-- -->)? a month/);
+  expect(offer).toContain("British Columbia curriculum, not your state’s standards");
   expect(main).toContain('href="/start"');
   expect(main).toContain('href="/sample-report"');
   expect(main.replaceAll("&#x27;", "'")).toContain(assessmentSteps.start);
@@ -44,7 +45,7 @@ it("separates working level, series placement and paid eligibility", () => {
   expect(html).toContain("22 of 24");
   expect(html).toContain("9 + 7 = 10 + □");
   expect(html).toContain("The missing number is 6");
-  expect(html).toContain("ships within Canada");
+  expect(html).toContain("ships within Canada and the United States");
   expect(html).toContain('href="/math-assessment/us#homeschool"');
 });
 

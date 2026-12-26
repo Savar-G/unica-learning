@@ -1,6 +1,6 @@
 # Report checkout cutover (UNI-367)
 
-**Launch step.** R7 checkout is currently limited to test families in Canada, and Stripe sends CAD. UNI-408 already uses `is_v2_family()` in R2's start write and `publish_v2_workbook`. Before extending paid access, confirm the intended family cohort. Align it with `report_checkout_eligible` and confirm the region, Checkout currency and Stripe Price for every country in the rollout.
+**Launch step.** R7 checkout is currently limited to test families, in Canada (CAD) and the United States (USD). UNI-408 already uses `is_v2_family()` in R2's start write and `publish_v2_workbook`. Before extending paid access, confirm the intended family cohort. Align it with `report_checkout_eligible` and confirm the region, Checkout currency and Stripe Price for every country in the rollout.
 
 For the report checkout rollout, add `checkout.session.completed` to the existing snapshot destination after deploying the handler. This adds one event to the current set. The handler retrieves the finished setup session with its SetupIntent, then sends the same evidence to the database as the return page, the report's card check and the `/api/workbook-emails` sweep. A transient failure returns 500 so Stripe retries. Refused and repeated sessions are acknowledged.
 

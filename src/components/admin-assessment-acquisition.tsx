@@ -78,7 +78,7 @@ function Revenue({ rows, view }: { rows: RevenueRows | null; view: View }) {
           </Link>)}</span>} />
       {rows === null ? <p role="status">Payment totals are unavailable.</p> : <>
         <Tiles label="Recorded payments" tiles={[
-          { key: "revenue", label: "Net collected", value: money(sum("net_cents")), sub: "CAD after refunds", tone: "ok" },
+          { key: "revenue", label: "Net collected", value: money(sum("net_cents")), sub: "CAD after refunds. US payments are converted.", tone: "ok" },
           { key: "families", label: "Paying families", value: sum("paying_families"), sub: "Counted once per period" },
           { key: "first", label: "First payments", value: sum("first_payments"), sub: "First recorded per family" },
         ]} />

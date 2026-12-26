@@ -1,13 +1,14 @@
 import Stripe from "stripe";
 import { CardWriteRefused, PLAN_ANSWER_MS, PLAN_KEY_MS, PLAN_RETRY_MS, type CardRow, type CardState, type PlanStart } from "@/lib/card-reconcile";
 import { RUNNING_PLAN } from "@/lib/parent-plan";
+import { PLAN_PRICES, type PlanCurrency } from "@/lib/site";
 import type { BillingProvider, BillingStore, CardUpdateRequest, CardUpdateSession, ProviderInvoice } from "@/lib/billing";
 
 export interface MemoryBillingChild {
   parentId: string;
   childId: string;
   firstName: string;
-  card: { id: string; customer: string | null; saved: boolean } | null;
+  card: { id: string; customer: string | null; saved: boolean; currency?: PlanCurrency } | null;
 }
 
 export interface MemorySubscription {
@@ -112,7 +113,7 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
     async card(parentId, cardId) {
       begin("card");
       const child = childOfCard(parentId, cardId);
-      return child?.card ? { cardId: child.card.id, childId: child.childId, customer: child.card.customer, cardSaved: child.card.saved } : null;
+      return child?.card ? { cardId: child.card.id, childId: child.childId, currency: child.card.currency ?? "CAD", customer: child.card.customer, cardSaved: child.card.saved } : null;
     },
     async recordCard(cardId, card) {
       begin("record");
@@ -171,7 +172,7 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
         if (known && !known.confirmed) throw Error("family_start_pending");
         const window = known ?? { child: child.childId, key, end: family.freeMonth && terms.purpose === "initial" ? new Date(Date.now() + 30 * 86400000).toISOString() : null, confirmed: false };
         const prior = childPrices.get(child.childId);
-        const monthlyCents = Math.min(terms.monthlyCents, prior?.monthly ?? (window.child === child.childId ? 7999 : 5999));
+        const monthlyCents = Math.min(terms.monthlyCents, prior?.monthly ?? Math.round(PLAN_PRICES[child.card?.currency ?? "CAD"][window.child === child.childId ? "first" : "sibling"] * 100));
         const trialEnd = terms.purpose === "initial" && window.end && Date.parse(window.end) > Date.now() ? window.end : null;
         if (terms.expect && (monthlyCents > terms.expect.monthlyCents || (terms.expect.free && !trialEnd))) throw new Error("plan start admission: plan_start_offer_changed");
         if (terms.paid && trialEnd) throw new Error("plan start admission: plan_start_free_month");
@@ -347,7 +348,7 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
     if (url.pathname === "/v1/prices") {
       const key = url.searchParams.get("lookup_keys[0]") ?? "";
       const amount = Number(key.split("_").at(-1));
-      return answer({ data: [{ id: `price_${amount}`, active: true, currency: "cad", product: "unica_math", unit_amount: amount, recurring: { interval: "month", interval_count: 1, usage_type: "licensed" } }], has_more: false });
+      return answer({ data: [{ id: `price_${amount}`, active: true, currency: key.split("_")[2], product: "unica_math", unit_amount: amount, recurring: { interval: "month", interval_count: 1, usage_type: "licensed" } }], has_more: false });
     }
     if (url.pathname.startsWith("/v1/products/")) return answer({ id: url.pathname.split("/").at(-1) });
     throw new Error(`Unexpected Stripe request ${method} ${url.pathname}`);

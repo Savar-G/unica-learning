@@ -426,7 +426,7 @@ async function lostComesBack(db, app, stripe, lost) {
     const began = async () => (await db.query("select r.started_at is not null began from referral_rewards r join referral_accounts a on a.id = r.account_id where a.parent_id = $1", [f.parent])).rows[0].began;
     if (await began() !== !f.coupon) wrong.push(`${name}: after the migration the reward ${await began() ? "is still held" : "is free"}`);
     await agree(db, f, app.MAYA_NOTICE_VERSION);
-    const answer = await app.startPlan(stripe.client, { cardSetup: f.cards[2], customer: "cus_" + f.cards[2], price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), app.supabaseCardRows(data), app.referralStarts(referralServices(app, data, stripe))).catch((e) => ({ ok: false, error: e.message }));
+    const answer = await app.startPlan(stripe.client, { cardSetup: f.cards[2], customer: "cus_" + f.cards[2], currency: "CAD", price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), app.supabaseCardRows(data), app.referralStarts(referralServices(app, data, stripe))).catch((e) => ({ ok: false, error: e.message }));
     const plan = stripe.plans.find((p) => p.customer === "cus_" + f.cards[2]);
     if (!answer.ok || (plan.coupon ?? undefined) !== f.coupon) wrong.push(`${name}: the sibling pays ${plan?.cents} with ${plan?.coupon ?? "no"} discount ${answer.error ?? ""}`);
   }
@@ -708,7 +708,7 @@ async function everyOrder(db, app) {
         const stripe = fakeStripe(app.Stripe), data = supabase(db), rows = app.supabaseCardRows(data), services = referralServices(app, data, stripe);
         const n = kind === "sibling" ? 1 : 0, generation = kind === "restart" ? 2 : 1, f = await newFamily(db, n + 3), card = f.cards[n], key = randomUUID(), claim = randomUUID();
         await agree(db, f);
-        const press = (child) => app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), rows, app.referralStarts(services));
+        const press = (child) => app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], currency: "CAD", price: 79.99, deliveryConfirmed: true, purpose: "initial" }, new Date(), rows, app.referralStarts(services));
         if (kind !== "first child") {
           assert.equal((await press(0)).ok, true, "the earlier start");
           if (kind === "restart") stripe.plans[0].status = "canceled";
@@ -790,7 +790,7 @@ async function pressStart(db, app, { stripe, rows, services, f, child, purpose }
   const { rows: [next] } = await db.query("select coalesce(max(generation) filter (where state = 'open'), max(generation) + 1, 1) generation from plan_starts where card_setup_id = $1", [f.cards[child]]);
   const { rows: [seen] } = await db.query("select public.preview_plan_restart($1, $2, $3, $4) id", [f.parent, f.cards[child], next.generation, app.MAYA_NOTICE_VERSION]);
   if (purpose === "restart") await db.query("select public.press_plan_restart($1, $2, clock_timestamp())", [f.parent, seen.id]);
-  return app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], price: 79.99, deliveryConfirmed: true, purpose, ...(purpose === "restart" && { preview: seen.id }) }, new Date(), rows, app.referralStarts(services));
+  return app.startPlan(stripe.client, { cardSetup: f.cards[child], customer: "cus_" + f.cards[child], currency: "CAD", price: 79.99, deliveryConfirmed: true, purpose, ...(purpose === "restart" && { preview: seen.id }) }, new Date(), rows, app.referralStarts(services));
 }
 
 async function undecidedWhenReserved(db) {
@@ -1145,7 +1145,7 @@ async function promisedAgain(db, app, stripe) {
   try {
     for (const first of ["never arrives", "answer is lost"]) for (const promised of ["before the first request", "after it"]) for (const hours of [1, 10, 22]) for (const reads of [false, true]) {
       const f = await newFamily(db, 2), rows = app.supabaseCardRows(supabase(db)), customer = "cus_" + f.cards[1], name = `${first}, promised ${promised}, ${hours} hours later${reads ? ", with the terms the page shows" : ""}`;
-      const press = (n, expect) => app.startPlan(stripe.client, { cardSetup: f.cards[n], customer: "cus_" + f.cards[n], price: 79.99, deliveryConfirmed: true, purpose: "initial", ...(expect && { expect }) }, new Date(), rows);
+      const press = (n, expect) => app.startPlan(stripe.client, { cardSetup: f.cards[n], customer: "cus_" + f.cards[n], currency: "CAD", price: 79.99, deliveryConfirmed: true, purpose: "initial", ...(expect && { expect }) }, new Date(), rows);
       const promise = () => db.query("select public.keep_checkout_free_month($1, $2, $3, '2026-11-01T00:00:00Z')", [f.parent, f.children[1], "cs_" + f.cards[1]]);
       const made = () => stripe.plans.filter((p) => p.customer === customer);
       const free = (plan) => plan.trial_end && plan.trial_end - Date.now() / 1000 > 720 * HOUR - 60;
