@@ -314,7 +314,6 @@ export function Nav({
 }
 
 export interface HeroProps {
-  eyebrow?: ReactNode;
   title?: ReactNode;
   highlight?: ReactNode;
   after?: ReactNode;
@@ -333,7 +332,6 @@ export interface HeroProps {
 }
 
 export function Hero({
-  eyebrow = "The future of learning is on paper.",
   title = "Personalized. Delivered.",
   highlight = "Mastered.",
   after,
@@ -355,7 +353,6 @@ export function Hero({
   return (
     <header id={id} className={`hero hero-c${animate ? " enter" : ""} ${className}`.trim()}>
       <div className="txt">
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         {kicker && <p className="kicker">{kicker}</p>}
         <h1>
           {title && <span className="pre">{title}</span>} {highlight && <span className={animate ? "mark" : "mark is-in"}>{highlight}</span>}

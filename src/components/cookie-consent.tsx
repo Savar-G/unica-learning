@@ -60,7 +60,7 @@ export function CookieConsent({ privacyHref = "/privacy" }: { privacyHref?: stri
   return (
     <section ref={root} className="ck" data-cookie-banner role="region" aria-labelledby="ck-t" aria-describedby="ck-d" tabIndex={-1}>
       <div className="ck-head">
-        <p className="ck-eyebrow">Cookies</p>
+        <h2 id="ck-t" className="ck-title">Your cookie choice</h2>
         {reopened && (
           <button type="button" className="ck-x" aria-label="Close cookie settings" onClick={() => setReopened(false)}>
             <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
@@ -69,7 +69,6 @@ export function CookieConsent({ privacyHref = "/privacy" }: { privacyHref?: stri
           </button>
         )}
       </div>
-      <h2 id="ck-t" className="ck-title">Your cookie choice</h2>
       <p id="ck-d" className="ck-text">
         We use optional cookies to understand how people use our website and to measure whether our ads lead to signups. You can accept or reject them. You can still take the free math assessment either way.
       </p>

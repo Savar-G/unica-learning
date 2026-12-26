@@ -31,7 +31,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 it("renders only the own-photo overview, frozen markers, green ticks and one main action; no explanations load", async () => {
   await show();
   expect(host.querySelector("h2")?.textContent).toBe("Page results");
-  expect(host.textContent).toContain("Leah · Day 9 · Page 67"); expect(host.textContent).toContain("1 of 3 right");
+  expect(host.textContent).toContain("Leah Day 9 Page 67"); expect(host.textContent).toContain("1 of 3 right");
   expect(host.textContent).toContain("2 to go over: questions 7 and 14");
   expect(host.querySelectorAll(".spr-primary")).toHaveLength(1);
   expect(host.querySelector("img")?.alt).toContain("Leah's photographed page");
@@ -54,7 +54,7 @@ it("opens at the selected marker and keeps Previous and Finish available before 
 it("reveals steps then Say, preserves per-question progress and mode changes do not destroy progress", async () => {
   await show(); await click("Go through it together →");
   expect(button("‹ Previous").disabled).toBe(true); expect(button("Next question ›").disabled).toBe(false);
-  expect(host.textContent).toContain("Leah wrote 8 · Answer 9");
+  expect(host.textContent).toContain("Leah wrote 8 Answer: 9");
   await click("Show next step"); expect(host.querySelectorAll(".spr-steps li")).toHaveLength(1); expect(host.textContent).not.toContain("Say to Leah");
   await click("Next question ›"); await click("Show next step"); await click("Show next step");
   await click("‹ Previous"); expect(host.querySelectorAll(".spr-steps li")).toHaveLength(1);
@@ -72,7 +72,7 @@ it("toggles the whole page while retaining an outline and the revealed steps", a
 });
 it("unsupported explanations show a stored question and key with no dead control or API request", async () => {
   await show({ ...data, questions: [{ ...question, explainable: false }] }); await click("Go through it together →");
-  expect(host.textContent).toContain("17 − 8"); expect(host.textContent).toContain("Answer 9"); expect(host.textContent).toContain("An explanation is not available");
+  expect(host.textContent).toContain("17 − 8"); expect(host.textContent).toContain("Answer: 9"); expect(host.textContent).toContain("An explanation is not available");
   expect(host.querySelector('[aria-label="Explanation mode"]')).toBeNull(); expect(button("Show next step")).toBeUndefined();
   expect(requests()).not.toHaveBeenCalled(); expect(button("Finish").disabled).toBe(false);
 });
@@ -103,12 +103,12 @@ it.each(["busy", "retry", "cap", "unavailable", "plan_closed", "refused"])("%s i
   await click("Show all"); await click("Step by step"); await click("‹ Back to page results"); await click("Go through it together →");
   expect(requests()).toHaveBeenCalledTimes(1); expect(button("Next question ›").disabled).toBe(false);
   if (status === "busy" || status === "retry") { await click("Try explanation again"); expect(requests()).toHaveBeenCalledTimes(2); }
-  if (status === "refused") expect(host.textContent).not.toContain("Answer 9");
+  if (status === "refused") expect(host.textContent).not.toContain("Answer: 9");
 });
 it("network/invalid output errors are retryable and never replace the stored answer", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(Response.json({ ...ready, correctAnswer: "999" })));
   await show(); await click("Go through it together →"); expect(host.textContent).toContain("could not prepare");
-  await click("Try explanation again"); expect(host.textContent).not.toContain("999"); expect(host.textContent).toContain("Answer 9");
+  await click("Try explanation again"); expect(host.textContent).not.toContain("999"); expect(host.textContent).toContain("Answer: 9");
 });
 it("a slow response is shared across rapid navigation, with no duplicate requests", async () => {
   let resolve!: (response: Response) => void;
@@ -123,7 +123,7 @@ it("clears private content on account replacement and ignores delayed replies", 
   await show(); await click("Go through it together →");
   await act(async () => auth.callbacks.forEach(callback => callback("SIGNED_IN", { user: { id: "other-parent" } })));
   await act(async () => resolve(Response.json(ready)));
-  expect(host.querySelector("img")).toBeNull(); expect(host.textContent).not.toContain("Answer 9"); expect(host.textContent).toContain("Sign in again");
+  expect(host.querySelector("img")).toBeNull(); expect(host.textContent).not.toContain("Answer: 9"); expect(host.textContent).toContain("Sign in again");
 });
 it("strict mount effects do not leave explanations stuck after the first question opens", async () => {
   await show(data, true); await click("Go through it together →"); expect(button("Show next step")).toBeDefined(); expect(requests()).toHaveBeenCalledTimes(1);
@@ -166,9 +166,9 @@ it("lists every question with what we read and a soft status tag, never the corr
   const rows = [...host.querySelectorAll(".spr-answers .pd-row")].map(row => [row.querySelector(".pd-row-title")?.textContent, row.querySelector(".pd-row-meta")?.textContent ?? null, row.querySelector(".pd-tag")?.textContent, row.querySelector(".pd-tag")?.getAttribute("data-tone")]);
   expect(rows).toEqual([
     ["Question 7", "We read: 8", "Wrong", "attention"], ["Question 2", null, "No answer", "attention"],
-    ["Question 3", "We read: 4? · Our team is checking this one.", "Checking", "learning"], ["Question 4", null, "Not marked yet", "neutral"], ["Question 5", null, "Not scored", "neutral"],
+    ["Question 3", "We read: 4? Our team is checking this one.", "Checking", "learning"], ["Question 4", null, "Not marked yet", "neutral"], ["Question 5", null, "Not scored", "neutral"],
     ["Question 1", "We read: 8", "Right", "good"],
   ]);
-  expect(host.querySelector(".spr-answers")?.textContent).not.toContain("Answer 9");
+  expect(host.querySelector(".spr-answers")?.textContent).not.toContain("Answer: 9");
   expect(host.querySelector(".rpt-chip")).toBeNull();
 });

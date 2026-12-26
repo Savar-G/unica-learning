@@ -33,7 +33,7 @@ export default async function LearningPage({ params, searchParams }: PageProps<"
     );
   }
   return (
-    <SupportPage label="Your account" title={`How ${child.first_name} learns.`}>
+    <SupportPage title={`How ${child.first_name} learns.`}>
       <p className="small rpt-back"><Link href="/account">← Your account</Link></p>
       {step}
     </SupportPage>

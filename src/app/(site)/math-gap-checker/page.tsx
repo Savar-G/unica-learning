@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { AssessmentCta, ResourcesShell } from "@/components/article";
-import { Eyebrow } from "@/ds";
 import { pageMetadata } from "@/lib/metadata";
 import { ASSESSMENT_ELIGIBILITY } from "@/lib/site";
 import { pageJsonLd } from "@/lib/structured-data";
@@ -68,18 +67,17 @@ export default function MathGapChecker() {
     <ResourcesShell navSrc="gap-checker-nav" jsonLd={pageJsonLd(PAGE)}>
       <main id="main" className="res res-article">
         <header className="res-head">
-          <Eyebrow>Math gap checker</Eyebrow>
           <h1>Where does your child get stuck?</h1>
           <p className="res-lead">Choose something you’ve noticed. Try one problem together and listen to how your child works it out.</p>
         </header>
         <CheckList>
-          {checks.map((check, index) => (
+          {checks.map((check) => (
             <details key={check.skill} className="gap-check">
-              <summary><span aria-hidden="true">0{index + 1}</span>{check.concern}</summary>
+              <summary>{check.concern}</summary>
               <div className="gap-task">
-                <p className="eyebrow">{check.skill}</p>
                 <p className="gap-problem">{check.problem}</p>
                 <p>{check.prompt}</p>
+                <p>Skill: {check.skill}</p>
                 <details className="gap-answer">
                   <summary>See the steps and what to try next</summary>
                   <p>{check.solution}</p>
@@ -98,7 +96,7 @@ export default function MathGapChecker() {
           <h2>What can one problem tell you?</h2>
           <p>Write down the step your child explained and where they needed a hint. One answer can suggest a skill to revisit. It can’t tell you a grade level or diagnose a learning difficulty.</p>
           <p>{ASSESSMENT_ELIGIBILITY} Check whether your grade is open. Your child takes the assessment alone.</p>
-          <p><Link href="/math-assessment">How the assessment works</Link> · <Link href="/sample-report">See a sample teacher summary</Link></p>
+          <p className="assessment-links"><Link href="/math-assessment">How the assessment works</Link><Link href="/sample-report">See a sample teacher summary</Link></p>
         </div>
       </main>
     </ResourcesShell>

@@ -95,7 +95,7 @@ function DayItem({ row, open, book, state, pages, extra, onToggle }: { row: DayR
     onToggle={event => onToggle?.(row.day, event.currentTarget.open)}>
     <summary className="pd-row" data-lead={scanned ? "done" : "check"}>
       <span className="pd-row-lead" aria-hidden="true">{scanned && <ParentIcon name="check" size={14} />}</span>
-      <span className="pd-row-text"><span className="pd-row-title">Day {row.day} · {row.topic}</span><span className="pd-row-meta">Pages {row.pages[0]} to {row.pages[1]}</span></span>
+      <span className="pd-row-text"><span className="pd-row-title">Day {row.day}: {row.topic}</span><span className="pd-row-meta">Pages {row.pages[0]} to {row.pages[1]}</span></span>
       {tag && <span className="pd-row-status"><StatusTag tone={tag.tone}>{tag.word}</StatusTag></span>}
       {row.today && scanned && <span className="pd-vh">Today</span>}
       <ParentIcon name="chevron" size={16} className="pd-row-chev wd-chev" />
@@ -110,7 +110,7 @@ function DayPages({ row, book, state, pages, extra }: { row: DayRow; book: strin
   if (state === "loading") return <p className="wd-note" role="status">Loading page history...</p>;
   const byPage = new Map(pages.filter(p => p.workbookId === book).map(p => [p.pageNumber, p]));
   const results = (number: number, page: HistoryPage | undefined, extraPractice: boolean) => <li key={`${extraPractice ? "x" : "p"}${number}`}>
-    <span><b>Page {number}</b>{extraPractice && " · Extra practice"}{page ? <>: {historyLine(page)}{page.photo && !page.photoAvailable && <> · Photo no longer available</>}</> : <>: No photo yet</>}</span>
+    <span><b>Page {number}</b>{extraPractice && " (extra practice)"}{page ? <>: {historyLine(page)}{page.photo && !page.photoAvailable && <>. Photo no longer available</>}</> : <>: No photo yet</>}</span>
     {page?.photo && <Link className="wd-link" prefetch={false} href={`/account/scan/results/${page.photo}`}
       aria-label={`View page results for workbook ${page.book}, Day ${row.day}, ${extraPractice ? "extra practice " : ""}page ${number}`}>View page results</Link>}
   </li>;

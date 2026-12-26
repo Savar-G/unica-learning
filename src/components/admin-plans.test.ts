@@ -68,7 +68,7 @@ it("counts real families only, with test families tagged while shown", () => {
 
 it("names the child of a book on hold and links to it", () => {
   const html = render(false);
-  expect(html).toContain("Waiting · Book 2");
+  expect(html).toContain("Waiting, Book 2");
   expect(html).toContain("Open child and workbook 1");
   expect(html).toContain("book 2 is on hold until the family scans");
 });

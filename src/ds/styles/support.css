@@ -23,7 +23,7 @@
 .acct-form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 16px; }
 .acct-form fieldset + fieldset { margin-top: 12px; }
 .acct-form legend, .acct-form .lbl { font: 500 14px/1 var(--sans); }
-.acct-form legend { font: 400 12px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 16px; }
+.acct-form legend { font: 400 13px/1 var(--sans); margin-bottom: 16px; }
 .acct-form .btn { justify-content: center; }
 .acct-form .small { margin: 0; }
 .acct-form .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
@@ -59,7 +59,7 @@
 .acct-out { margin-top: 32px; }
 .acct-google { display: grid; gap: 18px; }
 .acct-google .btn { gap: 12px; }
-.acct-or { display: flex; align-items: center; gap: 14px; margin: 0; font: 400 12px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+.acct-or { display: flex; align-items: center; gap: 14px; margin: 0; font: 400 13px/1 var(--sans); color: var(--ink-2); }
 .acct-or::before, .acct-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .support-page .acct-sent { margin-top: 12px; }
 .acct-saved { margin-top: 24px; }
@@ -113,3 +113,5 @@
 .acct-desk .btn { min-height: 48px; gap: 8px; }
 
 html[data-desk-hidden] body { visibility: hidden; }
+
+.support-page .support-note { margin: 12px 0 0; font-size: 14px; color: var(--ink-2); }

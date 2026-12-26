@@ -63,10 +63,10 @@ export default async function StartScreen({ params, searchParams }: PageProps<"/
   const phone = isPhone(await headers());
 
   return (
-    <SupportPage label="Free math assessment" title={`${child.first_name}'s math test.`}>
+    <SupportPage title={`${child.first_name}'s math test.`}>
       {via === "link" && <TrackOnce event="sign_in" props={{ channel: "link" }} />}
       {fromReminder && <TrackOnce event="reminder_open" props={{ status: fromReminder }} />}
-      <p className="small">{gradeLabel(child.grade)} · {CURRICULA[child.province]}</p>
+      <p className="small">{gradeLabel(child.grade)}, {CURRICULA[child.province]}</p>
       {gradeTestNote(child.grade) && <p className="small">{gradeTestNote(child.grade)}</p>}
       {phone && state.kind !== "wait" ? (
         <div className="acct-card acct-phone">

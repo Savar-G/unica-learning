@@ -104,7 +104,7 @@ export function AnswersTable({ lines, adaptive }: { lines: AnswerLine[]; adaptiv
       return <tr key={a.number} className={a.correct ? "" : "is-wrong"}>
         <td className="adm-num"><a href={`#question-${a.number}`} aria-label={`Question ${a.number}: as the child saw it`}>{a.number}</a></td>
         <td className="adm-wide">{a.prompt ?? a.questionId}
-          <span className="adm-sub">{[a.stage ? `${adaptive ? "Block" : "Stage"} ${a.stage}` : null, a.level === null ? null : `Level ${levelText(a.level)} / ${a.strand}`, a.standard ? `BC ${a.standard}` : null].filter(Boolean).join(" · ")}</span>
+          <span className="adm-sub">{[a.stage ? `${adaptive ? "Block" : "Stage"} ${a.stage}` : null, a.level === null ? null : `Level ${levelText(a.level)} / ${a.strand}`, a.standard ? `BC ${a.standard}` : null].filter(Boolean).join(", ")}</span>
           {a.templateId && <span className="adm-sub adm-mono">{a.templateId}</span>}
         </td>
         <td>{a.response || <span className="adm-note">Skipped</span>}{!a.correct && <span className="adm-sub">Right answer: {a.rightAnswer ?? "-"}</span>}</td>

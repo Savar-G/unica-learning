@@ -836,13 +836,13 @@ it("ends on today's marks: a score per page linking to its results, and the day'
   seed("b", "p11", { sentAt: today, marks: { right: 10, scored: 11, total: 11, toPractise: 1, waiting: 0, complete: true } });
   seed("c", "p12", { sentAt: today, marks: null });
   await render();
-  expect(text()).toContain("Leah got 17 of 19 right on today's pages · 1 page still marking");
-  expect(text()).toContain("7 of 8 · 1 to practise");
+  expect(text()).toContain("Leah got 17 of 19 right on today's pages, 1 page still marking");
+  expect(text()).toContain("7 of 8, 1 to practise");
   expect(text()).toContain("Marking…");
   expect(host.querySelector('a[href="/account/scan/results/a"]')).not.toBeNull();
   expect(button("Page 10, marked")).toBeDefined();
   expect(button("Page 12, marking")).toBeDefined();
-  expect(text()).toContain("3 of 4 pages scanned · 2 marked");
+  expect(text()).toContain("3 of 4 pages scanned, 2 marked");
   expect(text()).toContain("You can close this page. The marks will be here when you come back.");
   await render(true);
   expect(text()).toContain("You can close this page. If you do, we email you when the marks are ready.");
@@ -1009,7 +1009,7 @@ it.each([
   expect(card.textContent).toContain("1 page needs another photo");
   expect(card.textContent).toContain("Your photo");
   expect(card.textContent).toContain("Like this");
-  expect(card.querySelector('[aria-label="Open your photo of Page 11 · Day 4"]')).not.toBeNull();
+  expect(card.querySelector('[aria-label="Open your photo of Page 11, Day 4"]')).not.toBeNull();
   expect(card.textContent).toContain(instruction);
   expect(card.textContent).not.toContain("To check it");
   expect(card.textContent).toContain("Retake page 11");
@@ -1018,7 +1018,7 @@ it.each([
 it("returns focus to the photo details opener on Escape", async () => {
   seed("bad", "p11", { check: "refused", reason: "retake" });
   await render();
-  const opener = button("Open your photo of Page 11 · Day 4")!;
+  const opener = button("Open your photo of Page 11, Day 4")!;
   opener.focus();
   await act(async () => opener.click());
   const dialog = host.querySelector<HTMLDialogElement>("dialog.scan-sheet")!;
@@ -1271,7 +1271,7 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   await act(async () => button("Scan pages")!.click());
   expect(text()).toContain("Take a photo of the first page.");
   await choose("camera", "p10.jpg");
-  expect(text()).toContain("Day 4 · 1 of 4");
+  expect(text()).toContain("Day 4, 1 of 4");
   expect(text()).toContain("1 photo taken");
   expect(text()).toContain("Take the next page, or tap Done when you've finished.");
   putGate = new Promise<void>((resolve) => { open = resolve; });
@@ -1281,7 +1281,7 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   putGate = null;
   await choose("camera", "p12.jpg");
   expect(text()).toContain("3 photos taken");
-  expect(text()).toContain("Day 4 · 3 of 4");
+  expect(text()).toContain("Day 4, 3 of 4");
   const shots = [...host.querySelectorAll(".scan-shots li")];
   expect(shots.map((li) => li.querySelector("[role=img]")?.getAttribute("aria-label"))).toEqual(["Photo 1, added", "Photo 2, added", "Photo 3, added"]);
   expect(shots.every((li) => li.querySelector("button") === null)).toBe(true);
@@ -1762,7 +1762,7 @@ it("names the real page when a retake turns out to be a different page", async (
   await render();
   await act(async () => button("Retake page 11")!.click());
   await choose("camera", "p12.jpg");
-  expect(text()).toContain("This photo is page 12 · Day 4. It did not replace page 11 · Day 4. Take another photo of page 11.");
+  expect(text()).toContain("This photo is page 12, Day 4. It did not replace page 11, Day 4. Take another photo of page 11.");
   expect(button("Page 12, ready, not sent yet")).toBeDefined();
   expect(photos.get("old")?.pageId).toBe("p11");
 });
@@ -1773,7 +1773,7 @@ it("keeps a failed retake upload on its page with Retry", async () => {
   context.prepare = async () => { throw new Error("unavailable"); };
   await act(async () => button("Retake page 11")!.click());
   await choose("camera", "p11.jpg");
-  expect(host.querySelector(".scan-need")?.textContent).toContain("Page 11 · Day 4");
+  expect(host.querySelector(".scan-need")?.textContent).toContain("Page 11, Day 4");
   expect(text()).toContain("We could not send this photo.");
   expect(button("Retry")).toBeDefined();
   context.prepare = null;

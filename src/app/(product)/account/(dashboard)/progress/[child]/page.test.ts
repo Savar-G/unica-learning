@@ -71,7 +71,7 @@ describe("what a parent reads", () => {
       level: "Level 3", topic: { code: "3-2", title: "Addition" }, mastered: 18,
       pages: ["Pages 21–22"], notices: [{ id: "notice", child_id: "c1", skill: "addition", child: { first_name: "Learner" } }],
     }));
-    for (const detail of ["Level 3", "3-2 · Addition", "18 of 200 sheets mastered", "Pages 21–22", 'href="/account/sheet-help/notice"']) {
+    for (const detail of ["Level 3", "<span>3-2</span> <span>Addition</span>", "18 of 200 sheets mastered", "Pages 21–22", 'href="/account/sheet-help/notice"']) {
       expect(html).toContain(detail);
     }
     expect(html).not.toContain("Skills mastered over time");

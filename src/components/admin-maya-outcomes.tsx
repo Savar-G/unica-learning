@@ -1,5 +1,6 @@
 import type { TeachingReport } from "@/lib/maya-memory-server";
 import { methodEvidence, retentionLabels, type Count, type SkillOutcomes } from "@/lib/maya-outcomes";
+import { FactLine } from "@/components/fact-line";
 import "./admin-maya-outcomes.css";
 
 const day = (at: number) => new Date(at).toLocaleDateString("en-CA", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
@@ -44,7 +45,7 @@ function Skill({ group: g, asOf, open }: { group: SkillOutcomes; asOf: number; o
   const review = g.review;
   return <details open={open} className="mo-skill">
     <summary>
-      <span><strong>{g.title}</strong><small>Standard {g.standard} · Difficulty {g.difficulty} · Last practice {day(g.lastAt)}</small></span>
+      <span><strong>{g.title}</strong><small><FactLine items={[`Standard ${g.standard}`, `Difficulty ${g.difficulty}`, `Last practice ${day(g.lastAt)}`]} /></small></span>
       <span className="mo-score">{g.independent.total ? `${ratio(g.independent)} independent overall` : "Awaiting work"}</span>
     </summary>
     <div className="mo-body">
@@ -67,7 +68,7 @@ function Skill({ group: g, asOf, open }: { group: SkillOutcomes; asOf: number; o
           const recent = methodEvidence(m);
           return <div className="mo-method" key={[m.channel, m.step, m.help, m.move].join("/")}>
             <div><strong>{moves[m.move]}</strong>
-              <small>{m.channel === "chat" ? "Chat" : "Voice"} · {m.step.replaceAll("-", " ")} · {help[m.help]}</small></div>
+              <small><FactLine items={[m.channel === "chat" ? "Chat" : "Voice", m.step.replaceAll("-", " "), help[m.help]]} /></small></div>
             <span>Next step<strong>{ratio(m.immediate)}</strong></span>
             <span>Next problem<strong>{ratio(m.later)}</strong></span>
             <span>After 7+ days<strong>{ratio(m.retained)}</strong></span>
@@ -76,7 +77,7 @@ function Skill({ group: g, asOf, open }: { group: SkillOutcomes; asOf: number; o
         })}
       </section>}
       <div className="mo-note">
-        <div><strong>Verified first tries</strong> {ratio(g.firstTry)}{g.unknown > 0 && ` · ${g.unknown} unconfirmed ${g.unknown === 1 ? "result" : "results"}`}</div>
+        <div><strong>Verified first tries</strong> {ratio(g.firstTry)}{g.unknown > 0 && `, ${g.unknown} unconfirmed ${g.unknown === 1 ? "result" : "results"}`}</div>
         <div><strong>Workbook review</strong> {review ? `${review.at <= asOf ? "Due since" : "Due"} ${day(review.at)} if a matching review slot is available.` : "No check due for this skill."}</div>
       </div>
     </div>

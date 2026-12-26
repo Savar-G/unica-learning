@@ -73,9 +73,8 @@ export function TestBreak({ name, adaptive = false, answered, total, onDone }: T
   return (
     <section className="test-split test-break" aria-labelledby="test-break-title">
       <div className="test-pane test-pane-l is-msg">
-        <p className="test-kicker">{adaptive ? `${answered} questions done` : `${answered} of ${total} done`}</p>
         <h1 id="test-break-title" ref={heading} tabIndex={-1} className="test-title">{adaptive ? `Time for a break, ${name}.` : `Halfway there, ${name}.`}</h1>
-        <p className="test-lead">Take a short break if you want one. Stretch, get some water, then come back.</p>
+        <p className="test-lead">{adaptive ? `You have done ${answered} questions.` : `You have done ${answered} of ${total} questions.`} Take a short break if you want one. Stretch, get some water, then come back.</p>
         <div className="test-btns">
           <Button onClick={() => end("skipped")}>Keep going</Button>
           <Button variant="ghost" onClick={() => end("rested")}>I am back from my break</Button>

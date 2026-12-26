@@ -257,7 +257,7 @@ export function v2ReportView(
       : result.gapTopics.length > 0 ? null
         : placed ? "No earlier gaps stood out below this starting point." : "No gaps stood out at any level this test checked.",
     levelFacts: levelFacts(input),
-    factsLine: `${input.answeredCount} question${input.answeredCount === 1 ? "" : "s"} answered · about ${input.minutes} min`,
+    factsLine: `${input.answeredCount} question${input.answeredCount === 1 ? "" : "s"} answered, about ${input.minutes} min`,
     reportOnlyNote: input.reportOnly ? `This check-in is for your records and does not change ${who}'s current workbook plan.` : null,
   };
 }

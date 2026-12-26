@@ -90,7 +90,7 @@ function Rows({ lines, filters, demo, label }: { lines: TemplateLine[]; filters:
         <tr key={l.id} className={l.shown === 0 ? "is-unseen" : undefined}>
           <td>
             <Link className="adm-mono" href={`${l.href}${templateQuery(filters, demo)}`}>{l.id}</Link>
-            <span className="adm-sub">{l.strand ? STRAND_NAMES[l.strand] : "Not in the bank"}{l.standard && l.standardHref && <> · <Link href={demoHref(l.standardHref, demo)}>{l.standard}</Link></>}</span>
+            <span className="adm-sub">{l.strand ? STRAND_NAMES[l.strand] : "Not in the bank"}{l.standard && l.standardHref && <>, <Link href={demoHref(l.standardHref, demo)}>{l.standard}</Link></>}</span>
           </td>
           <td><PercentBar percent={l.percentCorrect} label={l.percentCorrect === null ? "Never answered" : `${l.percentCorrect}% correct of ${l.answered} answered`} /></td>
           <td className="adm-nowrap">

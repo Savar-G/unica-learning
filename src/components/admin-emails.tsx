@@ -33,7 +33,7 @@ export function EmailKindBars({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
         </li>
       ))}
     </ul>
-    <p className="ap-mail-key"><span className="ap-mail-sw" aria-hidden="true" /> Sent <span className="ap-mail-sw is-click" aria-hidden="true" /> Clicked{offs > 0 && <> · {pl(offs, "parent turned", "parents turned")} an email off</>}</p>
+    <p className="ap-mail-key"><span className="ap-mail-sw" aria-hidden="true" /> Sent <span className="ap-mail-sw is-click" aria-hidden="true" /> Clicked{offs > 0 && <>. {pl(offs, "parent turned", "parents turned")} an email off</>}</p>
   </>;
 }
 

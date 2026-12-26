@@ -222,7 +222,7 @@ export function reportCardView(input: ReportCardInput) {
         : fill("reach.workbookFallback", { start: startName }),
       topicGroups: catchUpView ? [
         ...catchUpView.grades.map(({ label, topics, firstTopic }) => ({
-          label: `${label} · ${fill("reach.topicCount", { topics: topics.length })}`, topics, firstTopic,
+          label: `${label}: ${fill("reach.topicCount", { topics: topics.length })}`, topics, firstTopic,
         })),
       ] : [
         ...steps.map(({ name, topics }, index) => ({ label: `Step ${index + 1}: ${name}`, topics })),

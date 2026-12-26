@@ -32,7 +32,7 @@ export interface BookToday {
 export function bookToday(start: string, today: string, { days = WORKBOOK_DAYS, ended = false }: { days?: number; ended?: boolean } = {}): BookToday | null {
   if (ended || bookOver(start, today, days)) return null;
   const count = weekdaysThrough(start, today);
-  if (count === 0) return { day: 1, label: `Day 1 · ${formatCalendarDate(bookDayDate(start, 1), { weekday: "long" })}` };
+  if (count === 0) return { day: 1, label: `Day 1, ${formatCalendarDate(bookDayDate(start, 1), { weekday: "long" })}` };
   return { day: Math.min(count, days), label: weekdayIndex(today) < 5 ? "Today" : "Friday" };
 }
 

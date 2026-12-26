@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { V2LevelFact, V2ReportView } from "@/lib/assessment-v2-report/view";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { BRAND } from "@/lib/site";
+import { FactLine } from "@/components/fact-line";
 import "./report.css";
 
 const CHIP: Readonly<Record<V2LevelFact["state"], string>> = {
@@ -42,7 +43,6 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
         </dl>
       </header>
       <section className={`rpt-overall rpt-v2-overall is-${view.verdict}`} aria-labelledby="rpt-level">
-        <p className="eyebrow">{view.status === "clear" ? "Math placement" : "Overall"}</p>
         <h2 id="rpt-level">{view.headline}</h2>
         <p className="rpt-verdict">{view.subline}</p>
         {view.earlySignNote && <p className="rpt-def"><b>An early sign.</b> {view.earlySignNote}</p>}
@@ -87,7 +87,7 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
         </ul>
       </Row>
       {next && <Row id={NEXT_STEP_ANCHOR} title="Next step">{next}</Row>}
-      <p className="rpt-meta">{view.factsLine} · {view.dateLabel}</p>
+      <p className="rpt-meta"><FactLine items={[view.factsLine, view.dateLabel]} /></p>
     </article>
   );
 }

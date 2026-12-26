@@ -184,7 +184,7 @@ describe("billing on Plan and billing", () => {
     const out = await section();
     const day = formatInZone(new Date(1_800_000_000_000).toISOString(), zone, { year: "numeric", month: "long", day: "numeric" });
     expect(out).toContain(`<span class="pd-row-title">${day}</span>`);
-    expect(out).toContain("Leah · CAD 79.99 · Receipt");
+    expect(out).toContain("Receipt for Leah, CAD 79.99");
     expect(out).toContain('href="https://invoice.stripe.com/i/1"');
     expect(out).toContain('<span class="pd-tag" data-tone="good">Paid</span>');
     expect(out).not.toContain("rpt-chip");

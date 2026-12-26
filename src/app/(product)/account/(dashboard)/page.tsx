@@ -113,7 +113,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
       note={<>{planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}{sheetHelpCards}</>} />;
   }
   return (
-    <SupportPage label="Your account" title={`Hi, ${parent.name.split(" ")[0]}.`}>
+    <SupportPage title={`Hi, ${parent.name.split(" ")[0]}.`}>
       {planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}
       {password === "1" && <p role="status" className="acct-alert acct-saved">Your password is saved.</p>}
       {pin === "1" && <p role="status" className="acct-alert acct-saved">Your PIN is saved.</p>}
@@ -134,7 +134,7 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
         {children.map((c, i) => (
           <li key={c.id} className="acct-kid">
             <span>
-              <b>{c.first_name}</b><span className="small">{gradeLabel(c.grade)} · {CURRICULA[c.province]}</span>
+              <b>{c.first_name}</b><span className="small">{gradeLabel(c.grade)}, {CURRICULA[c.province]}</span>
               <Link className="small acct-learn" href={c.interests?.length ? learningPath(c.id) : interestPath(c.id)}>
                 {c.interests?.length ? `How ${c.first_name} learns: change answers` : INTEREST_QUESTION}
               </Link>

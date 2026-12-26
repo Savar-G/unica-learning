@@ -78,7 +78,7 @@ export function DashboardDemo() {
           </div>
         </div>
       </Fit>
-      <div className="wi-dv-cap"><span><b>On the web</b> · the full dashboard</span><span><b>On your phone</b> · the same account</span></div>
+      <div className="wi-dv-cap"><span><b>On the web:</b> the full dashboard</span><span><b>On your phone:</b> the same account</span></div>
     </div>
   );
 }

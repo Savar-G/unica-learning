@@ -101,7 +101,7 @@ describe("tabs by stage", () => {
     expect(navGroups(tabLinks(leah)).home).toBeNull();
   });
   it("names the child's grade, with the region when there is one", () => {
-    expect(childDetail({ schoolGrade: 3, region: "BC" })).toBe("Grade 3 · BC");
+    expect(childDetail({ schoolGrade: 3, region: "BC" })).toBe("Grade 3, BC");
     expect(childDetail({ schoolGrade: 3 })).toBe("Grade 3");
   });
 });

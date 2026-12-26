@@ -38,10 +38,10 @@
 .spr-toolbar > span { font: 400 12px/1.4 var(--mono); }
 .spr-guide-body { padding: 20px; border-top: 1px solid var(--line); }
 .spr .spr-reading { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; margin: 0 0 20px; }
-.spr-reading span { color: #087b4c; }
+.spr-reading .spr-answer { color: #087b4c; }
 .spr-modes { display: flex; gap: 4px; border: 1px solid var(--line); background: var(--soft); border-radius: 10px; padding: 4px; }
 .spr .spr-modes button { flex: 1; min-height: 44px; background: transparent; border: 0; border-radius: 6px; font: inherit; font-weight: var(--parent-control-weight); font-size: 13px; cursor: pointer; }
-.spr .spr-modes button[aria-pressed=true] { background: white; box-shadow: 0 1px 4px #11111114; font-weight: 500; }
+.spr .spr-modes button[aria-pressed=true] { background: white; box-shadow: 0 1px 4px #11111114; }
 .spr .spr-steps { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 16px; }
 .spr-steps li { display: flex; align-items: flex-start; gap: 10px; font-size: 17px; line-height: 1.45; }
 .spr-steps li > span { flex: 0 0 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: var(--ink-2); margin-top: 2px; }

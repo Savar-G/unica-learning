@@ -9,7 +9,7 @@ vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/reminder-store", () => ({ unsubscribeState: async () => lookup.value }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => ({}) }));
 vi.mock("@/components/track-once", () => ({ TrackOnce: () => null }));
-vi.mock("@/components/support-page", () => ({ SupportPage: ({ label, children }: { label: string; children: unknown }) => createElement("main", { "data-label": label }, children as never) }));
+vi.mock("@/components/support-page", () => ({ SupportPage: ({ children }: { children: unknown }) => createElement("main", null, children as never) }));
 
 import UnsubscribePage from "./page";
 
@@ -19,7 +19,6 @@ beforeEach(() => { lookup.value = { state: "subscribed", scope: "monthly" }; });
 
 it("names this email, and tells the parent the other emails do not change", async () => {
   const out = await render();
-  expect(out).toContain('data-label="Monthly summary emails"');
   expect(out).toContain("Turn off monthly summary emails");
   expect(out).toContain("Other emails from us do not change.");
   expect(out).not.toMatch(/\b(she|her|he|him|his)\b/i);

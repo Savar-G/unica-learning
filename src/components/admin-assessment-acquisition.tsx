@@ -70,7 +70,7 @@ function Revenue({ rows, view }: { rows: RevenueRows | null; view: View }) {
     rows?.reduce((total, row) => total + row[field], 0) ?? 0;
   return (
     <section className="adm-acquisition" aria-labelledby="acquisition-revenue">
-      <SectionHead id="acquisition-revenue" title="Payments by first visit" line={period + " · By payment date · Canadian dollars"}
+      <SectionHead id="acquisition-revenue" title="Payments by first visit" line={period + ", by payment date, in Canadian dollars"}
         actions={<span className="acq-period">{[false, true].map(previous =>
           <Link key={String(previous)} aria-current={previous === lastMonth ? "page" : undefined}
             href={reportPath({ ...view, lastMonth: previous })} scroll={false}>
@@ -122,7 +122,7 @@ export function AssessmentAcquisition({ rows: allRows, revenue: allRevenue, ...v
     {view.aiOnly && rows && revenue && <AssistantTotals rows={rows} revenue={revenue} lastMonth={view.lastMonth} />}
     <Revenue rows={revenue} view={view} />
     <section className="adm-acquisition" aria-labelledby="assessment-sources">
-      <SectionHead id="assessment-sources" title="Free assessment sources" line="Starts in the last 60 days · One count per assessment" />
+      <SectionHead id="assessment-sources" title="Free assessment sources" line="Starts in the last 60 days, one count per assessment" />
       <p>Counts include only steps recorded with analytics consent. A failed recording can leave out a step or an entire assessment. A link tag can travel with a shared link. A referrer identifies the site that sent the visit.</p>
       {rows === null ? <p role="status">Assessment counts are unavailable.</p>
         : !rows.length ? <p>No consented assessments in this period.</p>

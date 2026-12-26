@@ -26,7 +26,7 @@ export default async function FamilyDeleted() {
   const state = await deletionState();
   if (state === "browser") {
     return (
-      <SupportPage label="" title="A family asked to delete its account on this browser.">
+      <SupportPage title="A family asked to delete its account on this browser.">
         <p>In the last day, a family asked on this browser to delete its account. We stopped every workbook plan for that family, and that family will get no more charges.</p>
         <p>We are deleting that family&apos;s account, its children&apos;s details, tests, reports, workbooks, page photos and Maya notes. If a step fails, we keep the request and try again.</p>
         <p>{KEPT}</p>
@@ -36,7 +36,7 @@ export default async function FamilyDeleted() {
   }
   if (state === "own" || state === "queued") {
     return (
-      <SupportPage label="" title="Your family's account is being deleted.">
+      <SupportPage title="Your family's account is being deleted.">
         {state === "own" && <p>We stopped every workbook plan. We will make no more charges.</p>}
         <p>We are deleting your account, your children&apos;s details, tests, reports, workbooks, page photos and Maya notes. If a step fails, we keep your request and try again. Every device signs out by the time the deletion finishes.</p>
         <p>{KEPT}</p>
@@ -45,7 +45,7 @@ export default async function FamilyDeleted() {
     );
   }
   return (
-    <SupportPage label="" title="Deleting a family's account">
+    <SupportPage title="Deleting a family's account">
       <p>If you asked us to delete your family&apos;s account, we are deleting it. If a step fails, we keep the request and try again.</p>
       {help}
     </SupportPage>

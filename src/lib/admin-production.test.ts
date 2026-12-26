@@ -313,7 +313,7 @@ describe("a book being made", () => {
   it("shows how far it is, and a time left only from the run's own pace", () => {
     const v = makingView(base, { pageTimes: [], lastWorkAt: ago(0.5) }, now);
     expect(v).toMatchObject({ waiting: false, percent: 65, timeLeft: null, warn: null });
-    expect(v.line).toBe("Writing and checking pages · page 26 of 40");
+    expect(v.line).toBe("Writing and checking pages, page 26 of 40");
     const pages = Array.from({ length: 10 }, (_, i) => ago(10 - i));
     expect(makingView(base, { pageTimes: pages, lastWorkAt: pages.at(-1)! }, now).timeLeft).toMatch(/^About \d+ minutes? left\.$/);
   });

@@ -81,7 +81,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
 
   if (saved === "1" && accepted && !carriedOver) {
     return (
-      <SupportPage label="Your account" title="Thank you. We saved your answer.">
+      <SupportPage title="Thank you. We saved your answer.">
         <p className="lead">This does not open chat with Maya by itself. Chat with Maya opens when your family&apos;s plan starts. You can read this notice again from your account.</p>
         <div className="acct-notice-actions">
           {openDesk}
@@ -95,7 +95,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
   if (shown.earlier) {
     const date = formatInZone(`${shown.version}T12:00:00Z`, "UTC", { year: "numeric", month: "long", day: "numeric" });
     return (
-      <SupportPage label="Your account" title="How Maya works.">
+      <SupportPage title="How Maya works.">
         <p role="status" className="acct-alert">This is an earlier notice, from {date}. <Link href="/account/maya-notice">Read the current notice</Link>.</p>
         <NoticeText parts={shown.text} />
       </SupportPage>
@@ -103,7 +103,7 @@ export default async function MayaNotice({ searchParams }: PageProps<"/account/m
   }
 
   return (
-    <SupportPage label="Your account" title={carriedOver ? "How Maya works." : "Before your child uses Maya."}>
+    <SupportPage title={carriedOver ? "How Maya works." : "Before your child uses Maya."}>
       {error === "1" && <p role="alert" className="acct-alert">We could not save your answer. Try again in a moment.</p>}
       {changed === "1" && <p role="status" className="acct-alert">This notice changed. Please read it again.</p>}
       {readFailed && <p role="alert" className="acct-alert">We cannot check whether you agreed. You can still choose below, or try again in a moment.</p>}

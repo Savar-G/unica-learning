@@ -12,7 +12,7 @@ export function Personalization() {
     <Section id="personal" aria-labelledby="personalT" className="pz">
       <Knot />
       <Rise>
-        <SectionHeader eyebrow="Personalized for your child" title={TITLE} titleId="personalT" />
+        <SectionHeader title={TITLE} titleId="personalT" />
       </Rise>
       <Fork />
     </Section>
@@ -50,7 +50,6 @@ function Fork() {
   return (
     <div className="pz-fork">
       <Rise className="pz-start">
-        <span className="eyebrow">Meet Leah and Kai</span>
         <p>Leah and Kai are in the same Grade 3 class. Leah needs to catch up. Kai is ready to move ahead.</p>
       </Rise>
       <svg className="pz-branch" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">

@@ -37,7 +37,7 @@ function Face({ parentId, name, test }: { parentId: string; name: string; test: 
 }
 
 function Price({ c }: { c: PlanCard }) {
-  return <>{c.plan === "one" ? "Math" : "Math and reading"} · {c.planPriceUnread ? `up to CAD ${c.price} (price not read)` : `CAD ${c.planMonthly ?? c.price} a month`}</>;
+  return <>{c.plan === "one" ? "Math" : "Math and reading"}, {c.planPriceUnread ? `up to CAD ${c.price} (price not read)` : `CAD ${c.planMonthly ?? c.price} a month`}</>;
 }
 
 const NEED_TITLE: Record<NeedReason, { title: string; hint: string; chip: string; tone: Tone }> = {
@@ -69,7 +69,7 @@ function HoldCard({ hold, child, isTest }: { hold: Hold; child: string | null; i
   return <article className={`adm-pl-card is-you${isTest ? " is-test" : ""}`} aria-label={`${child ?? "A child"}: book on hold`}>
     <div className="adm-pl-top">
       <Face parentId={hold.parentId} name={child ?? "?"} test={isTest} />
-      <span className="adm-pl-who"><b>{child ?? "A child"} · Book {hold.number + 1}<TestTag test={isTest} /></b><span>Waiting for Book {hold.number}&apos;s scans</span></span>
+      <span className="adm-pl-who"><b>{child ?? "A child"}, Book {hold.number + 1}<TestTag test={isTest} /></b><span>Waiting for Book {hold.number}&apos;s scans</span></span>
       <Chip tone="warn">On hold</Chip>
     </div>
     <div className="adm-pl-text"><ScanHold number={hold.number} /></div>
@@ -82,7 +82,7 @@ function Book1BaselineCard({ item, isTest }: { item: Book1BaselineItem; isTest: 
   return <article className={`adm-pl-card is-you${isTest ? " is-test" : ""}`} aria-label={`${child}: Book 1 starting record`}>
     <div className="adm-pl-top">
       <Face parentId={item.parentId} name={child} test={isTest} />
-      <span className="adm-pl-who"><b><Link href={childPath(item.childId)}>{child}</Link> · Book 1<TestTag test={isTest} /></b>
+      <span className="adm-pl-who"><b><Link href={childPath(item.childId)}>{child}</Link>, Book 1<TestTag test={isTest} /></b>
         <span>Draft {item.draftId.slice(0, 8)}, version {item.revision}</span></span>
       <Chip tone={item.kind === "pending" ? "warn" : "bad"}>{item.kind === "pending" ? "Not saved" : "Keeps failing"}</Chip>
     </div>
@@ -108,7 +108,7 @@ function Summary({ cards, waitlist, waitMore, cardsMore, isTest }: { cards: Plan
   const label = `${pl(f.total, "family", "families")} with a card: ${f.states.map((s) => `${s.text} ${s.n}`).join(", ")}. ${pl(waiting, "family", "families")} on the waitlist.`;
   return <section className="adm-pl-sum" aria-labelledby="pl-sum">
     <div className="adm-pl-sum-head">
-      <h2 className="eyebrow" id="pl-sum">Families by plan</h2>
+      <h2 id="pl-sum">Families by plan</h2>
       <span className="adm-pl-hint">Real families only{cardsMore ? ", from the newest cards listed below" : ""}. A family with two children counts once, at its furthest child.</span>
     </div>
     <div className="adm-pl-sum-body">

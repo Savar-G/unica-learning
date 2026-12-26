@@ -10,5 +10,5 @@
 .adm-choices .test-line { max-width: 220px; }
 
 .adm-events { display: grid; gap: 6px; margin: 0; padding-top: 10px; border-top: 1px solid var(--line-soft); font-size: 14px; }
-.adm-events dt { font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-2); }
+.adm-events dt { font: 400 13px/1.2 var(--sans); color: var(--ink-2); }
 .adm-events dd { margin: 2px 0 0; overflow-wrap: anywhere; }

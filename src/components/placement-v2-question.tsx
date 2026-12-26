@@ -249,7 +249,7 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
         {prompt}
         <form className="pv2-answer-form" onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit([...values], readClock()); }}>
           {field}
-          <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
+          <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit answer</button>
         </form>
         {error && <p className="pv2-error" role="alert">{error}</p>}
       </main>
@@ -346,7 +346,7 @@ function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, err
                     </label>
                   ))}
                 </fieldset>
-                <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit</button>
+                <button type="submit" className="pv2-submit" disabled={!canSubmit}>Submit answer</button>
               </form>
             ) : answer}
           </div>}

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { ASSESSMENT_ELIGIBILITY } from "@/lib/site";
 import { AssessmentCta, Callout, ResourcesShell, Section } from "@/components/article";
-import { Eyebrow } from "@/ds";
 import { pageMetadata } from "@/lib/metadata";
 import { pageJsonLd } from "@/lib/structured-data";
 
@@ -44,7 +43,6 @@ export default function MathAssessmentPage() {
     <ResourcesShell navSrc="assessment-guide-nav" jsonLd={pageJsonLd(PAGE)}>
       <main id="main" className="res res-article assessment-guide">
         <header className="res-head">
-          <Eyebrow>Free math assessment</Eyebrow>
           <h1>Find your child&apos;s math level and gaps.</h1>
           <p className="res-lead">{ASSESSMENT_ELIGIBILITY} See what your child does well and which skills to practise next.</p>
           <div className="assessment-links"><Link href="/sample-report">Read a sample report</Link></div>

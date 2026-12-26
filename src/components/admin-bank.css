@@ -2,7 +2,7 @@
 .ab-nav { display: flex; flex-wrap: wrap; gap: var(--s4); font-size: 14px; }
 .ab-nav a { display: inline-flex; align-items: center; min-height: 44px; }
 .ab-meta { color: var(--ink-2); font-size: 13px; }
-.ab-warn { margin: 0; padding: 6px 10px; border-left: 3px solid var(--tang); background: var(--adm-bad); font-size: 13.5px; }
+.ab-warn { margin: 0; padding: 6px 10px; background: var(--adm-bad); font-size: 13.5px; }
 .ab-list, .ab-founders, .ab-tags { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s1); font-size: 14px; }
 .ab-list { padding-left: var(--s4); list-style: disc; }
 .ab-tags { display: flex; flex-wrap: wrap; gap: var(--s2); }
@@ -28,5 +28,5 @@
 @media (max-width: 900px) { .ab-sides { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .ab-sheet { grid-template-columns: minmax(0, 1fr); } .ab-thumb { max-width: 180px; } }
 .ab-chart-sources { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); font-size: 14px; }
-.ab-chart-sources a[aria-current="true"] { font-weight: 700; text-decoration: none; }
+.ab-chart-sources a[aria-current="true"] { text-decoration: none; }
 .ab-chart { display: block; width: 100%; max-width: 760px; height: auto; border: 1px solid var(--line); border-radius: var(--r); background: #fff; }

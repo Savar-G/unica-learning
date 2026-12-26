@@ -26,7 +26,7 @@ export default async function GoalsPage({ searchParams }: PageProps<"/account/go
   const after = typeof child === "string" || waiting.length < 2 ? next : goalsPath(next);
 
   return (
-    <SupportPage label="Free math assessment" title={`Your math goal for ${kid.firstName}.`}>
+    <SupportPage title={`Your math goal for ${kid.firstName}.`}>
       <ChildGoalsForm key={kid.id} childId={kid.id} name={kid.firstName} next={after} />
     </SupportPage>
   );

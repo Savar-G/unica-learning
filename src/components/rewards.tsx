@@ -1,6 +1,6 @@
 import { BRAND } from "@/lib/site";
 import { EARN, POINTS_PER_MONTH, PRIZES, REWARDS_FAQ, points } from "@/lib/rewards";
-import { Eyebrow, Faq, Nav as NavBar } from "@/ds";
+import { Faq, Nav as NavBar } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
 import { Footer, START_LABEL } from "@/components/sections";
@@ -21,7 +21,6 @@ export function Rewards() {
       <div className="frame">
         <main id="main" className="rewards">
           <Rise className="rewards-head">
-            <Eyebrow>Rewards for kids</Eyebrow>
             <h1>Why we reward finished work</h1>
           </Rise>
 

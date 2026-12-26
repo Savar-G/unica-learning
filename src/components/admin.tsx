@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AdminEyebrow } from "@/components/admin-shell";
 import { helpLikely } from "@/lib/assessment/flags";
 import { gradeLabel } from "@/lib/assessment/grades";
 import {
@@ -29,7 +28,6 @@ export function AdminPage({ title, lead, actions, wide = false, note, children }
   const head = title === null ? null : (
     <header className="adm-head">
       <div className="adm-head-text">
-        <AdminEyebrow />
         <h1>{title}</h1>
         {lead && <p className="adm-head-lead">{lead}</p>}
       </div>
@@ -146,7 +144,7 @@ export function TestsTable({ tests, family = false, isTest }: { tests: TestRow[]
           <td className="adm-nowrap">
             <StatusChip status={t.status} />
             <span className="adm-sub">{t.answered} answered</span>
-            {t.placement && <span className="adm-sub">Level {levelText(t.placement.workingLevel)} · route {t.placement.route}</span>}
+            {t.placement && <span className="adm-sub">Level {levelText(t.placement.workingLevel)}, route {t.placement.route}</span>}
           </td>
           <td><TestFlags t={t} /></td>
           <td>{t.reportId ? <Link href={adminReportPath(t.reportId)}>Report</Link> : "-"}</td>

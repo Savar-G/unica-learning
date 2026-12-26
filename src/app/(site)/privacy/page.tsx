@@ -16,7 +16,7 @@ const VOICE_COMPANY = "Cartesia";
 export const metadata = pageMetadata(PAGE);
 
 export default function Privacy() {
-  return <SupportPage label="Updated 26 December 2026" title="Privacy policy">
+  return <SupportPage title="Privacy policy" note="Updated 26 December 2026">
     <JsonLd data={pageJsonLd(PAGE)} />
     <p className="lead">{BUSINESS_NAME} is responsible for the information you share through this website. This policy explains what we collect, why we use it, and the choices you have.</p>
     <h2>What you share with us</h2>

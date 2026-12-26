@@ -80,10 +80,10 @@ export function ScanHistoryView({ listing = null, state, status = "all", workboo
           {pages.length === 0 ? <p role="status">No saved page results{workbookScoped ? " in this workbook" : ""}{status === "all" ? "" : " for this filter"}.</p>
             : <p role="status">Showing {pages.length} printed {pages.length === 1 ? "page" : "pages"}. {(listing.counts.review ?? 0) > 0 && <>Our team is checking {listing.counts.review === 1 ? "1 page" : `${listing.counts.review} pages`}.</>}</p>}
           {[...groups.values()].map(group => <section key={`${group[0].workbookId}:${group[0].day}`} className="scan-group">
-            <h3>Workbook {group[0].book} · {group[0].day}</h3>
+            <h3>Workbook {group[0].book}, {group[0].day}</h3>
             <ul>{group.map(page => <li key={page.id}>
               <b>Page {page.pageNumber}</b>: {historyLine(page)}
-              {page.photo && !page.photoAvailable && <span> · Photo no longer available</span>}
+              {page.photo && !page.photoAvailable && <span>. Photo no longer available</span>}
               {page.photo && <Link className="scan-link" prefetch={false} href={`/account/scan/results/${page.photo}`}
                 aria-label={`View page results for workbook ${page.book}, ${page.day}, page ${page.pageNumber}`}>
                 View page results</Link>}

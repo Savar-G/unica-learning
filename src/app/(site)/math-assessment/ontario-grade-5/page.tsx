@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { AssessmentCta, ResourcesShell, Section } from "@/components/article";
 import { StartLink } from "@/components/start-link";
-import { Eyebrow } from "@/ds";
 import { assessmentStartCopy } from "@/lib/assessment-start-copy";
 import { gradeIsLive, placementLiveGrades } from "@/lib/assessment-v2-attempt/live-levels";
 import { assessmentV2Mode } from "@/lib/assessment-v2-attempt/switch";
@@ -45,7 +44,6 @@ function HundredGrid() {
         ))}
       </svg>
       <figcaption>
-        <Eyebrow>Try it together</Eyebrow>
         <p>What fraction of the grid is shaded? Can you write the same amount as a decimal and a percent?</p>
         <details>
           <summary>Show the answer</summary>
@@ -62,7 +60,6 @@ export default function OntarioGradeFivePage() {
     <ResourcesShell navSrc="ontario-grade-5-nav" jsonLd={pageJsonLd(PAGE)}>
       <main id="main" className="res res-article assessment-guide">
         <header className="res-head">
-          <Eyebrow>Ontario · Grade 5</Eyebrow>
           <h1>Free Grade 5 math placement test for Ontario families</h1>
           <p className="res-lead">Get a free report on strengths, gaps and what to practise next. No credit card or paid trial required.</p>
           <div className="assessment-links">

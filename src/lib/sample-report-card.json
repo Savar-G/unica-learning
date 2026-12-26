@@ -180,7 +180,7 @@
     ],
     "size": 2,
     "topicCount": "2 topics",
-    "label": "Grade 3 · 2 topics"
+    "label": "Grade 3: 2 topics"
    }
   ],
   "startMarker": "CHILDNAME starts here",
@@ -276,7 +276,7 @@
   "groups": [
    {
     "id": "two",
-    "title": "Level 2 · Grade 2 work",
+    "title": "Level 2, Grade 2 work",
     "rows": [
      {
       "id": "2-3",
@@ -304,7 +304,7 @@
    },
    {
     "id": "three",
-    "title": "Level 3 · Grade 3 work",
+    "title": "Level 3, Grade 3 work",
     "rows": [
      {
       "id": "3-1",
@@ -355,5 +355,5 @@
   "right": "Right",
   "incorrect": "Incorrect"
  },
- "footer": "© 2026 Unica Learning · unicalearning.com"
+ "footer": "© 2026 Unica Learning, unicalearning.com"
 }

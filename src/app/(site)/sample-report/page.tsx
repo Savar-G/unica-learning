@@ -30,13 +30,12 @@ export default function SampleReportPage() {
   const name = SAMPLE_CHILDREN.a.name;
   const progress = sampleProgressForToday(view);
   return (
-    <SupportPage label="" title="" wide>
+    <SupportPage title="" wide>
       <JsonLd data={pageJsonLd(PAGE)} />
       <aside className="sample-note" aria-label="About this sample">
         <div>
-          <p className="eyebrow">Sample report</p>
           <p>
-            {name} is a fictional Grade 3 student. Your report uses your own child&apos;s answers. <Link href="/resources/math-workbook-placement">See how to choose a workbook from these results.</Link> {ASSESSMENT_ELIGIBILITY}
+            <b>Sample report.</b> {name} is a fictional Grade 3 student. Your report uses your own child&apos;s answers. <Link href="/resources/math-workbook-placement">See how to choose a workbook from these results.</Link> {ASSESSMENT_ELIGIBILITY}
           </p>
         </div>
         <div>

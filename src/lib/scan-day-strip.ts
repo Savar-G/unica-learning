@@ -85,7 +85,7 @@ export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly Day
   const next = back ? null : days[currentAt + 1] ?? null;
   return {
     workbookId: newestBook, day: anchor.day, tiles, done, marking: tiles.filter((t) => t.state === "marking").length, total: tiles.length,
-    countText: !o.marking || !done ? pagesOf(scanned, "scanned") : done === scanned ? pagesOf(done, "marked") : `${pagesOf(scanned, "scanned")} · ${done} marked`,
+    countText: !o.marking || !done ? pagesOf(scanned, "scanned") : done === scanned ? pagesOf(done, "marked") : `${pagesOf(scanned, "scanned")}, ${done} marked`,
     back, hasPrevious: currentAt - back > 0,
     complete, nextDay: complete ? next : null, allDone: !back && complete && !next && inBook.every((p) => {
       const photo = photoOf.get(p.id);
@@ -99,9 +99,9 @@ export function pageScore(marks: PageMarks | null | undefined): string {
   const team = marks && markState(marks) === "team" ? `our team is checking ${marks.waiting === 1 ? "1 answer" : `${marks.waiting} answers`}` : null;
   if (team && !marks!.scored) return `${team[0].toUpperCase()}${team.slice(1)}`;
   if (!marks || (!marks.scored && !marks.complete)) return "Marking…";
-  const practise = marks.toPractise ? ` · ${marks.toPractise} to practise` : "";
+  const practise = marks.toPractise ? `, ${marks.toPractise} to practise` : "";
   if (marks.complete) return `${marks.right} of ${marks.total}${practise}`;
-  return `${marks.right} of ${marks.scored} so far · ${team ?? `${marks.waiting} still marking`}`;
+  return `${marks.right} of ${marks.scored} so far, ${team ?? `${marks.waiting} still marking`}`;
 }
 
 export function todaysPages(photos: readonly StackPhoto[], now: number, timeZone: FamilyZone = PACIFIC_ZONE): { pages: StackPhoto[]; right: number; scored: number; marking: number; team: number } {
@@ -119,8 +119,8 @@ export function todaysPages(photos: readonly StackPhoto[], now: number, timeZone
 
 export function scoreLine(name: string, today: { right: number; scored: number; marking: number; team?: number }): string | null {
   if (!today.scored) return null;
-  const still = today.marking ? ` · ${today.marking === 1 ? "1 page" : `${today.marking} pages`} still marking` : "";
-  const team = today.team ? ` · our team is checking ${today.team === 1 ? "1 page" : `${today.team} pages`}` : "";
+  const still = today.marking ? `, ${today.marking === 1 ? "1 page" : `${today.marking} pages`} still marking` : "";
+  const team = today.team ? `, our team is checking ${today.team === 1 ? "1 page" : `${today.team} pages`}` : "";
   return `${name} got ${today.right} of ${today.scored} right on today's pages${still}${team}`;
 }
 

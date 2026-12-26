@@ -111,7 +111,7 @@ export default async function AdminScans({ searchParams }: { searchParams: Promi
       <Table label="Scanned pages" head={["Child", "Page", "State", "Results", "Open"]} empty="No matching pages.">
         {result.pages.map((p) => <tr key={p.id}>
           <td><Link href={filtered("child", p.childId)} aria-label={`${p.childName}: show only this child's pages`}>{p.childName}</Link><TestTag test={view.show && testChildren.has(p.childId)} /></td>
-          <td className="adm-nowrap"><Link href={filtered("workbook", p.workbookId)} aria-label={`Book ${p.book}: show only this book's pages`}>Book {p.book}</Link> · {p.day} · page {p.pageNumber}</td>
+          <td className="adm-nowrap"><Link href={filtered("workbook", p.workbookId)} aria-label={`Book ${p.book}: show only this book's pages`}>Book {p.book}</Link>, {p.day}, page {p.pageNumber}</td>
           <td><StateChip status={p.status} label={p.label} />{p.failedJob && <span className="adm-sub">Could not mark</span>}</td>
           <td className="adm-nowrap">{p.counts.scored > 0 ? `${p.right} right, ${p.wrong} wrong, ${p.blank} blank` : "-"}</td>
           <td className="adm-nowrap">{p.photo ? <Link href={`/admin/scans/${p.photo}`}>Open the marked page</Link> : "Never scanned"}</td>

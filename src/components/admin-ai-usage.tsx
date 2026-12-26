@@ -228,7 +228,7 @@ export function AiUsagePage({ view, period, rate, workspace, error, report = "fe
   return <div className="adm-ai">
     <div className="ai-top">
       <Pills label="Period" pills={pills} />
-      <span className="ai-period">{period.days[0]} to {period.days.at(-1)} · Vancouver days</span>
+      <span className="ai-period">{period.days[0]} to {period.days.at(-1)}, Vancouver days</span>
     </div>
     <div className="ai-headline">
       <Tiles label="AI cost totals" tiles={[

@@ -32,7 +32,7 @@ export default async function ParentNotes({ params, searchParams }: PageProps<"/
     return <ParentNotesList title={mayaTab ? "Maya notes" : "Notes from Maya"} parent={mayaTab ? undefined : { label: "Home", href: "/account" }}
       name={child.first_name} notes={notes} zone={zone} chat={week?.chat} memory={memoryPanel} empty={empty} nav={nav} />;
   }
-  return <SupportPage label={mayaTab ? "Maya" : "Notes from Maya"} title={child.first_name}>
+  return <SupportPage title={mayaTab ? `Maya for ${child.first_name}` : `Notes from Maya for ${child.first_name}`}>
     {mayaTab
       ? week?.chat && <div className="maya-tab-week"><MayaChatRow name={child.first_name} chat={week.chat} /></div>
       : <Link className="maya-notes-back" href="/account">← Back to your account</Link>}

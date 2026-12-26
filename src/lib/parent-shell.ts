@@ -143,4 +143,4 @@ export function phoneNav(links: readonly TabLink[]): PhoneNav {
 export const phoneLabel = (link: TabLink): string => (link.tab === "scan_pages" ? "Scan" : link.label);
 
 export const childDetail = (child: Pick<ChildView, "schoolGrade" | "region">): string =>
-  child.region ? `${gradeLabel(child.schoolGrade)} · ${child.region}` : gradeLabel(child.schoolGrade);
+  child.region ? `${gradeLabel(child.schoolGrade)}, ${child.region}` : gradeLabel(child.schoolGrade);
