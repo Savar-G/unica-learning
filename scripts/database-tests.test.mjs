@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { checkRepo } from "./repo-guard.mjs";
+import { runDatabaseTests, runFixtureGroups } from "./database-tests.mjs";
 
 test("the guard rejects new database tests outside the disposable runner and lost registrations", t => {
   const root = mkdtempSync(join(tmpdir(), "database-tests-"));
@@ -41,10 +42,42 @@ test("the guard rejects new database tests outside the disposable runner and los
 });
 
 test("the first-book family probe runs against the publisher fixture and propagates SQL failures", async () => {
-  const { runDatabaseTests } = await import("./database-tests.mjs");
   const firstBook = { query: async sql => {
     if (sql.includes("exact admitted Book 1 reservation refused")) throw Error("probe failed");
     return { command: "SELECT" };
   } };
   await assert.rejects(runDatabaseTests({ firstBook, only: "workbook_v2_first_book_exact_family.sql" }), /probe failed/);
+});
+
+test("independent databases overlap while each shared connection keeps registration order", async () => {
+  const started = [];
+  const gate = Promise.withResolvers();
+  const done = runFixtureGroups({
+    "first.sql": "checkout", "other.sql": "first-book", "next.sql": "checkout",
+    "a.mjs": "isolated", "b.mjs": "isolated", "last.sql": "first-book",
+  }, async name => {
+    started.push(name);
+    await gate.promise;
+  });
+  assert.deepEqual(started, ["first.sql", "other.sql", "a.mjs", "b.mjs"]);
+  gate.resolve();
+  await done;
+  assert.deepEqual(started.slice(4), ["next.sql", "last.sql"]);
+});
+
+test("errors wait for sibling cleanup and a broken connection runs no further tests", async () => {
+  const calls = [];
+  const done = runFixtureGroups({ "bad.sql": "checkout", "later.sql": "checkout", "own.mjs": "isolated" }, async name => {
+    calls.push(name);
+    if (name === "bad.sql") throw Error("checkout failed");
+    await new Promise(resolve => setImmediate(resolve));
+    calls.push("cleaned up");
+    throw Error("isolated failed");
+  });
+  await assert.rejects(done, error => {
+    assert.deepEqual(error.errors.map(e => e.message), ["checkout failed", "isolated failed"]);
+    return true;
+  });
+  assert.deepEqual(calls, ["bad.sql", "own.mjs", "cleaned up"]);
+  await assert.rejects(runFixtureGroups({ "unsafe.sql": "isolated" }, assert.fail), /Invalid database test/);
 });
