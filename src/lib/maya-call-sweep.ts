@@ -29,18 +29,26 @@ export interface SweepPlace {
   until: string;
 }
 
+type SweepCall = Pick<CallRecord, "id" | "revision" | "status" | "createdAt">;
+type LiveSweepCall = SweepCall & Pick<CallRecord, "startedAt" | "mode"> & { endAtMs: number | null };
+type UnfinishedSweepCall = SweepCall & Pick<CallRecord, "endedAt">;
+
 export interface SweepCallSource {
-  liveCalls(createdBefore: string, after: SweepCursor | null, limit: number): Promise<CallRecord[]>;
-  unfinishedCalls(endedFrom: string, writtenBefore: string, after: SweepCursor | null, limit: number): Promise<CallRecord[]>;
+  liveCalls(createdBefore: string, after: SweepCursor | null, limit: number): Promise<LiveSweepCall[]>;
+  unfinishedCalls(endedFrom: string, writtenBefore: string, after: SweepCursor | null, limit: number): Promise<UnfinishedSweepCall[]>;
   flaggedCalls(writtenFrom: string, after: string | null, limit: number): Promise<AlertCall[]>;
   readPlace(kind: SweepKind): Promise<SweepPlace | null>;
   writePlace(kind: SweepKind, place: SweepPlace | null): Promise<void>;
 }
 
-export function abandonedAt(record: Pick<CallRecord, "createdAt" | "startedAt" | "live" | "mode">): number {
+export function liveSweepCall({ id, revision, status, createdAt, startedAt, mode, live }: CallRecord): LiveSweepCall {
+  return { id, revision, status, createdAt, startedAt, mode, endAtMs: live ? limitsOf(live.text.session).endAtMs : 0 };
+}
+
+export function abandonedAt(record: LiveSweepCall): number {
+  if (record.endAtMs === null) throw new Error("maya live calls: missing saved session");
   const base = Date.parse(record.startedAt ?? record.createdAt);
-  const limit = record.live ? limitsOf(record.live.text.session).endAtMs : 0;
-  const due = base + limit + SWEEP_GRACE_MS;
+  const due = base + record.endAtMs + SWEEP_GRACE_MS;
   return record.mode === "voice" && record.startedAt !== null ? Math.max(due, base + VOICE_CALL_STALE_MS) : due;
 }
 
@@ -122,7 +130,7 @@ export async function sweepAbandonedCalls(o: SweepOptions): Promise<SweepResult>
   const timeUp = o.timeLimitMs === undefined ? null : new Promise<typeof LATE>((resolve) => (timer = setTimeout(() => resolve(LATE), o.timeLimitMs)));
   const bounded = <T>(p: Promise<T>): Promise<T | typeof LATE> => (timeUp ? Promise.race([p, timeUp]) : p);
 
-  async function end(record: CallRecord, kind: "ended" | "retried"): Promise<boolean> {
+  async function end(record: SweepCall, kind: "ended" | "retried"): Promise<boolean> {
     try {
       const r = await bounded(o.calls.input(record.id, record.revision, { type: "end" }, null));
       if (r === LATE) return false;
@@ -169,7 +177,14 @@ export async function sweepAbandonedCalls(o: SweepOptions): Promise<SweepResult>
 
   const placeStep = <T>(step: Promise<T>) => bounded(inTime(step, o.placeTimeoutMs ?? SWEEP_PLACE_MS));
 
-  async function pages(kind: SweepKind, newest: string, read: (after: SweepCursor | null) => Promise<CallRecord[]>, cursorOf: (r: CallRecord) => SweepCursor, isDue: (r: CallRecord) => boolean, counted: "ended" | "retried"): Promise<boolean> {
+  async function pages<T extends SweepCall>(
+    kind: SweepKind,
+    newest: string,
+    read: (after: SweepCursor | null) => Promise<T[]>,
+    cursorOf: (r: T) => SweepCursor,
+    isDue: (r: T) => boolean,
+    counted: "ended" | "retried",
+  ): Promise<boolean> {
     let stored: SweepPlace | null = null;
     if (!o.dry) {
       try {
@@ -234,7 +249,7 @@ export async function sweepAbandonedCalls(o: SweepOptions): Promise<SweepResult>
       newest,
       (after) => o.source.unfinishedCalls(new Date(now - RETRY_WINDOW_MS).toISOString(), newest, after, SWEEP_BATCH),
       (r) => ({ at: r.endedAt ?? r.createdAt, id: r.id }),
-      unfinished,
+      (r) => r.status === "ended",
       "retried",
     );
     result.cut = !finished;
