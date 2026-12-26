@@ -1,7 +1,9 @@
 import { interestPickerOpen } from "@/lib/learning-style";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { SendLink, StartTest, TrackOnce } from "@/components/account";
+import { SendLink } from "@/components/account";
+import { StartTest } from "@/components/start-test";
+import { TrackOnce } from "@/components/track-once";
 import { NoteCard } from "@/components/parent-maya-notes";
 import { DeskText, MayaNoticeCard, MayaChatRow, ProgressCard } from "@/components/parent-home-rows";
 import type { HomeProgress } from "@/lib/progress-preview-server";

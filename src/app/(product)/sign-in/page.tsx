@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { safeNext } from "@/lib/sign-in-link";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
-import { SignIn } from "@/components/account";
+import { SignIn } from "@/components/account-password";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({

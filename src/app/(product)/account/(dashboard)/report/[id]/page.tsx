@@ -16,7 +16,7 @@ import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 import { recordReportEmailClick } from "@/lib/email-clicks";
 import { firstPagesForReport } from "@/lib/first-pages-server";
 import { progressPreview } from "@/lib/progress-preview";
-import { TrackOnce } from "@/components/account";
+import { TrackOnce } from "@/components/track-once";
 import { ParentReport } from "@/components/parent-assessment";
 import { ReportCard, type NewTestOffer, type ReportNextContext } from "@/components/report";
 import { PlacementReportCard, ReportAccountNavigation } from "@/components/report-v2-card";

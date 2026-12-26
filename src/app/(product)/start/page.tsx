@@ -8,7 +8,7 @@ import { isPhone } from "@/lib/account-server";
 import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
 import { publicStartTarget } from "@/lib/assessment-v2-attempt/cutover";
 import { SAMPLE_CHILDREN, sampleReportView } from "@/lib/sample-children";
-import { AccountSignup } from "@/components/account";
+import { AccountSignup } from "@/components/account-signup";
 import { ReportLevelPreview } from "@/components/report";
 import { SupportPage } from "@/components/support-page";
 import { REFERRAL_PATH, referralCode } from "@/lib/referral-contract";
