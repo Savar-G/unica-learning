@@ -186,6 +186,32 @@ describe("a run", () => {
     expect(pages.filter((p) => !asked.includes(p.number)).every((p) => p.layoutGate!.reason.includes("not checked"))).toBe(true);
   });
 
+  it("asks only the missing pages again when saving a page layout check fails", async () => {
+    const asked: number[] = [];
+    const pageGates: PageGateChecker = {
+      model: "typesafe/jev-1.14",
+      check: async (n) => {
+        asked.push(n);
+        return { callKey: pageGateKey(n), questionId: `page-${n}`, model: "typesafe/jev-1.14", thresholdVersion: 1, outcome: "pass", flags: [], probabilities: {}, reason: null };
+      },
+    };
+    let files = 0;
+    const s = setup({ pageGates });
+    s.deps.fileKey = () => `f${++files}`;
+    const id = await started(s);
+    const save = s.runs.saveGates.bind(s.runs);
+    let broken = true;
+    s.runs.saveGates = async (run, lease, rows) => {
+      if (broken && rows[0].callKey === "page:6") { broken = false; throw new Error("the database is unavailable"); }
+      return save(run, lease, rows);
+    };
+    expect(await runWorkbookJob(id, s.deps)).toBe("done");
+    expect((await s.runs.run(id))!.attempts).toBe(2);
+    const rendered = s.runs.revisions[0].rendering!.pages.filter((p) => !p.proof).map((p) => p.number);
+    expect([...asked].sort((a, b) => a - b)).toEqual([...rendered, 6].sort((a, b) => a - b));
+    expect(s.runs.revisions[0].rendering!.pages.some((p) => p.layoutGate)).toBe(false);
+  });
+
   it("stores a draft with its progress, its check results and revision 1 with an image of every page", async () => {
     const s = setup();
     const id = await started(s);

@@ -118,6 +118,7 @@ export function decisionPageGateChecker(env: Record<string, string | undefined>,
 
 const OUTAGE_MIN = 10;
 const OUTAGE_RATE = 0.2;
+const PAGES_AT_ONCE = 4;
 
 export async function checkRenderedPages(
   checker: PageGateChecker,
@@ -129,19 +130,33 @@ export async function checkRenderedPages(
   const byKey = new Map(stored.map((r) => [r.callKey, r]));
   const rows = new Map<number, StoredPageGate>();
   let asked = stored.length;
-  let errored = stored.filter((r) => r.outcome === "unknown").length;
-  const down = () => asked >= OUTAGE_MIN && errored / asked > OUTAGE_RATE;
+  let unknownOrPending = stored.filter((r) => r.outcome === "unknown").length;
+  const possibleOutage = () => asked >= OUTAGE_MIN && unknownOrPending / asked > OUTAGE_RATE;
+  const failures: { page: number; error: unknown }[] = [];
+  const check = async (page: (typeof pages)[number]) => {
+    asked += 1;
+    unknownOrPending += 1;
+    try {
+      const row = await checker.check(page.number, page.png, signal);
+      if (row.outcome !== "unknown") unknownOrPending -= 1;
+      await save(row);
+      rows.set(page.number, row);
+    } catch (error) {
+      failures.push({ page: page.number, error });
+    }
+  };
+  const running = new Set<Promise<void>>();
   for (const page of [...pages].sort((a, b) => a.number - b.number)) {
     const kept = byKey.get(pageGateKey(page.number));
     if (kept) { rows.set(page.number, kept); continue; }
-    if (down() || signal.aborted) continue;
-    asked += 1;
-    const row = await checker.check(page.number, page.png, signal);
-    if (row.outcome === "unknown") errored += 1;
-    await save(row);
-    rows.set(page.number, row);
+    while (running.size && (running.size >= PAGES_AT_ONCE || possibleOutage())) await Promise.race(running);
+    if (possibleOutage() || signal.aborted || failures.length) continue;
+    const one = check(page).finally(() => running.delete(one));
+    running.add(one);
   }
-  return { rows, unavailable: down() };
+  await Promise.all(running);
+  if (failures.length) throw failures.sort((a, b) => a.page - b.page)[0].error;
+  return { rows, unavailable: possibleOutage() };
 }
 
 export interface PageGateCase { id: string; source: string; gate: PageGate | null }
