@@ -2,7 +2,7 @@ import { linkOrigin } from "@/lib/account-server";
 import { sendScanLink } from "@/lib/scan-link";
 import { scanLinkStore } from "@/lib/scan-link-store";
 import { scanJson, scanSession } from "@/lib/scan-photo-server";
-import { isUuid } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
 
 const STATUS = { sent: 200, not_found: 400, too_many: 429, unsure: 502, failed: 502 } as const;
 
