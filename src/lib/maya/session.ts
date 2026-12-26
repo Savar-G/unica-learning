@@ -33,10 +33,11 @@ import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALL
 import { SAFETY_GUIDANCE } from "./safety-guidance";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
 import { neutralTalk } from "./neutral-talk";
-import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
-import { isEqualForm, isFractionQuestion, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
+import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, countsMultiples, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
+import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps, isFractionQuestion } from "./fractions";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
+import { multipleAnswers } from "./multiples";
 import { clockAnswers, clockValues } from "./clock-lines";
 import { isPlaceValue, placeAutoDraw, placeBoardOffers, WHY_KEYS } from "./place-value-lines";
 import { asksPlace, digitTemplate, placeStepHeard } from "./place-value-turns";
@@ -54,7 +55,7 @@ import type { TalkReviewResult } from "./talk-review";
 import { exactSafe, mathOnly, pointsOnly, statesMath, wordsOf } from "./math-vocab";
 import { answersOwnQuestion, askedStep, doneReply, firstTimeTurn, yesReply, type AskedRead } from "./teaching-reads";
 import { deriveDrawings, type BoardRead, type TiedDrawing } from "./board-ties";
-import { agreementClause, askedStep as askedOperationStep, bindingReview, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, judgment, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED } from "./tutor";
+import { agreementClause, askedStep as askedOperationStep, bindingReview, checkTutorSay, continuedSay, stepsStated, childAnswerCandidate, childFacts, childSaysFalse, columnSums, isTutorQuestion, judgment, tutorTexts, tutorKind, stepFacts, tutorStreamContext, type TutorStreamContext, tutorDrawings, tutorFallbackText, FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, TUTOR_REVIEW_IGNORED, type TutorCheckContext } from "./tutor";
 import { placeDigitsSaid } from "./tutor-math";
 import { timesSaid } from "./times-said";
 import { MATH_REVIEW_PROMPT_VERSION, mathReviewsOf, type MathReview, type MathReviewInput } from "./math-review";
@@ -74,7 +75,7 @@ export const TEACHABLE_KINDS: readonly OperationKind[] = [
   "add", "subtract", "multiply", "divide", "decimal-add", "decimal-subtract", "decimal-multiply", "fraction-add", "fraction-subtract",
   "place-value",
   "evaluate",
-  "time-add", "comparison",
+  "time-add", "comparison", "common-multiple",
 ];
 
 export const MAIN_STATES = ["READY", "OPEN", "ASSESS", "MODEL_EXAMPLE", "TRY_TARGET", "GUIDE_TARGET", "CHECK", "WRITE_CLOSE", "CLOSE", "CONTENT_HOLD"] as const;
@@ -529,6 +530,9 @@ function stepAnswers(step: WorkedStep): AnswerValue[] {
     case "comparison-count": return [number(step.value)];
     case "count-on":
       return clockAnswers(step);
+    case "next-multiple":
+    case "shared-multiple":
+      return multipleAnswers(step);
     case "add-column":
       return [number(step.total), number(step.write)];
     case "subtract-column":
@@ -705,7 +709,7 @@ function gate(s: Session, reading: Reading): Allowed | null {
       : { acts: s.offeredOtherInput ? ["close"] : ["offer_other_input", "close"], code: "confirm_first", reason: "Two word confirmations did not settle the answer: offer another input or close." };
   }
   const helpOnly = !!s.tutor && reading.help !== undefined && !reading.answers?.length;
-  if (s.opened && (s.turn?.uncertain || (reading.unclear && s.solved === null && !helpOnly))) {
+  if (s.opened && (s.turn?.uncertain || (reading.unclear && s.solved === null && !helpOnly && !listsMultiples(s)))) {
     if (s.turn && s.package && outsideConfirmation(s.package, s.turn.text, s.exampleIntroduced === true || s.exampleShown > 0)) {
       return { acts: ["clarify"], code: "confirm_first", reason: "This turn contains outside arithmetic. Read the stored question instead of confirming any number from the turn." };
     }
@@ -1039,7 +1043,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
   } else if (s.turn && !s.scopeDue && priority.shorter && !s.replies?.length && !s.tutor) s.replies = ["shorter.prompt"];
   const said = isObject(raw) && isObject(raw.reading) ? raw.reading : {};
   const helpOnly = !!s.tutor && (said.help === "more" || said.help === "show") && (said.answers === undefined || (Array.isArray(said.answers) && said.answers.length === 0));
-  if (priority.unclear && s.turn && s.solved === null && !helpOnly) {
+  if (priority.unclear && s.turn && s.solved === null && !helpOnly && !listsMultiples(s)) {
     s.turn.uncertain = true;
     if (s.teaching && s.teaching.turns.at(-1)?.turn === s.turns.filter(t => t.speaker === "child").length) s.teaching.turns.pop();
   }
@@ -1910,7 +1914,7 @@ function readOptionsIn(s: Session): ReadOptions {
 
 function notClear(s: Session, reading: Reading): boolean {
   if (!s.turn) return false;
-  if (s.turn.uncertain || reading.unclear || claimUnclear(claimTurn(s))) return true;
+  if (s.turn.uncertain || (reading.unclear && !listsMultiples(s)) || claimUnclear(claimTurn(s))) return true;
   if (comparisonOf(s.package)) {
     if (comparisonConfirm(s)) return true;
     if (comparisonEligible(s) && (comparisonWord(s)?.committed || comparisonSemantic(s, s.package!.steps.find(st => st.id === s.ladder.step)))) return false;
@@ -1921,6 +1925,8 @@ function notClear(s: Session, reading: Reading): boolean {
   const read = readAnswer(s.turn.text, readOptionsIn(s));
   return read.choice || (read.final !== null && (!read.sure || hedgedTurn(s)));
 }
+
+const listsMultiples = (s: Session): boolean => !!s.turn && countsMultiples(s.turn.text, readOptionsFor(s.package).multiples);
 
 function hedgedTurn(s: Session): boolean {
   if (!s.turn) return false;
@@ -3238,7 +3244,7 @@ const FORM_BLOCKERS: readonly Blocker[] = ["hedge", "asks_value", "echo"];
 
 function formHeld(s: Session, reading: Reading): AnswerValue | null {
   const pkg = s.package;
-  if (!pkg || !s.turn || s.solved !== null || reading.help || reading.stop || reading.safety) return null;
+  if (!pkg || !s.turn || s.solved !== null || reading.help || reading.stop || reading.safety || listsMultiples(s)) return null;
   const text = s.turn.text;
   if (asksForHelp(text) || saysStuck(text) || saysGuess(text) || claimJudgedWrong(s) || doubtCheckDue(s, s.ladder.step) !== null) return null;
   if (new RegExp(`\\b(?:${OWN_PLACES})\\b`, "i").test(text)) return null;
@@ -4242,12 +4248,19 @@ function openAsked(s: Session): string | null {
   return asked && asked.fits !== "asked" ? asked.codeQuestion : null;
 }
 
-function teachingChecks(s: Session): { childTurn?: string; wordLimit?: number; stepMiss?: { pkg: OperationPackage } } {
+function teachingChecks(s: Session): Pick<TutorCheckContext, "childTurn" | "wordLimit" | "stepMiss" | "listsAnswer"> {
   if (!s.package || !s.turn) return {};
   const asked = askedRead(s);
   const answer = s.package.answer.value.type === "number" ? s.package.answer.value.value : null;
   const stepMiss = !!asked && asked.value !== answer && asked.childValue !== null && asked.fits !== "asked";
-  return { childTurn: s.turn.text, ...(firstTimeLearner(s) ? { wordLimit: TUTOR_FIRST_TIME_WORD_LIMIT } : {}), ...(stepMiss ? { stepMiss: { pkg: s.package } } : {}) };
+  return { childTurn: s.turn.text, ...(firstTimeLearner(s) ? { wordLimit: TUTOR_FIRST_TIME_WORD_LIMIT } : {}), ...(stepMiss ? { stepMiss: { pkg: s.package } } : {}), ...unsaidList(s, answer) };
+}
+
+function unsaidList(s: Session, answer: number | null): Pick<TutorCheckContext, "listsAnswer"> {
+  const pkg = s.package!;
+  const kind = tutorKind(pkg);
+  if (!kind.listsAnswer || s.solved !== null || childValues(s).some((v) => v.type === "number" && v.value === answer)) return {};
+  return { listsAnswer: (sentence) => kind.listsAnswer!(pkg, sentence) };
 }
 
 function tellsAnswer(base: Session, pkg: OperationPackage, texts: readonly string[], drawn: readonly string[], committedRight: boolean): boolean {

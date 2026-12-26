@@ -1,3 +1,5 @@
+import { spokenLcm } from "./maya/spoken-question";
+
 const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
   "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
@@ -162,13 +164,14 @@ export function spokenWords(text: string): string[] {
   }
 }
 
-export function spokenMath(text: string): string {
+export function spokenMath(printed: string): string {
   try {
+    const text = spokenLcm(printed);
     const said = spokenWords(text);
     let n = 0;
     return text.replace(/\S+/g, (word) => said[n++] ?? word);
   } catch {
-    return text;
+    return printed;
   }
 }
 

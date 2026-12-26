@@ -270,6 +270,7 @@ export interface ReadOptions {
   carries?: number[];
   saidBefore?: number[];
   times?: boolean;
+  multiples?: number[];
 }
 
 const prepared = (text: string, options?: ReadOptions) => {
@@ -280,7 +281,7 @@ const POINTING_ONE = /\b(that|this)\s+one\b(?=\s*(?:[.,;:!?\n]|$))/gi;
 
 type AnswerParts = { read: AnswerRead; sureApart: boolean };
 const FLAG_OPTIONS = ["fractions", "operands", "times"] as const;
-const LIST_OPTIONS = ["known", "carries", "saidBefore"] as const;
+const LIST_OPTIONS = ["known", "carries", "saidBefore", "multiples"] as const;
 const OPTION_NAMES = new Set<string>([...FLAG_OPTIONS, ...LIST_OPTIONS]);
 function readKey(text: unknown, options: unknown): string | null {
   if (typeof text !== "string") return null;
@@ -775,6 +776,23 @@ function readAnswerParts(said: string, options?: ReadOptions): AnswerParts {
   return reuse && key !== null ? reuseRead(reuse.answers, key, () => readAnswerPartsNow(said, options), copyAnswerParts) : readAnswerPartsNow(said, options);
 }
 
+const COUNTING = new Set(["and", "then", "um", "uh", "umm", "hmm", "oh", "okay", "ok", "the", "multiples", "of", "are", "go", "goes", "it", "i", "have", "got", "counted", "by", "hundred"]);
+
+export function countsMultiples(text: string, of: readonly number[] = []): boolean {
+  if (of.length === 0 || text.includes("?")) return false;
+  const words = text.toLowerCase().match(/[a-z]+|\d+/g) ?? [];
+  if (!words.every((w) => /^\d/.test(w) || kindOf(w) !== null || COUNTING.has(w))) return false;
+  const { values, unreadable } = readNumbers(text.replace(/ ?,? (?:and|then)(?: then)? /gi, ", "));
+  const all = values.flatMap((v) => (v.type === "number" ? [v.value] : []));
+  if (unreadable || all.length !== values.length) return false;
+  const big = Math.max(...of);
+  return of.some((n) => {
+    const ns = /\bof\b|\bby\b/.test(text.toLowerCase()) && all[0] === n && all[1] === n ? all.slice(1) : all;
+    if (ns.length < 2 || ns[0] % n !== 0 || !ns.every((v, i) => i === 0 || v === ns[i - 1] + n)) return false;
+    return !(ns.at(-1) === 2 * big && of.some((m) => (2 * big) % m !== 0));
+  });
+}
+
 function readAnswerPartsNow(said: string, options?: ReadOptions): AnswerParts {
   const text = prepared(withoutSource(said), options);
   const committed = committedText(text);
@@ -785,7 +803,7 @@ function readAnswerPartsNow(said: string, options?: ReadOptions): AnswerParts {
   const answer = readNumbers(reasonless);
   const unclear = unclearCorrection(text);
   const working = workingSplit(reasonless);
-  const final = unclear || answer.unreadable ? null : finalOf(readNumbers(working.kept));
+  const final = unclear || answer.unreadable || countsMultiples(stated, options?.multiples) ? null : finalOf(readNumbers(working.kept));
   const kept = unclear ? [] : all.unreadable ? answer.values : all.values;
   const sureApart = !unclear && !workingHidesAnswer(working.dropped, final, options?.known ?? []) && !negativeNearAnswer(text) && (!options?.fractions || !answer.unreadable) && !doubtNearAnswer(text) && committedFinal(withoutExplanations(committed)) && plainExplanations(committed);
   const numeric = stated.split(SENTENCE_END).filter((x) => { const r = readNumbers(x); return r.values.length > 0 || r.unreadable; });

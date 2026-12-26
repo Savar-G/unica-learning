@@ -80,7 +80,7 @@ const FIELDS = new Set(["kind", "operands", "denominator", "unit", "values", "ty
 const CODE_WORDS = new Set([
   "add", "subtract", "missing-addend", "multiply", "divide", "decimal-add", "decimal-subtract", "decimal-multiply",
   "fraction-add", "fraction-subtract", "fraction-multiply", "fraction-divide", "fraction-simplify", "fraction-equivalent",
-  "convert", "quantity-add", "quantity-subtract", "quantity-multiply", "money-round", "elapsed-time", "time-add", "clock-convert", "evaluate", "solve",
+  "convert", "quantity-add", "quantity-subtract", "quantity-multiply", "money-round", "elapsed-time", "time-add", "clock-convert", "evaluate", "solve", "common-multiple",
   "number", "fraction", "mixed", "remainder", "quantity", "compound", "time", "a.m.", "p.m.", ...UNITS,
 ]);
 const SUM = /^(?:\d|[a-z](?![a-z])|[\s+\-−×÷*/=().,^<>])+$/i;

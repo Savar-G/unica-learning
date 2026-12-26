@@ -1,4 +1,5 @@
 import type { OperationPackage, Place, WorkedStep } from "@/lib/question-package";
+import { multiplesTo } from "@/lib/question-package-multiples";
 import { tutorKind } from "./tutor";
 
 export interface ReviewStep {
@@ -149,6 +150,12 @@ function otherState(pkg: OperationPackage, st: WorkedStep): Omit<ReviewStep, "st
       return { place: st.place, operation: "the value of the digit", operands: [st.digit, st.worth], value: st.value, after: `the ${st.digit} in the ${st.place} place is worth ${st.digit} ${st.place}, which is ${commas(st.value)}` };
     case "bigger":
       return { operation: "compare the digits", operands: [st.a, st.b], value: st.bigger, after: `${st.bigger} is bigger than ${st.bigger === st.a ? st.b : st.a}` };
+    case "next-multiple":
+      return { operation: "add to get the next multiple", operands: [st.of, st.of], value: st.value, after: `${st.of} + ${st.of} = ${st.value}; the multiples of ${st.of} so far are ${st.of} and ${st.value}; the lowest common multiple is not found yet` };
+    case "shared-multiple": {
+      const lists = [st.small, st.big].map((n) => `the multiples of ${n} are ${multiplesTo(n, st.value).join(", ")}`).join("; ");
+      return { operation: "find the first number in both lists", operands: [st.small, st.big], value: st.value, after: `${lists}; no smaller number is in both lists; the lowest common multiple of ${st.small} and ${st.big} is ${st.value}` };
+    }
     case "claim-compare": {
       const rel = st.relation === "equal" ? "equal to" : st.relation === "greater" ? "greater than" : "less than";
       return { operation: "compare", operands: [st.value, st.shown], value: st.holds ? "the claim is true" : "the claim is false", after: `the work makes ${commas(st.value)}; the claim says it is ${rel} ${commas(st.shown)}; ${commas(st.value)} is ${st.value === st.shown ? "equal to" : st.value > st.shown ? "greater than" : "less than"} ${commas(st.shown)}, so the claim is ${st.holds ? "true" : "false"}` };

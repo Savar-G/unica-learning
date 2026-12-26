@@ -1,4 +1,5 @@
 import type { ComparisonOperation, ComparisonStep } from "./question-package-comparison";
+import type { CommonMultipleOperation, MultipleStep } from "./question-package-multiples";
 import { BC_SKILL_MAP } from "@/lib/assessment/bc-skill-map";
 import { decimalRational } from "@/lib/question-package-columns";
 import { defaultItem, itemProblem, type ItemContext, type ItemProblem } from "@/lib/question-package-items";
@@ -87,7 +88,8 @@ export type Operation =
   | { kind: "place-value"; operands: [number]; ask: "digit" | "value"; place: Place }
   | { kind: "place-value"; operands: [number]; ask: "compare" | "sum"; place: Place; second: Place }
   | { kind: "place-value"; operands: [number, number]; ask: "build"; place: "tenths" }
-  | ComparisonOperation;
+  | ComparisonOperation
+  | CommonMultipleOperation;
 
 type KindsOf<K extends string, O> = K extends string ? { kind: K; operands: O } : never;
 
@@ -243,6 +245,7 @@ export type WorkedStep =
       holds: boolean;
     }
   | ComparisonStep
+  | MultipleStep
   | { id: "result"; kind: "result"; value: AnswerValue };
 
 export type MissingNumberStep =
@@ -584,7 +587,7 @@ interface Size {
 }
 const carries = (s: WorkedStep) => ((s.kind === "add-column" || s.kind === "multiply-digit") && s.carryOut > 0)
   || (s.kind === "subtract-column" && s.regrouped) || (s.kind === "clock-change" && s.from.hours !== s.to.hours);
-const WHOLE_KINDS: readonly string[] = ["add", "subtract", "multiply", "divide"];
+const WHOLE_KINDS: readonly string[] = ["add", "subtract", "multiply", "divide", "common-multiple"];
 function fractionNumbers(operands: readonly unknown[]): number[] | null {
   const parts = operands.map((o) => (o && typeof o === "object" && (o as { type?: unknown }).type === "fraction" ? o as { numerator: number; denominator: number } : null));
   return parts.every((f) => f !== null) ? parts.flatMap((f) => [f!.numerator, f!.denominator]).sort((a, b) => a - b) : null;

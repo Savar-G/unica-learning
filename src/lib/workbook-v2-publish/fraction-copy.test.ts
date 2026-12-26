@@ -199,7 +199,7 @@ describe("books published before the mapping (read-time upgrade, no write)", () 
     ["a product", "2⁄3 × 3⁄4 = □", frac(1, 2)],
     ["a quotient", "1⁄2 ÷ 1⁄4 = □", { type: "number", value: 2 } as AnswerValue],
     ["an equivalent fraction", "1/2 = □ / 6", { type: "number", value: 3 } as AnswerValue],
-    ["a lowest common multiple", "LCM(4,8) = □", { type: "number", value: 8 } as AnswerValue],
+    ["a lowest common multiple with another number stored", "LCM(4,8) = □", { type: "number", value: 16 } as AnswerValue],
     ["a four-operation expression", "1⁄2 + 1⁄4 × 2⁄3 = □", frac(2, 3)],
   ])("%s stays as stored (not-checked)", (_, text, answer) => {
     const pkg = notChecked(text, answer);

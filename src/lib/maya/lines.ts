@@ -18,6 +18,7 @@ import { topicFrame, topicQuestion } from "./topic-frame";
 import { evaluateFrame, partAt, withEvaluateExample } from "./evaluate";
 import { EVALUATE_TEMPLATES, partEquation, partHelp, partShow } from "./evaluate-lines";
 import { CLAIM_TEMPLATES, claimLines, claimShow, claimView } from "./claim";
+import { MULTIPLE_TEMPLATES, multipleEquation, multipleHelp, multipleShow, multipleWhere } from "./multiples";
 import { CLOCK_TEMPLATES, clockExpr, clockHelp, clockSaid, clockShow, clockWhere } from "./clock-lines";
 import { placeValueLines, type PlaceValueTemplateKey } from "./place-value-lines";
 import { placeOpeningText } from "@/lib/question-package-place-value";
@@ -478,6 +479,7 @@ export const TEMPLATES = {
   ...CLAIM_TEMPLATES,
   ...SPOT_TEMPLATES,
   ...CLOCK_TEMPLATES,
+  ...MULTIPLE_TEMPLATES,
 } as const satisfies Record<string, readonly string[]>;
 export type TemplateKey = keyof typeof TEMPLATES;
 
@@ -531,6 +533,9 @@ function whereOf(step: WorkedStep): string {
       return "the result";
     case "count-on":
       return clockWhere(step);
+    case "next-multiple":
+    case "shared-multiple":
+      return multipleWhere(step)!;
     default:
       return "this step";
   }
@@ -574,6 +579,9 @@ function equationOf(step: WorkedStep, pkg: OperationPackage, problem: "target" |
       return `${step.from.numerator} ÷ ${step.divisor} = ${step.to.numerator} and ${step.from.denominator} ÷ ${step.divisor} = ${step.to.denominator}`;
     case "try-factor":
       return trialEquation(step);
+    case "next-multiple":
+    case "shared-multiple":
+      return multipleEquation(step);
     default:
       return null;
   }
@@ -610,6 +618,7 @@ const showOf = (step: WorkedStep, pkg: OperationPackage, problem: "target" | "ex
   partShow(step) ?? fractionShow(step) ?? (step.kind === "try-factor" && problem === "target" ? showTrial(step) : null)
   ?? clockShow(step, problem === "target" ? pkg.operation : pkg.easierExample.operation)
   ?? claimShow(step, operationText(problem === "target" ? pkg.operation : pkg.easierExample.operation), problem)
+  ?? multipleShow(step, problem)
   ?? stepText(step, problem === "target" ? pkg.operation : pkg.easierExample.operation);
 
 function rowTop(pkg: OperationPackage, problem: "target" | "example"): number {
@@ -727,6 +736,10 @@ function stepLines(pkg: OperationPackage, step: WorkedStep, framing: FrameState 
       break;
     case "try-factor":
       out.push(...trial.slice(1).map((t) => trialOffer(t, slots)));
+      break;
+    case "next-multiple":
+    case "shared-multiple":
+      out.push(...multipleHelp(step, offer)!);
       break;
     case "claim-compare":
       out.push(...(claimLines(pkg, offer)?.claimStep(step.id) ?? []));
