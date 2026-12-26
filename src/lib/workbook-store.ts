@@ -73,6 +73,33 @@ export async function workbookStandardsFor(db: SupabaseClient<Database>, parentI
 
 const byNumber = (a: { question_number: number }, b: { question_number: number }) => a.question_number - b.question_number;
 
+export async function workbookAnswerDay(db: SupabaseClient<Database>, parent: string, id: string, day: string) {
+  if (!day || day.length > 40 || day.includes("\0")) return "fallback";
+  const [book, index, pages] = await Promise.all([
+    db.from("workbooks").select(BOOK_COLUMNS).eq("id", id).eq("parent_id", parent).maybeSingle(),
+    readCountedPages((from, to) => db.from("workbook_pages")
+      .select("id, number:page_number, dayLabel:day_label, questions:workbook_questions(number:question_number), totals:workbook_questions(count)", { count: "exact" })
+      .eq("workbook_id", id).eq("parent_id", parent).order("page_number").range(from, to)),
+    readCountedPages((from, to) => db.from("workbook_pages")
+      .select(`${PAGE_COLUMNS}, workbook_questions(${QUESTION_COLUMNS})`, { count: "exact" })
+      .eq("workbook_id", id).eq("parent_id", parent).eq("day_label", day).order("page_number").range(from, to)),
+  ]).catch((e: Error) => { throw new Error(`workbook load: ${e.message}`); });
+  if (book.error) throw new Error(`workbook load: ${book.error.message}`);
+  if (!book.data) return null;
+  const selected = index.filter(p => p.dayLabel === day);
+  if (index.some(p => (p.dayLabel !== null && typeof p.dayLabel !== "string")
+    || !Array.isArray(p.questions) || p.totals?.[0]?.count !== p.questions.length)
+    || !selected.some(p => p.questions.length) || selected.length !== pages.length) return "fallback";
+  for (const [i, p] of pages.entries()) {
+    const expected = selected[i];
+    const numbers = new Set(expected.questions.map(q => q.number));
+    if (p.id !== expected.id || p.page_number !== expected.number || p.day_label !== day
+      || !Array.isArray(p.workbook_questions) || p.workbook_questions.length !== numbers.size
+      || p.workbook_questions.some(q => q.page_id !== p.id || !numbers.delete(q.question_number))) return "fallback";
+  }
+  return { ...summary(book.data), index, pages: pages.map(p => page(id, p, p.workbook_questions)) };
+}
+
 export function workbookStore(db: SupabaseClient<Database>): WorkbookStore {
   const questionsOf = (workbookId: string) =>
     readCountedPages((from, to) => db.from("workbook_questions").select(`id, ${QUESTION_COLUMNS}`, { count: "exact" }).eq("workbook_id", workbookId).order("id", { ascending: true }).range(from, to))
