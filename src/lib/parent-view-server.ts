@@ -14,7 +14,8 @@ import type { ParentViewReader } from "@/lib/parent-view";
 import type { StateChange } from "@/lib/progress-series";
 import { pinIsSet } from "@/lib/parent-pin-server";
 import { familyOpenPlanChildren } from "@/lib/plan-access";
-import { scanMarkingReader, markingCommand } from "@/lib/scan-marking-reader";
+import { readMarkHistory } from "@/lib/mark-history";
+import { markingCommand } from "@/lib/scan-marking-reader";
 import { effectiveHelpMarks, effectiveSkillMarks } from "@/lib/scan-marking";
 import { itemKey, markingEvent } from "@/lib/scan-observation";
 import { scanReleased } from "@/lib/scan-pages-access";
@@ -166,15 +167,15 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       if (owner.error) throw new Error("overview progress owner read failed");
       if (!owner.data) return null;
       const command = markingCommand(admin);
-      const reads = scanMarkingReader(admin);
       for (let attempt = 0; attempt < 3; attempt++) {
         const revision = await command("revision", parent, null, null, { child: childId });
         if (typeof revision !== "number") throw new Error("overview marking revision unavailable");
         const [items, books] = await Promise.all([
-          reads.effective(parent, childId),
+          readMarkHistory(admin, parent, childId, { revision }),
           session.from("workbooks").select("id, printed_revision").eq("child_id", childId).eq("status", "shipped"),
         ]);
         if (books.error) throw new Error("overview progress read failed");
+        if (!items) continue;
         const shipped = new Map(books.data.map((book) => [book.id, book.printed_revision]));
         const originals = items.flatMap((item) => {
           const id = item.expected.identity, decision = markingEvent(item.expected, item.observation);

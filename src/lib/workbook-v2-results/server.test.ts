@@ -88,10 +88,15 @@ async function history({ lateFail = false, savedReason = null, neverMarked = fal
     if (item.sheetId === UNSCANNED && item.attempt === 2 && item.itemId.endsWith("/front/1")) return "blank";
     return item.sheetId !== MASTERED && item.itemId.includes("/front/") && item.questionNumber <= 2 ? "wrong" : "right";
   };
-  const observations = neverMarked ? [] : rows.map((item, i) => effectiveRow(item, String(i + 1).padStart(5, "0"), firstTry(item)));
+  const markId = (i: number) => `00000000-0000-0000-0000-${String(i).padStart(12, "0")}`;
+  const observations = neverMarked ? [] : rows.map((item, i) => effectiveRow(item, markId(i + 1), firstTry(item)));
   const siblingMark = effectiveRow(seedRows(sibling, sibling.books[0]).items[0], "00001", "wrong");
   let childVersion = neverMarked ? 0 : 1;
   let copies: ReturnType<typeof effectiveRow>[] = [];
+  fake.markingItems = () => [...observations, ...copies].map(row => ({
+    ...row, parent_id: parentId, child_id: childId, result_version: row.observation.resultVersion,
+    "observation->>state": row.observation.state,
+  }));
   fake.markingCommand = ({ p_action, p_parent, p_data }) => {
     expect(p_parent).toEqual(parentId);
     if (p_action === "revision") return childVersion;
@@ -107,7 +112,7 @@ async function history({ lateFail = false, savedReason = null, neverMarked = fal
     if (!graded) return issued;
     const items = seedRows(family, book).items;
     for (const [index, item] of items.entries()) {
-      observations.push(effectiveRow(item, String(observations.length + 1).padStart(5, "0"), index < items.length - 3 ? "right" : "wrong"));
+      observations.push(effectiveRow(item, markId(observations.length + 1), index < items.length - 3 ? "right" : "wrong"));
     }
     childVersion++;
     return issued;
@@ -127,15 +132,47 @@ async function history({ lateFail = false, savedReason = null, neverMarked = fal
     const wrong = observations.find((row) => row.observation.result === "wrong")!;
     const pending = rows.find((item) => item.sheetId === REPEATED && item.attempt === 3 && item.shape === "needs-team")!;
     copies = [
-      { ...wrong, id: "90001" },
-      effectiveRow({ ...pending, printedRevision: "0".repeat(28) }, "90002", "wrong"),
-      effectiveRow({ ...pending, pageId: "different-page" }, "90003", "wrong"),
-      effectiveRow({ ...pending, attempt: 4 }, "90004", "wrong"),
+      { ...wrong, id: markId(90001) },
+      effectiveRow({ ...pending, printedRevision: "0".repeat(28) }, markId(90002), "wrong"),
+      effectiveRow({ ...pending, pageId: "different-page" }, markId(90003), "wrong"),
+      effectiveRow({ ...pending, attempt: 4 }, markId(90004), "wrong"),
     ];
   };
   if (!neverMarked) await rebuild();
   return { fake, family, level, otherLevel, read, rebuild, publish, reviewUnreadable, lateFirstAttemptFail, addUntrustedEvidence, allocationRow };
 }
+
+it.each(["insert", "pending update"] as const)("rebuilds the same sheet results after a concurrent %s without a revision change", async change => {
+  const fake = fakeBookSupabase();
+  const parentId = "parent", childId = "child";
+  const sheets = Array.from({ length: 52 }, (_, i) => ({ ...sheet(`sheet-${i}`, 1, "new"), items: 20 }));
+  const book = { workbookId: "book", number: 1, levels: [3], printedRevision: REV, sheets };
+  const family = { parentId, childId, books: [book] };
+  await fake.seeder.seed(family);
+  const marks = seedRows(family, book).items.map((item, i) => {
+    const id = `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
+    return effectiveRow(item, id, i < 20 ? null : "right");
+  });
+  const pending = marks.shift()!;
+  fake.markingItems = () => marks.map(row => ({
+    ...row, parent_id: parentId, child_id: childId, result_version: row.observation.resultVersion,
+    "observation->>state": row.observation.state,
+  }));
+  fake.markingCommand = ({ p_action, p_data }) => p_action === "revision" ? 1 :
+    marks.filter(row => row.id > (p_data.after ?? "")).slice(0, 100);
+  let pages = 0;
+  fake.onRequest = (method, path, params) => {
+    if (method !== "GET" || path !== "/rest/v1/scan_marking_items" || params.has("observation->>state")) return;
+    if (++pages !== 2) return;
+    if (change === "insert") marks.unshift(pending);
+    else marks[0].observation.resultVersion++;
+  };
+  expect(await rebuildV2SheetResults(fake.db, childId)).toMatchObject({ status: "written", written: 52, problems: [] });
+  expect(pages).toBe(4);
+  const saved = fake.memory.tables.results.get(childId)!;
+  expect(saved.reduce((sum, result) => sum + result.itemsScored, 0)).toBe(1020);
+  expect(fake.memory.tables.resultsRevision.get(childId)).toBe(1);
+});
 
 it("loads and runs the marking rebuild without loading book replay", async () => {
   vi.resetModules();
