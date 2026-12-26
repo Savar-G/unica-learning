@@ -159,6 +159,7 @@ export const keptStroke = (stroke: InkStroke): KeptStroke => ({ stroke, penHeld:
 
 export function restoreKept(h: BoardHistory, kept: readonly KeptStroke[], t: number): { history: BoardHistory; refused: KeptStroke[] } {
   let history = h;
+  let originalScene: Scene | undefined;
   const refused: KeptStroke[] = [];
   for (const k of kept) {
     const s = k.stroke;
@@ -172,7 +173,8 @@ export function restoreKept(h: BoardHistory, kept: readonly KeptStroke[], t: num
       continue;
     }
     try {
-      addChildInk(boardScene(history), { page: s.page, stroke: { erase: s.erase, w: s.w, pts: [] }, boardWidth: s.boardWidth });
+      const pages = s.page === 1 ? createScene() : (originalScene ??= boardScene(h));
+      addChildInk(pages, { page: s.page, stroke: { erase: s.erase, w: s.w, pts: [] }, boardWidth: s.boardWidth });
     } catch {
       refused.push(k);
       continue;
