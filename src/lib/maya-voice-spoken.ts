@@ -165,13 +165,13 @@ export function spokenWords(text: string): string[] {
 }
 
 export function spokenMath(printed: string): string {
-  const text = spokenLcm(printed);
   try {
+    const text = spokenLcm(printed);
     const said = spokenWords(text);
     let n = 0;
     return text.replace(/\S+/g, (word) => said[n++] ?? word);
   } catch {
-    return text;
+    return printed;
   }
 }
 
