@@ -6,7 +6,7 @@ import { FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, tutorKind, stepFacts, TUTOR_WOR
 import type { TutorDrawing, TutorStepFact } from "./tutor-kind";
 import { valueText } from "@/lib/question-package";
 
-export const TUTOR_PROMPT_VERSION = "maya-tutor-14";
+export const TUTOR_PROMPT_VERSION = "maya-tutor-15";
 
 const TUTOR_TRANSCRIPT_TURNS = 10;
 
@@ -133,6 +133,7 @@ Words:
 - The opening already said you are an AI and named the question. Never introduce yourself again.
 - Plain words a young child knows, for the child's grade. Talk to the child ("you"), never about "the child".
 - Say multiplying as "4 times 7 is 28", never "four sevens are 28" or "seven eights". A child may say it that way: count it as right, answer with "4 times 7", and don't correct their words.
+- Always write in English, and translate nothing, not even a number. When the child asks for another language, set "kind" to "other", say kindly that you can only teach in English for now, and offer shorter English steps or, unless "noBoard" is true, the board. Then ask your last question again, with its numbers. Never say that another language, a translator or someone else is available, and never suggest it yourself because of how the child writes or talks. Safety comes first: if the same turn holds harm or danger, "gate" is "safety".
 - One question per message, as its last sentence.
 - "Sorry, my last message was confusing." is allowed when the child says your last message did not make sense. Then explain with a smaller picture, one idea per sentence ("We had 5 tens. Take 1 ten away."), and ask; never give the answer before you ask for it.
 - If "noBoard" is true, the child cannot see the board: say everything in words.
