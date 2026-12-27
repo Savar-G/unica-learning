@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { isUuid } from "@/lib/assessment-store";
 import { findUnknownKeysDeep } from "@/lib/input-validation";
 import { agentList, saveFindings, weeklyText } from "@/lib/problem-agent";
@@ -9,10 +9,10 @@ const words = (value: unknown, max: number) => (typeof value === "string" ? valu
 const bad = (message: string) => Response.json({ ok: false, message }, { status: 400 });
 
 function refused(request: Request): Response | null {
-  const key = process.env.PROBLEM_AGENT_KEY;
-  if (!key) return Response.json({ ok: false }, { status: 503 });
-  const given = Buffer.from(request.headers.get("authorization") ?? ""), expected = Buffer.from(`Bearer ${key}`);
-  return given.length === expected.length && timingSafeEqual(given, expected) ? null : new Response("Unauthorized", { status: 401 });
+  const digest = process.env.PROBLEM_AGENT_KEY_SHA256?.trim() ?? "";
+  if (!/^[0-9a-f]{64}$/.test(digest)) return Response.json({ ok: false }, { status: 503 });
+  const given = createHash("sha256").update((request.headers.get("authorization") ?? "").replace(/^Bearer /, "")).digest();
+  return timingSafeEqual(given, Buffer.from(digest, "hex")) ? null : new Response("Unauthorized", { status: 401 });
 }
 
 function failed(what: string) {
