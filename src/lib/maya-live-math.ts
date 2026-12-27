@@ -23,7 +23,7 @@ export const spotId = ({ turn, line }: Spot) => `${turn}.${line}`;
 
 export interface MathFix { spot: Spot; wrong: string; reason: string; ask: string; judges: boolean }
 
-export const LIVE_MATH_VERSION = "maya-live-math-8";
+export const LIVE_MATH_VERSION = "maya-live-math-9";
 export const LIVE_MATH_SYSTEM = `You check one sentence that Maya, an AI math tutor, just said out loud to a child (age 5 to 14) in a live call.
 
 "question", "answer" and "steps" are the workbook question. "easier" is another question she may offer. Code computed both, so they are true. "talk" is the call so far, oldest first. "before" is what she already said in this same turn. "sentence" is what you check. "sums", when there is one, holds the true result of numbers that stand together in the sentence, worked out by code. Use them for the arithmetic. They say nothing about what she meant: she may be reading back what the child said, asking, or adding something else. "gave", when there is one, was worked out by code too: it says if the child gave, or turned down, the answer to the whole workbook question, or that their number is the result of one step, which makes it right when she asked about that step in any words ("What about the tens?"). All words come from speech-to-text, so numbers can be digits or words, and small words can be missing.
@@ -53,7 +53,11 @@ const TURNED_DOWN = /(?:\bnot|n't) (?:(?:really|actually|think it's|think it is|
 const TWO_CHOICES = /\b(?:or|instead of|rather than)\b/i;
 const PLACE = /\b(?:the|a|an|one|that|my|extra) (?:one|ten|hundred)\b(?! (?:is|was|makes))|\b(?:ones|tens|hundreds)\b/gi;
 const REASON = /,? \b(?:because|cause|'cause|cuz|since)\b.*$/i;
-export function gaveAnswer({ talk, answer }: Pick<LiveCheck, "talk" | "answer">): string | null {
+const FILLER = (line: string) => line.startsWith("Maya:") && !line.includes("?") && numbersIn(line).length === 0;
+const upToChild = (talk: readonly string[]) => talk.slice(0, talk.findLastIndex((x) => !FILLER(x)) + 1);
+
+export function gaveAnswer({ talk: all, answer }: Pick<LiveCheck, "talk" | "answer">): string | null {
+  const talk = upToChild(all);
   const lines = talk.slice(talk.findLastIndex((x) => x.startsWith("Maya:")) + 1).map((x) => x.replace(/[’]/g, "'").replace(PLACE, ""));
   const line = lines.findLast((x) => numbersIn(x).length > 0);
   if (typeof answer !== "number" || !line) return null;
@@ -63,6 +67,7 @@ export function gaveAnswer({ talk, answer }: Pick<LiveCheck, "talk" | "answer">)
 }
 
 const TENS_STEP = /\bwrite [0-9] in the tens$/;
+const COUNTED = /= ([1-9][0-9]+); write ([0-9]) in the (tens|hundreds|thousands)\b/;
 const OWN_SUM = /\b(?:plus|minus|times|take away|add|and)\b|[+−×]/i;
 
 function asksForTens({ talk, easier }: Pick<LiveCheck, "talk" | "easier">): boolean {
@@ -74,14 +79,31 @@ function asksForTens({ talk, easier }: Pick<LiveCheck, "talk" | "easier">): bool
   return question.endsWith("?") && /\btens?\b/i.test(last.join(" ")) && !/\bones\b|\bhow many\b/i.test(question) && !OWN_SUM.test(question);
 }
 
-export function gaveStep({ talk, steps, easier }: Pick<LiveCheck, "talk" | "steps" | "easier">): string | null {
+const resultsOf = (work: string) => [...work.matchAll(/= ([0-9]+)(?![0-9/⁄]|[,.][0-9])/g)].map((m) => Number(m[1]));
+
+export function gaveStep({ talk: all, steps, easier, answer }: Pick<LiveCheck, "talk" | "steps" | "easier" | "answer">): string | null {
+  const talk = upToChild(all);
   const line = talk.slice(talk.findLastIndex((x) => x.startsWith("Maya:")) + 1).join(" ").replace(/[’]/g, "'").replace(PLACE, "");
   const said = numbersIn(line);
   if (said.length !== 1 || TURNED_DOWN.test(line) || TWO_CHOICES.test(line)) return null;
-  const made = steps.filter((x) => [...x.work.matchAll(/= ([0-9]+)(?![0-9/⁄]|[,.][0-9])/g)].some((m) => Number(m[1]) === said[0]));
+  const made = steps.filter((x) => resultsOf(x.work).includes(said[0]));
   if (!made.length) return null;
   const fits = made.some((x) => TENS_STEP.test(x.work)) && asksForTens({ talk, easier });
-  return `the child said ${said[0]}, and that is the result of this step: ${made.map((x) => x.work).join(" | ")}${fits ? ". She asked about the tens, and this is what the tens come to in the end, so it is right for what she asked" : ""}`;
+  const writes = steps.filter((x) => !made.includes(x) && Number(/\bwrite ([0-9]) and carry 1 to the tens$/.exec(x.work)?.[1]) === said[0] && made.every((m) => TENS_STEP.test(m.work)));
+  const left = steps.filter((x) => !made.includes(x) && Number(/\btens are now ([0-9]+);/.exec(x.work)?.[1]) === said[0]);
+  const sums = writes.map((x) => x.work.split(";")[0]).join(" and ");
+  const given = talk.filter((x) => x.startsWith("Child:")).flatMap((x) => numbersIn(x));
+  const work = steps.filter((x) => !x.work.startsWith("write the carried "));
+  const whole = typeof answer === "number" && work.length > 1 && made.includes(work[work.length - 1]) && work.slice(0, -1).every((x) => resultsOf(x.work).some((n) => given.includes(n)));
+  const counted = made.map((x) => COUNTED.exec(x.work)).find((m) => m && Number(m[1]) === said[0]);
+  return [
+    ...(fits ? [`the child's ${said[0]} is right for what she asked: she asked about the tens, and ${said[0]} is what the tens come to in the end, after the whole step. So calling it right is true, and calling it wrong or close is false, even when "left" or "now" could also mean the tens before that`] : []),
+    `the child said ${said[0]}, and that is the result of this step: ${made.map((x) => x.work).join(" | ")}`,
+    ...(writes.length ? [`It is also the digit to write in this step: ${writes.map((x) => x.work).join(" | ")}. So the child's ${said[0]} can be either one: saying that it goes in the ones is true, and saying that it goes in the tens is true. But it is not what that sum comes to: ${sums}, not ${said[0]}`] : []),
+    ...(left.length ? [`It is also how many tens are left right after the trade, before taking away: ${left.map((x) => x.work).join(" | ")}. So it is right for what happens to the tens or how many are left, but it is not what the tens come to in the end`] : []),
+    ...(counted ? [`It counts ${counted[3]}, so "${said[0]} ${counted[3]}" and "${said[0]} for the ${counted[3]}" are true, and ${counted[2]} is only the digit to write${said[0] === answer ? "" : `. It is not the whole answer`}`] : []),
+    ...(whole ? [`That was the last sum, and the child gave the earlier ones too, so their own steps now make ${answer}: saying that they got ${answer} is true`] : []),
+  ].join(". ");
 }
 
 export function liveMathReviewer(client: AiClient): MathReviewer<LiveCheck> {
