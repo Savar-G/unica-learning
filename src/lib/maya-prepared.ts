@@ -9,7 +9,8 @@ export interface PrepareHypothesis {
 
 export const MAX_PREPARES_PER_TURN = 3;
 
-export const PREPARE_ESTIMATE_USD_PER_M = { input: 2, output: 10 } as const;
+export const PREPARE_LIMIT_MS = 6_000;
+export const PREPARE_STOP_GRACE_MS = 1_000;
 
 const UNITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
@@ -88,7 +89,6 @@ export interface PreparedReply {
 }
 
 interface Entry extends PreparedReply {
-  abort(): void;
   discard(): void;
 }
 
@@ -113,55 +113,67 @@ export function preparedReplies(model: MayaModel, spend: SpendSeam, clock: () =>
       const controller = new AbortController();
       let soFar = "";
       let listener: ((text: string) => void) | undefined;
-      let settled: { usd: number; estimated?: true } | null = null;
-      let reported: number | null = null;
+      let reported: { usd: number; estimated?: true } | null = null;
+      let settled = false;
       let used = false;
+      let expired = false;
       let decision: boolean | null = null;
       let done = false;
-      const upperCost = Math.max(handle.micros / 1_000_000, ((JSON.stringify(brief).length + 8_000) * PREPARE_ESTIMATE_USD_PER_M.input + 1_500 * PREPARE_ESTIMATE_USD_PER_M.output) / 1_000_000);
+      let grace: ReturnType<typeof setTimeout> | undefined;
       const settle = () => {
         if (settled || decision === null || !done) return;
-        settled = reported !== null ? { usd: reported } : { usd: upperCost, estimated: true };
-        spend.settle(handle, settled.usd, { used: decision });
+        settled = true;
+        spend.settle(handle, reported?.usd ?? null, { used: decision });
       };
       let end: (value: { proposal: unknown } | { error: unknown }) => void;
       const result = new Promise<{ proposal: unknown } | { error: unknown }>((resolve) => { end = resolve; });
       const finish = (got: { proposal: unknown } | { error: unknown }) => {
         clearTimeout(timer);
+        clearTimeout(grace);
         done = true;
         settle();
         end(got);
       };
       const entry: Entry = {
         key, hypotheses: [{ ...hypothesis, at: clock() }], startedAt: clock(), ...(diagnosticHandleId !== undefined ? { diagnosticHandleId } : {}),
-        available: () => !used && !controller.signal.aborted,
+        available: () => !used && !expired && decision === null,
         use(onText, signal) {
-          if (used || controller.signal.aborted || signal.aborted) {
+          if (!entry.available() || signal.aborted) {
             entry.discard();
             return Promise.reject(new Error("prepared reply is unavailable"));
           }
           used = true;
           decision = true;
           settle();
-          const abort = () => { listener = undefined; controller.abort(); };
-          signal.addEventListener("abort", abort, { once: true });
           listener = onText;
           if (soFar) listener?.(soFar);
-          return result.then((got) => { if ("proposal" in got) return got.proposal; throw got.error; }).finally(() => { listener = undefined; signal.removeEventListener("abort", abort); });
+          return new Promise((resolve, reject) => {
+            const stop = () => { listener = undefined; reject(new Error("prepared reply was stopped")); };
+            signal.addEventListener("abort", stop, { once: true });
+            void result.then((got) => {
+              listener = undefined;
+              signal.removeEventListener("abort", stop);
+              if ("proposal" in got) resolve(got.proposal);
+              else reject(got.error);
+            });
+          });
         },
-        cost: () => settled,
-        discard() { decision ??= false; entry.abort(); settle(); },
-        abort() {
-          listener = undefined;
-          controller.abort();
-        },
+        cost: () => settled ? reported : null,
+        discard() { decision ??= false; listener = undefined; settle(); },
       };
-      const timer = setTimeout(() => { entry.abort(); finish({ error: new Error("prepared request timed out") }); }, 6_000);
+      const timer = setTimeout(() => {
+        const error = new Error("prepared request timed out");
+        expired = true;
+        listener = undefined;
+        controller.abort();
+        end({ error });
+        grace = setTimeout(() => finish({ error }), PREPARE_STOP_GRACE_MS);
+      }, PREPARE_LIMIT_MS);
       open.set(key, entry);
       try {
         void Promise.resolve(asked.propose(brief as unknown as ModelInput, controller.signal,
-          (text) => { if (!controller.signal.aborted) { soFar = text; listener?.(text); } },
-          (usd) => { if (Number.isFinite(usd) && usd >= 0) reported = usd; }))
+          (text) => { if (!expired) { soFar = text; listener?.(text); } },
+          (usd, estimated) => { if (!settled && Number.isFinite(usd) && usd >= 0) reported = { usd, ...(estimated ? { estimated } : {}) }; }))
           .then((proposal) => finish({ proposal }), (error: unknown) => finish({ error }));
       } catch (error) { finish({ error }); }
       return true;

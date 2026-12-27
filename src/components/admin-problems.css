@@ -1,0 +1,55 @@
+.fx-tabs { display: inline-flex; gap: 2px; margin: 0 0 var(--s3); padding: 3px; border-radius: 8px; background: var(--card); }
+.fx-tabs button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); font: 500 13.5px/1 var(--sans); cursor: pointer; }
+.fx-tabs button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.14); }
+.fx-tabs span { margin-left: 4px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.adm-main .fx-note { margin: 0; font-size: 14px; }
+.adm-main .fx-note:not(:empty) { margin-bottom: var(--s3); }
+.adm-main .fx-none { margin: 0; padding: var(--s6) var(--s5); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink-2); text-align: center; }
+
+.fx-box { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
+.fx-box ul { max-height: 70vh; margin: 0; padding: 0; overflow-y: auto; border-right: 1px solid var(--line); background: var(--soft); list-style: none; }
+.fx-box li + li { border-top: 1px solid var(--line); }
+.fx-box li button { display: grid; gap: 5px; width: 100%; padding: 13px 14px; border: 0; background: transparent; color: var(--ink); font: 400 14.5px/1.4 var(--sans); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.fx-box li button:hover, .fx-box li button[aria-current="true"] { background: #fff; }
+.fx-box li button:focus-visible { outline-offset: -2px; }
+.fx-box li b { font-weight: 500; }
+.fx-box section { min-width: 0; padding: var(--s5); overflow-wrap: anywhere; }
+.fx-box section:focus { outline: none; }
+[data-look="warm"] .adm-main .fx-box h2 { margin: var(--s3) 0 2px; font: 500 19px/1.35 var(--sans); }
+.fx-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) 10px; }
+.adm-main .fx-sub { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.45; }
+.fx-who { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.fx-who i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--card); font-style: normal; font-size: 11.5px; font-weight: 600; }
+.fx-facts { display: grid; gap: var(--s3); margin: var(--s4) 0; }
+.fx-facts dt { color: var(--ink-3); font-size: 13px; }
+.fx-facts dd { margin: 1px 0 0; white-space: pre-line; }
+.adm-main .fx-links { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: var(--s4) 0 0; font-size: 14px; }
+.fx-back { display: none; }
+
+.adm-main .fx-waiting { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: var(--s5) 0 0; color: var(--ink-2); font-size: 14px; }
+
+.fx-dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: var(--s5); border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); }
+.fx-dialog::backdrop { background: rgb(12 12 14 / 0.4); }
+.fx-dialog form { display: grid; gap: var(--s4); }
+[data-look="warm"] .adm-main .fx-dialog h2 { margin: 0; }
+.fx-dialog label { display: grid; gap: var(--s1); font: 500 14px/1.3 var(--sans); }
+.fx-dialog :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--control-border); border-radius: 6px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--sans); }
+.fx-dialog textarea { resize: vertical; }
+.adm-main .fx-dialog .fx-note { color: #a8380f; }
+.adm-main .fx-dialog .fx-note:empty { display: none; }
+.adm-main .fx-dialog .fx-note:not(:empty) { margin: 0; }
+
+@media (max-width: 859.98px) {
+  .fx-tabs { display: flex; }
+  .fx-tabs[data-picked] { display: none; }
+  .fx-tabs button { flex: 1; min-height: 44px; }
+  .fx-box { grid-template-columns: minmax(0, 1fr); }
+  .fx-box ul { max-height: none; border-right: 0; background: #fff; }
+  .fx-box section, .fx-box[data-picked] ul { display: none; }
+  .fx-box[data-picked] { overflow: visible; border: 0; }
+  .fx-box[data-picked] section { display: block; padding: 0; }
+  .fx-back { display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 var(--s2); padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 14px/1 var(--sans); cursor: pointer; }
+  [data-look="warm"] .fx-box .adm-btn, [data-look="warm"] .fx-dialog .adm-btn, [data-look="warm"] .adm-head-actions .adm-btn { min-height: 44px; }
+  .adm-main .fx-links a, .adm-main .fx-waiting a { display: inline-flex; align-items: center; min-height: 44px; }
+  .adm-main .fx-waiting { align-items: center; }
+}
