@@ -35,8 +35,8 @@ export async function openProblems(signal: AbortSignal): Promise<MorningProblem[
   const db = adminClient(signal, { retry: false });
   if (!db) throw new Error("database unavailable");
   const { data, error } = await db.from("problems")
-    .select("title, status, seen, source, first_seen_at, owner:admin_users!problems_owner_id_fkey(name)")
+    .select("title, status, seen, source, first_seen_at, fix_url, owner:admin_users!problems_owner_id_fkey(name)")
     .neq("status", "fixed").order("status", { ascending: false }).order("last_seen_at", { ascending: false }).limit(300);
   if (error) throw new Error(error.message);
-  return data.map((r) => ({ title: r.title, status: status(r.status), seen: Number(r.seen), source: source(r.source), owner: r.owner?.name ?? null, firstSeen: r.first_seen_at }));
+  return data.map((r) => ({ title: r.title, status: status(r.status), seen: Number(r.seen), source: source(r.source), owner: r.owner?.name ?? null, firstSeen: r.first_seen_at, fixReady: Boolean(r.fix_url) }));
 }

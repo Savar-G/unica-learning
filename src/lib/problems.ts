@@ -131,17 +131,17 @@ export function linearLink(p: Problem): string {
   return `https://linear.app/team/UNI/new?${new URLSearchParams({ title: p.title, description: parts.filter(Boolean).join("\n\n") })}`;
 }
 
-export interface MorningProblem { title: string; status: ProblemStatus; seen: number; source: ProblemSource; owner: string | null; firstSeen: string }
+export interface MorningProblem { title: string; status: ProblemStatus; seen: number; source: ProblemSource; owner: string | null; firstSeen: string; fixReady?: boolean }
 
 const SHOWN = 6;
-const slackText = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replace(/\s+/g, " ").trim();
+export const slackText = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replace(/\s+/g, " ").trim();
 
 export function morningText(open: readonly MorningProblem[], now: Date): string | null {
   if (open.length === 0) return null;
   const fresh = open.filter((p) => p.status === "new").length;
   const lines = open.slice(0, SHOWN).map((p) => {
     const days = Math.floor((now.getTime() - Date.parse(p.firstSeen)) / 86_400_000);
-    const facts = [p.status === "new" ? "nobody has taken it" : `${p.owner ? slackText(p.owner) : "Somebody"} is on it`,
+    const facts = [p.fixReady ? "a fix is ready for you to review" : p.status === "new" ? "nobody has taken it" : `${p.owner ? slackText(p.owner) : "Somebody"} is on it`,
       p.source !== "team" && p.seen > 1 ? `${p.seen.toLocaleString("en-US")} times` : "", days >= 1 ? `open ${days} ${days === 1 ? "day" : "days"}` : ""];
     return `• ${slackText(p.title)} (${facts.filter(Boolean).join(", ")})`;
   });
