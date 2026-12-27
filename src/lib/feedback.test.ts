@@ -17,6 +17,12 @@ describe("parent Feedback public interface", () => {
     expect(await sendFeedback(store, parent, input({ text }))).toEqual({ ok: false, error: text.length > 5000 ? "too_long" : "empty" });
     expect(store.rows).toHaveLength(0);
   });
+  it("counts Unicode characters like Postgres and never truncates", async () => {
+    const { store } = fixture();
+    expect(await sendFeedback(store, parent, input({ text: "🙂".repeat(5000) }))).toEqual({ ok: true });
+    expect(store.rows[0].input.text).toBe("🙂".repeat(5000));
+    expect(await sendFeedback(store, parent, input({ text: "🙂".repeat(5001) }))).toEqual({ ok: false, error: "too_long" });
+  });
   it("refuses foreign children and child and family deletion, including duplicate attempts", async () => {
     const { store } = fixture(), body = input({ childId: child });
     expect(await sendFeedback(store, other, body)).toEqual({ ok: false, error: "child_unavailable" });

@@ -32,7 +32,7 @@ export function feedbackInput(body: unknown): FeedbackInput | FeedbackResult {
   const b = body as Record<string, unknown>;
   if (typeof b.text !== "string") return { ok: false, error: "invalid" };
   if (!b.text.trim()) return { ok: false, error: "empty" };
-  if (b.text.length > FEEDBACK_MAX) return { ok: false, error: "too_long" };
+  if ([...b.text].length > FEEDBACK_MAX) return { ok: false, error: "too_long" };
   const product = feedbackProduct(b.product);
   if (b.product === "" || b.product == null) return { ok: false, error: "no_product" };
   if (!product || !uuid(b.requestId) || (b.childId != null && !uuid(b.childId)) || b.text.includes("\0")) return { ok: false, error: "invalid" };
