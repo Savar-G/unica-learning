@@ -440,23 +440,25 @@ async function withWorkbookEmails(a: AdminSession, cards: CardSetupRow[]): Promi
 }
 
 async function withStartChecks(a: AdminSession, cards: CardSetupRow[]): Promise<CardSetupRow[]> {
-  const open = cards.filter((c) => c.planStarted === false && c.card_saved_at && c.stripe_customer_id);
-  if (!open.length) return cards;
+  const waiting = cards.filter((c) => c.planStarted === false);
+  if (!waiting.length) return cards;
+  const open = waiting.filter((c) => c.card_saved_at && c.stripe_customer_id);
+  const offersRead = Promise.all(waiting.map(async (c): Promise<[string, FamilyPlanOffer | null]> => [c.id, await loadFamilyPlanOffer(c.parent_id, c.child_id)]));
   const books = await byIds<{ id: string; parent_id: string; child_id: string; number: number; status: string }>(open.map((c) => c.child_id), "first workbooks",
     (chunk) => a.db.from("workbooks").select("id, parent_id, child_id, number, status").in("child_id", chunk).eq("number", 1).neq("status", "voided")).catch(() => null);
   const receipts = workbookDeliveryStore(a.db);
-  type Checks = Pick<CardSetupRow, "firstWorkbook" | "familyOffer">;
-  const checks = new Map(await Promise.all(open.map(async (c): Promise<[string, Checks]> => {
-    if (!books) return [c.id, { firstWorkbook: null }];
+  const firstBooks = new Map(await Promise.all(open.map(async (c): Promise<[string, CardSetupRow["firstWorkbook"]]> => {
+    if (!books) return [c.id, null];
     const mine = books.filter((b) => b.child_id === c.child_id && b.parent_id === c.parent_id)
       .map((b) => ({ id: b.id, parentId: b.parent_id, childId: b.child_id, number: b.number, status: b.status }));
     const id = (mine.find((b) => b.status === "shipped") ?? mine[0])?.id ?? null;
     const delivered = await firstDelivery(receipts, mine, c.parent_id, c.child_id).then((r) => !!r, () => null);
-    if (delivered === null) return [c.id, { firstWorkbook: null }];
-    const familyOffer = delivered ? await loadFamilyPlanOffer(c.parent_id, c.child_id) : null;
-    return [c.id, { firstWorkbook: { id, delivered }, familyOffer }];
+    return [c.id, delivered === null ? null : { id, delivered }];
   })));
-  return cards.map((c) => ({ ...c, ...checks.get(c.id) }));
+  const offers = new Map(await offersRead);
+  return cards.map((c) => ({
+    ...c, ...(firstBooks.has(c.id) && { firstWorkbook: firstBooks.get(c.id) }), ...(offers.has(c.id) && { familyOffer: offers.get(c.id) }),
+  }));
 }
 
 export interface WaitlistRow {

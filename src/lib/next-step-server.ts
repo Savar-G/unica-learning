@@ -374,7 +374,7 @@ function cardAlert(setup: ReportCardSetup, report: ReportRow, option: PlanOption
     text: [
       `Plan chosen from the report, but ${reason}: email them a link to add a card.`,
       `Parent: ${setup.name} <${setup.email}>`,
-      `Plan: ${option.subject}, ${priceWithOffer(option.price, setup.currency)}`,
+      `Plan: ${option.subject}, up to ${priceWithOffer(setup.offer.monthly, setup.currency)}`,
       `Child: ${report.child!.first_name}, school ${gradeName(setup.grade)}`,
       ...(setup.postal ? [`Postal code: ${setup.postal}`] : []),
       `Opened from: ${src === "email" ? "the report email" : "the account"}`,

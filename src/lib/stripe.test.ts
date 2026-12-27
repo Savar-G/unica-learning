@@ -62,6 +62,27 @@ describe("a family in the United States", () => {
   });
 });
 
+describe("a second child's card", () => {
+  it("notes the price the parent was offered, and keeps the standard price for the plan checks", async () => {
+    const notes: URLSearchParams[] = [];
+    const client = new Stripe("sk_test_sibling", {
+      httpClient: Stripe.createFetchHttpClient(async (_url, init) => {
+        notes.push(new URLSearchParams(String(init?.body)));
+        return Response.json({ id: "cus_shipping", url: "https://checkout.stripe.com/x" });
+      }),
+    });
+    const sibling = { ...setup, currency: "USD", price: 55.99, offer: { monthly: 39.99, currency: "USD", window: "ended" } } as const;
+    await reportCardCustomer(client, sibling);
+    await reportCardCheckout(client, "cus_shipping", sibling);
+    const note = "Math, Grade 3, up to USD 39.99/month, cancel anytime from the first workbook";
+    expect(notes[0].get("description")?.toLowerCase()).toBe(note.toLowerCase());
+    expect(notes[1].get("setup_intent_data[description]")?.toLowerCase()).toBe(note.toLowerCase());
+    expect(notes[1].get("metadata[price]")).toBe("55.99");
+    await keepSavedPlan(client, "cus_shipping", { plan: "one", price: "55.99", monthly_price: "39.99", currency: "USD", subject: "Math", grade: "3" });
+    expect(notes[2].get("description")?.toLowerCase()).toBe(note.toLowerCase());
+  });
+});
+
 describe("card setup metadata", () => {
   const checkoutOf = async (p: ReportCardSetup) => {
     const requests: { url: string; body: URLSearchParams }[] = [];
