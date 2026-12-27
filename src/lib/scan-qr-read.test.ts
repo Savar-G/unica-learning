@@ -39,7 +39,8 @@ describe("reading codes off the server's main thread", () => {
   it("reads a large damaged code off the main thread", async () => {
     const { normalizeScanPhoto } = await import("./scan-photo-image");
     const blot = await sharp({ create: { width: 600, height: 600, channels: 3, background: "#777" } }).png().toBuffer();
-    const photo = await sharp(await QRCode.toBuffer(LINK, { width: 1400, margin: 4 })).composite([{ input: blot }]).jpeg().toBuffer();
+    const code = await sharp(await QRCode.toBuffer(LINK, { width: 1400, margin: 4 })).composite([{ input: blot }]).png().toBuffer();
+    const photo = await sharp({ create: { width: 2100, height: 2800, channels: 3, background: "white" } }).composite([{ input: code }]).jpeg().toBuffer();
     await expect(normalizeScanPhoto(photo)).rejects.toThrow("qr");
     expect(here.large).toBe(0);
   });
