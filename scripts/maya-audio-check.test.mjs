@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
-import { judge, snippet } from "./maya-audio-check.mjs";
+import { judge, readNumbers, snippet } from "./maya-audio-check.mjs";
 
 const start = () => ({
   at: 0,
@@ -94,6 +94,57 @@ test("a restarted track or a changed device is unknown, but a corrected loss cou
   assert.deepEqual(states(restarted), { ...GOOD, receiving: "unknown", playback: "unknown" });
   assert.deepEqual(states({ ...after(), routeChanges: 1 }), { ...GOOD, microphone: "unknown", playback: "unknown" });
   assert.deepEqual(states(after({ "remote-inbound-rtp": { packetsLost: -2 } })), GOOD);
+});
+
+test("numbers that cannot be true are unknown, never a fault or a broken number", () => {
+  const maya = { receiving: "unknown", playback: "unknown" };
+  const playback = { playback: "unknown" };
+  const cases = [
+    ["inbound-rtp", { packetsReceived: 100, jitterBufferEmittedCount: 0, jitterBufferDelay: 1 }, maya],
+    ["inbound-rtp", { jitterBufferEmittedCount: 0, jitterBufferDelay: 0 }, playback],
+    ["inbound-rtp", { jitterBufferDelay: 1e9 }, maya],
+    ["inbound-rtp", { jitterBufferDelay: Infinity }, playback],
+    ["inbound-rtp", { concealedSamples: 240_001 }, maya],
+    ["inbound-rtp", { silentConcealedSamples: 10 }, maya],
+    ["inbound-rtp", { concealedSamples: -100, silentConcealedSamples: -100 }, maya],
+    ["media-playout", { synthesizedSamplesDuration: 1, totalSamplesDuration: 0 }, playback],
+    ["media-playout", { totalSamplesDuration: 0 }, playback],
+    ["media-playout", { synthesizedSamplesDuration: 6 }, playback],
+    ["media-playout", { synthesizedSamplesDuration: NaN }, playback],
+    ["media-playout", { totalSamplesCount: 0 }, playback],
+    ["media-playout", { totalPlayoutDelay: 1e9 }, playback],
+    ["media-source", { totalAudioEnergy: 6 }, { microphone: "unknown" }],
+    ["media-source", { totalSamplesDuration: 50 }, { microphone: "unknown" }],
+    ["remote-inbound-rtp", { packetsLost: 251 }, { sending: "unknown" }],
+    ["remote-inbound-rtp", { packetsLost: -100 }, { sending: "unknown" }],
+  ];
+  for (const [type, change, expected] of cases) {
+    const next = after({ [type]: change });
+    const name = `${type} ${Object.entries(change)}`;
+    assert.deepEqual(states(next), { ...GOOD, ...expected }, name);
+    assert.doesNotMatch(JSON.stringify(judge(start(), next, "me")), /Infinity|NaN|undefined/, name);
+  }
+  const below = start();
+  below.stats["media-source"].totalAudioEnergy = -0.05;
+  assert.deepEqual(states(after(), "me", below), { ...GOOD, microphone: "unknown" });
+  for (const at of [0, -5000, NaN, Infinity]) assert.deepEqual(new Set(Object.values(states({ ...after(), at }))), new Set(["unknown"]));
+});
+
+test("two tracks active at once are unknown, but an idle old track or a line that only sends is ignored", () => {
+  const every = Object.keys(FIVE_GOOD_SECONDS);
+  const line = (from, types = every) => new Map(types.map((type) => [type, { id: type, type, kind: "audio", ...from.stats[type] }]));
+  const run = (first, second) => {
+    const seen = new Map();
+    const before = { at: 0, routeChanges: 0, stats: readNumbers(first, seen) };
+    return new Set(Object.values(states({ at: 5000, routeChanges: 0, stats: readNumbers(second, seen) }, "me", before)));
+  };
+  const both = [line(start()), line(start())];
+  assert.deepEqual(run(both, [line(start()), line(after())]), new Set(["ok"]));
+  assert.deepEqual(run(both, [line(after()), line(after())]), new Set(["unknown"]));
+  assert.deepEqual(run(both, [line(after()), line(start())]), new Set(["unknown"]));
+  assert.deepEqual(run(both, [null, line(after())]), new Set(["unknown"]));
+  const split = (from) => [line(from, every.filter((type) => type !== "inbound-rtp")), line(from, ["inbound-rtp", "media-playout"])];
+  assert.deepEqual(run(split(start()), split(after())), new Set(["ok"]));
 });
 
 test("the pasted check runs with no console, network or storage and shows no private details", async () => {

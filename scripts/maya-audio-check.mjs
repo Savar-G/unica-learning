@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-function readNumbers(reports, seen) {
+export function readNumbers(reports, seen) {
   const wanted = {
     "media-source": ["totalAudioEnergy", "totalSamplesDuration"],
     "outbound-rtp": ["packetsSent"],
@@ -10,35 +10,49 @@ function readNumbers(reports, seen) {
     "inbound-rtp": ["packetsReceived", "concealedSamples", "silentConcealedSamples", "totalSamplesReceived", "jitterBufferDelay", "jitterBufferEmittedCount"],
     "media-playout": ["totalPlayoutDelay", "totalSamplesCount", "synthesizedSamplesDuration", "totalSamplesDuration"],
   };
-  const newest = {};
-  reports.forEach((report, line) => report?.forEach((stat) => {
-    if (!wanted[stat.type] || stat.kind !== "audio") return;
-    const key = `${line}:${stat.id}`;
-    if (!seen.has(key)) seen.set(key, seen.size + 1);
-    const track = seen.get(key);
-    if (newest[stat.type]?.track > track) return;
-    newest[stat.type] = { track };
-    for (const name of wanted[stat.type]) if (Number.isFinite(stat[name])) newest[stat.type][name] = stat[name];
+  const tracks = {};
+  reports.forEach((report, line) => {
+    const stats = report ? [...report.values()] : [];
+    const receives = stats.some((stat) => stat.type === "inbound-rtp" && stat.kind === "audio");
+    for (const stat of stats) {
+      if (!wanted[stat.type] || stat.kind !== "audio" || (stat.type === "media-playout" && !receives)) continue;
+      const key = `${line}:${stat.id}`;
+      if (!seen.has(key)) seen.set(key, seen.size + 1);
+      const numbers = wanted[stat.type].map((name) => [name, Number.isFinite(stat[name]) ? stat[name] : null]);
+      (tracks[stat.type] ??= {})[seen.get(key)] = Object.fromEntries(numbers);
+    }
+  });
+  return Object.fromEntries(Object.entries(tracks).map(([type, found]) => {
+    const track = Math.max(...Object.keys(found));
+    const { [track]: numbers, ...others } = found;
+    return [type, { track, others: JSON.stringify(others), ...numbers }];
   }));
-  return newest;
 }
 
 export function judge(before, after, talker) {
-  const mayFall = ["packetsLost", "concealedSamples", "silentConcealedSamples"];
+  const seconds = (after.at - before.at) / 1000;
+  const known = (...values) => values.every(Number.isFinite);
+  const falls = ([name, value]) => value < 0 && name !== "packetsLost";
+  const most = {
+    "media-source": [["totalAudioEnergy", "totalSamplesDuration", 1]],
+    "inbound-rtp": [["concealedSamples", "totalSamplesReceived", 1], ["silentConcealedSamples", "concealedSamples", 1], ["jitterBufferDelay", "jitterBufferEmittedCount", 10]],
+    "media-playout": [["synthesizedSamplesDuration", "totalSamplesDuration", 1], ["totalPlayoutDelay", "totalSamplesCount", 10]],
+  };
   const between = (type) => {
     const [a, b] = [before.stats[type], after.stats[type]];
     if (!a && !b) return { problem: "this browser did not report it" };
     if (!a || !b) return { problem: "the track started or went away" };
+    if (!known(seconds) || seconds <= 0) return { problem: "the clock did not move forward" };
     const change = {};
-    for (const name of Object.keys(a)) if (name in b) change[name] = b[name] - a[name];
-    if (change.track || Object.entries(change).some(([name, value]) => value < 0 && !mayFall.includes(name))) return { problem: "the track restarted" };
-    for (const name of mayFall) if (name in change) change[name] = Math.max(0, change[name]);
+    for (const name of Object.keys(a)) if (known(a[name], b[name])) change[name] = b[name] - a[name];
+    if (change.track || Object.entries(change).some(falls)) return { problem: "the track restarted" };
+    if (a.others !== b.others || b.others?.includes("null")) return { problem: "more than one track may be active" };
+    const tooMuch = most[type]?.some(([part, whole, limit]) => change[part] > change[whole] * limit * 1.000001);
+    if (tooMuch || change.totalSamplesDuration > seconds * 1.2 || Object.entries(a).some(falls)) return { problem: "the numbers do not add up" };
     return change;
   };
   const say = (state, detail) => ({ state, detail });
-  const known = (...values) => values.every(Number.isFinite);
   const percent = (part) => `${(part * 100).toFixed(1)}%`;
-  const seconds = (after.at - before.at) / 1000;
   const moved = before.routeChanges !== after.routeChanges;
   const changedRoute = say("unknown", "a device was added or removed");
 
@@ -47,11 +61,11 @@ export function judge(before, after, talker) {
     const mic = between("media-source");
     if (mic.problem) return say("unknown", mic.problem);
     if (!known(mic.totalSamplesDuration)) return say("unknown", "this browser did not report it");
-    if (mic.totalSamplesDuration < seconds * 0.8) return say("dropped", `sound for ${mic.totalSamplesDuration.toFixed(1)} of ${seconds.toFixed(1)} seconds`);
+    if (mic.totalSamplesDuration < seconds * 0.8) return say("dropped", `sound for ${mic.totalSamplesDuration.toFixed(1)} of ${seconds.toFixed(1)} seconds, or it is muted`);
     if (talker !== "me") return say("unknown", "you were not talking");
     if (!known(mic.totalAudioEnergy)) return say("unknown", "this browser did not report it");
     const level = Math.sqrt(mic.totalAudioEnergy / mic.totalSamplesDuration);
-    if (level < 0.0001) return say("dropped", "pure silence while you talked");
+    if (level < 0.0001) return say("dropped", "pure silence while you talked, or it is muted");
     return say(level < 0.01 ? "soft" : "ok", `level ${level.toFixed(4)}`);
   })();
 
@@ -59,13 +73,14 @@ export function judge(before, after, talker) {
     const out = between("outbound-rtp");
     const back = between("remote-inbound-rtp");
     if (out.problem || !known(out.packetsSent)) return say("unknown", out.problem ?? "this browser did not report it");
-    if (out.packetsSent === 0 && ["ok", "soft"].includes(microphone.state)) return say("stopped", "the microphone works but no sound was sent");
+    if (out.packetsSent === 0 && ["ok", "soft"].includes(microphone.state)) return say("stopped", "the browser has microphone sound but sent none");
     if (out.packetsSent < 50) return say("unknown", "too little sound was sent");
     if (back.problem) return say("unknown", back.problem);
     if (!known(back.packetsLost, back.roundTripTimeMeasurements)) return say("unknown", "this browser did not report it");
     if (back.roundTripTimeMeasurements === 0) return say("unknown", "no report came back in this part");
     const lost = back.packetsLost / out.packetsSent;
-    return say(lost >= 0.05 ? "choppy" : "ok", `${percent(lost)} lost`);
+    if (Math.abs(lost) > 1 || lost <= -0.05) return say("unknown", "the numbers do not add up");
+    return say(lost >= 0.05 ? "choppy" : "ok", `${percent(Math.max(0, lost))} lost`);
   })();
 
   const maya = between("inbound-rtp");
@@ -74,7 +89,7 @@ export function judge(before, after, talker) {
   const receiving = (() => {
     if (quiet) return say("unknown", quiet);
     if (!known(maya.concealedSamples, maya.silentConcealedSamples, maya.totalSamplesReceived) || !maya.totalSamplesReceived) return say("unknown", "this browser did not report it");
-    const patched = Math.max(0, maya.concealedSamples - maya.silentConcealedSamples) / maya.totalSamplesReceived;
+    const patched = (maya.concealedSamples - maya.silentConcealedSamples) / maya.totalSamplesReceived;
     return say(patched >= 0.03 ? "choppy" : "ok", `${percent(patched)} filled in`);
   })();
 
@@ -87,9 +102,9 @@ export function judge(before, after, talker) {
     const gaps = out.synthesizedSamplesDuration / out.totalSamplesDuration;
     const ms = (value) => known(value) ? `${Math.round(value)} ms` : "not known";
     const detail = `${ms(waiting)} waiting for the line, ${ms(device)} in the device`;
-    if (gaps >= 0.03) return say("gaps", `the device missed ${percent(gaps)}`);
+    if (gaps >= 0.03) return say("gaps", `${percent(gaps)} of playback was filler`);
     if ((waiting || 0) + (device || 0) >= 300) return say("delayed", detail);
-    if (!known(waiting, device, gaps)) return say("unknown", detail);
+    if (!known(waiting, device, gaps)) return say("unknown", out.problem ?? detail);
     return say("ok", detail);
   })();
 

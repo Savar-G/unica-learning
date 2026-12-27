@@ -1,12 +1,25 @@
-# Find out why a test call sounds bad
+# Look for clues when a test call sounds bad
 
-This check tells a dropped microphone from a choppy connection, and both from late sound on speakers, a wired headset or Bluetooth. You paste it into the browser during a test call. It reads counters the browser already keeps. It changes no setting, saves and sends nothing, and is gone when you reload the page.
+This temporary check shows where to look first: the microphone, the connection or playback. It reads counters the browser already keeps. One counter never proves the cause.
 
 It shows only the lines below, never sound, words, device names or network addresses. Do not use the browser's own `webrtc-internals` page or share its file: that has all of them.
 
+## Where you may use it
+
+- Only in a separate test tab, signed in as a test user, with no other call open. Never in a real family's account or a tab you use for anything else.
+- Only on a made-up call that Savar approved first. Calls use paid voice credits.
+- If the browser warns about pasting or blocks it, stop. Do not get around the warning. Tell Savar the check could not run.
+
+## What it does to the tab
+
+- It wraps one browser function, `RTCPeerConnection.prototype.setLocalDescription`, which every call uses to connect. The wrapper keeps a reference to the call's connection in the tab's memory, then runs the original function with the same input and returns its answer.
+- It listens for devices being added or removed, and adds one function, `audioCheck`.
+- It has no telemetry. It sends nothing and saves nothing, and the result shows only in the Console. It does not turn off anything the page itself records.
+- Reload the tab to remove it all and get the original function back. Always reload when you finish.
+
 ## Run it
 
-A call uses paid voice credits, so ask Savar first. Use a test family, never a real child. You need Chrome or Edge on a computer. For an Android phone, connect it by USB and open `chrome://inspect` on the computer. An iPhone or iPad needs a Mac.
+You need Chrome or Edge on a computer.
 
 1. Copy the check on Windows (on a Mac, use `pbcopy` in place of `clip`):
 
@@ -14,7 +27,7 @@ A call uses paid voice credits, so ask Savar first. Use a test family, never a r
    node scripts/maya-audio-check.mjs | clip
    ```
 
-2. Open the call page. **Before you start the call**, press F12, open Console, paste and press Enter. If the browser refuses, type `allow pasting` first. It says "Ready".
+2. Open the call page in the test tab. **Before you start the call**, press F12, open Console, paste and press Enter. It says "Ready".
 3. Start the call. Count out loud without stopping and run this. It takes 20 seconds:
 
    ```js
@@ -27,33 +40,32 @@ A call uses paid voice credits, so ask Savar first. Use a test family, never a r
    await audioCheck("speakers", "maya")
    ```
 
-5. Hang up and reload. Repeat from step 2 with `"wired"`, then `"bluetooth"`. Connect each headset before the call and check that the computer uses it for both the microphone and the sound.
-6. Last, run step 3 again and unplug or switch off the headset halfway. That part should say `unknown`, and later parts should say `ok`. If the microphone stays `dropped`, it did not move to the other device.
+5. Hang up and reload. To compare a headset, connect it before the call and repeat from step 2 with `"wired"` or `"bluetooth"`. Reload again at the end.
 
 ## Read it
 
-Each run has four parts of 5 seconds. Trust a result that shows in two parts or more.
+Each run has four parts of 5 seconds. Look for a result that shows in two parts or more, then confirm it another way.
 
 | Line | Result | Meaning |
 |---|---|---|
-| microphone | `dropped` | The browser got no sound, or pure silence while you talked. Check mute, the plug and the chosen microphone. |
-| microphone | `soft` | It works, but the sound is very quiet. It cannot tell a soft voice from room noise. |
-| sending | `choppy` or `stopped` | Your sound is lost on its way out. This is the connection. |
-| receiving | `choppy` | Maya's sound has holes that the browser filled in. This is the connection. |
-| playback | `delayed` | Her sound waits 0.3 seconds or more. "Waiting for the line" is the connection. "In the device" is the speaker or headset. |
-| playback | `gaps` | The sound arrived, but the device did not play all of it. |
-| any | `unknown` | A number is missing, a track restarted, a device changed or too little was said. It is not a pass. One missing report on `sending` is normal. |
+| microphone | `dropped` | The browser got no sound, or pure silence while you talked. The microphone may just be muted. Check that first, then the plug and the chosen microphone. |
+| microphone | `soft` | The sound is very quiet. It cannot tell a soft voice from room noise. |
+| sending | `choppy` or `stopped` | Some or all of your sound did not get out. The connection is one possible reason. |
+| receiving | `choppy` | The browser filled holes in Maya's sound. The connection is one possible reason. |
+| playback | `delayed` | The browser counts a wait of 0.3 seconds or more, before playing ("waiting for the line") or while playing ("in the device"). The second is the browser's own estimate. |
+| playback | `gaps` | The browser put filler into 3% or more of what it played. |
+| any | `unknown` | A number is missing or cannot be true, a track restarted, more than one track may be active, a device changed or too little was said. It is not a pass. One missing report on `sending` is normal. |
 
 ## What it cannot show
 
-- **Bluetooth delay after the browser.** The headset can add more than "in the device" says. If all lines are `ok` but Maya sounds late only on Bluetooth, suspect the headset.
-- **What a person hears.** `ok` with no sound means the volume or the chosen speaker is wrong.
-- **What Maya heard or understood,** and any fault past the first server. A wrong answer with every line `ok` is not a sound problem this check can find.
+- **The cause.** Different faults can move the same counter.
+- **What reached the headset or a person's ears.** The counters stop inside the browser. `ok` does not mean anyone heard it, and Bluetooth can add delay they never see.
+- **What Maya heard or understood,** and any fault past the first server.
 - **Short faults.** Less than a few seconds can hide in a part.
 - **A changed default speaker.** It sees a device come or go, not a switch between two that stay connected.
 - **Safari and Firefox.** They were not tried. A number they leave out shows as `unknown`.
 
-The limits (0.3 seconds, 5% lost, 3% filled in) are starting guesses, not measured on real devices.
+The limits (0.3 seconds, 5% lost, 3% filled in, and over 10 seconds of waiting counted as impossible) are starting guesses, not measured on real devices.
 
 ## Check it without a call
 
