@@ -4,11 +4,13 @@ import { AudioByteStream, voice, type tts } from "@livekit/agents";
 import type { GPTLiveModel } from "@livekit/agents/llm/openai_realtime/gpt_live_model";
 import type { AudioFrame } from "@livekit/rtc-node";
 import { ChildTranscript, LineWatch, Microphone, SpokenTimes, type TranscriptDelta, WATCH_MS } from "./live-hearing";
+import { LiveQueue } from "./live-queue";
 
 export interface LiveMouth {
   think(text: string): void;
   reply(instructions: string): void;
   hush(on: boolean): void;
+  cut?(on: boolean): number;
   sayFixed(text: string): Promise<void>;
   behind?(): boolean;
   down?(): boolean;
@@ -38,6 +40,11 @@ export interface LiveEars {
   closing(): Promise<void>;
 }
 
+class LiveAgent extends voice.Agent {
+  constructor(options: ConstructorParameters<typeof voice.Agent>[0], private readonly queue: LiveQueue) { super(options); }
+  override async realtimeAudioOutputNode(audio: AsyncIterable<AudioFrame>) { return this.queue.sending(audio); }
+}
+
 export interface LiveVoiceParts { model: GPTLiveModel; session: voice.AgentSession; agent: voice.Agent; mouth: LiveMouth; listen(ears: LiveEars): void }
 
 export function liveVoice(options: { model: GPTLiveModel; instructions: string; tts: tts.TTS }): LiveVoiceParts {
@@ -46,6 +53,7 @@ export function liveVoice(options: { model: GPTLiveModel; instructions: string; 
   let hushed = true;
   let behind = () => false;
   const times = new SpokenTimes();
+  const queue = new LiveQueue();
   const { model } = options;
   const openSession = model.session.bind(model);
   model.session = () => {
@@ -102,6 +110,7 @@ export function liveVoice(options: { model: GPTLiveModel; instructions: string; 
     const audio = duplex.audioStream.pipeThrough(new TransformStream({
       transform(value, out) {
         if (!ears?.mayaAudio(value.frame.data, value.frame.sampleRate, hushed)) value.frame.data.fill(0);
+        queue.add(value.frame);
         out.enqueue(value);
       },
     }));
@@ -109,7 +118,7 @@ export function liveVoice(options: { model: GPTLiveModel; instructions: string; 
     return duplex;
   };
   const session = new voice.AgentSession({ tts: options.tts, userAwayTimeout: null });
-  const agent = new voice.Agent({ instructions: options.instructions, llm: model });
+  const agent = new LiveAgent({ instructions: options.instructions, llm: model }, queue);
   return {
     model, session, agent,
     listen: (to) => { ears = to; },
@@ -117,6 +126,12 @@ export function liveVoice(options: { model: GPTLiveModel; instructions: string; 
       think: (text) => current?.appendThinking(text),
       reply: (text) => current?._generateReply(text),
       hush: (on) => { hushed = on; },
+      cut: (on) => {
+        if (on === queue.stopped) return 0;
+        const unplayed = on ? queue.stop() : queue.resume();
+        if (on) session.output.audio?.clearBuffer();
+        return unplayed;
+      },
       sayFixed: async (text) => { await session.say(text, { allowInterruptions: false, addToChatCtx: false }).waitForPlayout(); },
       behind: () => behind(),
       down: () => { const line = current as unknown as Line | null; return !!line && !line.closing && !lineOpen(line); },

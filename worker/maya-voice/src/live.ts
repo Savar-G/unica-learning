@@ -408,9 +408,9 @@ export class LiveCallRun {
 
   private quiet() {
     const on = !this.opened || this.first.quiet || this.guarding || this.finishing !== null || this.words.worrying;
-    if (on === this.hushed) return;
+    if (on !== this.hushed) this.options.mouth.hush(on);
     this.hushed = on;
-    this.options.mouth.hush(on);
+    this.turns.unplayed(this.options.mouth.cut?.(this.guarding || this.words.worrying) ?? 0);
   }
 
   private said({ text, from, to }: HeldLine) {

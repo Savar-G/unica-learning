@@ -183,6 +183,16 @@ export class LiveTurns {
     else this.spans = [...this.spans.slice(1 - SPANS_KEPT), { from, to, muted }];
   }
 
+  unplayed(ms: number) {
+    if (!ms) return;
+    const from = this.now() - ms;
+    this.spans = this.spans.flatMap((x) => {
+      if (x.muted || x.to <= from) return [x];
+      const lost = { ...x, from: Math.max(x.from, from), muted: true };
+      return x.from < from ? [{ ...x, to: from }, lost] : [lost];
+    });
+  }
+
   wasHeard(from: number | undefined) {
     if (from === undefined) return false;
     const heard = this.played(false, from + HEARD_FROM_MS, from + HEARD_TO_MS);
