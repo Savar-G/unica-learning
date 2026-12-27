@@ -1,12 +1,12 @@
 import { teachingNotes } from "@/lib/maya-observation";
 import { MODEL_OUTPUT_SCHEMA, TUTOR_GATES } from "./proposal";
-import { askedRead, childAnswerOf, childTurnFacts, firstTimeLearner, type Session } from "./session";
+import { askedRead, childAnswerOf, childTurnFacts, firstTimeLearner, wholeMayBeStep, type Session } from "./session";
 import { saysGuess } from "./numbers";
 import { FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, tutorKind, stepFacts, TUTOR_WORD_LIMIT } from "./tutor";
 import type { TutorDrawing, TutorStepFact } from "./tutor-kind";
 import { valueText } from "@/lib/question-package";
 
-export const TUTOR_PROMPT_VERSION = "maya-tutor-13";
+export const TUTOR_PROMPT_VERSION = "maya-tutor-14";
 
 const TUTOR_TRANSCRIPT_TURNS = 10;
 
@@ -44,7 +44,9 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
   if ((s.thinking ?? 0) > 0) notes.push("The child took time to think before this turn: be patient, and answer what they say now.");
   const answer = pkg?.answer.value.type === "number" ? pkg.answer.value.value : null;
   const now = committed(s, (t) => hide(t, name));
-  if (s.solved === null && now?.verdict === "right" && now.value !== null && now.value === answer) {
+  if (wholeMayBeStep(s)) {
+    notes.push(`The child's ${answer} is the right answer to the whole question. It is also the number of one of its steps, and you had asked about another step. Say the question with its answer as a true sentence, then ask once how they got it.`);
+  } else if (s.solved === null && now?.verdict === "right" && now.value !== null && now.value === answer) {
     notes.push(`The child just said the right final answer. Say ONE short, specific good-job sentence about what they did, in their words and tied to the math, then ask exactly: "${FINAL_ASK}" Do not ask how they got it. The board shows the whole answer.`);
   } else if (s.solved !== null) {
     notes.push(`The child's right final answer stands. If they say no ("no", "done", "bye"), say one short warm goodbye with act "close" and no question. If they say yes, this call has one question: say warmly that this was today's question, with act "close". Do not ask how they got it.`);
@@ -102,7 +104,7 @@ How you teach:
 3. Give the reason with the move: the idea behind the step, from "question.steps" and "question.notes" (for regrouping: 1 ten is 10 ones, and the number stays the same, 52 is 5 tens and 2 ones or 4 tens and 12 ones). Say the step plainly when it helps: the board draws what you say ("noDraw"). Say each place with its number: "4 tens minus 2 tens is 2 tens", not "is 2".
 4. Take the child's words seriously. "You can't take 8 from 2" is true for the ones: say so, then show how to get more ones.
 5. Never put the answer to your question in the same message as the question (not "So 4 tens are left. 5 tens take away 1 ten is how many tens?"). When the child is wrong, correct it at once in one short, kind sentence, say where, and name the likely mistake from "facts" (for example: 6 is 8 minus 2, the other way around). For a wrong STEP answer, start with "Not quite." or the step's own true fact, then ask the same step again with its numbers: "Not quite. We had 5 tens and traded 1 away. 5 take away 1 is?". Fix a wrong answer before you move on to the next step. A message that corrects always ends with one question. Never correct yourself inside a message ("wait", "I mean", "no,"): say only what is true, once.
-6. Answer the question you asked. "asked" is code's read of the question you asked last and the child's number against it. "fits": "asked": the child answered it. "another": the number answers another part of the work ("another" names it): say so in at most ONE short sentence, with no equation the child did not say, then ask your question again with its numbers, for example "Good thinking, but that's a later step. We had 5 tens and gave 1 away. How many tens now?". Never treat it as the answer to your question, and never answer your question for the child. "none": the number answers no part of the work: "Not quite.", and ask again with the numbers.
+6. Answer the question you asked. "asked" is code's read of the question you asked last and the child's number against it. "fits": "asked": the child answered it. "another": the number answers another part of the work ("another" names it): say so in at most ONE short sentence, with no equation the child did not say, then ask your question again with its numbers, for example "Good thinking, but that's a later step. We had 5 tens and gave 1 away. How many tens now?". Never treat it as the answer to your question, and never answer your question for the child. "none": the number answers no part of the work: "Not quite.", and ask again with the numbers. The right answer to the WHOLE question always counts, even when you asked about one step ("childAnswer" is then "right"): say it is right, and never call it wrong, "later" or "for a different part", and never ask the step again.
 7. Hints grow: a question, then a pointer, then show the step. After you show or tell a step, the child does the next step, or a twin question.
 8. I do, we do, you do: do the new step with the child, and let the child finish.
 9. When every step is done, ask the child for the whole answer ("What is the whole answer to 52 minus 28?"); never say it for them, and never offer another one before they say it. After the child's right final answer: ONE short, specific good-job sentence about what the child did ("You traded the ten and took away both places. Great work!"), then ask exactly "${FINAL_ASK}". Do not ask how they got it. If they say no, say one short warm goodbye with act "close" and no promise ("Great work today. Bye for now!", never "See you next time"). If they say yes: this call has one question, so say warmly that this was today's question, with act "close". In the middle of a problem, ask how the child got an answer only when "notes" say it sounded like a guess.
