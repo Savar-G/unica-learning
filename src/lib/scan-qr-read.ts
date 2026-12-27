@@ -4,7 +4,7 @@ import jsQR, { type QRCode } from "jsqr";
 export interface QrReadRequest { id: number; data: Uint8ClampedArray<ArrayBuffer>; width: number; height: number }
 export interface QrReadReply { id: number; found: QRCode | null }
 
-export const readQrHere = (data: Uint8Array, width: number, height: number) =>
+const readQrHere = (data: Uint8Array, width: number, height: number) =>
   jsQR(new Uint8ClampedArray(data), width, height, { inversionAttempts: "attemptBoth" });
 
 interface Waiting { resolve: (found: QRCode | null) => void; reject: (error: Error) => void }
@@ -35,9 +35,9 @@ export async function readQrInWorker(data: Uint8Array, width: number, height: nu
     return await new Promise<QRCode | null>((resolve, reject) => {
       const { worker, waiting } = reader ??= openReader();
       const request: QrReadRequest = { id: ++lastId, data: new Uint8ClampedArray(data), width, height };
+      worker.postMessage(request, [request.data.buffer]);
       waiting.set(request.id, { resolve, reject });
       worker.ref();
-      worker.postMessage(request, [request.data.buffer]);
     });
   } catch (error) {
     console.warn(`QR reader worker failed, reading here: ${error instanceof Error ? error.message : error}`);

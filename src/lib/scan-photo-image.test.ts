@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import sharp from "sharp";
 import QRCode from "qrcode";
 import jsQR from "jsqr";
-import { outlineCodeReads, outlinePhotoCodes } from "./scan-qr-outline";
+import { outlinePhotoCodes } from "./scan-qr-outline";
 import { applyTransform, perspectiveTransform } from "./scan-raster";
 import { scanLayoutPixels } from "./workbook-print-layout";
 import { blankPage, drawPrintedContent, drawQr, photographed, rasterSharp, uprightCorners } from "./scan-synthetic";
@@ -89,16 +89,6 @@ describe("scan photo normalization", () => {
     expect(outlinePhotoCodes({ ...size, channels: 3, data: rgb }).next().value?.link).toBe(link);
     expect((await normalizeScanPhoto(bytes)).token).toBe(token);
     await expect(normalizeScanPhoto(await capture(`https://unicalearning.com:8443/tutor/p/${token}`))).rejects.toThrow("qr");
-  });
-
-  it("pauses after every look for a code on a page outline, so the server can answer others", () => {
-    const sheet = blankPage(1275, 1650);
-    drawPrintedContent(sheet);
-    const photo = photographed(sheet, { width: 1500, height: 1900 }, uprightCorners({ width: 1500, height: 1900 }, { width: 1275, height: 1650 }, 60), { shade: 0.2 });
-    const looks = [...outlineCodeReads(photo)];
-    expect(looks.length).toBeGreaterThanOrEqual(8);
-    expect(looks.every((found) => found === null)).toBe(true);
-    expect([...outlinePhotoCodes(photo)]).toEqual([]);
   });
 
   it("keeps looking when the first code it reads is not a page link, and finds the page's own small code low on the left", async () => {

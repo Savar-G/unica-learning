@@ -6,7 +6,7 @@ import { diagnoseUnreadablePhoto } from "@/lib/scan-retake-diagnosis";
 import type { RetakeCause } from "@/lib/scan-retake-cause";
 import { findQrBox } from "@/lib/scan-qr-find";
 import { outlineCodeReads } from "@/lib/scan-qr-outline";
-import { readQrHere, readQrInWorker } from "@/lib/scan-qr-read";
+import { readQrInWorker } from "@/lib/scan-qr-read";
 import { toGrey, type Raster } from "@/lib/scan-raster";
 import { SCAN_MARKS, type Box, type PagePrintContract } from "@/lib/workbook-print-contract";
 import { isScanLayout } from "@/lib/workbook-print-layout";
@@ -86,21 +86,21 @@ function tokenOf(link: string): string | null {
   return token && url.origin === "https://unicalearning.com" && !url.username && !url.password && !url.search && !url.hash ? token : null;
 }
 
-function plainCode(photo: Raster): PageCode | null {
+async function plainCode(photo: Raster): Promise<PageCode | null> {
   const box = findQrBox({ width: photo.width, height: photo.height, data: toGrey(photo) });
   if (!box) return null;
   const rgba = Buffer.alloc(box.width * box.height * 4, 255);
   for (let y = 0, to = 0; y < box.height; y++) for (let x = 0, from = ((box.y + y) * photo.width + box.x) * 3; x < box.width; x++, from += 3, to += 4) {
     rgba[to] = photo.data[from]; rgba[to + 1] = photo.data[from + 1]; rgba[to + 2] = photo.data[from + 2];
   }
-  const found = readQrHere(rgba, box.width, box.height);
+  const found = await readQrInWorker(rgba, box.width, box.height);
   return found && codeOf(found, box.x, box.y, 1);
 }
 
 async function pageCode(jpeg: Buffer, size: { width: number; height: number }): Promise<PageCode | { retakeCause: RetakeCause } | null> {
   const { data: rgb } = await sharp(jpeg).removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
   const raster = { width: size.width, height: size.height, channels: 3 as const, data: rgb };
-  const plain = plainCode(raster);
+  const plain = await plainCode(raster);
   if (plain) return plain;
   const whole = await sharp(jpeg).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const first = await readQrInWorker(whole.data, whole.info.width, whole.info.height);

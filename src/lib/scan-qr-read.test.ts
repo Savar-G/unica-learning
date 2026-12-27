@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import QRCode from "qrcode";
 import sharp from "sharp";
+import { blankPage, drawPrintedContent, photographed, rasterSharp, uprightCorners } from "./scan-synthetic";
 
-const here = vi.hoisted(() => ({ large: 0 }));
+const here = vi.hoisted(() => ({ large: 0, pauses: 0 }));
+vi.mock("node:timers/promises", () => ({ setImmediate: async () => { here.pauses++; } }));
 vi.mock("jsqr", async (original) => {
   const { default: real } = await original<typeof import("jsqr")>();
   return { default: (...args: Parameters<typeof real>) => { if (args[1] * args[2] > 1_000_000) here.large++; return real(...args); } };
@@ -11,7 +13,7 @@ vi.mock("jsqr", async (original) => {
 const LINK = "https://unicalearning.com/tutor/p/syntheticWorkerToken";
 const pixels = async (image: Buffer) => sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
-beforeEach(() => { here.large = 0; vi.resetModules(); });
+beforeEach(() => { here.large = here.pauses = 0; vi.resetModules(); });
 afterEach(() => { vi.doUnmock("node:worker_threads"); vi.restoreAllMocks(); });
 
 describe("reading codes off the server's main thread", () => {
@@ -24,9 +26,20 @@ describe("reading codes off the server's main thread", () => {
     expect(here.large).toBe(0);
   });
 
-  it("searches a whole photo without a code while other work keeps running", async () => {
+  it("searches a whole page without a code off the main thread, pausing after every look at its outline", async () => {
     const { normalizeScanPhoto } = await import("./scan-photo-image");
-    const photo = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: "#d0c8bc" } }).jpeg().toBuffer();
+    const size = { width: 1500, height: 1900 }, sheet = blankPage(1275, 1650);
+    drawPrintedContent(sheet);
+    const photo = photographed(sheet, size, uprightCorners(size, { width: 1275, height: 1650 }, 60), { shade: 0.2 });
+    await expect(normalizeScanPhoto(await rasterSharp(photo).jpeg().toBuffer())).rejects.toThrow("qr");
+    expect(here.large).toBe(0);
+    expect(here.pauses).toBeGreaterThanOrEqual(8);
+  });
+
+  it("reads a large damaged code off the main thread", async () => {
+    const { normalizeScanPhoto } = await import("./scan-photo-image");
+    const blot = await sharp({ create: { width: 600, height: 600, channels: 3, background: "#777" } }).png().toBuffer();
+    const photo = await sharp(await QRCode.toBuffer(LINK, { width: 1400, margin: 4 })).composite([{ input: blot }]).jpeg().toBuffer();
     await expect(normalizeScanPhoto(photo)).rejects.toThrow("qr");
     expect(here.large).toBe(0);
   });
