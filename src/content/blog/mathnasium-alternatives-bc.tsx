@@ -14,7 +14,7 @@ export const meta: BlogMeta = {
   faqs: [
     {
       q: "What is cheaper than Mathnasium in BC?",
-      a: "A private tutor for one or two hours a week can cost less: one Vancouver tutoring company lists K to 7 math from $38 an hour online. Practice at home costs less again. Learning centres such as Sylvan and Oxford Learning list higher prices than Mathnasium's own estimate of $25 to $35 a session.",
+      a: "Against Mathnasium's own estimate of $25 to $35 a session, practice at home and free resources cost less. A private tutor for one hour twice a week is about $373 to $390 a month at one Vancouver company. Learning centres such as Sylvan and Oxford Learning list higher prices too.",
     },
     {
       q: "Is there a free alternative to Mathnasium?",
@@ -59,14 +59,14 @@ export default function Body() {
           <>Mathnasium Canada puts its cost at about $25 to $35 a session, with 2 to 3 visits a week.<Cite n={1} /></>,
           <>BC Sylvan centres list $55 to $75 a session month to month, as listed in December 2026.<Cite n={4} /><Cite n={5} /><Cite n={6} /></>,
           <>One Oxford Learning centre in South Surrey lists $496 a month for 2 hours a week.<Cite n={7} /></>,
-          <>A Vancouver tutoring company lists private K to 7 math lessons from $38 an hour online.<Cite n={10} /></>,
+          <>A Vancouver tutoring company lists private K to 7 math lessons from $38 an hour online, plus $5 for a lesson under 1.5 hours.<Cite n={10} /></>,
           <>Spirit of Math in Vancouver lists $3,600 a year up to grade 8 for new students, one class a week.<Cite n={9} /><Cite n={11} /></>,
         ]}
       />
 
       <p>
-        The right alternative depends on why Mathnasium is not working for you. If the price is the problem, a private tutor for
-        one or two hours a week often costs less. If your child needs more than math, a general centre such as Sylvan or Oxford
+        The right alternative depends on why Mathnasium is not working for you. If the price is the problem, practice at home costs
+        the least, and a private tutor costs less than most learning centres. If your child needs more than math, a general centre such as Sylvan or Oxford
         Learning covers reading and writing too. If your child is ahead and wants a challenge, Spirit of Math is built for that.
         If the drive is the problem, look at online tutoring or practice at home.
       </p>
@@ -102,9 +102,9 @@ export default function Body() {
             ["Sylvan", "Centre, math, reading, writing", "$55 to $75 a session month to month", "About $477 to $650"],
             ["Oxford Learning, South Surrey Panorama", "Centre, 3 students per teacher", "$496 a month for 2 hours a week", "$496"],
             ["Spirit of Math, Vancouver", "Weekly class, for strong students", "$3,600 a year, SK to grade 8", "One class a week, about $92 a class"],
-            ["Private tutor, Vancouver company", "One-on-one, online or in person", "From $38 to $40 an hour, K to 7", "About $329 to $347"],
+            ["Private tutor, Vancouver company", "One-on-one, online or in person", "From $38 to $40 an hour, K to 7, plus $5 for a lesson under 1.5 hours", "About $373 to $390 for two 1-hour lessons"],
           ]}
-          note={<>Sources: each provider&apos;s own page, read December 27, 2026.<Cite n={1} /><Cite n={4} /><Cite n={5} /><Cite n={6} /><Cite n={7} /><Cite n={8} /><Cite n={9} /><Cite n={10} /> Monthly figures are our arithmetic: rate x 2 a week x 52 / 12. Spirit of Math: $3,600 over 39 classes. Enrolment and registration fees come on top. Prices vary by centre and change.</>}
+          note={<>Sources: each provider&apos;s own page, read December 27, 2026.<Cite n={1} /><Cite n={4} /><Cite n={5} /><Cite n={6} /><Cite n={7} /><Cite n={8} /><Cite n={9} /><Cite n={10} /> Monthly figures are our arithmetic: rate x 2 a week x 52 / 12. For the tutor, the rate includes the $5 fee. Spirit of Math: $3,600 over 39 classes. Enrolment and registration fees come on top. Prices vary by centre and change.</>}
         />
         <p>
           The one-time fees differ a lot. Sylvan lists $75 at Kerrisdale, $134 in Prince George and $149 at Surrey &amp;
@@ -126,7 +126,7 @@ export default function Body() {
         </p>
         <ul>
           <li><strong>Mathnasium:</strong> 80 sessions at $25 to $35 is about $2,000 to $2,800, plus an enrolment fee it does not print.<Cite n={1} /></li>
-          <li><strong>Private tutor:</strong> 80 hours at $38 to $40 is $3,040 to $3,200.<Cite n={10} /></li>
+          <li><strong>Private tutor:</strong> 80 one-hour lessons at $43 to $45 (the hourly rate plus the $5 short-lesson fee) is $3,440 to $3,600.<Cite n={10} /></li>
           <li><strong>Spirit of Math, Vancouver:</strong> $3,600 plus $30 registration, for 39 weekly classes, SK to grade 8.<Cite n={9} /></li>
           <li><strong>Oxford Learning, South Surrey Panorama:</strong> 10 months at $496 is $4,960, plus $250.<Cite n={7} /></li>
           <li><strong>Sylvan, Surrey &amp; Newton, month to month:</strong> 80 sessions at $69 is $5,520, plus $149.<Cite n={4} /></li>
@@ -142,7 +142,7 @@ export default function Body() {
           <li>
             <strong>Your child needs things explained, one-on-one:</strong> a private tutor. You pick the hours, and the tutor
             can work on this week&apos;s unit. One Vancouver company lists K to 7 math from $38 an hour online and $40 in person,
-            rising to $44 and $46 for Math 12.<Cite n={10} /> See <Link href="/resources/tutor-cost-bc">tutor costs in BC</Link>.
+            rising to $44 and $46 for Math 12, plus $5 for a lesson under 1.5 hours.<Cite n={10} /> See <Link href="/resources/tutor-cost-bc">tutor costs in BC</Link>.
           </li>
           <li>
             <strong>Your child struggles in more than math:</strong> a general centre. Sylvan of Surrey &amp; Newton tutors math,
