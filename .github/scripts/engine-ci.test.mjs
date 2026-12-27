@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { classifyScope } from "./pr-scope.mjs";
+import { RUNS_ALONE } from "./unit-receipts.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const WORKFLOW_PATH = path.join(ROOT, ".github/workflows/ci.yml");
@@ -87,7 +88,11 @@ test("every engine test file is owned by exactly one job in full mode and in aff
   // External (Vitest): CLI file arguments match substrings of paths, so directory filters must end with a slash.
   const engineTarget = engineTestLine.trim().match(/^npm test -- (\S+) --shard="\$ENGINE_SHARD"$/)?.[1];
   assert.equal(engineTarget, "src/lib/workbook-v2/");
-  const inEngineJob = (file) => file.includes(engineTarget);
+  const aloneSteps = engineJob.split(/\n(?=      - )/).filter((step) => step.includes(RUNS_ALONE));
+  assert.equal(aloneSteps.length, 1, "one engine step runs the timed book check");
+  assert.match(aloneSteps[0], /\n        if: matrix\.shard == 2\n/);
+  assert.ok(aloneSteps[0].includes(`\n        run: npx vitest run ${RUNS_ALONE}\n`), "the timed book check runs by itself");
+  const inEngineJob = (file) => file.includes(engineTarget) || file === RUNS_ALONE;
 
   const allTests = [...walkTests(path.join(ROOT, "src")), "src/lib/workbook-v2-tools.test.ts", "src/lib/workbook-v2.test.ts"];
   const engineTests = walkTests(path.join(ROOT, "src/lib/workbook-v2"));
