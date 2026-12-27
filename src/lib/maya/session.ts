@@ -3633,6 +3633,7 @@ export interface TurnFact {
   mixed?: { text: string; whole: number; part: SayValue };
   equalForm?: true;
   form?: SayValue[];
+  early?: true;
 }
 
 function sayValues(v: AnswerValue): SayValue[] {
@@ -3726,10 +3727,26 @@ export function turnFacts(s: Session): TurnFact[] {
       facts.push(misread);
       continue;
     }
+    const early = wholesEarly(pkg, credited, equations, sv);
+    if (early) {
+      facts.push(early);
+      continue;
+    }
     if (valueIn(sv, known) || (mixed && valueIn(sv, partway) && !forgotCarry(pkg, mixed.whole))) continue;
     facts.push({ text: mixed ? `${vt} is not right for the whole question.` : `${vt} is not right for the step "${s.ladder.step}".`, numbers: [sv], step: s.ladder.step, wrong: sv, ...(mixed ? { mixed } : {}) });
   }
   return facts;
+}
+
+function wholesEarly(pkg: OperationPackage, credited: ReadonlySet<string>, equations: ReturnType<typeof equationsOf>, sv: SayValue): TurnFact | null {
+  const borrow = pkg.steps.find((st) => st.kind === "borrow-whole");
+  const wholes = pkg.steps.find((st) => st.kind === "combine-wholes");
+  if (borrow?.kind !== "borrow-whole" || wholes?.kind !== "combine-wholes" || credited.has(borrow.id)) return null;
+  const [from, take] = [borrow.whole, wholes.wholes[1]];
+  const left = numberValue(from - take);
+  const said = equations.some((e) => !e.negated && e.ops.length === 1 && e.ops[0] === "-" && sameSayValue(e.operands[0], numberValue(from)) && sameSayValue(e.operands[1], numberValue(take)) && sameSayValue(e.result, left));
+  if (!said || !sameSayValue(sv, left)) return null;
+  return { text: `${from} - ${take} = ${from - take} is true, but ${from - take} is not the whole-number part of the answer: the fractions still need 1 whole from the ${from}.`, numbers: [sv, numberValue(from), numberValue(take)], early: true };
 }
 
 const forgotCarry = (pkg: OperationPackage, whole: number): boolean =>
@@ -3824,7 +3841,7 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
       ...(after.equalForm && !released ? [...sayValues(after.equalForm), ...partsOf(after.equalForm)].map((v) => v.key) : []),
       ...(pkg ? credited.filter((v) => v.key.includes("/") && valueIn(v, answer) && !answer.some((a) => a.key === v.key)).map((v) => v.key) : []),
     ],
-    ...(pkg && isFractionQuestion(pkg) && before.turn && (trueRemark(before.turn.text) || dividesForm(before.turn.text, before.equalForm ?? null)) ? { trueRemark: true } : {}),
+    ...(pkg && isFractionQuestion(pkg) && before.turn && (trueRemark(before.turn.text) || (wrong.length === 0 && facts.some((f) => f.early)) || dividesForm(before.turn.text, before.equalForm ?? null)) ? { trueRemark: true } : {}),
     ...(pkg && !released ? { ownPart: ownPartOf(facts, children.flatMap(valuesOf), pkg) } : {}),
   };
 }

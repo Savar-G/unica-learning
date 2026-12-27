@@ -17,6 +17,7 @@ import { teachingPackage } from "@/lib/maya-teaching";
 import { mayaTeaches, selectWorkbookQuestion } from "@/lib/maya-workbook-question";
 import { mayaWorkbookFixture } from "@/lib/maya-workbook-fixture";
 import { mayaCalls } from "@/lib/maya-call";
+import { noteFacts } from "@/lib/maya-call-note";
 import { ruleConversationalModel } from "@/lib/maya-model-fake";
 import {
   checkQuestionPackage,
@@ -168,9 +169,28 @@ describe("hearing mixed numbers", () => {
   });
 });
 
+describe("the parent note", () => {
+  it.each([
+    [add(M(7, 12, 17), M(9, 14, 17)), "wholes", "adding the whole numbers"], [add(M(7, 12, 17), M(9, 14, 17)), "regroup", "making a whole from the fraction"],
+    [sub(M(5, 1, 14), M(2, 9, 14)), "borrow", "taking 1 whole to make a bigger fraction"],
+  ])("says where the child got stuck, from the stored question", (op, step, words) => {
+    const pkg = upgradedFractionPackage(stored(op)) as OperationPackage;
+    const outcome = { reason: "child_stopped", assistance: "hint", paperStatus: "unknown", understanding: "uncertain", highestHint: 1, safetyFlag: false, safetySeverity: null, mishearing: { confirmations: 0, corrections: 0 }, seconds: 60 } as const;
+    expect(pkg.steps.map((s) => s.id)).not.toContain(step);
+    expect(noteFacts({ outcome, event: { result: "wrong", stuckStep: step } as never, package: pkg, question: pkg.ref }).stuckOn).toBe(words);
+  });
+});
+
 describe("the child's own order", () => {
   it.each(["Five minus two is three.", "5 - 2 = 3", "1/14 minus 9/14", "9 minus 1 is 8", "nine take away one is eight", "3 minus 1 is 2", "4 minus 2 is 2", "15 minus 9 is 6"])("takes %j as work on 5 1/14 − 2 9/14", (said) => {
     expect(scopeReason(BORROW, said, false)).toBeNull();
+  });
+
+  it("takes the whole printed question as the same question", () => {
+    for (const said of ["7 12/17 + 9 14/17", "What is 7 and 12/17 plus 9 and 14/17?", "9 14/17 + 7 12/17"]) expect(scopeReason(CARRY, said, false), said).toBeNull();
+    expect(scopeReason(BORROW, "5 1/14 - 2 9/14", false)).toBeNull();
+    expect(scopeReason(BORROW, "2 9/14 - 5 1/14", false)).toBe("changed_problem");
+    expect(scopeReason(CARRY, "7 12/17 + 8 14/17", false)).toBe("changed_problem");
   });
 
   it("takes the wholes and the fractions of a sum in any order, and still turns away other work", () => {

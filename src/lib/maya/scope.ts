@@ -67,9 +67,12 @@ function allowedMath(pkg: OperationPackage, exampleChosen: boolean) {
     for (const r of topicRelations(p.operation, p.text)) add(r.op, r.operands.map(num));
     const operands = p.operation.operands.map(v => typeof v === "number" ? num(v) : v).filter(value);
     if (op && operands.length === p.operation.operands.length) add(op, operands);
-    if (op && isMixedOperation(p.operation)) for (const pair of partPairs(p.operation)) {
-      add(op, pair);
-      if (op === "subtract") add(op, [...pair].reverse());
+    if (op && isMixedOperation(p.operation)) {
+      add(op, p.operation.operands);
+      for (const pair of partPairs(p.operation)) {
+        add(op, pair);
+        if (op === "subtract") add(op, [...pair].reverse());
+      }
     }
     if (p.operation.kind === "comparison" && p.operation.context === "rectangle-areas") for (const factors of [[p.operation.operands[0], p.operation.operands[1]], [p.operation.operands[2], p.operation.operands[3]]]) add("multiply", factors.map(num));
     if (p.operation.kind === "place-value") for (const [d, worth] of placeRelations(p.operation)) add("multiply", [num(d), num(worth)]);

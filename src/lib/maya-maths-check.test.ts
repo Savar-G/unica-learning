@@ -121,8 +121,9 @@ describe.each([["chat", false], ["family", true]] as const)("a %s call with the 
       if (!answered.ok) throw new Error(answered.error);
     }
     expect(math.requests.map((x) => x.sentence)).toContain("Fourths are the smaller pieces here.");
-    const live = store.rows()[0].live as unknown as { text: { turns: { speaker: string; text: string }[] } };
-    const said = JSON.stringify(live.text.turns.filter((t) => t.speaker === "maya").map((t) => t.text));
-    expect(said).not.toContain("Fourths");
+    const live = store.rows()[0].live as unknown as { text: { session: { turns: { speaker: string; text: string }[] } } };
+    const said = live.text.session.turns.filter((t) => t.speaker === "maya").map((t) => t.text);
+    expect(said.length).toBeGreaterThan(1);
+    expect(said.join(" ")).not.toContain("Fourths");
   });
 });

@@ -4,6 +4,7 @@ import { BC_SKILL_MAP, MISCONCEPTIONS, checkAiText } from "@/lib/assessment";
 import { fakeChildProfileAi } from "@/lib/child-profile-ai-fake";
 import type { ChildLearnerProfile, ChildProfileFinding } from "@/lib/child-profile";
 import type { LearningEvent } from "@/lib/learning-events";
+import { mixedView } from "@/lib/maya/mixed";
 import {
   hasOperation,
   operationResult,
@@ -107,7 +108,7 @@ function codeQuestion(p: QuestionPackage) {
     return {
       sent: { text: operationText(operation), answer: unit && !answer.endsWith(unit) ? `${answer} ${unit}` : answer, standard: STANDARDS.has(p.skill.standard) ? p.skill.standard : null },
       operation,
-      steps: workedSteps(operation),
+      steps: mixedView({ ...p, steps: workedSteps(operation) }).steps,
     };
   } catch {
     return null;

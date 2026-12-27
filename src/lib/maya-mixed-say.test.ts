@@ -189,3 +189,22 @@ describe("the steps on the way", () => {
     expect((await talk(BORROW, [[child, say]]))[0] === say).toBe(agrees);
   });
 });
+
+describe("the whole numbers before borrowing", () => {
+  const say = "Yes, 5 minus 2 is 3. Now look at the fractions: can you take 9 from 1?";
+
+  it("agrees with the true sum and tells the reviewer the wholes are not finished", async () => {
+    const r = await turn(BORROW, "5 minus 2 is 3.", say);
+    expect(r.said).toBe(say);
+    expect(r.asked?.childAnswer?.verdict).not.toBe("wrong");
+    expect(r.asked?.childFacts.join(" ")).toContain("5 - 2 = 3 is true");
+    expect(r.asked?.childFacts.join(" ")).toContain("not the whole-number part of the answer");
+  });
+
+  it("still calls 3 wrong on its own, and once the child has borrowed", async () => {
+    expect((await turn(BORROW, "3.", say)).said).not.toContain("Yes,");
+    expect((await turn(BORROW, "3.", "3 isn't right yet. Can you take 9 from 1?")).asked?.childAnswer).toMatchObject({ value: "3", verdict: "wrong" });
+    const after = await talk(BORROW, [["4 and 15/14.", "Right. What is 15 minus 9?", answered(F(15, 14), "right", "borrow")], ["5 minus 2 is 3.", say]]);
+    expect(after.at(-1)).not.toContain("Yes,");
+  });
+});
