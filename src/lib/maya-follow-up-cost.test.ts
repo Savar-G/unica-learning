@@ -44,9 +44,54 @@ describe("the cost of a follow-up solved alone", () => {
     ["another skill", [{ ...alone, question: "27 + 39" }], "none"],
     ["not there yet", [], "none"],
   ])("gives no credit when the next question is %s", (_, rows, next) => {
-    const report = run({ evidence: [lesson("a", 1, "52 - 28"), ...rows.map((r) => lesson("b", 3, "62 - 28", r))] });
-    expect(report.groups[0]).toMatchObject({ next: { alone: 0, [next]: 1 }, perAloneMicros: null });
+    const later = rows.map((r) => lesson("b", 3, "62 - 28", r));
+    const calls = [base().calls[0], ...later.map((r) => call(r.id, 3, r.question, { outcome: ended("solved", "independent") }))];
+    const report = run({ calls, evidence: [lesson("a", 1, "52 - 28"), ...later] });
+    expect(report.groups.find((g) => g.title.startsWith("Subtraction"))).toMatchObject({ next: { alone: 0, [next]: 1 }, perAloneMicros: null });
     expect(renderFollowUpCost(report)).toContain("no figure, because none was solved alone");
+  });
+
+  const example = () => JSON.parse(readFileSync("scripts/maya-follow-up-cost-example.json", "utf8")) as SampleInput;
+  const lessonsOf = (input: SampleInput) => {
+    const { groups, leftOut } = followUpCost(sampleInput(input));
+    return { ...groups.find((g) => g.title.startsWith("Subtraction") && g.title.includes("chat"))!.next, left: leftOut.lessons };
+  };
+
+  it.each<[string, (x: SampleInput) => void, object]>([
+    ["names no known call", (x) => { x.evidence[1].id = "gone"; }, { unknown: 1 }],
+    ["has a call of another child", (x) => { x.calls[1].childId = "child-3"; }, { unknown: 1 }],
+    ["is saved under another child", (x) => { x.evidence[1].childId = "child-3"; }, { unknown: 1 }],
+    ["has a call about another question", (x) => { x.calls[1].question = "82 - 28"; }, { unknown: 1 }],
+    ["is saved under another skill", (x) => { x.evidence[1].question = "27 + 39"; }, { unknown: 1 }],
+    ["has a call on another channel", (x) => { x.calls[1].channel = "voice"; }, { unknown: 1 }],
+    ["has a call that never started", (x) => { x.calls[1].startedAt = null; }, { unknown: 1 }],
+    ["comes before its call", (x) => { x.evidence[1].at = "2026-01-01T12:00:00Z"; }, { unknown: 1 }],
+    ["has a call that recorded help", (x) => { x.calls[1].outcome = ended("solved"); }, { unknown: 1 }],
+    ["has no check on the first try", (x) => { delete (x.evidence[1].turns[0] as Partial<Row["turns"][number]>).check; }, { right: 1 }],
+    ["follows a lesson with a call of another child", (x) => { x.calls[0].childId = "child-3"; }, { left: 1 }],
+    ["follows a lesson with a call about another question", (x) => { x.calls[0].question = "82 - 28"; }, { left: 1 }],
+    ["follows a lesson with a call that never started", (x) => { x.calls[0].startedAt = null; }, { left: 1 }],
+  ])("gives no credit, then or later, when the follow-up %s", (_, spoil, next) => {
+    const input = example();
+    const nobody = { alone: 0, right: 0, missed: 0, unknown: 0, none: 1, left: 0 };
+    expect(lessonsOf(input)).toEqual({ ...nobody, alone: 1 });
+    input.calls.push(call("call-9", 9, "72 - 28", { childId: "child-1", model: "sample-model", outcome: ended("solved", "independent") }));
+    input.evidence.push(lesson("call-9", 9, "72 - 28", { childId: "child-1", ...alone }));
+    spoil(input);
+    expect(lessonsOf(input)).toEqual({ ...nobody, ...next });
+  });
+
+  it("stops when two copies of a lesson disagree, in either order, or its time cannot be read", () => {
+    const { evidence } = base();
+    const copy = { ...evidence[1], result: "wrong" as const };
+    for (const rows of [[...evidence, copy], [copy, ...evidence]]) expect(() => run({ evidence: rows })).toThrow("Two copies of one lesson disagree.");
+    expect(() => run({ evidence: [evidence[0], { ...evidence[1], at: "soon" }] })).toThrow("a time that can be read");
+  });
+
+  it("credits a follow-up solved alone on the other channel", () => {
+    const { calls, evidence } = base();
+    const { groups } = run({ calls: [calls[0], { ...calls[1], channel: "voice" }], evidence: [evidence[0], { ...evidence[1], channel: "voice" }] });
+    expect(groups.map((g) => g.next.alone)).toEqual([1, 0]);
   });
 
   it("shows an easier question right in the same call, and gives no credit for it", () => {
@@ -89,7 +134,7 @@ describe("the cost of a follow-up solved alone", () => {
 
   it("does not mix children, and shows what it leaves out", () => {
     const { calls, evidence, costs } = base();
-    expect(run({ evidence: [evidence[0], { ...evidence[1], childId: "other" }] }).groups[0].next).toMatchObject({ alone: 0, none: 1 });
+    expect(run({ evidence: [evidence[0], { ...evidence[1], childId: "other" }] }).groups[0].next).toMatchObject({ alone: 0, unknown: 1 });
     const extra = { evidence: [...evidence, lesson("gone", 1, "52 - 28", { childId: "other" })], costs: [...costs, paid(null, 7), paid("gone", 5)] };
     expect(run(extra).leftOut).toEqual({ calls: 0, lessons: 1, costs: 2, micros: 12 });
     expect(show(extra)).toContain("solved alone: at least CA$1.4000");
@@ -100,8 +145,7 @@ describe("the cost of a follow-up solved alone", () => {
 
   it("reads made-up questions only, and prints the example without any ID", () => {
     expect(() => run({ calls: [call("a", 1, "Robin has 3 apples")] })).toThrow("made-up lessons only");
-    const example = JSON.parse(readFileSync("scripts/maya-follow-up-cost-example.json", "utf8")) as SampleInput;
-    const text = renderFollowUpCost(followUpCost(sampleInput(example)));
+    const text = renderFollowUpCost(followUpCost(sampleInput(example())));
     expect(text).toContain("solved alone: at least CA$1.6000");
     expect(text).toContain("no figure, because none was solved alone");
     expect(text).not.toMatch(/(?:call|child|cost)-\d/);

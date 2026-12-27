@@ -17,7 +17,7 @@ export interface CostGroup {
   title: string;
   calls: number;
   access: Record<Access, number>;
-  next: Record<FollowUp["next"], number>;
+  next: Record<FollowUp, number>;
   ai: Money;
   review: Money;
   perAloneMicros: number | null;
@@ -49,10 +49,17 @@ function addCost(money: Money, rows: readonly CostRow[], needs: CostRow["what"])
   if (!rows.some((r) => r.what === needs) || rows.some((r) => r.micros === null)) money.gaps++;
 }
 
+function matches(row: CostInput["evidence"][number], call?: CostedCall): boolean {
+  return !!call && call.childId === row.childId && call.channel === row.channel && isDeepStrictEqual(call.pkg, row.pkg) &&
+    Date.parse(call.startedAt ?? "") <= row.at && (row.result !== "independent" || call.outcome?.assistance === "independent");
+}
+
 export function followUpCost(input: CostInput): CostReport {
   const calls = unique(input.calls, "call");
   const costs = [...unique(input.costs, "cost record").values()];
   if (costs.some((c) => c.micros !== null && !(Number.isSafeInteger(c.micros) && c.micros >= 0))) throw new Error("A cost must be whole micro-dollars (CAD), or null when it is not known.");
+  const evidence = [...unique(input.evidence, "lesson").values()];
+  if (evidence.some((e) => !Number.isFinite(e.at))) throw new Error("A lesson needs a time that can be read.");
   const leftOut = { calls: 0, lessons: 0, costs: 0, micros: 0 };
   const byCall = Map.groupBy(costs, (c) => (c.callId !== null && calls.has(c.callId) ? c.callId : null));
   const leave = (rows: readonly CostRow[]) => { for (const r of rows) leftOut.micros += r.micros ?? 0; };
@@ -61,7 +68,7 @@ export function followUpCost(input: CostInput): CostReport {
   leave(loose);
 
   const groups = new Map<string, CostGroup>();
-  const groupOf = new Map<string, { skill: string; group: CostGroup }>();
+  const groupOf = new Map<string, CostGroup>();
   for (const call of calls.values()) {
     const rows = byCall.get(call.id) ?? [];
     const skill = learningKey(call.pkg);
@@ -78,21 +85,30 @@ export function followUpCost(input: CostInput): CostReport {
       ai: { micros: 0, gaps: 0 }, review: { micros: 0, gaps: 0 }, perAloneMicros: null,
     };
     groups.set(key, group);
-    groupOf.set(call.id, { skill, group });
+    groupOf.set(call.id, group);
     group.calls++;
     group.access[accessOf(call)]++;
     addCost(group.ai, rows.filter((r) => r.what !== "human_review"), call.channel === "voice" ? "speech_to_text" : "model");
     addCost(group.review, rows.filter((r) => r.what === "human_review"), "human_review");
   }
 
-  for (const [childId, rows] of Map.groupBy(input.evidence, (e) => e.childId)) {
-    for (const { key, followUps } of measureLearning(rows, Infinity)) {
-      for (const { id, next } of followUps) {
-        const at = groupOf.get(id);
-        if (at?.skill === key && calls.get(id)?.childId === childId) at.group.next[next]++;
-        else leftOut.lessons++;
-      }
-    }
+  const matched = new Set(evidence.filter((e) => matches(e, calls.get(e.id))).map((e) => e.id));
+  const mismatched = (e: Evidence) => e.channel !== "scan" && !matched.has(e.id);
+  const placed = evidence.flatMap((e) => {
+    const call = mismatched(e) ? calls.get(e.id) : undefined;
+    if (!call) return [e];
+    const row = { ...e, at: Date.parse(call.startedAt ?? "") || e.at };
+    const id = `${e.id}/call`;
+    return [row, { ...row, id, item: id, childId: call.childId, pkg: call.pkg, result: "unknown" as const, turns: [] }];
+  });
+  const followUps = new Map<string, FollowUp>();
+  for (const rows of Map.groupBy(placed, (e) => e.childId).values()) {
+    measureLearning(rows, Infinity, (lesson, next, by) => followUps.set(lesson.id, by && mismatched(by) ? "unknown" : next));
+  }
+  for (const [id, next] of followUps) {
+    const group = matched.has(id) ? groupOf.get(id) : undefined;
+    if (group) group.next[next]++;
+    else leftOut.lessons++;
   }
   for (const g of groups.values()) if (g.next.alone) g.perAloneMicros = Math.round((g.ai.micros + g.review.micros) / g.next.alone);
   return { groups: [...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), sameCallRight: freshTries([...calls.values()]).right, leftOut };
