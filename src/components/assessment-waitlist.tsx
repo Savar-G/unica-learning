@@ -4,11 +4,19 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { DeskTop, focusOnShow } from "@/components/placement-v2-desk";
 import { assessmentWaitlistMessage } from "@/lib/assessment-v2-attempt/live-levels";
+import type { PromoCodeProblem } from "@/lib/signup-promo";
+
+const PROMO_CODE_ERRORS: Record<PromoCodeProblem, string> = {
+  unknown: "We couldn’t find that promo code. Check it or remove it to join the waitlist.",
+  expired: "This offer ended on December 31. You can still join the waitlist without a code.",
+};
 
 export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: () => void }) {
   const router = useRouter();
   const pending = useRef(false);
+  const promoInput = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<"ready" | "saving" | "joined" | "failed" | "open">("ready");
+  const [promoProblem, setPromoProblem] = useState<PromoCodeProblem | null>(null);
 
   async function join(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -16,6 +24,7 @@ export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: (
     const fields = new FormData(event.currentTarget);
     pending.current = true;
     setState("saving");
+    setPromoProblem(null);
     try {
       const response = await fetch("/api/assessment-v2/waitlist", {
         method: "POST",
@@ -23,8 +32,13 @@ export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: (
         body: JSON.stringify({ email: fields.get("email"), grade, promoCode: fields.get("promoCode") }),
         signal: AbortSignal.timeout(10_000),
       });
+      const problem = response.status === 422 ? (await response.json())?.promoProblem : null;
       if (response.status === 409) setState("open");
-      else setState(response.status === 200 && (await response.json())?.ok === true ? "joined" : "failed");
+      else if (problem === "unknown" || problem === "expired") {
+        setState("ready");
+        setPromoProblem(problem);
+        promoInput.current?.focus();
+      } else setState(response.status === 200 && (await response.json())?.ok === true ? "joined" : "failed");
     } catch {
       setState("failed");
     } finally {
@@ -54,7 +68,9 @@ export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: (
               </div>
               <div className="pv2-field">
                 <label className="pv2-label" htmlFor="pv2-waitlist-promo">Promo code (optional)</label>
-                <input className="pv2-input" id="pv2-waitlist-promo" name="promoCode" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={30} />
+                <input className="pv2-input" id="pv2-waitlist-promo" name="promoCode" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={30}
+                  ref={promoInput} onChange={() => setPromoProblem(null)} aria-invalid={promoProblem !== null} aria-describedby={promoProblem ? "pv2-waitlist-promo-error" : undefined} />
+                {promoProblem && <p className="pv2-error" id="pv2-waitlist-promo-error" role="alert">{PROMO_CODE_ERRORS[promoProblem]}</p>}
               </div>
               {state === "failed" && <p className="pv2-error" role="alert">We could not add you to the waitlist. Try again.</p>}
               <button type="submit" className="pv2-btn" disabled={state === "saving"}>{state === "saving" ? "Joining the waitlist…" : "Join the waitlist"}</button>

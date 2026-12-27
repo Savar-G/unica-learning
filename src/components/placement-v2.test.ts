@@ -269,6 +269,33 @@ describe("Start and Rules", () => {
     expect(host.querySelector("#pv2-child-name")).not.toBeNull();
   });
 
+  it.each([
+    { promoProblem: "unknown", message: "We couldn’t find that promo code. Check it or remove it to join the waitlist." },
+    { promoProblem: "expired", message: "This offer ended on December 31. You can still join the waitlist without a code." },
+  ])("keeps the waitlist form and lets a parent join without an $promoProblem promo code", async ({ promoProblem, message }) => {
+    const join = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(json({ ok: false, promoProblem }, 422)).mockResolvedValueOnce(json({ ok: true }));
+    vi.stubGlobal("fetch", join);
+    await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper: 6 }, waitlistGrade: 8 });
+    const promo = host.querySelector<HTMLInputElement>('input[name="promoCode"]')!;
+    await type(host.querySelector<HTMLInputElement>('input[type="email"]')!, "parent@example.invalid");
+    await type(promo, "FLYER");
+    await click("Join the waitlist");
+    expect(alertShown()).toBe(message);
+    expect(host.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe("parent@example.invalid");
+    expect(promo.value).toBe("FLYER");
+    expect(document.activeElement).toBe(promo);
+    expect(host.querySelector(`#${promo.getAttribute("aria-describedby")}`)?.textContent).toBe(message);
+    await type(promo, "");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await click("Join the waitlist");
+    expect(join.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([
+      { email: "parent@example.invalid", grade: 8, promoCode: "FLYER" },
+      { email: "parent@example.invalid", grade: 8, promoCode: "" },
+    ]);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("You are on the waitlist.");
+  });
+
   it("asks only the first name and the grade, with what to expect and no stated time (D3)", async () => {
     await render({ mode: "new", phone: false });
     expect(button(/^Continue/).disabled).toBe(true);
