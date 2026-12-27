@@ -11,6 +11,12 @@ const PROMO_CODE_ERRORS: Record<PromoCodeProblem, string> = {
   expired: "This offer ended on December 31. You can still join the waitlist without a code.",
 };
 
+function readJoinReply(reply: unknown): "joined" | PromoCodeProblem | null {
+  if (typeof reply !== "object" || reply === null) return null;
+  if ("ok" in reply && reply.ok === true) return "joined";
+  return "promoProblem" in reply && (reply.promoProblem === "unknown" || reply.promoProblem === "expired") ? reply.promoProblem : null;
+}
+
 export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: () => void }) {
   const router = useRouter();
   const pending = useRef(false);
@@ -32,13 +38,16 @@ export function AssessmentWaitlist({ grade, onBack }: { grade: number; onBack: (
         body: JSON.stringify({ email: fields.get("email"), grade, promoCode: fields.get("promoCode") }),
         signal: AbortSignal.timeout(10_000),
       });
-      const problem = response.status === 422 ? (await response.json())?.promoProblem : null;
-      if (response.status === 409) setState("open");
-      else if (problem === "unknown" || problem === "expired") {
+      if (response.status === 409) {
+        setState("open");
+        return;
+      }
+      const reply = readJoinReply(await response.json());
+      if (response.status === 422 && reply && reply !== "joined") {
         setState("ready");
-        setPromoProblem(problem);
+        setPromoProblem(reply);
         promoInput.current?.focus();
-      } else setState(response.status === 200 && (await response.json())?.ok === true ? "joined" : "failed");
+      } else setState(response.status === 200 && reply === "joined" ? "joined" : "failed");
     } catch {
       setState("failed");
     } finally {
