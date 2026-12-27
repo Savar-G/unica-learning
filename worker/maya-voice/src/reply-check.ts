@@ -21,7 +21,7 @@ export function checkReplies(turns: readonly ChildTurn[], heard: readonly HeardL
     const after = own.filter((x) => x.from >= turn.to);
     const help = after.find((x) => x.kind === "help" && !x.clipped);
     const waited = Math.max(0, (help?.from ?? end) - turn.to);
-    const heldMs = holds.reduce((ms, x) => ms + Math.max(0, Math.min(x.to, turn.to + waited) - Math.max(x.from, turn.to)), 0);
+    const heldMs = holds.reduce((ms, x) => ms + Math.max(0, Math.min(x.to, help?.from ?? end) - Math.max(x.from, turn.to)), 0);
     const partly = own.some((x) => x.kind === "help" && x.to > turn.to);
     const reply = !turn.needsReply || turn.to >= until ? "not_due"
       : help ? "helped"
@@ -31,7 +31,7 @@ export function checkReplies(turns: readonly ChildTurn[], heard: readonly HeardL
       : "unclear";
     return {
       reply, heldMs,
-      earlyMs: early ? Math.min(turn.to, until) - early.from : null,
+      earlyMs: early ? Math.min(turn.to, end) - early.from : null,
       firstSoundMs: after.length ? after[0].from - turn.to : null,
       helpMs: help ? help.from - turn.to : null,
     };

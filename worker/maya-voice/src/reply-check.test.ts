@@ -155,6 +155,19 @@ describe("silence that is not a missed reply", () => {
   });
 });
 
+describe("a turn with no end", () => {
+  const open: ChildTurn = { from: 0, to: Infinity, needsReply: true, waitFrom: 1000 };
+  const next: ChildTurn = { from: 8000, to: 9000, needsReply: false };
+  const early: HeardLine = { kind: "help", from: 5000, to: 7000, clipped: false };
+  it.each<[string, ChildTurn[], HeardLine[], number | null]>([
+    ["an open safety hold", [open], [], null],
+    ["an early line and nothing after", [open], [early], 10_000],
+    ["an early line and a next turn", [open, next], [early], 3000],
+  ])("keeps real times with %s", (_, turns, heard, earlyMs) => {
+    expect(checkReplies(turns, heard, [{ from: 4000, to: Infinity }], 15_000)[0]).toEqual({ reply: "not_due", earlyMs, firstSoundMs: null, helpMs: null, heldMs: 0 });
+  });
+});
+
 describe("a safety hold", () => {
   const worry: Turn = { words: "My friend tried to kill me in the game", sounds: [[0, 1000]] };
 

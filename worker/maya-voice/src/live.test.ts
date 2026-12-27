@@ -2928,6 +2928,7 @@ describe("a child who asks for time", () => {
     ["Wait.", "Let me know when you're ready to check."],
     ["Let me write it.", "I'll give you a few more seconds to think."],
     ["I'm not done yet.", "Let's take a minute."],
+    ["Let me think.", "Let's give you a minute to think."],
   ])("is left to think after %s and %s", async (child, line) => {
     const c = await liveCall();
     await c.join();
@@ -2952,7 +2953,7 @@ describe("a child who asks for time", () => {
     expect(c.said("reply").slice(before)).toEqual([expect.stringMatching(/whether what they said is right/)]);
   });
 
-  it.each(["Let me check, then I'll let you know.", "I'll let you know in a second.", "Just give me a minute.", "I'll give you a hint in a second.", "Let me look at what you did."])("still gets an answer after %s", async (line) => {
+  it.each(["Let me check, then I'll let you know.", "I'll let you know in a second.", "Just give me a minute.", "I'll give you a hint in a second.", "I'll give you help in a second.", "I'll give you that in a moment.", "Let me look at what you did."])("still gets an answer after %s", async (line) => {
     const c = await liveCall();
     await c.join();
     await c.child("It's 66.");

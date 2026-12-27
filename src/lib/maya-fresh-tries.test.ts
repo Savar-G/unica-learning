@@ -89,11 +89,11 @@ it("shows tries, offers and missing answers apart on the calls page", () => {
   const rows = [saved(right), saved(["fresh_offered", "fresh_wrong"]), saved(["fresh_offered"], {}, { helped: true, tried: false, right: false }), saved([]), saved(right, { outcome: { reason: "solved", assistance: "independent" } as never })];
   const show = (calls: FreshCall[]) => renderToStaticMarkup(createElement(LiveOverview, { calls: calls.map((c, i) => ({ ...c, id: String(i) })), capped: false, days: 30 }));
   const html = show(rows);
-  expect(html).toContain("<dt>Easier question right, after help</dt><dd><b>1 of 2</b>");
+  expect(html).toContain("<dt>Easier question right, in calls with help</dt><dd><b>1 of 2</b>");
   expect(html).toContain("This does not show lasting learning.");
-  expect(html).toContain("got the workbook answer in 4 calls. Maya offered the easier question in 3 and did not in 1. Of those offers: 1 right alone, 1 wrong alone, 0 with help or more talk before a clear answer, 0 with an unclear or changed answer, 1 with no reply noted. Left out: 1 offer with no recorded help before.");
+  expect(html).toContain("Children got the workbook answer in 4 calls with help recorded at some point. Maya offered the easier question in 3 and did not in 1. Of those offers: 1 right alone, 1 wrong alone, 0 with help or more talk before a clear answer, 0 with an unclear or changed answer, 1 with no answer attempt recorded. Left out: 1 offer with no help recorded in the call.");
   expect(show([saved([])])).toContain("No clear first try alone yet");
-  expect(show([saved([], { outcome: { reason: "solved", assistance: "independent" } as never })])).not.toContain("After help, children");
+  expect(show([saved([], { outcome: { reason: "solved", assistance: "independent" } as never })])).not.toContain("Children got the workbook answer");
 });
 
 it("reads who called and which question from the calls it already loads", async () => {

@@ -26,12 +26,12 @@ function speedTiles(s: LiveSummary): Tile[] {
 }
 
 function FreshNote({ fresh: f }: { fresh: FreshTries }) {
-  const left = [f.again && `${count(f.again, "call")} about a question from an earlier call`, f.unhelped && `${count(f.unhelped, "offer")} with no recorded help before`].filter(Boolean).join(", ");
+  const left = [f.again && `${count(f.again, "call")} about a question from an earlier call`, f.unhelped && `${count(f.unhelped, "offer")} with no help recorded in the call`].filter(Boolean).join(", ");
   if (!f.helped && !left) return null;
   return (
     <p className="adm-note">
-      After help, children got the workbook answer in {count(f.helped, "call")}. Maya offered the easier question in {f.offered} and did not in {f.helped - f.offered}.
-      {f.offered > 0 && ` Of those offers: ${f.right} right alone, ${f.wrong} wrong alone, ${f.assisted} with help or more talk before a clear answer, ${f.unclear} with an unclear or changed answer, ${f.silent} with no reply noted.`}
+      Children got the workbook answer in {count(f.helped, "call")} with help recorded at some point. Maya offered the easier question in {f.offered} and did not in {f.helped - f.offered}.
+      {f.offered > 0 && ` Of those offers: ${f.right} right alone, ${f.wrong} wrong alone, ${f.assisted} with help or more talk before a clear answer, ${f.unclear} with an unclear or changed answer, ${f.silent} with no answer attempt recorded.`}
       {left && ` Left out: ${left}.`}
     </p>
   );
@@ -50,7 +50,7 @@ export function LiveOverview({ calls, capped, days }: { calls: readonly (FreshCa
         <Tiles label="Speed and math" tiles={speedTiles(s)} />
         <Tiles label="Teaching" tiles={[
           { key: "solved", label: "Questions solved", value: share(s.solved, s.calls), sub: `${s.solved} of ${s.calls} calls. ${s.independent} without help.` },
-          { key: "fresh", label: "Easier question right, after help", value: tried ? `${fresh.right} of ${tried}` : "-", sub: `${tried ? "Clear first tries alone" : "No clear first try alone yet"}, in the same call. This does not show lasting learning.` },
+          { key: "fresh", label: "Easier question right, in calls with help", value: tried ? `${fresh.right} of ${tried}` : "-", sub: `${tried ? "Clear first tries alone" : "No clear first try alone yet"}, in the same call. This does not show lasting learning.` },
           { key: "repeat", label: "Repeated lines", value: `${per100}%`, sub: `Goal: under ${LIVE_GOALS.repeatsPer100}%. Children said they were stuck ${count(s.counts.stuck, "time")}.`, tone: over(per100, LIVE_GOALS.repeatsPer100) },
         ]} />
         <FreshNote fresh={fresh} />
