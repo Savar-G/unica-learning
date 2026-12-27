@@ -84,6 +84,14 @@ describe("the comparison", () => {
     expect(refused({ ...flux, evidence: "recorded" }, good)).toContain("fixture");
     expect(refused({ ...flux, model: "openai/gpt-live" }, good)).toContain("not a Classic model");
     expect(refused({ ...flux, clips: [{ ...clip("c01"), finals: [{ atMs: 1, alternatives: [] }] }] }, good)).toContain("c01 is not readable");
+    const at = (...times: number[]) => run(FLUX, [clip("c01", undefined, { finals: times.map((atMs) => ({ atMs, alternatives: [{ text: "sixty" }] })) })]);
+    expect(refused(at(1300, 1200), good)).toContain("c01 has finals out of order");
+    expect(refused(at(1300, 1300), good)).toContain("c01 has finals out of order or at the same time");
+    expect(refused(at(1200, 1300), good)).toBe("");
+    const sure = (confidence: number) => run(FLUX, [clip("c01", undefined, { finals: [{ alternatives: [{ text: "sixty", confidence }] }] })]);
+    expect(refused(sure(1.01), good)).toContain("c01 is not readable");
+    expect(refused(sure(1), good)).toBe("");
+    for (const settings of [undefined, {}, { eot: " " }, { eot: null }]) expect(refused({ ...flux, settings }, good)).toContain("settings are missing or empty");
     expect(refused(flux, good, { ...input, keyterms: ["sixty six"] })).toContain("hint words");
     expect(refused(flux, good, { ...input, clips: input.clips.map((c) => ({ ...c, sha256: "same" })) })).toContain("same sound");
   });
@@ -100,21 +108,27 @@ describe("the comparison", () => {
     expect([signTest(0, 0), signTest(1, 1), signTest(5, 0), signTest(6, 0)]).toEqual([1, 1, 0.0625, 0.03125]);
   });
 
-  it("flags an early close without a second outcome, and compares waits on the same clips", () => {
-    const finals = [{ atMs: 500, alternatives: [{ text: "Twenty" }] }, { atMs: 1300, alternatives: [{ text: "seven." }] }];
-    const slow = clip("c01", undefined, { finals: [{ atMs: 5000, alternatives: [{ text: "It's sixty." }] }] });
-    const c = compared(run(FLUX, [clip("c13", undefined, { finals }), slow]), run(ASSEMBLY, [clip("c01", "")]));
-    expect(c.arms[0].closedEarly).toEqual(["c13"]);
+  it("tells an early fragment from a last final before speech ended, on clips timed in both files", () => {
+    const at = (id: string, ...times: (number | undefined)[]) => clip(id, undefined, { finals: times.map((atMs, i) => ({ atMs, alternatives: [{ text: ["Twenty", "seven."][i] }] })) });
+    const c = compared(run(FLUX, [at("c13", 500, 1300), at("c14", 500, 900), at("c15", 500, 5000), at("c12", undefined, 5000)]), run(ASSEMBLY, [clip("c15", "")]));
+    expect(c.arms[0]).toMatchObject({ timed: KEY.length - 2, earlyFragment: ["c13"], lastFinalEarly: ["c14"] });
+    expect(c.arms[1]).toMatchObject({ timed: KEY.length - 2, earlyFragment: [], lastFinalEarly: [] });
     expect(c.arms[0].outcomes["as meant"]).toContain("c13");
     expect(Object.values(c.arms[0].outcomes).flat()).toHaveLength(KEY.length);
-    expect(c.arms.map((a) => a.delayMs)).toEqual([{ clips: KEY.length - 1, median: 400, p95: 400 }, { clips: KEY.length - 1, median: 400, p95: 400 }]);
+    expect(c.arms.map((a) => a.delayMs)).toEqual(c.arms.map(() => ({ clips: KEY.length - 3, median: 400, p95: 400 })));
+    const report = comparisonReport(c);
+    expect(report).toContain("| Early final fragment, later final after speech | 1 (c13) of 19 timed in both | 0 of 19 timed in both |");
+    expect(report).toContain("| Last final before speech ended | 1 (c14) of 19 timed in both |");
+    expect(report).toContain("do not prove that a turn was cut off");
   });
 
   it("totals cost only when every compared clip reports it, and says when timing is absent", () => {
     const bare = run(ASSEMBLY, [clip("c01", undefined, { costUsd: undefined, finals: [{ alternatives: [{ text: "It's sixty." }] }] })]);
     const c = compared(run(FLUX), bare);
     expect(c.arms[0].costUsd).toBeCloseTo(KEY.length * 0.001);
-    expect(c.arms[1]).toMatchObject({ costUsd: null, closedEarly: null });
+    expect(c.arms[1]).toMatchObject({ costUsd: null, timed: KEY.length - 1 });
+    const untimed = run(ASSEMBLY, KEY.map((k) => clip(k.id, undefined, { finals: [{ alternatives: [{ text: script(k.id) }] }] })));
+    expect(comparisonReport(compared(run(FLUX), untimed))).toContain("| Last final before speech ended | not reported | not reported |");
   });
 
   it("prints fixtures as fixtures, with the limits", () => {

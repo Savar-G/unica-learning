@@ -77,6 +77,7 @@ export interface RecognitionResults {
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const amount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
+const setting = (v: unknown) => typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "");
 
 function inputProblems(input: RecognitionInput): string[] {
   const problems: string[] = [];
@@ -94,7 +95,7 @@ function resultProblems(input: RecognitionInput, raw: unknown, name: string): st
   if (raw.evidence !== "fixture" && raw.evidence !== "recorded") problems.push(`${name}: evidence must be "fixture" or "recorded".`);
   if (!(INFERENCE_STT_MODELS as readonly unknown[]).includes(raw.model)) problems.push(`${name}: ${String(raw.model)} is not a Classic model.`);
   if (raw.input !== inputId(input)) problems.push(`${name}: made from other clips or hint words.`);
-  if (!record(raw.settings)) problems.push(`${name}: settings are missing.`);
+  if (!record(raw.settings) || !Object.keys(raw.settings).length || !Object.values(raw.settings).every(setting)) problems.push(`${name}: settings are missing or empty.`);
   const seen = new Set<unknown>();
   for (const clip of raw.clips as unknown[]) {
     if (!record(clip)) { problems.push(`${name}: a clip is not an object.`); continue; }
@@ -106,8 +107,12 @@ function resultProblems(input: RecognitionInput, raw: unknown, name: string): st
     else if (clip.sha256 !== sent.sha256) problems.push(`${name}: ${id} heard another sound file.`);
     const finals = clip.finals;
     const readable = Array.isArray(finals) && finals.every((f: unknown) => record(f) && amount(f.atMs) && Array.isArray(f.alternatives)
-      && f.alternatives.length > 0 && f.alternatives.every((h: unknown) => record(h) && typeof h.text === "string" && amount(h.confidence)));
+      && f.alternatives.length > 0 && f.alternatives.every((h: unknown) => record(h) && typeof h.text === "string" && amount(h.confidence) && Number(h.confidence ?? 0) <= 1));
     if (!readable || !amount(clip.costUsd) || (clip.error !== undefined && typeof clip.error !== "string")) problems.push(`${name}: ${id} is not readable.`);
+    else {
+      const times = (finals as ClipResult["finals"]).flatMap((f) => f.atMs ?? []);
+      if (times.some((t, i) => i > 0 && t <= times[i - 1])) problems.push(`${name}: ${id} has finals out of order or at the same time.`);
+    }
   }
   return problems;
 }
@@ -130,7 +135,9 @@ export interface ArmScore {
   missing: string[];
   outcomes: Record<Outcome, string[]>;
   wrongKept: number;
-  closedEarly: string[] | null;
+  timed: number;
+  earlyFragment: string[];
+  lastFinalEarly: string[];
   delayMs: { clips: number; median: number | null; p95: number | null };
   costUsd: number | null;
 }
@@ -160,18 +167,17 @@ export function compareRecognition(input: RecognitionInput, first: unknown, seco
   const keys = KEY.filter((k) => heard.every((h) => h.has(k.id)));
   const wrong = keys.filter((k) => k.meant !== null && !same(k.meant, k.right));
   const endOf = new Map(input.clips.map((c) => [c.id, c.speechEndMs]));
-  const delays = heard.map((h) => new Map(keys.flatMap((k): [string, number][] => {
-    const at = h.get(k.id)!.finals.at(-1)?.atMs;
-    const delay = at === undefined ? -1 : at - endOf.get(k.id)!;
-    return delay >= 0 ? [[k.id, delay]] : [];
-  })));
-  const timed = keys.filter((k) => delays.every((d) => d.has(k.id)));
+  const timed = keys.filter((k) => heard.every((h) => {
+    const { finals } = h.get(k.id)!;
+    return finals.length > 0 && finals.every((f) => f.atMs !== undefined);
+  }));
+  const lastAfterEnd = (i: number, id: string) => heard[i].get(id)!.finals.at(-1)!.atMs! - endOf.get(id)!;
+  const waited = timed.filter((k) => heard.every((_, i) => lastAfterEnd(i, k.id) >= 0));
 
   const arm = (i: 0 | 1): ArmScore => {
     const clips = keys.map((k) => heard[i].get(k.id)!);
     const outcomes = Object.fromEntries(OUTCOMES.map((o) => [o, [] as string[]])) as Record<Outcome, string[]>;
     keys.forEach((k, n) => outcomes[outcomeOf(k, clips[n])].push(k.id));
-    const finals = clips.flatMap((c) => c.finals);
     const costs = clips.flatMap((c) => (c.costUsd === undefined ? [] : [c.costUsd]));
     return {
       model: runs[i].model,
@@ -179,8 +185,10 @@ export function compareRecognition(input: RecognitionInput, first: unknown, seco
       missing: KEY.filter((k) => !heard[i].has(k.id)).map((k) => k.id),
       outcomes,
       wrongKept: wrong.filter((k) => outcomes["as meant"].includes(k.id)).length,
-      closedEarly: finals.length && finals.every((f) => f.atMs !== undefined) ? clips.filter((c) => c.finals.some((f) => f.atMs! < endOf.get(c.id)!)).map((c) => c.id) : null,
-      delayMs: { clips: timed.length, ...spread(timed.map((k) => delays[i].get(k.id)!)) },
+      timed: timed.length,
+      earlyFragment: timed.filter((k) => lastAfterEnd(i, k.id) >= 0 && heard[i].get(k.id)!.finals.some((f) => f.atMs! < endOf.get(k.id)!)).map((k) => k.id),
+      lastFinalEarly: timed.filter((k) => lastAfterEnd(i, k.id) < 0).map((k) => k.id),
+      delayMs: { clips: waited.length, ...spread(waited.map((k) => lastAfterEnd(i, k.id))) },
       costUsd: clips.length && costs.length === clips.length ? costs.reduce((a, b) => a + b, 0) : null,
     };
   };
@@ -207,6 +215,7 @@ export const LIMITS = "Synthetic computer voices only, not children. Classic cal
 export function comparisonReport(c: Comparison): string {
   if (!c.ok) return ["NOT COMPARED", ...c.problems.map((p) => `- ${p}`), "", LIMITS].join("\n");
   const list = (ids: readonly string[]) => (ids.length ? `${ids.length} (${ids.join(", ")})` : "0");
+  const early = (a: ArmScore, ids: readonly string[]) => (a.timed ? `${list(ids)} of ${a.timed} timed in both` : "not reported");
   const row = (name: string, of: (a: ArmScore) => string | number) => `| ${name} | ${of(c.arms[0])} | ${of(c.arms[1])} |`;
   return [
     c.evidence === "fixture" ? "FIXTURE, NOT EVIDENCE" : "Recorded results",
@@ -217,12 +226,14 @@ export function comparisonReport(c: Comparison): string {
     row("Missing or failed", (a) => list(a.missing)),
     ...OUTCOMES.map((o) => row(`Outcome: ${o}`, (a) => (o === "as meant" ? `${a.outcomes[o].length} of ${c.paired}` : list(a.outcomes[o])))),
     row("Wrong answers kept (part of as meant)", (a) => `${a.wrongKept} of ${c.wrongMeant}`),
-    row("Closed before speech ended (separate flag)", (a) => (a.closedEarly ? list(a.closedEarly) : "not reported")),
+    row("Early final fragment, later final after speech", (a) => early(a, a.earlyFragment)),
+    row("Last final before speech ended", (a) => early(a, a.lastFinalEarly)),
     row("Wait after speech, median / p95 ms", (a) => (a.delayMs.clips ? `${a.delayMs.median} / ${a.delayMs.p95} (${a.delayMs.clips} clips)` : "not reported")),
     row("Reported cost, USD", (a) => (a.costUsd === null ? "not reported for every clip" : a.costUsd.toFixed(6))),
     row("Settings", (a) => JSON.stringify(a.settings).replaceAll("|", "/")),
     "",
     `Right only in ${c.arms[0].model}: ${list(c.onlyFirst)}. Right only in ${c.arms[1].model}: ${list(c.onlySecond)}.`,
+    "Early finals do not prove that a turn was cut off.",
     `Leader: ${c.leader ?? "none"}. ${c.why}`,
     "",
     LIMITS,
