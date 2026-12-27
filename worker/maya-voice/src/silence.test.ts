@@ -995,7 +995,7 @@ describe("R577: what a delay can change while the phrase waits", () => {
     expect(c.samples.map((s) => s.outcome)).toEqual(["interrupted", "answered"]);
   });
 
-  it("an answer whose board is still going out after its phrase is not said once the child has a newer turn", async () => {
+  it.each(["the cancel before its first batch", "its first batch"])("an answer whose board is still going out after its phrase is not said once the child has a newer turn: held at %s", async (at) => {
     const m = heldModel();
     const c = await voiceCall({ model: m.model });
     let asked = m.asked;
@@ -1003,22 +1003,30 @@ describe("R577: what a delay can change while the phrase waits", () => {
     await phrasePlaying(c, () => c.say("I don't know."), () => m.asked > asked);
     const before = c.said().length;
     const send = c.sender.send.bind(c.sender);
-    let releaseSend = () => {};
-    const gate = new Promise<void>((r) => { releaseSend = r; });
-    const sent: string[] = [];
-    vi.spyOn(c.sender, "send").mockImplementation(async (batch, options) => {
-      sent.push(batch.transactionId);
-      if (sent.length === 1) await gate;
-      return send(batch, options);
+    const cancel = c.sender.cancel.bind(c.sender);
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    let held = false;
+    const hold = async (here: boolean) => { if (here && !held) { held = true; await gate; } };
+    const stages = vi.spyOn(c.board, "stage");
+    vi.spyOn(c.sender, "cancel").mockImplementation(async (...args) => {
+      const result = await cancel(...args);
+      await hold(at !== "its first batch");
+      return result;
+    });
+    vi.spyOn(c.sender, "send").mockImplementation(async (...args) => {
+      await hold(at === "its first batch");
+      return send(...args);
     });
     m.release();
     c.speaker.release();
-    await waitFor(() => sent.length === 1, "the old answer's board");
+    await waitFor(() => held, "the old answer's board");
+    const old = stages.mock.calls.find((a) => a[1].length > 0)![1].map((cue) => cue.batch.transactionId);
     asked = m.asked;
     m.hold();
     c.say("Wait, I think it's 66.");
     await waitFor(() => m.asked > asked, "the new turn's model call");
-    releaseSend();
+    release();
     await pause();
     expect(c.said().length).toBe(before);
     m.release();
@@ -1028,7 +1036,10 @@ describe("R577: what a delay can change while the phrase waits", () => {
     expect(c.said().slice(before).join(" ")).toBe(lastWords(c));
     await c.board.settled();
     const shown = c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []));
-    expect(shown).not.toContain(sent[0]);
+    const record = (await c.store.get(c.id))!;
+    const fates = (record.trace ?? record.live!.text).board.filter((b) => old.includes(b.transactionId)).map((b) => b.fate);
+    expect(shown.filter((id) => old.includes(id))).toEqual([]);
+    expect(fates).toEqual(at === "its first batch" ? ["cancelled", "skipped", "skipped"] : ["skipped", "skipped", "skipped"]);
   });
 
   it("a close still being saved after its phrase goes to the voice even when the child has a newer turn", async () => {

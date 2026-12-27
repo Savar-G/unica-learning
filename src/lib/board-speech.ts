@@ -93,6 +93,7 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
     },
     owns,
     redraws(batchIds: readonly string[]) { redrawing = [...batchIds]; },
+    unsent(batchIds: readonly string[]) { return batchIds.filter(id => sender.batchState(id) === undefined); },
     stage(id: string, cues: readonly BoardCue[]) {
       const gen = ++generation;
       const scope: SpeechScope = { utteranceId: id, generation: gen };
