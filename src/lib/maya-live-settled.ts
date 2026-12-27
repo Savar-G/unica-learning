@@ -41,10 +41,12 @@ export function settle(text: string, isStep: (n: number) => boolean): Settled {
   if (!PLAIN_GAP.test(first)) return null;
   const two = values.length === 2 && PLAIN_GAP.test(tail);
   if (two && EITHER.test(between[0])) return { hold: "unclear" };
-  if ((asked && !sum) || between.some((x) => !PLAIN_GAP.test(x))) return null;
-  if (two && between[0] === " " && values.every((n) => n < 10)) return { hold: "unclear" };
+  if (between.some((x) => !PLAIN_GAP.test(x))) return null;
+  if (!asked && two && between[0] === " " && values.every((n) => n < 10)) return { hold: "unclear" };
   const moves = between.map((gap, i) => (HAS_MOVE.test(gap) ? (NO_THEN_NUMBER.test(gap) ? "unsure" : "moved") : opensWith(values[i], values[i + 1]) && gap.trim() ? "moved" : "none"));
-  if (moves.includes("none")) return two && !values.some((n) => n < 10 || isStep(n)) ? { hold: "unclear" } : null;
+  if (moves.includes("none") && two && values[0] !== last && !values.some((n) => n < 10 || isStep(n))) return { hold: "unclear" };
+  if (asked && !sum) return null;
+  if (moves.includes("none")) return !asked && !isStep(last) && PLAIN_GAP.test(tail) && HAS_FIX.test(tail) ? { hold: "taken_back" } : null;
   const done = !!sum && sumIs(valueOf(sum[2]), sum[3], valueOf(sum[4]), last);
   if (LEFT_OPEN.test(tail)) return { hold: "unfinished" };
   if (!PLAIN_GAP.test(tail)) return null;
@@ -64,15 +66,16 @@ function eitherOf(text: string, answer: number, own: (n: number) => boolean): Se
 }
 
 interface Sum { question: string; answer: unknown; known: ReadonlySet<number> }
-export function settledLine(raw: string, workbook: Sum, fresh: Sum, onFresh: boolean): { heard: string; hold: Hold | null; reopens: boolean } {
+export function settledLine(raw: string, workbook: Sum, fresh: Sum, onFresh: boolean): { heard: string; hold: Hold | null; reopens: boolean; revisits: boolean } {
   const text = asSaid(raw);
   const { answer } = onFresh ? fresh : workbook;
-  const goesBack = onFresh && workbook.answer !== answer && numbersIn(text).some((n) => n === workbook.answer);
   const isStep = (n: number) => [workbook, fresh].some((x) => n !== x.answer && (x.known.has(n) || onTheWay(x.question, n) !== null));
+  const goesBack = onFresh && workbook.answer !== answer && numbersIn(text).some((n) => n === workbook.answer);
+  const onlyFirst = goesBack && numbersIn(text).every((n) => (n === workbook.answer) !== isStep(n));
   const own = (n: number) => n === answer || (!isStep(n) && !(n < 10 && Number(answer) >= 10));
-  const found = typeof answer !== "number" || isUnsure(raw) || goesBack ? null : eitherOf(text, answer, own) ?? settle(text, isStep);
-  const hold = found && "hold" in found ? found.hold : null;
-  return { heard: found && "answer" in found ? found.answer : text, hold, reopens: hold !== null && hold !== "unfinished" && numbersIn(text).some(own) };
+  const found = typeof answer !== "number" || isUnsure(raw) || (goesBack && !onlyFirst) ? null : eitherOf(text, answer, own) ?? settle(text, isStep);
+  const hold = found && "hold" in found && (!goesBack || found.hold === "taken_back") ? found.hold : null;
+  return { heard: found && "answer" in found && !goesBack ? found.answer : text, hold, revisits: goesBack && hold !== null, reopens: hold !== null && hold !== "unfinished" && numbersIn(text).some(own) };
 }
 
 const NO_VERDICT = "Don't say if any number they said is right or wrong, and don't say a number yourself.";

@@ -102,7 +102,7 @@ describe("a number that is not settled yet", () => {
     expect(live.session.solved).toBe("child");
   });
 
-  it.each(["24, no wait", "34 or 24", "24, scratch that", "24, never mind", "34, 24", "34, 24, no"])("opens a solved question again without a verdict: %s", async (line) => {
+  it.each(["24, no wait", "34 or 24", "24, scratch that", "24, never mind", "34, 24", "34, 24, no", "34, 24?"])("opens a solved question again without a verdict: %s", async (line) => {
     const live = await take();
     live.hear("24");
     live.say("Yes, 24.");
@@ -120,7 +120,29 @@ describe("a number that is not settled yet", () => {
     expect(live.session.solved).toBe("child");
   });
 
-  it.each(["23, no", "23, no wait", "23, scratch that", "33, 23", "Maybe 22 or 23", "I don't know, 22 or 23?"])("takes back the fresh credit after Maya replied, and gives no answer away: %s", async (line) => {
+  it.each([["66, scratch that", null], ["27 plus 39 is 66, scratch that", null], ["16, 66, no", null], ["66, no, 23", "child"], ["16, scratch that", "child"], ["23, scratch that", "child"]])("opens the workbook question again after the offer only when its own answer is taken back: %s", async (line, solved) => {
+    const live = await fresh();
+    live.hear(line);
+    expect(live.session.solved).toBe(solved);
+    live.say("Take your time.");
+    live.replied();
+    live.hear("23");
+    expect(live.report.fresh?.right).toBe(true);
+    if (!solved) expect(events(live).slice(2)).toEqual(["fresh_right"]);
+  });
+
+  it("keeps the fresh credit when the child then takes back the workbook answer", async () => {
+    const live = await fresh();
+    live.hear("23");
+    live.say("Yes, 23.");
+    live.replied();
+    const { notes } = live.hear("66, scratch that");
+    expect(live.session.solved).toBeNull();
+    expect(events(live).slice(2)).toEqual(["fresh_right"]);
+    expect(notes).toEqual([expect.stringMatching(NO_VERDICT)]);
+  });
+
+  it.each(["23, no", "23, no wait", "23, scratch that", "33, 23", "22, 23?", "Maybe 22 or 23", "I don't know, 22 or 23?"])("takes back the fresh credit after Maya replied, and gives no answer away: %s", async (line) => {
     const live = await fresh();
     live.hear("23");
     live.say("Yes, 23.");
@@ -132,7 +154,7 @@ describe("a number that is not settled yet", () => {
     expect(notes[0]).not.toMatch(/\d/);
   });
 
-  it.each(["I don't know, 56 or 66", "Is it 66? No, it's 56", "66, no, 56?", "Not 66, 56"])("does not tell Maya that 66 is right when the child has not settled on it: %s", async (line) => {
+  it.each(["I don't know, 56 or 66", "Is it 66? No, it's 56", "66, no, 56?", "Not 66, 56", "56, 66?", "16, 66, no", "16, 50, 66, scratch that"])("does not tell Maya that 66 is right when the child has not settled on it: %s", async (line) => {
     const live = await add();
     expect(live.hear(line).notes.join(" ")).not.toMatch(/\b66\b/);
     expect(live.session.solved).toBeNull();
@@ -179,7 +201,7 @@ describe("a wrong fresh answer when the reader hears that someone helped", () =>
 
 describe("other lines with more than one number", () => {
   const isStep = (n: number) => [16, 50, 6, 60, 7, 9, 20, 30, 27, 39].includes(n);
-  it.each(["66", "It's 66.", "16, 50, 66", "16, 66", "No, 66", "Not 56, 66", "66, not 56", "I got 16 and 50, so 66", "My mom said 56, no wait, 66", "On the first one 56, no, 66", "I have 56 cards, no, 57", "66 actually", "Sixty", "20 and 30 is fifty...", "Six tens and six ones", "40, 41, 42", "What?", "um"])("are left as they are: %s", (line) => expect(settle(line, isStep)).toBeNull());
+  it.each(["66", "It's 66.", "16, 50, 66", "16, 66", "16, 66?", "56, no, 66?", "66, is it 66?", "7, 9, 16, no", "No, 66", "Not 56, 66", "66, not 56", "I got 16 and 50, so 66", "My mom said 56, no wait, 66", "On the first one 56, no, 66", "I have 56 cards, no, 57", "66 actually", "Sixty", "20 and 30 is fifty...", "Six tens and six ones", "40, 41, 42", "What?", "um"])("are left as they are: %s", (line) => expect(settle(line, isStep)).toBeNull());
   it("stay quick when the line is very long", () => {
     const from = Date.now();
     for (const x of ["no, wait, um, it's ", "34, no, ", "that's "]) settle(`${x.repeat(3000)}x`, isStep);

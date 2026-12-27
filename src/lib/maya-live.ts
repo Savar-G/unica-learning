@@ -295,7 +295,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     begin();
     const at = now();
     const joined = whole(dashed, at, apart, said);
-    const { heard, hold, reopens } = settledLine(joined, { question: pkgSum, answer: right, known }, { question: easySum, answer: target, known: freshKnown }, !!onFresh());
+    const { heard, hold, reopens, revisits: undoesFirst } = settledLine(joined, { question: pkgSum, answer: right, known }, { question: easySum, answer: target, known: freshKnown }, !!onFresh());
     const finishes = joined === dashed ? null : cutOff;
     cutOff = hold === "unfinished" ? finishes ?? { at: turns.length, tried: !!report.fresh?.tried } : null;
     newest = asSaid(joined);
@@ -312,8 +312,8 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const allHeard = !said || marks().maya.every((x) => hearing(x, said.from) === "all");
     const asks = (question: string, first = false) => [talk, started].every((x) => asking(question, x, first));
     const askedFor = (question: string, since = 0) => (allHeard ? lastAsked(question, talk.slice(0, finishes?.at), since) : null);
-    const revisits = !!onFresh() && goesBack(heard, goesOn ? saidJustBefore(turns, marks(), SPLIT_MS) : [], pkgSum, right, known, target);
-    const changedNew = changesNew(heard, { first: pkgSum, question: easySum }, target, { known: freshKnown, step: !goesOn });
+    const revisits = undoesFirst || !!onFresh() && goesBack(heard, goesOn ? saidJustBefore(turns, marks(), SPLIT_MS) : [], pkgSum, right, known, target);
+    const changedNew = !undoesFirst && changesNew(heard, { first: pkgSum, question: easySum }, target, { known: freshKnown, step: !goesOn });
     if (revisits && report.fresh?.right && changedNew) takeBack(report.fresh);
     const onFirst = aboutEarlier(heard, pkgSum) || (childSaid.at(-1) === right && right !== target);
     const offered = revisits || (session.solved !== "child" && (onFirst || !asks(easy.text))) ? undefined : report.fresh;
