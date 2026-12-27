@@ -59,6 +59,6 @@ Take the smallest step that fits. Calls that have started keep their engine.
 After step 1, do both checks:
 
 1. **The trouble ended:** export the calls from before the trouble began until now, so that the file has the bad calls and the new ones. Set `--hours` to reach back that far (720 at most). Look for "recovered". Without the bad calls, the check cannot say "recovered".
-2. **The fix is healthy:** make a second file with only the calls that started after the fix, and run the check again. Each signal needs at least 5 calls on the good release, with at most 1 over the limit. Read the release counts: "no sustained trouble" alone is not enough, because it can still mean 2 bad calls in 5.
+2. **Check the restored release.** For each signal separately, take the latest 5 distinct calls on that release that started after the fix and have a usable reading. Keep the latest row per call. Skip missing readings. For missed replies and voice errors, a zero counts only if the child spoke. Run the check on those 5 rows and read that signal's count. Each signal needs 5 measured calls with at most 1 over the limit. If fewer qualify, wait for more calls. The release totals cover the whole file, so 2 early misses followed by 5 healthy calls show 2 of 7 overall but 0 of the latest 5.
 
 After step 2 or 3 the check cannot tell you, because classic calls and closed calls send no `maya.live_report`. In `/admin/maya`, find the calls that started after the change by their time, not by their place in the list.
