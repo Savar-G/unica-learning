@@ -395,7 +395,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     if (session.solved && !before.solved) {
       log("right");
       rightFrom.whole = said?.from ?? -Infinity;
-      notes.push(`They have the right whole answer now. ${aboutWhole ? "Tell them it is right." : "If you had asked for something else, first say that this is the answer to the whole question."} Ask about their reasoning only if a step was wrong or missing, then finish.`);
+      notes.push(`They have the right whole answer now. Tell them it is right, if you have not yet.${aboutWhole ? "" : " If you had asked for something else, say that this is the answer to the whole question."} Ask about their reasoning only if a step was wrong or missing, then finish.`);
       stuck = 0;
     } else if (session.done.length > before.done.length) {
       stuck = 0;

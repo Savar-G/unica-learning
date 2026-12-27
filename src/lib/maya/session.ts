@@ -3342,6 +3342,9 @@ function heardAnswers(session: Session): ChildAnswer[] {
   return heard;
 }
 
+export const gaveRightWhole = (s: Session): boolean =>
+  s.package !== null && s.solved === null && s.turn !== null && heardAnswers(s).some((x) => x.step === "result" && x.verdict === "right");
+
 function askedStepOf(s: Session): { step: string; value: number } | null {
   const pkg = s.package;
   if (!pkg || !isTutorQuestion(pkg)) return null;
@@ -3865,7 +3868,7 @@ function askedStance(s: Session): "right" | "wrong" | null {
   const maya = s.turns.findLast(t => t.speaker === "maya");
   if (!maya || mentionsExample(maya.text)) return null;
   const value = askedStepOf(s)?.value ?? askedStep(s.package, s.turns, read.final.value)?.value;
-  return value === undefined ? null : read.final.value === value ? "right" : "wrong";
+  return value === undefined ? null : read.final.value === value || rightForQuestion(s.package, read.final) ? "right" : "wrong";
 }
 
 function vocabExtra(s: Session): ReadonlySet<string> {
@@ -4244,7 +4247,17 @@ export function askedRead(s: Session): AskedRead | null {
   if (!s.package || !s.tutor || !s.turn || s.solved !== null) return null;
   const answer = childAnswerOf(s, (x) => x);
   const value = typeof answer?.value === "number" ? answer.value : null;
-  return askedStep(s.package, s.turns, value);
+  const asked = askedStep(s.package, s.turns, value);
+  return asked && asked.value !== value && answer?.verdict === "right" && saysWhole(s.package, value) ? null : asked;
+}
+
+const saysWhole = (pkg: OperationPackage, value: number | null) => value !== null && rightForQuestion(pkg, number(value));
+
+export function wholeMayBeStep(s: Session): boolean {
+  const answer = s.package && s.tutor && s.turn && s.solved === null && !/\banswer\b/i.test(s.turn.text) ? childAnswerOf(s, (x) => x) : null;
+  if (!s.package || answer?.verdict !== "right" || typeof answer.value !== "number" || !saysWhole(s.package, answer.value)) return false;
+  const asked = askedStepOf(s)?.value ?? askedStep(s.package, s.turns, answer.value)?.value;
+  return asked !== undefined && asked !== answer.value && stepFacts(s.package).some((st) => st.id !== "result" && st.result === answer.value);
 }
 
 export const TUTOR_GOODBYE = "Great work today. Bye for now!";
