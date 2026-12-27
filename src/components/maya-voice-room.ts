@@ -112,7 +112,7 @@ export interface MayaVoiceRoomOptions {
   getTicket(): Promise<Pick<VoiceTicket, "url" | "token">>;
   onUpdate(): Promise<void>;
   onLines?(more: NewLines, revision: number): boolean;
-  onEnded(): Promise<void>;
+  onEnded(callId: string): Promise<void>;
   onBoard?(snapshot: BoardSnapshot, restored: boolean): void;
 }
 
@@ -208,6 +208,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   useEffect(() => {
     if (previousCall.current === callId) return;
     previousCall.current = callId;
+    setSeconds(0);
     invalidate();
     const early = prepared.current;
     if (early && early.callId !== callId) dropPrepared(early, "other_call");
@@ -232,7 +233,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   }, [phase, read]);
 
   const build = useCallback(({ Room, RoomEvent, Track, ParticipantKind }: LiveKit, attempt: string): BuiltRoom => {
-    const onEnded = () => latest.current.onEnded();
+    const onEnded = () => latest.current.onEnded(callId);
     const r = new Room({ adaptiveStream: false, dynacast: false });
     let terminal = false;
     let closed = false;
@@ -507,6 +508,10 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     setLine([]);
     liveSince.current = null;
     agent.current = null;
+    const old = room.current;
+    room.current = null;
+    roomCall.current = null;
+    void old?.disconnect();
     const fail = (e: unknown) => {
       if (!current()) return;
       setError(e instanceof Error ? e.message || "failed" : "failed");
