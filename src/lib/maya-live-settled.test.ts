@@ -89,7 +89,7 @@ describe("a child who corrects their own number in one breath", () => {
 });
 
 describe("a number that is not settled yet", () => {
-  it.each(["24, no", "24... wait, no", "24, no, that can't be right", "24 or 34", "34 or 24?", "24 or", "34 no 24", "34 24", "34, 24", "two four", "three four", "24 point", "24, no, thirty...", "Eighty...", "The answer is eighty-", "Eighty, um", "a hundred and", "34, 24, no", "24, 34, wait", "Maybe 34 or 24", "I don't know, 34 or 24?", "Is it 34? Or 24?", "33, 24?", "24, 33, no", "34 or uh 24", "34, um, or, like, 24"])("is neither right nor wrong, and Maya gives nothing away: %s", async (line) => {
+  it.each(["24, no", "24... wait, no", "24, no, that can't be right", "24 or 34", "34 or 24?", "24 or", "34 no 24", "34 24", "34, 24", "two four", "three four", "24 point", "24, no, thirty...", "Eighty...", "The answer is eighty-", "Eighty, um", "a hundred and", "34, 24, no", "24, 34, wait", "Maybe 34 or 24", "I don't know, 34 or 24?", "Is it 34? Or 24?", "33, 24?", "24, 33, no", "34 or uh 24", "34, um, or, like, 24", "34 or could it be 24?", "34, erm, 24", "Eighty, erm"])("is neither right nor wrong, and Maya gives nothing away: %s", async (line) => {
     const live = await take();
     const { notes } = live.hear(line);
     expect(live.session.solved).toBeNull();
@@ -120,7 +120,7 @@ describe("a number that is not settled yet", () => {
     expect(live.session.solved).toBe("child");
   });
 
-  it.each([["66, scratch that", null], ["27 plus 39 is 66, scratch that", null], ["16, 66, no", null], ["56, 66, no", null], ["23, 66, no", null], ["56 or uh 66", null], ["16 or 66", null], ["23 or 66?", "child"], ["66, 23, scratch that", "child"], ["66, no, 23", "child"], ["16, scratch that", "child"], ["23, scratch that", "child"]])("opens the workbook question again after the offer only when its own answer is taken back: %s", async (line, solved) => {
+  it.each([["66, scratch that", null], ["27 plus 39 is 66, scratch that", null], ["16, 66, no", null], ["56, 66, no", null], ["23, 66, no", null], ["56 or uh 66", null], ["16 or 66", null], ["23 or 66?", "child"], ["66, 22 or 32?", "child"], ["66, 23, scratch that", "child"], ["66, no, 23", "child"], ["16, scratch that", "child"], ["23, scratch that", "child"]])("opens the workbook question again after the offer only when its own answer is taken back: %s", async (line, solved) => {
     const live = await fresh();
     live.hear(line);
     expect(live.session.solved).toBe(solved);
@@ -131,13 +131,13 @@ describe("a number that is not settled yet", () => {
     if (!solved && !line.includes("23")) expect(events(live).slice(2)).toEqual(["fresh_right"]);
   });
 
-  it.each(["56 or uh 66", "16 or 66", "23 or 66?", "22 or, um, 23", "30, 23?", "66, 23, scratch that", "66, 23, no"])("gives nothing away after the offer: %s", async (line) => {
+  it.each(["56 or uh 66", "16 or 66", "23 or 66?", "22 or, um, 23", "30, 23?", "66, 23, scratch that", "66, 23, no", "56 or could it be 66?", "22 or, erm, 23", "66, 22 or 32?"])("gives nothing away after the offer: %s", async (line) => {
     const live = await fresh();
     expect(live.hear(line).notes).toEqual([expect.stringMatching(NO_VERDICT)]);
     expect(events(live).slice(2)).toEqual([]);
   });
 
-  it.each(["66, scratch that", "23, 66, scratch that", "66, no, 16, scratch that", "56 or uh 66"])("keeps the fresh credit when the child then takes back the workbook answer: %s", async (line) => {
+  it.each(["66, scratch that", "23, 66, scratch that", "66, no, 16, scratch that", "56 or uh 66", "56 or could it be 66?", "56 or, erm, 66?", "56, uhm, or 66", "56 or hm 66", "56 or was it 66?", "56 or should it be 66?", "56 or probably 66", "The first one, was it 56 or 66?", "This one is 23, was the first one 56 or 66?"])("keeps the fresh credit when the child then takes back the workbook answer: %s", async (line) => {
     const live = await fresh();
     live.hear("23");
     live.say("Yes, 23.");
@@ -158,7 +158,7 @@ describe("a number that is not settled yet", () => {
     expect(events(live).slice(2)).toEqual(["fresh_right"]);
   });
 
-  it.each(["66, 23, scratch that", "66, 23, no", "23 or 66?", "30, 23?", "23, no", "23, no wait", "23, scratch that", "33, 23", "22, 23?", "Maybe 22 or 23", "I don't know, 22 or 23?"])("takes back the fresh credit after Maya replied, and gives no answer away: %s", async (line) => {
+  it.each(["66, 23, scratch that", "66, 23, no", "23 or 66?", "30, 23?", "23, no", "23, no wait", "23, scratch that", "33, 23", "22, 23?", "Maybe 22 or 23", "I don't know, 22 or 23?", "The first one was 66, is this one 22 or 32?", "66, 22 or 32?", "66, 22 or could it be 32?", "The first one was 66, is this one 23 or 32?", "23 or could it be 66?", "23 or, erm, 66?", "22 or could it be 23?"])("takes back the fresh credit after Maya replied, and gives no answer away: %s", async (line) => {
     const live = await fresh();
     live.hear("23");
     live.say("Yes, 23.");

@@ -8,20 +8,21 @@ export type Settled = { answer: string } | { hold: Hold } | null;
 const DOUBTS = "(?:that|it) can't be(?: right)?|(?:that|it) (?:isn't|wasn't|doesn't (?:sound|look|seem)) right|i don't think (?:so|that's right|it's right)|(?:that's|it's|that is|that was) (?:wrong|not right|not it)";
 const FIX = `(?:no+|nope|wait|hold on|hang on|oops|whoops|my bad|never ?mind|i mean|i meant|scratch that|not that|${DOUBTS})`;
 const MOVES = `(?:${FIX}|actually|sorry|make (?:that|it)|change (?:that|it) to|i changed? (?:it|my answer) to)`;
-const ASKS = "(?:is it|was it|could it be|would it be)";
+const ASKS = "(?:is it|was it|could it be|would it be|should it be)";
 const LEAD = "(?:it's|it is|it was|that's|that is|it should be|i got|i get|i think|(?:the|my) (?:final |whole )?answer is)";
-const FILL = "(?:um+|uh+|hmm+|er+|oh|ah|an?|so|well|ok|okay|yeah|now|instead)";
+const HUM = "um+|uh+m*|hm+|er+m*|eh+";
+const FILL = `(?:${HUM}|oh|ah|an?|so|well|ok|okay|yeah|now|instead)`;
 const BREAK = "[\\s,.;:!…—-]";
 const alone = (words: string) => new RegExp(`(?:^|${BREAK})${words}(?=${BREAK}|$)`);
 const PLAIN_GAP = new RegExp(`^${BREAK}*(?:(?:${MOVES}|${ASKS}|${LEAD}|${FILL})(?=${BREAK}|$)${BREAK}*)*$`);
 const [HAS_FIX, HAS_MOVE, HAS_ASK, HAS_LEAD] = [FIX, MOVES, ASKS, LEAD].map(alone);
 const NO_THEN_NUMBER = new RegExp(`(?:^|${BREAK})no+\\s*$`);
-const PAUSE = "(?:um+|uh+|hmm+|er+|oh|ah|like|well|you know|i think|i guess|i don't know|maybe|perhaps|is it|it's|even)";
+const PAUSE = `(?:${HUM}|oh|ah|like|well|you know|i think|i guess|i don't know|maybe|perhaps|probably|${ASKS}|it's|even)`;
 const OR = `(?:${BREAK}+${PAUSE})*${BREAK}*or(?:${BREAK}+${PAUSE})*${BREAK}+`;
 const EITHER = new RegExp(`^${OR}$`);
 const SUM_FIRST = new RegExp(`^(?:${FILL}${BREAK}+)*((${NUMBER_MARK}) (plus|and|minus|times|divided by) (${NUMBER_MARK}) (?:is|makes|equals) )(?=#)`);
 const LAST_TWO = new RegExp(`(${NUMBER_MARK})${OR}(${NUMBER_MARK})[^#]*$`);
-const CUT_OFF = /(?:…|\.\.+|-|—|\b(?:um+|uh+|er+|hmm+)[\s.,]*)$/i;
+const CUT_OFF = new RegExp(`(?:…|\\.\\.+|-|—|\\b(?:${HUM})[\\s.,]*)$`, "i");
 const LEFT_OPEN = /^,? (?:point|or|and)[\s.,…]*$/;
 
 const valueOf = (mark: string) => Number(mark.slice(1));
@@ -81,7 +82,7 @@ export function settledLine(raw: string, workbook: Sum, fresh: Sum, onFresh: boo
   const either = reads ? eitherOf(text, goesBack ? [answer, workbook.answer] : [answer], own) : null;
   const found: Settled = either ? { hold: "unclear" } : reads ? settle(text, isStep) : null;
   const hold = found && "hold" in found && (!goesBack || either || found.hold === "taken_back") ? found.hold : null;
-  const aboutFirst = either ? !either.some((n) => n === answer) : said.findLast((n) => !isStep(n)) === workbook.answer;
+  const aboutFirst = either ? either.some((n) => n === workbook.answer) && !either.some((n) => n === answer) : said.findLast((n) => !isStep(n)) === workbook.answer;
   return { heard: found && "answer" in found && !goesBack ? found.answer : text, hold, revisits: goesBack && hold !== null && aboutFirst, reopens: hold !== null && hold !== "unfinished" && said.some((n) => own(n) && !stepOf(workbook, n)) };
 }
 
