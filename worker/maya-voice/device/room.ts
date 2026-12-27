@@ -15,8 +15,9 @@ import { voiceProviders } from "@/lib/maya-voice";
 import { LiveCallRun } from "../src/live";
 import { liveVoice } from "../src/live-mouth";
 import { FIRST_WORDS_MS } from "../src/live-times";
+import { seeded } from "../src/pcm";
 import { said, type Script, type Speak, TALKING } from "./cases";
-import { atLevel, FRAME, FRAME_MS, joined, msOf, RATE, rms, samplesIn, seeded, silence, toneWord } from "./sound";
+import { atLevel, FRAME, FRAME_MS, joined, msOf, RATE, rms, samplesIn, silence, toneWord } from "./sound";
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";

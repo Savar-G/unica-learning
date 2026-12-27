@@ -1,3 +1,5 @@
+import { seeded } from "../src/pcm";
+
 export const RATE = 24_000;
 export const FRAME = 480;
 export const FRAME_MS = 20;
@@ -7,16 +9,6 @@ export const samplesIn = (ms: number) => Math.round((RATE * ms) / 1000);
 export const msOf = (pcm: Int16Array) => (pcm.length * 1000) / RATE;
 export const silence = (ms: number) => new Int16Array(samplesIn(ms));
 const clamp = (x: number) => Math.max(-32_768, Math.min(32_767, Math.round(x)));
-
-export function seeded(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let x = Math.imul(state ^ (state >>> 15), state | 1);
-    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-    return ((x ^ (x >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 export const rms = (pcm: Int16Array) => Math.sqrt(pcm.reduce((sum, x) => sum + x * x, 0) / Math.max(1, pcm.length));
 
@@ -84,13 +76,4 @@ export function higher(pcm: Int16Array, by: number): Int16Array {
 export function trimmed(pcm: Int16Array): Int16Array {
   const heard = (x: number) => Math.abs(x) > 200;
   return pcm.slice(Math.max(0, pcm.findIndex(heard)), pcm.findLastIndex(heard) + 1);
-}
-
-export function wav(pcm: Int16Array): Buffer {
-  const head = Buffer.alloc(44);
-  head.write("RIFF", 0); head.writeUInt32LE(36 + pcm.length * 2, 4); head.write("WAVEfmt ", 8);
-  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(RATE, 24);
-  head.writeUInt32LE(RATE * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
-  head.write("data", 36); head.writeUInt32LE(pcm.length * 2, 40);
-  return Buffer.concat([head, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)]);
 }

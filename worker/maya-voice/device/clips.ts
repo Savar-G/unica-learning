@@ -1,7 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { wav } from "../src/pcm";
 import { clip, DEVICE_CASES } from "./cases";
-import { higher, msOf, trimmed, wav } from "./sound";
+import { higher, msOf, RATE, trimmed } from "./sound";
 
 const PITCH = { child: 1.2, sibling: 0.9 };
 
@@ -15,7 +16,7 @@ export async function writeClips(out: string, spokenLine: (text: string) => Prom
   for (const [i, plan] of DEVICE_CASES.entries()) {
     const pcm = clip(plan, (words, who) => higher(voices.get(words)!, PITCH[who]));
     const name = `${String(i + 1).padStart(2, "0")}-${plan.id}.wav`;
-    await writeFile(join(out, name), wav(pcm));
+    await writeFile(join(out, name), wav(pcm, RATE));
     made.push(`${name}  ${(msOf(pcm) / 1000).toFixed(1)} s  ${plan.look}`);
   }
   return made;

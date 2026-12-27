@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { clip, DEVICE_CASES, FAR, SOFT, TALKING } from "../device/cases";
 import { writeClips } from "../device/clips";
 import { speak } from "../device/room";
-import { atLevel, echoey, higher, HOLE_MS, msOf, rms, samplesIn, television, toneWord, trimmed, wav, withHoles } from "../device/sound";
+import { atLevel, echoey, higher, HOLE_MS, msOf, RATE, rms, samplesIn, television, toneWord, trimmed, withHoles } from "../device/sound";
+import { wav } from "./pcm";
 
 const word = toneWord(400, 400, TALKING);
 
@@ -37,7 +38,7 @@ describe("the pretend sound for device tests", () => {
     const padded = new Int16Array(word.length + 4800);
     padded.set(word, 2400);
     expect(trimmed(padded).length).toBeLessThanOrEqual(word.length);
-    const file = wav(word);
+    const file = wav(word, RATE);
     expect(file.toString("latin1", 0, 4) + file.toString("latin1", 8, 16)).toBe("RIFFWAVEfmt ");
     expect([file.readUInt16LE(22), file.readUInt32LE(24), file.readUInt32LE(40)]).toEqual([1, 24_000, word.length * 2]);
     expect(file.readInt16LE(44 + 2 * 1000)).toBe(word[1000]);
