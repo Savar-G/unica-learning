@@ -192,7 +192,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
       try { voiceStartTrace().mark(id, null, "call_start_end", { ok: !!a?.ticket }); } catch {}
       return a;
     });
-    if (r?.error !== "busy" || r.call) return r;
+    if ((r?.error !== "busy" && r?.error !== "voice_week_used") || r.call) return r;
     let freed = false;
     for (const other of [...loose.current]) {
       if (other === id) continue;
