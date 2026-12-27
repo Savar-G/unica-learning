@@ -393,7 +393,7 @@ export function writtenFractions(text: string, options?: ReadOptions): string {
       /^\d+$/.test(words[from - 1]?.t ?? "") && low.slice(words[from - 1].end, words[from].at) === " ";
     if (and || typedMixed) {
       const w = integer(from - (and ? 2 : 1), -1);
-      if (!w || !adjacent(w.to, from - (and ? 1 : 0)) || w.value < 1 || n.value < 1 || (n.value >= d.value && !(and && stepForm(options, w.value, n.value, d.value))) ||
+      if (!w || !adjacent(w.to, from - (and ? 1 : 0)) || w.value < 1 || n.value < 1 || (n.value >= d.value && !stepForm(options, w.value, n.value, d.value)) ||
           /^(?:hundred|thousand)$/.test(words[w.to].t)) {
         invalid(k);
         continue;

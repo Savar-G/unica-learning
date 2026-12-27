@@ -164,8 +164,17 @@ describe("hearing mixed numbers", () => {
     expect(valuesIn("Four and fifteen fourteenths.", readOptionsFor(BORROW))).toEqual(parts(4, 15, 14));
     expect(valuesIn("16 and 26/17", readOptionsFor(CARRY))).toEqual(parts(16, 26, 17));
     expect(readAnswer("5 and 15/14", readOptionsFor(BORROW))).toMatchObject({ kept: [], final: null });
-    expect(readAnswer("4 15/14", readOptionsFor(BORROW))).toMatchObject({ kept: [], final: null });
+    expect(readAnswer("5 15/14", readOptionsFor(BORROW))).toMatchObject({ kept: [], final: null });
+    expect(readAnswer("4 16/14", readOptionsFor(BORROW))).toMatchObject({ kept: [], final: null });
     expect(valuesIn("16 and 26/17", { fractions: true })).toEqual([]);
+  });
+
+  it("reads the step between the same way when it is typed without and", () => {
+    for (const [typed, spoken, pkg] of [["16 26/17", "16 and 26/17", CARRY], ["4 15/14", "4 and 15/14", BORROW], ["I got 16 26/17.", "I got 16 and 26/17.", CARRY], ["is it 4 15/14?", "is it 4 and 15/14?", BORROW]] as const) {
+      expect(valuesIn(typed, readOptionsFor(pkg)), typed).toHaveLength(2);
+      expect(readAnswer(typed, readOptionsFor(pkg)), typed).toEqual(readAnswer(spoken, readOptionsFor(pkg)));
+    }
+    expect(valuesIn("16 26/17", { fractions: true })).toEqual([]);
   });
 });
 

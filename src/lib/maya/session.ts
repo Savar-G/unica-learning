@@ -3709,7 +3709,7 @@ export function turnFacts(s: Session): TurnFact[] {
       facts.push({ text: `${vt} is the right final answer.`, numbers: [sv] });
       continue;
     }
-    if (isEqualForm(pkg, v) && readAnswer(s.turn.text, readOptionsFor(pkg)).sure && !hedgedTurn(s)) {
+    if (isEqualForm(pkg, v) && sameFinal(s, v)) {
       const form = simplestWords(pkg);
       facts.push({ text: `${vt} is the right amount for the whole question, but not in ${form} yet: tell the child warmly that ${vt} is the right amount, then ask them to write it in ${form}. Do not say the answer in ${form}.`, numbers: mixed ? [sv, numberValue(mixed.whole), mixed.part] : [sv], equalForm: true, form: partsOf(v) });
       continue;
@@ -3732,7 +3732,7 @@ export function turnFacts(s: Session): TurnFact[] {
       facts.push(early);
       continue;
     }
-    if (valueIn(sv, known) || (mixed && valueIn(sv, partway) && !forgotCarry(pkg, mixed.whole))) continue;
+    if (isEqualForm(pkg, v) || valueIn(sv, known) || (mixed && valueIn(sv, partway) && !forgotCarry(pkg, mixed.whole))) continue;
     facts.push({ text: mixed ? `${vt} is not right for the whole question.` : `${vt} is not right for the step "${s.ladder.step}".`, numbers: [sv], step: s.ladder.step, wrong: sv, ...(mixed ? { mixed } : {}) });
   }
   return facts;
@@ -3841,7 +3841,7 @@ function sayRules(before: Session, after: Session, p: Proposal, planned: string)
       ...(after.equalForm && !released ? [...sayValues(after.equalForm), ...partsOf(after.equalForm)].map((v) => v.key) : []),
       ...(pkg ? credited.filter((v) => v.key.includes("/") && valueIn(v, answer) && !answer.some((a) => a.key === v.key)).map((v) => v.key) : []),
     ],
-    ...(pkg && isFractionQuestion(pkg) && before.turn && (trueRemark(before.turn.text) || (wrong.length === 0 && facts.some((f) => f.early)) || dividesForm(before.turn.text, before.equalForm ?? null)) ? { trueRemark: true } : {}),
+    ...(pkg && isFractionQuestion(pkg) && before.turn && (trueRemark(before.turn.text) || (wrong.length === 0 && facts.some((f) => f.early || f.equalForm)) || dividesForm(before.turn.text, before.equalForm ?? null)) ? { trueRemark: true } : {}),
     ...(pkg && !released ? { ownPart: ownPartOf(facts, children.flatMap(valuesOf), pkg) } : {}),
   };
 }

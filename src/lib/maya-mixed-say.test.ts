@@ -23,6 +23,7 @@ function question(kind: "fraction-add" | "fraction-subtract", a: FractionOperand
 
 const CARRY = question("fraction-add", M(7, 12, 17), M(8, 14, 17));
 const BORROW = question("fraction-subtract", M(5, 1, 14), M(2, 9, 14));
+const CARRY_BOOK = question("fraction-add", M(7, 12, 17), M(9, 14, 17));
 const HALF = question("fraction-subtract", F(5, 6), F(1, 3));
 const answered = (value: AnswerValue, verdict: string, step = "result") => ({ answers: [{ value, step, problem: "target", verdict }] });
 
@@ -49,7 +50,7 @@ async function turn(pkg: OperationPackage, child: string, say: string, options: 
   await session.start();
   parts.length = 0;
   const said = (await session.child(child)).say.join(" ");
-  return { said, parts: parts.join(" "), asked: math.requests.at(-1) as MathReviewInput | undefined };
+  return { said, after: session.session, parts: parts.join(" "), asked: math.requests.at(-1) as MathReviewInput | undefined };
 }
 
 describe("a wrong mixed answer", () => {
@@ -130,7 +131,12 @@ describe("a right amount that is not in simplest form yet", () => {
   });
 
   it.each(["Is it 3/6?", "I think 3/6 maybe.", "My friend says 3/6."])("is not credited when the child is not sure or it is not theirs: %s", async (child) => {
-    expect((await turn(HALF, child, "Yes, 3/6 is the right amount. What could you try next?")).said).not.toMatch(/^Yes, 3\/6/);
+    const say = "3/6 is the right amount. What could you try next?";
+    const r = await turn(HALF, child, say, { reading: answered(F(3, 6), "wrong") });
+    expect(r.after.equalForm ?? null).toBeNull();
+    expect(r.after.done).toEqual([]);
+    expect(r.after.solved).toBeNull();
+    expect((await turn(HALF, "3/6.", say, { reading: answered(F(3, 6), "wrong") })).after.equalForm).toEqual(F(3, 6));
   });
 });
 
@@ -206,5 +212,34 @@ describe("the whole numbers before borrowing", () => {
     expect((await turn(BORROW, "3.", "3 isn't right yet. Can you take 9 from 1?")).asked?.childAnswer).toMatchObject({ value: "3", verdict: "wrong" });
     const after = await talk(BORROW, [["4 and 15/14.", "Right. What is 15 minus 9?", answered(F(15, 14), "right", "borrow")], ["5 minus 2 is 3.", say]]);
     expect(after.at(-1)).not.toContain("Yes,");
+  });
+});
+
+describe("a right amount the child asks about", () => {
+  const ask = "2 and 6/14 is the right amount. Can you write it in simplest form?";
+
+  it.each(["is it 2 6/14", "Is it 2 and 6/14?", "I think it's 2 6/14.", "Maybe 2 and 6/14?"])("is called the right amount, never wrong: %s", async (child) => {
+    const r = await turn(BORROW, child, ask);
+    expect(r.said).toBe(ask);
+    expect(r.asked?.childFacts.join(" ")).toContain("2 6/14 is the right amount for the whole question");
+    expect(r.asked?.childFacts.join(" ")).not.toContain("not right");
+    expect((await turn(BORROW, child, `Yes, ${ask}`)).said).toBe(`Yes, ${ask}`);
+    expect((await turn(BORROW, child, "2 and 6/14 is right, so the answer is 2 and 3/7.")).said).not.toContain("3/7");
+  });
+
+  it("does the same for plain fractions", async () => {
+    const say = "3/6 is the right amount. Can you write it in simplest form?";
+    expect((await turn(HALF, "is it 3/6?", say)).said).toBe(say);
+  });
+
+  it("does not call it wrong when the child takes it back, and still calls a wrong amount wrong", async () => {
+    const back = await turn(BORROW, "2 6/14, no wait, 3 6/14.", "3 and 6/14 isn't right yet. Can you take 9 from 1?", { reading: answered(M(3, 6, 14), "wrong") });
+    expect(back.asked?.childFacts.join(" ")).not.toContain("2 6/14 is not right");
+    expect((await turn(BORROW, "is it 3 6/14?", "3 and 6/14 is the right amount. Can you write it in simplest form?")).said).not.toContain("right amount");
+  });
+
+  it("answers a typed step without and", async () => {
+    const say = "16 and 26/17 is right so far. How many wholes are in 26/17?";
+    expect((await turn(CARRY_BOOK, "16 26/17", say)).said).toBe(say);
   });
 });
