@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { liveSession } from "@/lib/maya-live";
+import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { createTextSession } from "@/lib/maya-text";
+
+const model = { id: "idle", promptVersion: "none", output: 3 as const, propose: async () => { throw new Error("not asked"); } };
+
+async function lesson(problem: "subtract-52-28" | "add-27-39") {
+  let now = Date.UTC(2026, 11, 27, 16);
+  const options = { callId: "44444444-4444-4444-8444-444444444444", package: SAMPLE_PACKAGES[problem], model, clock: () => (now += 7000), runner: "text" as const, tutor: true, childName: "Robin", grade: 3 };
+  const live = liveSession({ ...options, resume: await createTextSession(options).saved(), checker: "checker" });
+  await live.start();
+  return live;
+}
+
+async function play(problem: "subtract-52-28" | "add-27-39", lines: readonly string[]) {
+  const live = await lesson(problem);
+  const heard: string[] = [];
+  for (const line of lines) {
+    if (line.startsWith("Maya: ")) {
+      for (const sentence of line.slice(6).split(/(?<=[.?!]) /)) live.say(sentence);
+      live.replied();
+    } else heard.push(live.hear(line).notes.join(" "));
+  }
+  return { heard, last: heard.at(-1)!, live };
+}
+
+const STUCK = /They are still stuck/;
+const TEN = /For the ones, you could (?:put both groups of loose ones together, bundle 10 of them into 1 ten|open 1 ten into 10 loose ones)/;
+const ONES = "Maya: What is 7 plus 9?";
+const WHOLE = "Maya: What is 27 plus 39?";
+
+describe("a child who misses the same step twice", () => {
+  it.each<[string, "subtract-52-28" | "add-27-39", string[]]>([
+    ["two wrong results for the step", "add-27-39", [ONES, "15", "Maya: Not quite. Count on from 9. What is 7 plus 9?", "14"]],
+    ["a wrong result, then no idea", "add-27-39", [ONES, "15", "Maya: Try it with your fingers. What is 7 plus 9?", "I don't get it"]],
+    ["no idea twice", "add-27-39", [ONES, "I don't know", "Maya: What does 7 need to get to 10?", "I don't know"]],
+    ["no idea how to start, then no idea after a hint", "add-27-39", [WHOLE, "I don't know", "Maya: Try the ones first.", "I don't get it"]],
+    ["two wrong whole answers", "add-27-39", [WHOLE, "56", "Maya: Look at the ones first. What is 27 plus 39?", "65"]],
+    ["two wrong results in a subtraction", "subtract-52-28", ["Maya: What is 12 minus 8?", "6", "Maya: Think about 8 plus something. What is 12 minus 8?", "7"]],
+  ])("gets a picture of the ten, without the answer: %s", async (_, problem, lines) => {
+    const { heard, last } = await play(problem, lines);
+    expect(heard[0]).not.toMatch(STUCK);
+    expect(last).toMatch(STUCK);
+    expect(last).toMatch(TEN);
+    const added = last.slice(last.search(STUCK));
+    expect(added).toMatch(/If they have their own way that works, stay with it\. Don't say the answer to the whole question/);
+    expect(added.match(/\d+/g)?.every((n) => n === "10" || n === "1")).toBe(true);
+  });
+
+  it.each([
+    ["Maya already showed the ten", [ONES, "15", "Maya: Trade 10 ones for 1 ten. What is 7 plus 9?", "14"]],
+    ["the child counts on", [ONES, "15", "Maya: How did you do it?", "I counted on from 9", "Maya: Start at 9 and go 7 more. What is 7 plus 9?", "14"]],
+    ["the child is on the tens", ["Maya: What is 20 plus 30?", "I don't know", "Maya: Think of 2 tens and 3 tens. What is 20 plus 30?", "I don't know"]],
+  ])("gets another way, but not that picture: %s", async (_, lines) => {
+    const { last } = await play("add-27-39", lines);
+    expect(last).toMatch(STUCK);
+    expect(last).not.toMatch(TEN);
+  });
+
+  it("gets the picture once, so later help can go on to show more", async () => {
+    const { heard } = await play("add-27-39", [ONES, "15", "Maya: Count on from 9. What is 7 plus 9?", "14", "Maya: Picture 7 dots and 9 dots. What is 7 plus 9?", "13"]);
+    expect(heard.map((x) => TEN.test(x))).toEqual([false, true, false]);
+    expect(heard[2]).toMatch(STUCK);
+  });
+});
+
+describe("a line that is not a second miss", () => {
+  it.each<[string, string[]]>([
+    ["wrong and asking for help in one line", [WHOLE, "I don't get it. The answer is 56."]],
+    ["wrong, then asking for help before Maya speaks", [WHOLE, "56", "I don't get it"]],
+    ["cannot say why, before Maya helped", [WHOLE, "56", "Maya: What makes you think so?", "I don't know"]],
+    ["cannot say why, after only a verdict", [WHOLE, "56", "Maya: Not quite. What makes you think so?", "I don't know"]],
+    ["says the same number again when asked how", [WHOLE, "56", "Maya: How did you get that?", "56"]],
+    ["the next step, after Maya did the first", [ONES, "15", "Maya: 7 plus 9 is 16. What is 20 plus 30 plus 10?", "I don't know"]],
+    ["the next step, after the child got the first", [ONES, "15", "Maya: Count on from 9. What is 7 plus 9?", "7 plus 9 is 16", "Maya: What goes in the tens?", "I don't know"]],
+    ["a wrong whole answer, then the first step", [WHOLE, "56", "Maya: Let's look at the ones. What is 7 plus 9?", "I don't know"]],
+    ["another step", [ONES, "15", "Maya: Let's try the other part. What is 20 plus 30?", "I don't know"]],
+    ["a true step", [ONES, "15", "Maya: Count on from 9. What is 7 plus 9?", "16"]],
+    ["a number that can be a step", [ONES, "15", "Maya: Count on from 9. What is 7 plus 9?", "50"]],
+    ["the start of a number", [ONES, "15", "Maya: Count on from 9. What is 7 plus 9?", "1"]],
+    ["a question Maya's facts do not cover", ["Maya: What is 7 plus 3?", "11", "Maya: Use your fingers. What is 7 plus 3?", "12"]],
+    ["the right whole answer", [ONES, "15", "Maya: Count on from 9. What is 7 plus 9?", "66"]],
+  ])("does not say they are still stuck: %s", async (_, lines) => {
+    expect((await play("add-27-39", lines)).last).not.toMatch(STUCK);
+  });
+
+  it.each([
+    "um", "Okay", "Let me think", "I don't know, let me think", "I don't get it yet, one second", "I can't hear you", "I don't need help", "Show me", "I don't know, just tell me",
+    "14, no wait", "14 or 13", "I don't know, 14 or 13?", "Is it 14?", "Is it 66? I don't know",
+  ])("keeps the count when they say: %s", async (line) => {
+    const { heard } = await play("add-27-39", [ONES, "15", "Maya: Count on from 9. What is 7 plus 9?", line, "Maya: Picture 7 dots and 9 dots. What is 7 plus 9?", "13"]);
+    expect(heard[1]).not.toMatch(STUCK);
+    expect(heard[2]).toMatch(STUCK);
+  });
+
+  it("does not repeat the note while they think after a second miss", async () => {
+    const { heard } = await play("add-27-39", [ONES, "15", "Maya: Count on from 9. What is 7 plus 9?", "14", "um", "Maya: Bundle 10 of them.", "Let me think"]);
+    expect(heard.map((x) => STUCK.test(x))).toEqual([false, true, false, false]);
+  });
+
+  it("counts help only once the child has heard it", async () => {
+    const live = await lesson("add-27-39");
+    const said = (text: string, from: number) => live.hear(text, true, { from, steps: [{ text, to: from + 500 }] }).notes.join(" ");
+    live.say("What is 7 plus 9?", 1000, undefined, 2000);
+    live.replied();
+    said("15", 4000);
+    live.say("Count on from 9.", 5000, undefined, 6000);
+    live.replied();
+    expect(said("I don't get it", 5500)).not.toMatch(STUCK);
+    expect(said("I don't get it", 9000)).toMatch(STUCK);
+  });
+});

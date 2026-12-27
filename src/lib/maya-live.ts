@@ -12,6 +12,7 @@ import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNum
 import { earliest, endOf, hearing, keepMarks, mayStart, recoverMoments, talkBefore, type Said } from "@/lib/maya-live-talk";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { holdNote, settledLine } from "@/lib/maya-live-settled";
+import { stuckSteps } from "@/lib/maya-live-stuck";
 import { standsAlone } from "@/lib/maya-live-sums";
 import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
 import { answerText, ASKS_HELP, askWhy, bothWays, CODE_LABEL, GUESSED, JUDGES, NEUTRAL_CUT, NOT_THE_STEP, ONE_MORE, PART_MORE, PLAIN, PRAISES, UNSURE_FACT, words } from "@/lib/maya-live-words";
@@ -75,7 +76,6 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   let open: Extract<TraceTurn, { kind: "maya" }> | null = null;
   const owed: Batch[] = [];
   let unsafe = false;
-  let stuck = 0;
   let newest = turns.findLast((t) => t.kind === "child")?.text ?? "";
   let childSaid = numbersIn(newest);
   const moments = new Map<string, string>();
@@ -85,6 +85,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const easy = pkg.easierExample;
   const [pkgSum, easySum] = [sumText(pkg), sumText(easy)];
   const known = knownValues(pkg);
+  const stuck = stuckSteps(pkg);
 
   const now = () => Math.max(clock(), session.now ?? 0, turns.at(-1)?.at ?? 0);
   const apply = (event: SessionEvent): Effect[] => {
@@ -376,10 +377,10 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const drawn = draw(effects);
     attach(drawn);
     if (before.solved === "child" && session.solved === null && helpedSinceRight()) session = withHelp(session, "hint");
-    if (struggling) { log("stuck"); stuck++; }
+    if (struggling) log("stuck");
     if (hold && session.solved !== "child") return { notes: [holdNote(hold)], board: drawn, leaving };
     const notes: string[] = [];
-    if (answer?.verdict === "wrong") { log("wrong_answer"); stuck++; }
+    if (answer?.verdict === "wrong") log("wrong_answer");
     if (unsure) notes.push(...bothWays(either));
     if (held && !way) notes.push(`They said ${miss}. The answer to the whole question is ${answerText(pkg.answer.value)}. Check what you had asked before you judge what they said, and don't tell them the answer.`);
     if (held && way) notes.push(`${miss} is not the whole answer, but it can be a true step on the way (${way.replace(/^The child said /, "").replace(/\.$/, "")}). Don't call it wrong. If you can't tell how they got it, ask, then go on from there.`);
@@ -392,12 +393,15 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       log("right");
       rightFrom.whole = said?.from ?? -Infinity;
       notes.push(`They have the right whole answer now. Tell them it is right, if you have not yet.${aboutWhole ? "" : " If you had asked for something else, say that this is the answer to the whole question."} Ask about their reasoning only if a step was wrong or missing, then finish.`);
-      stuck = 0;
+      stuck.clear();
     } else if (session.done.length > before.done.length) {
-      stuck = 0;
+      stuck.clear();
       const left = stepFacts(pkg).filter((s) => !session.done.includes(s.id)).map((s) => s.id);
       if (left.length) notes.push(`They have shown: ${session.done.join(", ")}. Still to do: ${left.join(", ")}.`);
-    } else if (stuck >= 2) notes.push("They are still stuck. What you tried is not working. Slow down and use a different picture or a different way, or do this step with them. Don't ask the same question again.");
+    } else if (!session.solved && !guess && !unsure && !(held && way)) {
+      const note = stuck.missed({ heard, talk, done: session.done, wrong: answer?.verdict === "wrong" ? answer.value : null, lone: held && allHeard ? miss : null, struggling });
+      if (note) notes.push(note);
+    }
     return { notes, board: drawn, leaving };
   };
 
