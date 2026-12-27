@@ -53,6 +53,36 @@ async function turn(pkg: OperationPackage, child: string, say: string, options: 
   return { said, after: session.session, parts: parts.join(" "), asked: math.requests.at(-1) as MathReviewInput | undefined };
 }
 
+describe("a step that comes to the same number as the final answer", () => {
+  const WHOLE = question("fraction-add", M(3, 2, 9), M(5, 7, 9));
+  const RIGHT = "The child just gave the right final answer";
+  async function notesFor(turns: readonly (readonly [string, string])[]) {
+    const seen: string[] = [];
+    let i = 0;
+    const session = createTextSession({
+      callId: "mixed-notes", package: WHOLE, clock: () => 10_000, random: 3, childName: "Ava", reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(),
+      model: conversationalFake({ answer: (request) => { seen[i] = JSON.stringify(request); return reply(turns[i][1], "guide", { step: "combine" }); } }),
+    });
+    await session.start();
+    for (; i < turns.length; i++) await session.child(turns[i][0]);
+    return { last: seen.at(-1)!, solved: session.session.solved };
+  }
+
+  it("does not tell Maya that adding the tops was the final answer", async () => {
+    const r = await notesFor([["I don't know.", "Add the tops first. What is 2 plus 7?"], ["9.", "Right, 2 plus 7 is 9. What is 3 plus 5?"]]);
+    expect(r.last).not.toContain(RIGHT);
+    expect(r.solved).toBeNull();
+  });
+
+  it("still tells her when the last step gives the final answer", async () => {
+    const r = await notesFor([
+      ["I don't know.", "Add the tops first. What is 2 plus 7?"], ["9.", "Right, 2 plus 7 is 9. What is 3 plus 5?"],
+      ["8.", "Yes. How many wholes are in 9/9?"], ["So it's 9.", "Yes, 9 is right."],
+    ]);
+    expect(r.last).toContain(RIGHT);
+  });
+});
+
 describe("a wrong mixed answer", () => {
   it.each([
     [CARRY, "I got 15 and 9/17.", M(15, 9, 17), "15 9/17", "the whole number 15 is not right and the fraction 9/17 is right"],

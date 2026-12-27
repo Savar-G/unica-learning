@@ -3366,8 +3366,14 @@ function heardAnswers(session: Session): ChildAnswer[] {
   return heard;
 }
 
-export const gaveRightWhole = (s: Session): boolean =>
-  s.package !== null && s.solved === null && s.turn !== null && heardAnswers(s).some((x) => x.step === "result" && x.verdict === "right");
+export function gaveRightWhole(s: Session): boolean {
+  if (!s.package || s.solved !== null || !s.turn) return false;
+  const heard = heardAnswers(s);
+  const whole = heard.find((x) => x.step === "result" && x.verdict === "right");
+  if (!whole) return false;
+  const last = workSteps(s.package).at(-1)?.id;
+  return !isMixedOperation(s.package.operation) || !heard.some((x) => x.step !== "result" && x.step !== last && x.verdict === "right" && equivalent(x.value, whole.value));
+}
 
 function askedStepOf(s: Session): { step: string; value: number } | null {
   const pkg = s.package;
