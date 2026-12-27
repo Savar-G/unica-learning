@@ -1,6 +1,6 @@
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LISTENER_RATE, seeded, toListenerRate, wav, type Clip, type VoiceUnderTest } from "./listening-test";
+import { LISTENER_RATE, seeded, shuffle, toListenerRate, wav, type Clip, type VoiceUnderTest } from "./listening-test";
 
 export interface Probe {
   id: string;
@@ -30,23 +30,22 @@ export interface ProbeItem {
 
 export function probePlan(voices: readonly VoiceUnderTest[], seed: number): ProbeItem[] {
   const random = seeded(seed);
-  const mixed = <T>(items: readonly T[]) => items.map(item => ({ item, at: random() })).sort((a, b) => a.at - b.at).map(x => x.item);
-  const order = mixed(voices);
-  return order.flatMap((_, set) => mixed(PROBES.map((p, i) => ({ probe: p.id, voice: order[(i + set) % order.length].key })))
+  const order = shuffle(voices, random);
+  return order.flatMap((_, set) => shuffle(PROBES.map((p, i) => ({ probe: p.id, voice: order[(i + set) % order.length].key })), random)
     .map((x, i) => ({ set: set + 1, clip: `clip-0${i + 1}`, ...x })));
 }
 
 export const probeFile = (p: ProbeItem) => `listener-${p.set}/${p.clip}.wav`;
 
-export function heardSheet(clips: readonly string[]): string {
+export function heardSheet(set: number, clips: readonly string[]): string {
   return [
     "WHAT I HEARD", "",
     "Play each clip in order. You may play it one more time. Then write down everything you heard.",
     "Write what the voice said, even if it sounds odd. Do not fix it and do not work out any answer.",
     "Write each number so nobody can take it for another one, and keep words such as dollars, cents, minus and point.",
-    "If you are not sure, write your best guess and a question mark. If you could not tell, write: could not tell.",
+    "If you are not sure, write your best guess and [unsure]. If you could not tell, write: could not tell.",
     "Do only one folder, because all folders use the same sentences. Do not talk about the clips until everyone is done.", "",
-    "Name:", "Listened on (speakers or headphones):", "",
+    `Folder: listener-${set}`, "Name:", "Listened on (speakers or headphones):", "",
     ...clips.map(c => `${c}:`), "",
     "How the voice sounded, if you want to say (this does not change the marks):", "",
   ].join("\n");
@@ -63,7 +62,7 @@ export function markingSheet(plan: readonly ProbeItem[], options: { fake: boolea
     "Compare only the meaning of what the listener wrote with \"Right only if it means\".", "",
     "- **Right**: every number, unit, sign and order has that meaning, however it is written. \"Five past three\", \"3:05\" and \"three oh five\" are all right for that bus time. Spelling and small words do not matter.",
     "- **Wrong**: any number, point, unit, sign or order is different, missing or added, or the listener could not tell.",
-    "- **Ask**: the note can be read two ways, or has a question mark. Ask that listener once: \"Can you write that in other words?\" Do not give a hint or play the clip again. Still unclear is **wrong**.",
+    "- **Ask**: the note can be read two ways, or has [unsure]. A question mark alone is only punctuation. Ask that listener once: \"Can you write that in other words?\" Do not give a hint or play the clip again. Still unclear is **wrong**.",
     "- **Tone never changes a mark.** A flat or odd voice with the right meaning is right. A warm, clear voice with a wrong number is wrong.", "",
   ];
   for (const set of [...new Set(plan.map(p => p.set))]) {
@@ -110,6 +109,6 @@ export function writeProbeFolders(dir: string, plan: readonly ProbeItem[], clips
       writeFileSync(join(dir, clip.file), wav(toListenerRate(clip.samples, clip.sampleRate), LISTENER_RATE));
       utimesSync(join(dir, clip.file), time, time);
     }
-    writeFileSync(join(folder, "what-i-heard.txt"), heardSheet(made.map(p => p.clip)));
+    writeFileSync(join(folder, "what-i-heard.txt"), heardSheet(set, made.map(p => p.clip)));
   }
 }

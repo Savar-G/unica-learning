@@ -52,8 +52,12 @@ describe("the sheets", () => {
   const named = voices.map(v => ({ ...v, name: v.candidate }));
 
   it("keep the answers and the voices from the listener, and the voices from the person who marks", () => {
-    expectNoAnswers(heardSheet(plan.map(p => p.clip)));
+    const heard = heardSheet(1, plan.map(p => p.clip));
+    expectNoAnswers(heard);
     const marking = markingSheet(plan, { fake: false, failed: [] });
+    for (const text of [heard, marking]) expect(text).toContain("[unsure]");
+    expect(heard).not.toContain("question mark");
+    expect(marking).toContain("A question mark alone is only punctuation");
     for (const v of voices) expect(marking).not.toContain(v.candidate);
     for (const p of PROBES) expect(marking.split(`| ${p.sent} | ${p.means} |`)).toHaveLength(voices.length + 1);
     expect(marking).toContain("Tone never changes a mark");
@@ -66,7 +70,9 @@ describe("the sheets", () => {
     const dir = temp();
     writeProbeFolders(dir, plan, clips, new Date("2026-01-01T00:00:00Z"));
     expect(existsSync(join(dir, failed[0]))).toBe(false);
-    expect(readFileSync(join(dir, "listener-1", "what-i-heard.txt"), "utf8")).not.toContain(`${plan[0].clip}:`);
+    const partial = readFileSync(join(dir, "listener-1", "what-i-heard.txt"), "utf8");
+    expect(partial).not.toContain(`${plan[0].clip}:`);
+    expect(partial).toContain("Folder: listener-1\n");
     expect(markingSheet(plan, { fake: false, failed }).match(/not made \| not made/g)).toHaveLength(1);
     expect(voicesSheet(plan, named, { seed: 3, fake: false, failed })).toContain(`${failed[0]} (not made)`);
   });
@@ -79,10 +85,15 @@ describe("the probe command, with the fake voice only", () => {
     expect(made.status, made.stderr).toBe(0);
     expect(made.stdout).toContain("48 clips (fake voice) in 6 listener folders");
     expect(readdirSync(dir).sort()).toEqual([...voices.map((_, i) => `listener-${i + 1}`), "operator"]);
+    const marking = readFileSync(join(dir, "operator", "1-how-to-mark.md"), "utf8");
     for (let set = 1; set <= voices.length; set++) {
       const folder = join(dir, `listener-${set}`);
       expect(readdirSync(folder).sort()).toEqual([...PROBES.map((_, i) => `clip-0${i + 1}.wav`), "what-i-heard.txt"]);
-      expectNoAnswers(readFileSync(join(folder, "what-i-heard.txt"), "utf8"));
+      const heard = readFileSync(join(folder, "what-i-heard.txt"), "utf8");
+      expectNoAnswers(heard);
+      expect(heard).not.toMatch(/seed|42/i);
+      expect(heard).toContain(`Folder: listener-${set}\n`);
+      expect(marking).toContain(`## listener-${set}\n`);
     }
     expect(readdirSync(join(dir, "operator")).sort()).toEqual(["1-how-to-mark.md", "2-voices-open-last.md"]);
     for (const f of readdirSync(join(dir, "operator"))) expect(readFileSync(join(dir, "operator", f), "utf8")).toContain("Fake voice");
