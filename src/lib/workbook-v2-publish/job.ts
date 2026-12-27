@@ -23,6 +23,7 @@ export interface JobDeps {
   clock: () => number;
   uuid: () => string;
   token: () => string;
+  beforeNewAllocation?: (request: PublishRequest, parentId: string) => Promise<boolean>;
 }
 
 export type SavedFirstBook = Pick<Allocation, "parentId" | "workbookId" | "inputHash" | "inputPath"> & {
@@ -47,7 +48,7 @@ export interface TimingRecord {
 
 export type JobResult =
   | { status: "published" | "existing"; record: TimingRecord; secondVolume?: TimingRecord }
-  | { status: "refused"; reason: "unknown-child" | "not-test-family" | "database"; detail: string }
+  | { status: "refused"; reason: "unknown-child" | "not-test-family" | "database" | "start-check"; detail: string }
   | { status: "invalid"; problems: string[] }
   | { status: "failed"; problems: string[] };
 
@@ -419,19 +420,21 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const buildStart = deps.clock();
     const trial = await buildPlanned(deps, planned, family.parentId, active !== null);
     if (trial.status === "failed") return rejectPlan(trial.problems, "failed");
-    let allocated: AllocateResult;
-    if (companion) {
-      const second = await planInput(deps, companion, family, null, compact, { paceRequestHash });
-      if (!second.ok) return rejectPlan(second.problems);
+    const second = companion ? await planInput(deps, companion, family, null, compact, { paceRequestHash }) : null;
+    if (second && !second.ok) return rejectPlan(second.problems);
+    if (second) {
       const secondTrial = await buildPlanned(deps, second, family.parentId);
       if (secondTrial.status === "failed") return rejectPlan(secondTrial.problems, "failed");
-      build = deps.clock() - buildStart;
+    }
+    build = deps.clock() - buildStart;
+    if (!active && deps.beforeNewAllocation && !await deps.beforeNewAllocation(request, family.parentId)) {
+      return { status: "refused", reason: "start-check", detail: "The checked workbook start could not be confirmed." };
+    }
+    let allocated: AllocateResult;
+    if (second) {
       const pair = await deps.store.allocatePair(planned.candidate, second.candidate);
       allocated = pair.status === "refused" ? pair : { status: pair.status, ...pair.first };
-    } else {
-      build = deps.clock() - buildStart;
-      allocated = await deps.store.allocate(planned.candidate);
-    }
+    } else allocated = await deps.store.allocate(planned.candidate);
     if (allocated.status === "refused") {
       return allocated.reason === STALE_HISTORY ? null : { status: "refused", reason: "database", detail: allocated.reason };
     }

@@ -9,7 +9,9 @@ import { Chip } from "@/components/admin";
 import { StepTrack } from "@/components/admin-family-page";
 import { BookAction } from "@/components/admin-production";
 import { WorkbookStatusChip } from "@/components/admin-workbook";
+import { StartCheckNote } from "@/components/admin-start-check";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
+import type { StartCheck } from "@/lib/admin-start-check";
 import "./admin-record.css";
 
 function bookLine(book: Book, now: Date): string {
@@ -25,8 +27,8 @@ function bookLine(book: Book, now: Date): string {
   }
 }
 
-export function ChildHead({ book, childId, child, runner, now, restart, facts }: {
-  book: Book | null; childId: string; child: string; runner: "mac" | "server"; now: Date; restart: ReactNode; facts: [string, ReactNode][];
+export function ChildHead({ book, childId, child, runner, now, restart, startCheck, facts }: {
+  book: Book | null; childId: string; child: string; runner: "mac" | "server"; now: Date; restart: ReactNode; startCheck?: StartCheck; facts: [string, ReactNode][];
 }) {
   const stage = book?.stage ?? "none";
   const you = stage === "none" || stage === "review";
@@ -39,6 +41,7 @@ export function ChildHead({ book, childId, child, runner, now, restart, facts }:
       <h2 className="rec-kicker">{you ? "Needs you" : "Next step"}</h2>
       <p className="rec-calm"><b>{STAGE_TEXT[stage]}.</b> {book ? bookLine(book, now) : "No card saved and no workbook yet."}</p>
       {restart}
+      {stage === "none" && <StartCheckNote check={startCheck} />}
       <div className="rec-act">{book && book.stage !== "none" ? <BookAction book={book} runner={runner} /> : <PrepareWorkbook childId={childId} child={child} runner={runner} />}</div>
     </div>
     <dl className="rec-contact">
