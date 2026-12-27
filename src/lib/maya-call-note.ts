@@ -5,8 +5,9 @@ import { mayaAiClient } from "@/lib/maya-ai-route";
 import type { NewLearningEvent } from "@/lib/learning-events";
 import { heldSentences, type Outcome } from "@/lib/maya";
 import { fakeNoteAi } from "@/lib/maya-call-note-fake";
+import { mixedView } from "@/lib/maya/mixed";
 import type { MayaTrace } from "@/lib/maya-trace";
-import type { QuestionPackage, QuestionRef, WorkedStep } from "@/lib/question-package";
+import { hasOperation, type QuestionPackage, type QuestionRef, type WorkedStep } from "@/lib/question-package";
 
 export const NOTE_VERSION = 1;
 export const NOTE_PROMPT_VERSION = "call-note-3";
@@ -120,6 +121,12 @@ export function stepWords(step: WorkedStep): string {
       return "simplifying the fraction";
     case "to-mixed":
       return "writing the fraction as a mixed number";
+    case "combine-wholes":
+      return step.op === "add" ? "adding the whole numbers" : "taking away the whole numbers";
+    case "regroup-fraction":
+      return "making a whole from the fraction";
+    case "borrow-whole":
+      return "taking 1 whole to make a bigger fraction";
     case "scale-fraction":
       return "making an equal fraction";
     case "convert-unit":
@@ -175,7 +182,7 @@ export function noteFacts(input: { outcome: Outcome; event: NewLearningEvent | n
     : result === "right" ? "on_own"
     : result === "right_with_help" ? "with_help"
     : "not_finished";
-  const step = event?.stuckStep && pkg ? pkg.steps.find((s) => s.id === event.stuckStep) : undefined;
+  const step = event?.stuckStep && pkg ? (hasOperation(pkg) ? mixedView(pkg) : pkg).steps.find((s) => s.id === event.stuckStep) : undefined;
   return {
     question: {
       source: question.source,

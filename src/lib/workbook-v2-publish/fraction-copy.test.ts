@@ -85,18 +85,18 @@ describe("v2 fraction items Maya teaches (two proper fractions)", () => {
     ["frac.add-sub-review", fractionAddSubReview as Shape<unknown, unknown>, { bottom: { min: 2, max: 12 }, common: { min: 2, max: 132 } }],
     ["frac.add-largest-denominator-last", addLargestDenominatorLast as Shape<unknown, unknown>, { bottom: { min: 2, max: 20 }, whole: { min: 1, max: 12 } }],
   ];
-  it.each(sameFace)("%s: every proper pair copies as checked, and publish gives the package the read path gives", (_, shape, raw) => {
+  it.each(sameFace)("%s: every proper pair, and each mixed one Maya can teach, copies as checked, as on the read path", (_, shape, raw) => {
     let taught = 0;
     for (const i of indexes(count(shape, raw), 300)) {
       const item = itemOf(shape, raw, i);
       const pkg = copiedPackage(item, ref, 5);
       const m = /^(\d+)⁄(\d+) ([+−]) (\d+)⁄(\d+) = □$/.exec(pkg.text);
-      if (!m || pkg.operation === null) {
+      if (pkg.operation === null) {
         expect(pkg.answer, pkg.text).toBeNull();
         continue;
       }
-      taught++;
-      expect(pkg.operation.kind, pkg.text).toBe(m[3] === "+" ? "fraction-add" : "fraction-subtract");
+      if (m) taught++;
+      expect(pkg.operation.kind, pkg.text).toBe(pkg.text.includes("+") ? "fraction-add" : "fraction-subtract");
       teachable(pkg);
       const stored = { ...pkg, item: { ...pkg.item!, scorable: false, checks: [] }, answer: null, operation: null, steps: [], wrongAnswers: [], easierExample: null } as QuestionPackage;
       expect(upgradedFractionPackage(stored)).toEqual(pkg);
@@ -115,21 +115,42 @@ describe("v2 fraction items Maya teaches (two proper fractions)", () => {
   });
 });
 
-describe("v2 fraction items Maya still holds", () => {
-  const held: [string, Shape<unknown, unknown>, Record<string, unknown>][] = [
-    ["a mixed number plus a fraction", fractionAdd as Shape<unknown, unknown>, { ...ADD, left: "mixed", right: "fraction" }],
-    ["two mixed numbers", fractionAdd as Shape<unknown, unknown>, { ...ADD, left: "mixed", right: "mixed" }],
-    ["a whole number plus a fraction", fractionAdd as Shape<unknown, unknown>, { ...ADD, left: "whole", right: "fraction" }],
-    ["a mixed number minus a fraction", fractionSubtract as Shape<unknown, unknown>, { ...SUB, left: "mixed", right: "fraction" }],
-    ["a whole number minus a fraction", fractionSubtract as Shape<unknown, unknown>, { ...SUB, left: "whole", right: "fraction" }],
+describe("v2 sums and differences with a mixed or whole number", () => {
+  const cases: [string, Shape<unknown, unknown>, Record<string, unknown>, number][] = [
+    ["a mixed number plus a fraction", fractionAdd as Shape<unknown, unknown>, { ...ADD, left: "mixed", right: "fraction" }, 0.9],
+    ["a fraction plus a mixed number", fractionAdd as Shape<unknown, unknown>, { ...ADD, left: "fraction", right: "mixed" }, 0.9],
+    ["two mixed numbers", fractionAdd as Shape<unknown, unknown>, { ...ADD, left: "mixed", right: "mixed" }, 0.9],
+    ["a whole number plus a mixed number", fractionAdd as Shape<unknown, unknown>, { ...ADD, left: "whole", right: "mixed" }, 0.8],
+    ["a mixed number minus a fraction", fractionSubtract as Shape<unknown, unknown>, { ...SUB, left: "mixed", right: "fraction" }, 0.9],
+    ["a whole number minus a fraction", fractionSubtract as Shape<unknown, unknown>, { ...SUB, left: "whole", right: "fraction" }, 0.9],
+    ["two mixed numbers, subtracted", fractionSubtract as Shape<unknown, unknown>, { ...SUB, left: "mixed", right: "mixed" }, 0.8],
   ];
-  it.each(held)("%s stays not-checked, with no answer or operation for Maya to give away", (_, shape, raw) => {
-    for (const i of indexes(count(shape, raw), 60)) {
+  it.each(cases)("%s: copies as a checked package Maya teaches, or stays held with nothing to give away", (_, shape, raw, share) => {
+    let taught = 0, total = 0;
+    for (const i of indexes(count(shape, raw), 120)) {
       const pkg = copiedPackage(itemOf(shape, raw, i), ref, 5);
-      expect(checkQuestionPackage(pkg).status).toBe("not-checked");
+      total++;
+      if (pkg.operation === null) {
+        expect(checkQuestionPackage(pkg).status).toBe("not-checked");
+        expect(pkg.answer).toBeNull();
+        expect(pkg.easierExample).toBeNull();
+        expect(heldReason(pkg)).not.toBeNull();
+        continue;
+      }
+      taught++;
+      expect(pkg.operation.kind, pkg.text).toBe(shape.id === "frac.sub" ? "fraction-subtract" : "fraction-add");
+      teachable(pkg);
+      const stored = { ...pkg, item: { ...pkg.item!, scorable: false, checks: [] }, answer: null, operation: null, steps: [], wrongAnswers: [], easierExample: null } as QuestionPackage;
+      expect(upgradedFractionPackage(stored)).toEqual(pkg);
+    }
+    expect(taught / total).toBeGreaterThanOrEqual(share);
+  });
+
+  it("still holds a whole number plus a fraction: there is no step to teach", () => {
+    const raw = { ...ADD, left: "whole", right: "fraction" };
+    for (const i of indexes(count(fractionAdd as Shape<unknown, unknown>, raw), 40)) {
+      const pkg = copiedPackage(itemOf(fractionAdd as Shape<unknown, unknown>, raw, i), ref, 5);
       expect(pkg.operation).toBeNull();
-      expect(pkg.answer).toBeNull();
-      expect(pkg.easierExample).toBeNull();
       expect(heldReason(pkg)).not.toBeNull();
     }
   });
@@ -151,6 +172,12 @@ describe("books published before the mapping (read-time upgrade, no write)", () 
     ["17⁄20 + 3⁄10 = □", { type: "mixed", whole: 1, numerator: 3, denominator: 20 } as AnswerValue, "fraction-add"],
     ["1/2 + 1/2 = □", { type: "number", value: 1 } as AnswerValue, "fraction-add"],
     ["7⁄8 − 1⁄4 = □", frac(5, 8), "fraction-subtract"],
+    ["7 12⁄17 + 9 14⁄17 = □", { type: "mixed", whole: 17, numerator: 9, denominator: 17 } as AnswerValue, "fraction-add"],
+    ["2 7⁄17 + 2 10⁄17 = □", { type: "number", value: 5 } as AnswerValue, "fraction-add"],
+    ["4 6⁄13 + 5⁄13 = □", { type: "mixed", whole: 4, numerator: 11, denominator: 13 } as AnswerValue, "fraction-add"],
+    ["3 + 4 5⁄12 = □", { type: "mixed", whole: 7, numerator: 5, denominator: 12 } as AnswerValue, "fraction-add"],
+    ["6 − 3⁄11 = □", { type: "mixed", whole: 5, numerator: 8, denominator: 11 } as AnswerValue, "fraction-subtract"],
+    ["5 3⁄14 − 2 9⁄14 = □", { type: "mixed", whole: 2, numerator: 4, denominator: 7 } as AnswerValue, "fraction-subtract"],
   ])("%s is read as a checked %s package Maya teaches", (text, answer, kind) => {
     const found = read(notChecked(text, answer));
     expect(found.status).toBe("found");
@@ -193,8 +220,10 @@ describe("books published before the mapping (read-time upgrade, no write)", () 
 
   it.each([
     ["a stored answer that is not the result", "4⁄11 + 1⁄11 = □", frac(6, 11)],
-    ["two mixed numbers", "7 12⁄17 + 9 14⁄17 = □", { type: "mixed", whole: 17, numerator: 9, denominator: 17 } as AnswerValue],
-    ["a mixed number and a whole", "2 7⁄17 + 2 10⁄17 = □", { type: "number", value: 5 } as AnswerValue],
+    ["a stored mixed answer that is not the sum", "7 12⁄17 + 9 14⁄17 = □", { type: "mixed", whole: 16, numerator: 9, denominator: 17 } as AnswerValue],
+    ["a whole number plus a fraction, with no step to teach", "13 + 2⁄5 = □", { type: "mixed", whole: 13, numerator: 2, denominator: 5 } as AnswerValue],
+    ["a difference below zero", "2⁄5 − 1 1⁄5 = □", frac(1, 5)],
+    ["two whole numbers", "3 + 4 = □", { type: "number", value: 7 } as AnswerValue],
     ["an improper operand", "5⁄4 + 1⁄4 = □", { type: "mixed", whole: 1, numerator: 1, denominator: 2 } as AnswerValue],
     ["a product", "2⁄3 × 3⁄4 = □", frac(1, 2)],
     ["a quotient", "1⁄2 ÷ 1⁄4 = □", { type: "number", value: 2 } as AnswerValue],

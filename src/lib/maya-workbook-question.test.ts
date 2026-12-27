@@ -171,10 +171,18 @@ describe("a stored workbook question", () => {
     expect(outcome).toBe("solved");
   });
 
-  it("still refuses a stored v2 sum of mixed numbers, which Maya cannot teach yet", async () => {
+  it("selects a stored v2 sum of mixed numbers as a checked sum Maya teaches", async () => {
     const f = await mayaWorkbookFixture(v2Package);
     const selected = await selectWorkbookQuestion({ childId: f.ids.child, workbookId: f.ids.workbook, reference: "page 4 number 3" }, f.reader);
+    expect(selected.ok).toBe(true);
+    if (selected.ok) expect(selected.package.operation?.kind).toBe("fraction-add");
+  });
+
+  it("still holds a stored v2 whole number plus a fraction politely, without the answer", async () => {
+    const f = await mayaWorkbookFixture((ref) => ({ ...v2Package(ref), text: "13 + 2⁄5 = □",
+      item: { ...v2Package(ref).item, regions: [{ id: "answer", kind: "box", label: null, answer: { type: "mixed", whole: 13, numerator: 2, denominator: 5 } }] } }));
+    const selected = await selectWorkbookQuestion({ childId: f.ids.child, workbookId: f.ids.workbook, reference: "page 4 number 3" }, f.reader);
     expect(selected.ok).toBe(false);
-    if (!selected.ok) expect(selected.say).not.toMatch(/9[/⁄]17/);
+    if (!selected.ok) expect(selected.say).not.toMatch(/13 2[/⁄]5/);
   });
 });
