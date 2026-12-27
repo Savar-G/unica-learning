@@ -14,7 +14,7 @@ const CHIPS = [
   { label: "Progress", phone: "app-progress.png", nav: 0 },
   { label: "This week", phone: "app-week.png", nav: 4 },
   { label: "Sessions with Maya", phone: "app-callnotes.png", nav: 5 },
-  { label: "Next workbook", phone: "app-next.png", nav: 6 },
+  { label: "Next workbook", phone: "app-next-book.png", nav: 6 },
 ];
 const NAV_TO_CHIP: Record<number, number> = { 0: 0, 2: 0, 4: 1, 5: 2, 6: 3 };
 
@@ -60,10 +60,10 @@ export function DashboardDemo() {
             <div className="bar"><i /><i /><i /><span>unicalearning.com/account</span></div>
             <div className="wi-dsh-body" style={{ height: 560 }}>
               <div className="wi-dsh-main" ref={main} style={{ left: Math.round(248 * S) }}>
-                <img src={`${ASSETS}/dash-main.jpg`} alt="The parent dashboard on the website, with sample data" style={{ width: Math.round(1192 * S) }} />
+                <img loading="lazy" src={`${ASSETS}/dash-overview.webp`} alt="The parent dashboard on the website, with sample data" style={{ width: Math.round(1192 * S), aspectRatio: "1192 / 3200" }} />
               </div>
               <nav className="wi-dsh-side" style={{ width: Math.round(248 * S) }} aria-label="Dashboard menu">
-                <img src={`${ASSETS}/dash-side.png`} alt="" style={{ width: Math.round(248 * S) }} />
+                <img loading="lazy" src={`${ASSETS}/dash-side.png`} alt="" style={{ width: Math.round(248 * S), aspectRatio: "248 / 900" }} />
                 <i className="wi-dsh-hi" style={{ left: 20 * S, top: navTop(hi), width: 207 * S, height: 38 * S }} />
                 {NAV.map((n, k) => (
                   <button type="button" key={n} aria-label={n} aria-current={k === hi ? "true" : undefined} style={{ left: 20 * S, top: navTop(k), width: 207 * S, height: 38 * S }} onClick={(e) => go(k, e.timeStamp)} />
@@ -73,12 +73,12 @@ export function DashboardDemo() {
           </div>
           <div className="wi-dv-ph">
             {CHIPS.map((c, i) => (
-              <img key={c.phone} className={i === chip ? "on" : ""} src={`${ASSETS}/${c.phone}`} alt={i === chip ? `${c.label} on the Unica website in a phone browser, with sample data` : ""} aria-hidden={i !== chip} />
+              <img loading="lazy" key={c.phone} className={i === chip ? "on" : ""} src={`${ASSETS}/${c.phone}`} alt={i === chip ? `${c.label} on the Unica website in a phone browser, with sample data` : ""} aria-hidden={i !== chip} />
             ))}
           </div>
         </div>
       </Fit>
-      <div className="wi-dv-cap"><span><b>On the web</b> · the full dashboard</span><span><b>On your phone</b> · the same account</span></div>
+      <div className="wi-dv-cap"><span><b>On the web:</b> the full dashboard</span><span><b>On your phone:</b> the same account</span></div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { observe, type Teaching as TeachingMemory } from "@/lib/maya-observation";
 import { MAX_COMMANDS, PLACE_NAMES, type Batch, type Command, type Place, type Target } from "@/lib/board";
 import { FRACTION_STRIP_LIMITS } from "@/lib/board/model-fraction-strip";
 import { asksIdentity, mayAskIdentity } from "./identity";
@@ -26,9 +27,12 @@ import { talkMath } from "./claims";
 import { closeExpressionContainsAnswer } from "./backup-close";
 import { mathClaimIn, outsideConfirmation, scopeReason, scopeValue, type ScopeReading, type ScopeReason, type ScopeRefusal } from "./scope";
 import { speechWords, saidAsApproved } from "./speech";
-import { compensations, findOffer, normalSlots, openingLine, packageLines, stepEquation, workbookOpening, WORKBOOK_OPENING, fixedOffers, areaOffers, spokenOffer, heldOffers, heldSentences, LINE_IDS, type LineOffer } from "./lines";
+import { compensations, findOffer, helloLine, normalSlots, openingLine, packageLines, stepEquation, workbookOpening, WORKBOOK_OPENING, fixedOffers, areaOffers, spokenOffer, heldOffers, heldSentences, LINE_IDS, type LineOffer } from "./lines";
+import { spokenQuestion } from "./spoken-question";
 import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALLBACK_GROUP, FEELING_SMALLTALK, NEUTRAL_SMALLTALK, PHRASE_ACTS, PHRASE_GROUPS, PHRASES, type PhraseGroup } from "./phrases";
+import { SAFETY_GUIDANCE } from "./safety-guidance";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
+import { neutralTalk } from "./neutral-talk";
 import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
 import { patternOf, patternRows } from "./pattern";
@@ -63,12 +67,7 @@ export function limitsOf(s: Pick<Session, "limits">): { closingAtMs: number; end
   return s.limits ?? TIME_LIMITS;
 }
 
-export const PAUSES = { thinkCheckMs: 15_000, writeCheckMs: 30_000, noResponseMs: 30_000 } as const;
-
-export const SAFETY_GUIDANCE = {
-  concern: "Thank you for telling me. You do not have to explain more. Please tell a grown-up you trust who can help keep you safe.",
-  immediate: "Your safety comes first. Go to a safe grown-up now. If you are in danger, call 911.",
-} as const;
+export const PAUSES = { firstWordsMs: 4_000, thinkCheckMs: 15_000, writeCheckMs: 30_000, noResponseMs: 30_000 } as const;
 
 export const TEACHABLE_KINDS: readonly OperationKind[] = [
   "add", "subtract", "multiply", "divide", "decimal-add", "decimal-subtract", "decimal-multiply", "fraction-add", "fraction-subtract",
@@ -89,6 +88,7 @@ const isTeaching = (s: SessionState): s is Teaching => (TEACHING as readonly Ses
 const BOARD_ACTS: readonly Act[] = ["clarify", "example_step", "try_target", "guide", "accept_answer", "ask_write", "repair"];
 const SCORING_ACTS: readonly Act[] = ["clarify", "example_step", "try_target", "guide", "accept_answer", "ask_write", "close"];
 
+export type LiveEnd = "child_stopped" | "no_response" | "maya_closed";
 export type Reason = "solved" | "child_stopped" | "time_limit" | "no_response" | "technical_issue" | "content_issue" | "safety" | "maya_closed";
 export const ASSISTANCE = ["independent", "hint", "worked_example", "guided", "answer_given"] as const;
 export type Assistance = (typeof ASSISTANCE)[number];
@@ -97,7 +97,7 @@ export type Understanding = "evidence_observed" | "uncertain";
 export type Problem = "target" | "example";
 
 export type SessionEvent =
-  | { type: "start"; at: number }
+  | { type: "start"; at: number; quiet?: true }
   | { type: "child_turn"; at: number; text: string; final?: boolean; uncertain?: boolean; alternatives?: string[] }
   | { type: "proposal"; at: number; proposal: unknown; talkReviews?: TalkReview[]; mathReviews?: MathReview[]; fallback?: boolean; sent?: string[]; drawMode?: "derive"; continuation?: boolean; streamed?: { drawings: TiedDrawing[] } }
   | { type: "streamed_board"; at: number; batch: { transactionId: string; commands: readonly unknown[]; after?: readonly string[] }; keys: string[] }
@@ -106,6 +106,9 @@ export type SessionEvent =
   | { type: "writing"; at: number; status: "started" | "done" }
   | { type: "safety"; at: number; severity: Severity }
   | { type: "maya_said"; at: number; text: string; approvedTurn?: number }
+  | { type: "live_heard"; at: number }
+  | { type: "live_reply"; at: number; text: string }
+  | { type: "live_end"; at: number; cause: LiveEnd }
   | { type: "content_problem"; at: number; detail: string }
   | { type: "technical"; at: number; detail: string }
   | { type: "hang_up"; at: number }
@@ -221,6 +224,7 @@ interface Ladder {
 }
 
 export interface Session {
+  teaching?: TeachingMemory;
   confirmWorkbook?: boolean;
   version: 4;
   callId: string;
@@ -246,6 +250,7 @@ export interface Session {
   turn: ChildTurn | null;
   stopRequested: boolean;
   opened: boolean;
+  helloDue?: true;
   clarified: boolean;
   noStart: boolean;
   exampleShown: number;
@@ -303,6 +308,7 @@ export interface Session {
 }
 
 export function createSession(input: {
+  teaching?: TeachingMemory;
   confirmWorkbook?: boolean;
   callId: string;
   channel?: "chat";
@@ -322,6 +328,7 @@ export function createSession(input: {
   return {
     version: 4,
     callId: input.callId,
+    ...(input.teaching ? { teaching: structuredClone(input.teaching) } : {}),
     ...(input.channel ? { channel: input.channel } : {}),
     ...(input.confirmWorkbook ? { confirmWorkbook: true } : {}),
     variety: newVariety({ random: input.random ?? hashOf(input.callId), history: input.history, name: input.childName }),
@@ -1031,7 +1038,10 @@ export function step(session: Session, event: SessionEvent): StepResult {
   } else if (s.turn && !s.scopeDue && priority.shorter && !s.replies?.length && !s.tutor) s.replies = ["shorter.prompt"];
   const said = isObject(raw) && isObject(raw.reading) ? raw.reading : {};
   const helpOnly = !!s.tutor && (said.help === "more" || said.help === "show") && (said.answers === undefined || (Array.isArray(said.answers) && said.answers.length === 0));
-  if (priority.unclear && s.turn && s.solved === null && !helpOnly) s.turn.uncertain = true;
+  if (priority.unclear && s.turn && s.solved === null && !helpOnly) {
+    s.turn.uncertain = true;
+    if (s.teaching && s.teaching.turns.at(-1)?.turn === s.turns.filter(t => t.speaker === "child").length) s.teaching.turns.pop();
+  }
   if (priority.start === "no_start" && (isTeaching(s.state) ? s.state : s.resume) === "ASSESS" && s.done.length === 0) s.noStart = true;
 
   if (s.startedAt !== null && event.type !== "technical") {
@@ -1059,7 +1069,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
         effects.push({ kind: "say", act: "close", text });
         s.turns.push({ at: event.at, speaker: "maya", text, state: "CLOSE", act: "close" });
         end(s, "child_stopped", effects, false);
-      } else if (s.conversational) openConversation(s, effects);
+      } else if (s.conversational) openConversation(s, effects, event.quiet === true);
       break;
     case "child_turn": {
       if (typeof event.text !== "string") return refuse(session, "invalid_event", "A child turn needs its text.");
@@ -1088,30 +1098,29 @@ export function step(session: Session, event: SessionEvent): StepResult {
       }
       const back = s.package && s.lastResult === "right" ? takenBack(event.text, readOptionsFor(s.package)) : null;
       if (back && !(back.kept && (rightForQuestion(s.package!, back.kept) || answersAStep(s.package!, back.kept)))) {
-        s.lastResult = null;
-        if (s.solved === "child") s.solved = null;
-        s.wrote = false;
-        s.writeAsked = false;
-        s.paper = "unknown";
-        if (s.state === "CHECK" || s.state === "WRITE_CLOSE") moveTo(s, "GUIDE_TARGET");
-        if (s.resume === "CHECK" || s.resume === "WRITE_CLOSE") s.resume = "GUIDE_TARGET";
+        takeBackResult(s);
       }
       if (s.tutor && s.package && isTutorQuestion(s.package) && s.solved === "child" && answerAttempt(s) &&
           !heardAnswers({ ...s, solved: null, lastResult: null }).some((a) => a.step === "result" && a.verdict === "right")) {
-        s.lastResult = null;
-        s.solved = null;
-        s.wrote = false;
-        s.writeAsked = false;
-        s.paper = "unknown";
-        if (s.state === "CHECK" || s.state === "WRITE_CLOSE") moveTo(s, "GUIDE_TARGET");
-        if (s.resume === "CHECK" || s.resume === "WRITE_CLOSE") s.resume = "GUIDE_TARGET";
+        takeBackResult(s);
       }
       if (s.state === "OPEN" && s.opened) s.state = "ASSESS";
       rememberChildFirst(s);
+      if (s.teaching && s.package && !s.turn.uncertain) {
+        observe(s, heardAnswers(s)[0], childAnswerOf(s, text => text)?.verdict);
+      }
       s.expect = "maya";
       s.silence = "none";
+      const opener = s.helloDue ? openerIn(event.text) : null;
+      if (opener !== "filler") delete s.helloDue;
       const askedLast = /\?\s*$/.test(lastSaid(s)) && /^(?:okay|ok|ok so|so|well|alright|sure|yes|yeah)[.!]*$/i.test(event.text.trim());
-      if (s.conversational && s.package && fillerTurn(event.text) && !askedLast && s.turn.text === event.text && isTeaching(s.state) && !s.safety.flagged && !s.stopRequested) {
+      if (opener) {
+        s.turn = null;
+        delete s.mathClaim;
+        delete s.scopeDue;
+        if (opener === "greeting") sayHello(s, effects, "wait");
+        else waitForChild(s);
+      } else if (s.conversational && s.package && fillerTurn(event.text) && !askedLast && s.turn.text === event.text && isTeaching(s.state) && !s.safety.flagged && !s.stopRequested) {
         s.thinking = (s.thinking ?? 0) + 1;
         s.turn = null;
         delete s.mathClaim;
@@ -1129,7 +1138,8 @@ export function step(session: Session, event: SessionEvent): StepResult {
       break;
     }
     case "tick":
-      if (s.expect === "child" && s.waitingSince !== null) {
+      if (s.helloDue && s.expect === "child") sayHello(s, effects, "open");
+      else if (s.expect === "child" && s.waitingSince !== null) {
         const quiet = event.at - s.waitingSince;
         const checkAfter = s.state === "WAIT_WRITE" ? PAUSES.writeCheckMs : PAUSES.thinkCheckMs;
         if (s.silence === "none" && quiet >= checkAfter) {
@@ -1176,6 +1186,17 @@ export function step(session: Session, event: SessionEvent): StepResult {
         s.expect = "maya";
         effects.push({ kind: "cancel_output" });
       }
+      break;
+    case "live_heard":
+      if (!teachable(s)) return refuse(session, "invalid_event", "A live answer needs a question Maya can teach.");
+      heardLive(s, session, effects);
+      break;
+    case "live_reply":
+      if (!teachable(s) || !event.text.trim()) return refuse(session, "invalid_event", "A live reply needs its words and a question Maya can teach.");
+      replyLive(s, session, event.text.trim());
+      break;
+    case "live_end":
+      end(s, event.cause, effects, false);
       break;
     case "technical":
       end(s, "technical_issue", effects, true);
@@ -2667,6 +2688,7 @@ function claimText(text: string): string {
 }
 
 function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sentence: string): boolean {
+  if (pkg.operation.kind === "subtract" || pkg.operation.kind === "multiply") sentence = withoutEchoes(sentence);
   const steps = workSteps(pkg);
   const sums = sumsIn(sentence);
   const place = "place" in target ? target.place : null;
@@ -3542,11 +3564,31 @@ function outputProblem(raw: unknown): string | null {
   return proposalProblem({ ...rest, version: PROPOSAL_VERSION, parts: [] });
 }
 
-function openConversation(s: Session, effects: Effect[]) {
+const GREETING_WORDS = /\b(?:maya|hi+|hello+|hey+|hiya|good (?:morning|afternoon|evening)|there|(?:are|is) (?:you|any(?:one|body)|some(?:one|body)) (?:there|here)|can you hear me|what (?:do|should) (?:i|we) do(?: now| here| first)?)\b/g;
+
+function openerIn(text: string): "greeting" | "filler" | null {
+  const words = text.toLowerCase().replace(/[’]/g, "'").replace(/\?/g, " ");
+  const rest = words.replace(GREETING_WORDS, " ");
+  if (!fillerTurn(`${rest}.`)) return null;
+  return rest === words || /\b(?:think|wait|hold|hang|sec|min|mom)/.test(rest) ? "filler" : "greeting";
+}
+
+function sayHello(s: Session, effects: Effect[], act: "open" | "wait") {
+  const text = spokenQuestion(helloLine(s.package!.text));
+  delete s.helloDue;
+  effects.push({ kind: "say", act, text });
+  s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act });
+  waitForChild(s);
+}
+
+function openConversation(s: Session, effects: Effect[], quiet: boolean) {
   const pkg = s.package!;
-  const text = openingLine(pkg, s.confirmWorkbook && pkg.ref.source === "workbook" ? { page: pkg.ref.page, number: pkg.ref.question } : undefined);
-  effects.push({ kind: "say", act: "open", text });
-  s.turns.push({ at: s.now!, speaker: "maya", text, state: "OPEN", act: "open" });
+  if (quiet) s.helloDue = true;
+  else {
+    const text = openingLine(pkg, s.confirmWorkbook && pkg.ref.source === "workbook" ? { page: pkg.ref.page, number: pkg.ref.question } : undefined);
+    effects.push({ kind: "say", act: "open", text });
+    s.turns.push({ at: s.now!, speaker: "maya", text, state: "OPEN", act: "open" });
+  }
   const columns = s.noBoard ? null : columnsOf(s, "target");
   if (columns) {
     s.batches += 1;
@@ -3624,6 +3666,11 @@ export function turnFacts(s: Session): TurnFact[] {
     if (!valueIn(sv, spoken)) continue;
     if (rightForQuestion(pkg, v)) {
       facts.push({ text: `${vt} is the right final answer.`, numbers: [sv] });
+      continue;
+    }
+    if (isEqualForm(pkg, v) && readAnswer(s.turn.text, readOptionsFor(pkg)).sure && !hedgedTurn(s)) {
+      const form = simplestWords(pkg);
+      facts.push({ text: `${vt} is the right amount for the whole question, but not in ${form} yet: tell the child warmly that ${vt} is the right amount, then ask them to write it in ${form}. Do not say the answer in ${form}.`, numbers: [sv] });
       continue;
     }
     const fits = steps.find((st) => !credited.has(st.id) && stepAnswers(st).some((a) => equivalent(a, v)));
@@ -4198,20 +4245,10 @@ function boardTexts(cmd: unknown, key = ""): string[] {
   return [];
 }
 
-function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], reviews: readonly TalkReview[] | undefined, sent: readonly string[], fallback: boolean, mathReviews?: readonly MathReview[], derive = false, continuation = false, fixedDrawings: TiedDrawing[] | null = null): StepResult {
-  const reading = out.reading ?? {};
-  if (!tutorTeachingNow(base, reading)) {
-    const streamed = sent.length > 0 && base.tutor && base.package ? streamedHelp(base, sent) : null;
-    const r = proposeV3(base, out, effects, reviews, sent);
-    if (!streamed || r.refusal) return r;
-    const s = structuredClone(r.session);
-    if (!s.assistance.includes(streamed)) s.assistance.push(streamed);
-    s.stuckStep ??= stepFacts(base.package!).find((st) => !s.done.includes(st.id))?.id ?? "result";
-    return { ...r, session: s };
-  }
-  const no = (code: RefusalCode, reason: string, say?: SayReason | "review" | "math_review"): StepResult => ({ session: base, effects, refusal: { code, reason, allowed: ["guide", "close"], ...(say ? { say } : {}) } });
+interface TurnCredit { progress: boolean; stance: "right" | "wrong" | "none"; childValues: number[] }
+
+function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {
   const pkg = base.package!;
-  const s: Session = structuredClone(base);
   const credited: ChildAnswer[] = [];
   if (s.turn) {
     const heard = heardAnswers(s);
@@ -4283,6 +4320,24 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
     else if (word === "right" && stance === "none") stance = "right";
   }
   s.ladder = { ...s.ladder, step: stepFacts(pkg).find((st) => !s.done.includes(st.id))?.id ?? "result" };
+  return { progress, stance, childValues };
+}
+
+function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], reviews: readonly TalkReview[] | undefined, sent: readonly string[], fallback: boolean, mathReviews?: readonly MathReview[], derive = false, continuation = false, fixedDrawings: TiedDrawing[] | null = null): StepResult {
+  const reading = out.reading ?? {};
+  if (!tutorTeachingNow(base, reading)) {
+    const streamed = sent.length > 0 && base.tutor && base.package ? streamedHelp(base, sent) : null;
+    const r = proposeV3(base, out, effects, reviews, sent);
+    if (!streamed || r.refusal) return r;
+    const s = structuredClone(r.session);
+    if (!s.assistance.includes(streamed)) s.assistance.push(streamed);
+    s.stuckStep ??= stepFacts(base.package!).find((st) => !s.done.includes(st.id))?.id ?? "result";
+    return { ...r, session: s };
+  }
+  const no = (code: RefusalCode, reason: string, say?: SayReason | "review" | "math_review"): StepResult => ({ session: base, effects, refusal: { code, reason, allowed: ["guide", "close"], ...(say ? { say } : {}) } });
+  const pkg = base.package!;
+  const s: Session = structuredClone(base);
+  const { progress, stance, childValues } = creditTurn(s, base, reading);
   const act: Act = out.act === "close" ? "close" : "guide";
   if (act === "close" && s.solved === null) return no("act_not_allowed", "The child has not solved the question yet: never end the call on a child who is stuck. Teach the next small step and ask one small question.");
   if (act === "close" && base.turn && (base.turn.text.includes("?") || ASKS_TUTOR.test(base.turn.text) || helpInWords(base.turn.text) || saysStuck(base.turn.text) || hardFeeling(base.turn.text) || reading.help !== undefined || reading.start === "no_start")) {
@@ -4349,11 +4404,9 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   const legacy = s.noBoard || derive ? { commands: [], keys: [] } : tutorDrawings(pkg, out.draw ?? [], tutor.drawn, (i) => `tutor-note-${s.batches + 1}-${i}`);
   const batches: { commands: Record<string, unknown>[]; keys: string[]; sentence?: number; after?: number[] }[] = ties ? ties.drawings.slice(prior.length) : legacy.commands.length ? [legacy] : [];
   const solvedNow = base.solved === null && s.solved === "child" && s.lastResult === "right";
-  if (solvedNow && !s.noBoard && tutorKind(pkg).drawings(pkg).some((d) => d.id === "digit")) {
-    const drawnNow = [...tutor.drawn, ...batches.flatMap((b) => b.keys)];
-    const digits = stepFacts(pkg).flatMap((st) => (st.place && !drawnNow.includes(`digit:${st.place}`) ? [{ offer: "digit", place: st.place }] : []));
-    const final = digits.length ? tutorDrawings(pkg, digits, drawnNow, (i) => `tutor-note-final-${s.batches + 1}-${i}`) : null;
-    if (final?.commands.length) batches.push({ commands: final.commands, keys: final.keys, sentence: 0 });
+  if (solvedNow) {
+    const final = finalDigits(s, [...tutor.drawn, ...batches.flatMap((b) => b.keys)]);
+    if (final) batches.push({ commands: final.commands, keys: final.keys, sentence: 0 });
   }
   const drawing = { commands: batches.flatMap((b) => b.commands), keys: batches.flatMap((b) => b.keys) };
   tutor.drawn.push(...drawing.keys);
@@ -4390,6 +4443,58 @@ function proposeTutor(base: Session, out: ModelOutput, effects: Effect[], review
   if (act === "close") end(s, closeCause(base), effects, false);
   else waitForChild(s);
   return { session: s, effects, refusal: null };
+}
+
+const teachable = (s: Session): boolean => !!s.tutor && !!s.package && isTutorQuestion(s.package);
+
+function finalDigits(s: Session, drawn: readonly string[]): { commands: Record<string, unknown>[]; keys: string[] } | null {
+  const pkg = s.package!;
+  if (s.noBoard || !tutorKind(pkg).drawings(pkg).some((d) => d.id === "digit")) return null;
+  const digits = stepFacts(pkg).flatMap((st) => (st.place && !drawn.includes(`digit:${st.place}`) ? [{ offer: "digit", place: st.place }] : []));
+  const final = digits.length ? tutorDrawings(pkg, digits, drawn, (i) => `tutor-note-final-${s.batches + 1}-${i}`) : null;
+  return final?.commands.length ? final : null;
+}
+
+function heardLive(s: Session, base: Session, effects: Effect[]): void {
+  if (!s.turn || !s.tutor) return;
+  const { progress } = creditTurn(s, base, {});
+  if (progress) s.tutor.help = 0;
+  const final = base.solved === null && s.solved === "child" && s.lastResult === "right" ? finalDigits(s, s.tutor.drawn) : null;
+  if (!final) return;
+  s.batches += 1;
+  const transactionId = `${s.callId}-b${s.batches}`;
+  s.tutor.drawn = [...s.tutor.drawn, ...final.keys];
+  s.tutor.sent = [...(s.tutor.sent ?? []), { batch: transactionId, keys: [...final.keys] }];
+  effects.push({ kind: "board", batch: { transactionId, commands: final.commands as unknown as Command[] } });
+}
+
+const COURTESY = /^(?:(?:hi|hello|hey)(?: there| again)?|take your time|no rush|no problem|sure|sure, go ahead|go ahead|thanks|thank you|(?:good)?bye(?: for now)?)[.!?]*$/i;
+
+const spokenNumbers = (text: string): number[] => readNumbers(text, { operands: true }).values.flatMap((v) => (v.type === "number" ? [v.value] : []));
+
+function triedLive(s: Session): boolean {
+  return s.turns.some((t) => t.speaker === "child" && (helpInWords(t.text) || saysStuck(t.text) || spokenNumbers(t.text).length > 0));
+}
+
+export function liveHelp(s: Session, text: string): Assistance | null {
+  if (!teachable(s) || (s.solved === "child" && s.lastResult === "right")) return null;
+  const kind = tutorHelpOf(s, sentencesOf(text), [], s.tutor!.drawn, false);
+  return kind !== "hint" || sentencesOf(text).some((x) => !neutralTalk(s.package!.text, x) || (triedLive(s) && !COURTESY.test(x))) ? kind : null;
+}
+
+function replyLive(s: Session, base: Session, text: string): void {
+  const kind = liveHelp(base, text);
+  if (kind) {
+    if (!s.assistance.includes(kind)) s.assistance.push(kind);
+    s.stuckStep ??= stepFacts(s.package!).find((st) => !s.done.includes(st.id))?.id ?? "result";
+    s.tutor!.help += 1;
+  }
+  s.turns.push({ at: s.now!, speaker: "maya", text, state: s.state, act: "guide" });
+  s.turn = null;
+  delete s.mathClaim;
+  delete s.thinking;
+  delete s.scopeDue;
+  waitForChild(s);
 }
 
 function tutorHelpOf(base: Session, sentences: readonly string[], notes: readonly string[], drawn: readonly string[], committedRight: boolean): Assistance {
@@ -4758,7 +4863,24 @@ function waitForChild(s: Session) {
   s.silence = "none";
 }
 
+function takeBackResult(s: Session) {
+  s.lastResult = null;
+  if (s.solved === "child") s.solved = null;
+  s.wrote = false;
+  s.writeAsked = false;
+  s.paper = "unknown";
+  if (s.state === "CHECK" || s.state === "WRITE_CLOSE") moveTo(s, "GUIDE_TARGET");
+  if (s.resume === "CHECK" || s.resume === "WRITE_CLOSE") s.resume = "GUIDE_TARGET";
+}
+
+export function withoutSolved(session: Session): Session {
+  const s = { ...session };
+  takeBackResult(s);
+  return s;
+}
+
 function moveTo(s: Session, state: SessionState) {
+  delete s.helloDue;
   s.state = state;
   s.resume = null;
 }

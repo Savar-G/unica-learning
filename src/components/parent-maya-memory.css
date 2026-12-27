@@ -1,0 +1,36 @@
+.support-page .maya-memory {
+  margin: 24px 0;
+  padding: clamp(16px, 3vw, 26px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.maya-memory header, .memory-actions, .memory-preference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+.maya-memory header { justify-content: space-between; margin-bottom: 12px; }
+.support-page .maya-memory h2 { font-size: 24px; margin: 0; font-weight: 500; }
+.memory-state { background: var(--card); border-radius: 24px; padding: 3px 12px; font-size: 14px; }
+.maya-memory p { margin: 8px 0 14px; color: var(--ink-2); }
+.maya-memory article { padding: 16px 18px; margin: 12px 0; background: var(--soft); border-radius: 10px; }
+.maya-memory h3, .maya-memory label, .maya-memory strong { margin: 0; font-size: inherit; font-weight: 500; color: var(--ink); }
+.memory-date { display: block; margin-top: 2px; color: var(--ink-2); font-size: 14px; }
+.maya-memory article p { margin: 6px 0 0; }
+.maya-memory strong { margin-right: 6px; }
+.memory-preference { padding: 18px 0 12px; border-top: 1px solid var(--line); margin-top: 20px; }
+.memory-preference label { flex-basis: 100%; }
+.maya-memory :is(select,button,a) { min-height: 44px; max-width: 100%; font: inherit; cursor: pointer; }
+.maya-memory select { flex: 1 1 210px; min-width: 0; border: 1px solid var(--line); background: var(--soft); color: var(--ink); border-radius: 8px; padding: 8px; }
+.maya-memory .btn { white-space: normal; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.maya-memory button:not(.btn), .maya-memory a { display: inline-flex; align-items: center; color: var(--ink-2); border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: 4px; font-size: 15px; }
+.maya-memory :disabled { cursor: default; opacity: .55; }
+.maya-memory :focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.memory-confirm, .maya-memory [role="status"]:not(:empty) { margin-top: 12px; }
+@media (max-width: 520px) {
+  .memory-preference .btn { width: 100%; }
+}

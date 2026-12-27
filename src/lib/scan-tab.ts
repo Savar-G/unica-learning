@@ -4,6 +4,9 @@ export const scanSignInPath = `/sign-in?next=${encodeURIComponent(SCAN_PATH)}`;
 
 export const scanPageUrl = (origin: string) => `${origin}${SCAN_PATH}`;
 
+export const SCAN_CHILD = "c";
+export const scanChildPath = (child: string) => `${SCAN_PATH}?${SCAN_CHILD}=${encodeURIComponent(child)}`;
+
 export const CONTINUE_HERE = "here";
 
 export type ScanScreen = "camera" | "desktop";

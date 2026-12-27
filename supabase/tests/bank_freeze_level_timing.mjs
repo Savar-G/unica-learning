@@ -215,11 +215,90 @@ async function check(db) {
   console.log(`bank_freeze_level_timing: same canonical text for ${corpus.length + deep.length} values; every refusal and the retry hold`);
 }
 
+async function checkContentRules(db) {
+  const sheetReview = migrationText("20261205230126_bank_sheet_review.sql").split("insert into storage.buckets")[0];
+  await db.query(sheetReview);
+  await db.query(migrationText("20261213193612_bank_freeze_story_dependencies.sql"));
+  const migration = migrationText("20261218113600_bank_freeze_content_rules.sql").replace(/^begin;$|^commit;$/gmi, "");
+  await db.query(migration);
+  await db.query(`
+do $probe$
+declare
+  level_id text := 'synth-content-rules-probe';
+  marker text := 'source-content-v1';
+  version_token timestamptz;
+  header jsonb;
+  topic jsonb := '{"id":"topic","code":"5-1","title":"Test topic","sheets":["synth-content-rules-sheet"]}';
+  sheet jsonb := '{"id":"synth-content-rules-sheet","firstPage":1,"front":{"rows":[]},"back":{"rows":[]}}';
+  items jsonb;
+  request jsonb;
+  result jsonb;
+  marked boolean;
+begin
+  if not has_function_privilege('service_role', 'public.bank_freeze_level_v2(jsonb)', 'execute')
+    or has_function_privilege('anon', 'public.bank_freeze_level_v2(jsonb)', 'execute')
+    or has_function_privilege('authenticated', 'public.bank_freeze_level_v2(jsonb)', 'execute') then
+    raise exception 'Freeze grants changed';
+  end if;
+
+  insert into public.bank_levels (id, display_name, position, config) values (level_id, '5', 5, '{"draft":{"format":1}}');
+  insert into public.bank_topics (level_id, id, code, position, title)
+    values (level_id, 'topic', '5-1', 0, topic->>'title');
+  insert into public.bank_sheets (sheet_id, level_id, topic_id, position, first_page, kind, content)
+    values (sheet->>'id', level_id, 'topic', 0, 1, 'practice', sheet - 'id' - 'firstPage');
+  insert into public.bank_reviews (level_id, item_kind, item_key, revision, reviewer, decision)
+    values (level_id, 'sheet', sheet->>'id', 1, 'Probe reviewer', 'approved');
+
+  foreach marked in array array[false, true] loop
+    if marked then
+      update public.bank_levels b set config = jsonb_set(b.config, '{draft,contentRules}', to_jsonb(marker))
+        where b.id = level_id;
+    end if;
+    select b.updated_at into strict version_token from public.bank_levels b where b.id = level_id;
+    header := jsonb_build_object('id', case when marked then 'marked' else 'unmarked' end, 'format', 1,
+      'level', jsonb_build_object('id', level_id, 'name', '5')
+        || case when marked then jsonb_build_object('contentRules', marker) else '{}'::jsonb end);
+    select jsonb_agg(jsonb_build_object('kind', kind, 'key', key, 'position', 0, 'content', content,
+      'hash', encode(sha256(convert_to(public.bank_canonical_json(content), 'UTF8')), 'hex')) order by ord)
+      into items
+      from (values (1, 'level', level_id, header), (2, 'topic', 'topic', topic), (3, 'sheet', sheet->>'id', sheet))
+        as snapshot_items(ord, kind, key, content);
+    request := jsonb_build_object('levelId', level_id, 'expected', version_token, 'version', case when marked then 2 else 1 end,
+      'name', header->>'id', 'frozenBy', 'Probe reviewer', 'minEngineVersion', '1', 'items', items,
+      'manifestHash', (select encode(sha256(convert_to(public.bank_canonical_json(jsonb_agg(i.value - 'content' order by i.ord)), 'UTF8')), 'hex')
+        from jsonb_array_elements(items) with ordinality i(value, ord)),
+      'contentHash', encode(sha256(convert_to(public.bank_canonical_json(header
+        || jsonb_build_object('topics', jsonb_build_array(topic), 'sheets', jsonb_build_array(sheet))), 'UTF8')), 'hex'));
+
+    if marked then
+      begin
+        perform public.bank_freeze_level_v2(jsonb_set(request, '{items,0,content,level,contentRules}', '"different"'));
+        raise exception 'Freeze accepted a marker different from the approved working copy';
+      exception when sqlstate 'PT409' then
+        if sqlerrm not like '%not the approved working copy: level%' then
+          raise;
+        end if;
+      end;
+    end if;
+
+    result := public.bank_freeze_level_v2(request);
+    if (select i.content from public.bank_snapshot_items i
+      where i.snapshot_id = (result->>'snapshotId')::uuid and i.kind = 'level') is distinct from header then
+      raise exception 'Snapshot header differed from the approved working copy';
+    end if;
+  end loop;
+end
+$probe$;
+`);
+  console.log("bank_freeze_content_rules: marked and legacy headers round-trip, wrong marker still refused");
+}
+
 export default async function run({ db }) {
   await db.query("begin");
   try {
     await db.query("drop table if exists public.bank_snapshot_items, public.bank_snapshots, public.bank_levels cascade");
     await check({ query: (text, args) => db.query(text, args), exec: (text) => db.query(text) });
+    await checkContentRules(db);
   } finally {
     await db.query("rollback");
   }

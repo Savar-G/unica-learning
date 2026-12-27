@@ -9,7 +9,7 @@ const family = () => memoryBilling({
 });
 it("refuses a second free month through the existing admin start", async () => {
   const b = family();
-  expect(await startPlan(b.stripe, { cardSetup: "card", customer: "cus", price: 79.99, deliveryConfirmed: true }, undefined, b.store)).toEqual({ ok: false, error: "restart_required" });
+  expect(await startPlan(b.stripe, { cardSetup: "card", customer: "cus", currency: "CAD", price: 79.99, deliveryConfirmed: true }, undefined, b.store)).toEqual({ ok: false, error: "restart_required" });
   expect(b.subscriptions).toHaveLength(1);
 });
 
@@ -38,16 +38,16 @@ function paidFixture({ lose = false, refuse = false } = {}) {
     if(method==="POST"&&url.pathname==="/v1/customers/cus"){customerCard=body.get("invoice_settings[default_payment_method]")!;return Response.json({id:"cus"});}
     throw Error(`Unexpected ${method} ${url.pathname}`);
   })});
-  const start=(purpose:"initial"|"restart"="restart",price=79.99)=>startPlan(client,{cardSetup:"card",customer:"cus",price,deliveryConfirmed:true,purpose},new Date("2026-11-05T18:00:00Z"),b.store);
+  const start=(purpose:"initial"|"restart"="restart",price=79.99)=>startPlan(client,{cardSetup:"card",customer:"cus",currency:"CAD",price,deliveryConfirmed:true,purpose},new Date("2026-11-05T18:00:00Z"),b.store);
   return {b,writes,plans,start,land:()=>land?.(),during:(fn:()=>Promise<void>)=>{during=fn;}};
 }
 it("charges immediately without trial fields, reminder fields or a future anchor",async()=>{
- const f=paidFixture();const result=await f.start("restart",planPrice(99,"one"));expect(result).toMatchObject({ok:true,firstChargeAt:"2026-11-05T18:00:00.000Z"});
+ const f=paidFixture();const result=await f.start("restart",planPrice(99,"one","CAD"));expect(result).toMatchObject({ok:true,firstChargeAt:"2026-11-05T18:00:00.000Z"});
  const body=f.writes[0].body;
  expect(body.get("items[0][price]")).toBe("price_7999");expect(body.get("payment_behavior")).toBe("error_if_incomplete");
  expect(body.get("metadata[start_reason]")).toBe("paid_restart");expect([...body.keys()].filter(k=>/trial|billing_cycle_anchor|reminder/.test(k))).toEqual([]);
  expect(f.b.planStarts.get("card")?.[0]).toMatchObject({purpose:"restart",monthlyCents:7999,state:"started",email:"none",firstCharge:null});
- expect(planPrice(49,"one")).toBe(49);
+ expect(planPrice(49,"one","CAD")).toBe(49);
 });
 it("concurrent paid confirmations use one key and create one subscription",async()=>{
  const f=paidFixture();const result=await Promise.all([f.start(),f.start(),f.start()]);expect(result.some(r=>r.ok)).toBe(true);

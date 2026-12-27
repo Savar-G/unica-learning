@@ -7,7 +7,7 @@ import { mayaCalls, type AdmissionSample, type CallResult, type CallSeams, type 
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { childChatView } from "@/lib/maya-chat";
 import type { MayaModel } from "@/lib/maya-model";
-import { ruleMayaModel } from "@/lib/maya-model-fake";
+import { conversationalFake, ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { callSpend, chargeOf, createSpendLedger, spendConfig, usdToMicros, RESERVE_USD, SPEND_CLOSE, WEEK_MICROS, type CallSpend } from "@/lib/maya-spend";
 import { SpendRefused } from "@/lib/maya-spend-ai";
@@ -551,6 +551,25 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     expect(w.at[0]).toEqual([]);
   });
 
+  it("says the short hello when only one model attempt is left this week", async () => {
+    const t = setup();
+    t.seams.canCallVoice = async () => true;
+    const model = conversationalFake({ answer: () => { throw new Error("no model"); } });
+    t.seams.model = (id, call, how) => (id === null || id === model.id ? t.paid(call, model, how) : null);
+    const reserve = t.spendStore.reserve.bind(t.spendStore);
+    vi.spyOn(t.spendStore, "reserve").mockImplementation(async (input) => input.what === "model" && input.micros > room(t) ? { ok: false, over: "week" } : reserve(input));
+    const calls = mayaCalls(t.seams);
+    const view = ok(await calls.startVoice({ kind: "family", parentId: PARENT, childId: CHILD, childName: "Leah", package: CHAT_PKG, startedBy: PARENT })).view;
+    const opened = await calls.openVoice(view.id, { speechToText: "fake", voice: "fake" }, "Leah");
+    if (!opened.ok) throw new Error(opened.error);
+    const start = await opened.call.start({ quiet: true });
+    expect(start.say).toEqual([]);
+    expect(start.boardCues).toMatchObject([{ word: 1 }]);
+    t.advance(4_000);
+    expect((await opened.call.tick()).say.join(" ")).toContain("Hi, I'm Maya, your AI tutor.");
+    await opened.call.end({ reason: "child_stopped" });
+  });
+
   it("delivers danger guidance, the flag and alert while model-block settlement is held", async () => {
     const t = setup();
     const w = watched(t);
@@ -639,7 +658,6 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     const w = watched(t);
     const call = await familyVoice(w.calls);
     const reserve = t.spendStore.reserve.bind(t.spendStore);
-    const settle = t.spendStore.settle.bind(t.spendStore);
     let releaseModel!: () => void;
     let releaseStt!: () => void;
     let modelEntered!: () => void;
@@ -651,14 +669,8 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     vi.spyOn(t.spendStore, "reserve").mockImplementation(async (input) => {
       const result = await reserve(input);
       if (input.what === "model" && !input.force) { modelEntered(); await modelHeld; }
+      if (input.what === "speech_to_text") { sttEntered(); await sttHeld; }
       return result;
-    });
-    vi.spyOn(t.spendStore, "settle").mockImplementation(async (id, micros) => {
-      if (t.spendStore.rows().some((row) => row.id === id && row.what === "speech_to_text")) {
-        sttEntered();
-        await sttHeld;
-      }
-      return settle(id, micros);
     });
     for (let i = 0; i < 3; i++) {
       const id = t.seams.newId();

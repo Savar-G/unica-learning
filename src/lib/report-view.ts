@@ -1,4 +1,5 @@
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
+import { reportPath } from "@/lib/report-path";
 import {
   FACT_SPEED_FROM_GRADE,
   FACTS_QUICK_MS,
@@ -22,16 +23,17 @@ import {
   type ReportedStrand,
   type StrandStatus,
 } from "@/lib/assessment";
-import { familyPlanWords as w, familyWindowWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { familyPlanWords as w, paymentWords, siblingWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { ReportSrc } from "@/lib/next-step";
 import { levelName, workbookStartNotes } from "@/lib/report-level-copy";
 import type { BookOne } from "@/lib/report-book-one";
 import { formatInZone, localMonth, zoneForProvince, type FamilyZone } from "@/lib/family-time";
 import { CURRICULA } from "@/lib/signup";
-import { PLANS, cad, type PlanId } from "@/lib/site";
+import { PLAN_PRICES, planMoney, type PlanCurrency, type PlanId } from "@/lib/site";
 import { UNIT_TITLES } from "@/lib/workbook-unit-titles";
 
 export { howWeHelp, levelName } from "@/lib/report-level-copy";
+export { reportPath };
 
 export interface ReportView {
   id: string;
@@ -48,13 +50,17 @@ export interface ReportView {
   bookOne?: BookOne | null;
 }
 
+type PlacementView = Pick<ReportView, "childName" | "completedAt" | "province" | "timeZone"> & {
+  model: { level: Pick<ReportModel["level"], "working" | "grade" | "adaptiveVersion" | "mastered" | "testedTo"> };
+};
+
 export const workResult = (correct: boolean) => (correct ? "Right answer" : "Not right");
 
-export const reportPath = (id: string) => `/account/report/${id}`;
+export const fullReportPath = (id: string) => `${reportPath(id)}?view=full`;
 
 export const retakeSentence = (name: string) => `${name} answered many questions very quickly, so please have ${name} take the test again.`;
 
-export const levelSentence = (v: ReportView) => {
+export const levelSentence = (v: PlacementView) => {
   const level = v.model.level;
   if (level.working === null) return retakeSentence(v.childName);
   return level.adaptiveVersion === 2 ? verdictSentence(v) : `${v.childName} is working at a ${levelName(level.working)} level.`;
@@ -64,7 +70,7 @@ export const legacyVerdict = (v: ReportView) => v.model.level.adaptiveVersion ==
 
 const COUNT = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
-export const aboveTestedGrades = (v: Pick<ReportView, "model">) => v.model.level.grade > comparedGrade(v.model.level);
+export const aboveTestedGrades = (v: Pick<PlacementView, "model">) => v.model.level.grade > comparedGrade(v.model.level);
 
 export const rulerLevels = (v: Pick<ReportView, "model">): Level[] => {
   const { level } = v.model;
@@ -75,7 +81,7 @@ export const rulerLevels = (v: Pick<ReportView, "model">): Level[] => {
 export const gradeNineNote = (name: string) =>
   `This test checks math skills up to grade 8, so it does not show grade 9 work. In the program, ${name} starts grade 9 topics by passing level tests on the grade 8 skills each one builds on.`;
 
-export function verdictSentence(v: ReportView): string {
+export function verdictSentence(v: PlacementView): string {
   const { working, grade, adaptiveVersion, mastered } = v.model.level;
   if (working === null) return retakeSentence(v.childName);
   if (adaptiveVersion === 2) {
@@ -309,9 +315,8 @@ const curriculumName = (p: Province) => (p === "BC" ? "BC" : CURRICULA[p]);
 export const questionsAndMinutes = (v: ReportView) => `${v.questions} questions in ${v.minutes} minute${v.minutes === 1 ? "" : "s"}`;
 
 export function metaLine(v: ReportView): string {
-  const parts = ["Math placement", reportDate(v), questionsAndMinutes(v)];
-  if (v.province !== "other") parts.push(`measured against ${curriculumName(v.province)} grade expectations`);
-  return parts.join(" · ");
+  const measured = v.province === "other" ? "" : `, measured against ${curriculumName(v.province)} grade expectations`;
+  return `Math placement on ${reportDate(v)}. ${questionsAndMinutes(v)}${measured}.`;
 }
 
 export type NextStepKey = "plan" | "waitlist";
@@ -320,12 +325,14 @@ export interface PlanOption {
   plan: PlanId;
   subject: "Math";
   price: number;
+  currency?: PlanCurrency;
   label: string;
 }
 
-export const REPORT_PLANS: readonly PlanOption[] = [
-  { plan: "one", subject: "Math", price: PLANS.one.price, label: `Math, CAD ${cad(PLANS.one.price)} a month` },
-];
+export const reportPlans = (currency: PlanCurrency): readonly PlanOption[] => {
+  const price = PLAN_PRICES[currency].first;
+  return [{ plan: "one", subject: "Math", price, currency, label: `Math, ${planMoney(price, currency)} a month` }];
+};
 
 export interface NextStep {
   kind: ReportModel["callToAction"];
@@ -337,13 +344,13 @@ export interface NextStep {
 }
 
 export function cardStep(name: string, offer: FamilyPlanOffer | null): NextStep {
-  const familyTerms = [offer ? w.monthly(offer.monthly) : "", familyWindowWords(offer), w.siblingPrice].filter(Boolean).join(" ");
+  const familyTerms = [paymentWords(offer), siblingWords(offer)].filter(Boolean).join(" ");
   return {
     kind: "card",
     title: w.reportHeading(name),
     text: familyTerms,
     familyTerms,
-    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, label: w.monthly(offer.monthly) }] : [],
+    plans: offer ? [{ plan: "one", subject: "Math", price: offer.monthly, ...(offer.currency && { currency: offer.currency }), label: `Up to ${w.monthly(offer.monthly, offer.currency)}` }] : [],
     email: { label: `Choose a plan for ${name}`, step: "plan" },
   };
 }
@@ -366,10 +373,12 @@ export function waitlistStep(name: string, province: Province): NextStep {
 
 export { NEXT_STEP_ANCHOR };
 
-export function reportReturnPath(id: string, { src, step }: { src: ReportSrc; step: NextStepKey | null }): string {
+export function reportReturnPath(id: string, { src, step, full = false, cancelled = false }: { src: ReportSrc; step: NextStepKey | null; full?: boolean; cancelled?: boolean }): string {
   const query = new URLSearchParams();
   if (src === "email") query.set("src", "email");
   if (step) query.set("step", step);
+  if (full) query.set("view", "full");
+  if (cancelled) query.set("card", "cancelled");
   const qs = query.toString();
   return `${reportPath(id)}${qs ? `?${qs}` : ""}${step ? `#${NEXT_STEP_ANCHOR}` : ""}`;
 }
@@ -484,7 +493,7 @@ export interface WhereView {
 export function whereView(v: ReportView): WhereView | null {
   const { working, grade } = v.model.level;
   if (!v.findings || working === null) return null;
-  const meta = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ") || null;
+  const meta = (...parts: (string | null)[]) => parts.filter(Boolean).join(", ") || null;
   const otherGrade = (level: Level) => (level === working ? null : levelName(level));
   const secure = (strengthsView(v) ?? []).map((t) => ({ title: t.title, meta: otherGrade(t.level) }));
   const gaps = (gapsView(v) ?? []).map((t) => ({ title: t.title, meta: meta(otherGrade(t.level), t.cover) }));
@@ -524,7 +533,7 @@ export function bookOneView(v: ReportView): BookOneView | null {
   if (!book || !books(v)) return null;
   const name = v.childName;
   const tally = new Map((v.findings?.struggles ?? []).map((s) => [s.code, s]));
-  const mainTitle = book.main.map((u) => u.title).join(" · ");
+  const mainTitle = join(book.main.map((u) => u.title));
   const missed = book.main.flatMap((u) => {
     const s = tally.get(u.code);
     return s ? [`${s.correct} of ${s.total}${book.main.length > 1 ? ` in ${u.title}` : ""}`] : [];
@@ -537,10 +546,10 @@ export function bookOneView(v: ReportView): BookOneView | null {
   const reviewMissed = book.review.some((u) => tally.has(u.code));
   const after: BookOneView["path"] = [{ title: "Workbook 1", text: mainTitle }];
   after.push(book.next.titles.length
-    ? { title: "Next books", text: `${book.next.titles.join(" · ")}, then the ${levelName(book.next.grade)} level test` }
+    ? { title: "Next books", text: `${join(book.next.titles)}, then the ${levelName(book.next.grade)} level test` }
     : { title: "Next", text: `The ${levelName(book.next.grade)} level test` });
   if (book.then) {
-    after.push({ title: book.then.grade === book.next.grade ? "Then" : `Then ${levelName(book.then.grade)}`, text: book.then.titles.join(" · ") });
+    after.push({ title: book.then.grade === book.next.grade ? "Then" : `Then ${levelName(book.then.grade)}`, text: join(book.then.titles) });
   }
   const challenge = [
     ...(book.challenge.harder ? ["Harder questions on the main topic"] : []),
@@ -551,14 +560,14 @@ export function bookOneView(v: ReportView): BookOneView | null {
     note: `${book.days} days${book.minutes ? `, about ${book.minutes} minutes a day` : ""}. Made from ${name}'s answers.`,
     main: {
       title: mainTitle,
-      grade: `${gradeList(book.main.map((u) => u.grade))} · most of each day`,
+      grade: `${gradeList(book.main.map((u) => u.grade))}, most of each day`,
       skills: book.main.flatMap((u) => u.skills),
       why: missed.length ? `Why: ${name} got ${join(missed)}${book.main.length > 1 ? "" : " of these"} right on the test.` : null,
     },
     review: book.review.length
       ? {
           title: "Earlier skills",
-          grade: `${gradeList(book.review.map((u) => u.grade))} · a few questions most days`,
+          grade: `${gradeList(book.review.map((u) => u.grade))}, a few questions most days`,
           items: [...book.review.slice(0, REVIEW_UNITS_SHOWN).map(reviewItem), ...(moreReview > 0 ? [`And ${moreReview} more earlier ${moreReview === 1 ? "topic" : "topics"}`] : [])],
           why: reviewMissed ? `Why: ${name} missed some of these on the test.` : null,
         }

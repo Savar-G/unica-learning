@@ -9,7 +9,7 @@ type ReviewActions = {
   getViewVersion: () => number;
 };
 
-function ReviewOffer({ offer, refresh, getViewVersion }: { offer: ScanReviewOffer } & ReviewActions) {
+function ReviewOffer({ offer, inCard = false, refresh, getViewVersion }: { offer: ScanReviewOffer; inCard?: boolean } & ReviewActions) {
   const [local, setLocal] = useState<"received" | "deleted" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +41,12 @@ function ReviewOffer({ offer, refresh, getViewVersion }: { offer: ScanReviewOffe
     }
   }
 
+  if (inCard && !received) return <div className="scan-need-team">
+    <p>{COPY.orSend}</p>
+    <button type="button" className="btn ghost" disabled={busy} onClick={() => void change("request")}>{COPY.send}</button>
+    {error && <p role="alert">{error}</p>}
+  </div>;
+
   return <section className="scan-need">
     {offer.page_number === null && <Image unoptimized src={`/api/account/scans/${offer.photo_id}/team-review`} alt={UNMATCHED.photo} width={160} height={120} style={{ objectFit: "contain" }} />}
     <p role={received ? "status" : undefined}>{message.replace("{page}", String(offer.page_number))}</p>
@@ -52,6 +58,6 @@ function ReviewOffer({ offer, refresh, getViewVersion }: { offer: ScanReviewOffe
   </section>;
 }
 
-export function ScanManualReview({ offers, ...actions }: { offers: readonly ScanReviewOffer[] } & ReviewActions) {
+export function ScanManualReview({ offers, ...actions }: { offers: readonly ScanReviewOffer[]; inCard?: boolean } & ReviewActions) {
   return offers.map((offer) => <ReviewOffer key={offer.photo_id} offer={offer} {...actions} />);
 }

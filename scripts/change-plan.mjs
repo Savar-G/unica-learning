@@ -1,14 +1,14 @@
 import { testsFor } from "./changed-coverage.mjs";
+import { relatedTests } from "./related-tests.mjs";
 import { localBudgetDir, runCheckProcess, withLocalBudget } from "./local-budget.mjs";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { loadTimings, weightOf } from "../.github/scripts/unit-shards.mjs";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, posix, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { classifyScope, DYNAMIC_READ_RULES, hostedScope, VOICE_WORKER_PATTERN } from "../.github/scripts/pr-scope.mjs";
 
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
 
 export function changes() {
   const base = git("merge-base", "origin/main", "HEAD").trim();
@@ -40,51 +40,66 @@ export function failedTests(dir = ".vitest-local/vitest") {
   return failed;
 }
 
-const require = createRequire(import.meta.url);
-const modulePath = path => path.replace(/\.[cm]?[jt]sx?$/, "").replace(/\/index$/, "");
+const WORD = /[A-Za-z_][\w-]{4,}/g;
+const LOCAL_TEST_BUDGET_MS = 30_000;
+const FILE_OVERHEAD_MS = 500;
 
-function importsChange(file, changed, read) {
-  if (!changed.size) return false;
-  let source;
-  try { source = read(file, "utf8"); } catch { return false; }
-  const { importedFiles } = require("typescript").preProcessFile(source, true, true);
-  return importedFiles.some(({ fileName }) => {
-    const path = fileName.startsWith("@/") ? "src/" + fileName.slice(2)
-      : fileName.startsWith(".") ? posix.join(posix.dirname(file), fileName) : null;
-    return path && changed.has(modulePath(path));
+export function changedWords(diff) {
+  const words = new Map();
+  for (const line of diff.split("\n")) {
+    if (/^(?:\+\+\+|---)/.test(line)) continue;
+    const weight = line.startsWith("-") ? 3 : line.startsWith("+") ? 1 : 0;
+    if (weight) for (const [word] of line.matchAll(WORD)) words.set(word, Math.max(words.get(word) ?? 0, weight));
+  }
+  return words;
+}
+
+function sharedWordScores(tests, diff, read) {
+  const words = changedWords(diff);
+  const uses = tests.map(file => {
+    let source = "";
+    try { source = words.size ? read(file, "utf8") : ""; } catch { }
+    return new Set(Array.from(source.matchAll(WORD), ([word]) => word).filter(word => words.has(word)));
   });
+  const seen = new Map();
+  for (const set of uses) for (const word of set) seen.set(word, (seen.get(word) ?? 0) + 1);
+  return new Map(tests.map((file, i) => [file, [...uses[i]].reduce((sum, word) => sum + words.get(word) / seen.get(word), 0)]));
 }
 
 export function focusedTests(files, related, hints = {}) {
   const candidates = [...new Set(related)];
   if (candidates.length <= 12) return candidates;
-  const { failed = failedTests(), read = readFileSync,
+  const { failed = failedTests(), read = readFileSync, diff = "",
     timings = loadTimings(new URL("../.github/scripts/unit-timings.json", import.meta.url)) } = hints;
   const edited = new Set(files);
   const siblings = new Set(files.map(f => f.replace(/\.tsx?$/, ".test.ts")));
-  const changed = new Set(files.filter(f => f.startsWith("src/") && !f.endsWith(".test.ts")).map(modulePath));
-  const ranked = candidates.map(file => ({
-    file, edited: edited.has(file), failed: failed.has(file), sibling: siblings.has(file),
-    direct: importsChange(file, changed, read), ms: weightOf(file, timings),
-  }));
-  return ranked.sort((a, b) => Number(b.edited) - Number(a.edited) || Number(b.failed) - Number(a.failed)
-    || Number(b.sibling) - Number(a.sibling) || Number(b.direct) - Number(a.direct)
-    || a.ms - b.ms || a.file.localeCompare(b.file)).slice(0, 12).map(item => item.file);
+  const first = candidates.map(file => ({ file, rank: failed.has(file) ? 3 : edited.has(file) ? 2 : siblings.has(file) ? 1 : 0, ms: weightOf(file, timings) }))
+    .filter(item => item.rank).sort((a, b) => b.rank - a.rank || a.ms - b.ms).slice(0, 12).map(item => item.file);
+  const rest = candidates.filter(file => !first.includes(file));
+  const scores = sharedWordScores(rest, diff, read);
+  const ranked = rest.map(file => {
+    const ms = weightOf(file, timings) + FILE_OVERHEAD_MS;
+    return { file, ms, value: (scores.get(file) + 0.2) / Math.sqrt(ms) };
+  }).sort((a, b) => b.value - a.value || a.file.localeCompare(b.file));
+  let left = LOCAL_TEST_BUDGET_MS;
+  return [...first, ...ranked.filter(({ ms }) => ms <= left && (left -= ms, true)).map(item => item.file)];
 }
 
-async function nodeCheck(args, signal, capture = false) {
-  const { code, output } = await runCheckProcess(process.execPath, args, { signal, capture });
+async function nodeCheck(args, signal) {
+  const { code, output } = await runCheckProcess(process.execPath, args, { signal });
   if (code !== 0) throw Error(output || "Check failed with exit code " + code);
-  return output;
 }
 
-async function listRelated(base, signal) {
-  const output = await nodeCheck(["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--changed=" + base], signal, "stdout");
-  return output.split(/\r?\n/).map(file => relative(process.cwd(), file).replaceAll("\\", "/"))
-    .filter(f => f.startsWith("src/") && f.endsWith(".test.ts"));
+async function runAll(planned, signal) {
+  try {
+    for (const args of planned) await nodeCheck(args, signal);
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    process.exitCode = 1;
+  }
 }
 
-export async function runChanged({ base, files }, args, run, list = listRelated) {
+export async function runChanged({ files, base }, args, run, list = relatedTests) {
   const { scope, extraTests } = planFor(files);
   const vitest = ["node_modules/vitest/vitest.mjs", "run", "--sequence.shuffle"];
   if (scope.mode === "skip") await run(["scripts/guide-links.mjs"]);
@@ -92,8 +107,9 @@ export async function runChanged({ base, files }, args, run, list = listRelated)
     .map(f => f.replace(/(?:\.test)?\.mjs$/, ".test.mjs")).filter(f => existsSync(f));
   if (tooling.length) await run(["--test", "--test-concurrency=2", ...new Set(tooling)]);
   if (files.some(f => f.startsWith("src/") || (f.startsWith("docs/") && f.endsWith(".json")))) {
-    const related = (await list(base)).filter(f => !extraTests.includes(f));
-    const selected = focusedTests(files, related);
+    const related = (await list(files)).filter(f => !extraTests.includes(f));
+    const diff = related.length > 12 ? git("diff", "--no-renames", "-U0", base, "--", "src", ":!*.json", ":!*.test.ts") : "";
+    const selected = focusedTests(files, related, { diff });
     if (selected.length < related.length) console.log(`Running ${selected.length} of ${related.length} related files locally. GitHub runs the full suite.`);
     if (selected.length) await run([...vitest, ...selected, ...args]);
   }
@@ -104,7 +120,7 @@ export async function runChanged({ base, files }, args, run, list = listRelated)
   if (scope.mode === "affected" && !scope.runPrUnit && scope.runLintAndTypes) await run(["scripts/repo-guard.mjs"]);
 }
 
-async function main(signal) {
+async function main() {
   let diff;
   try {
     diff = changes();
@@ -117,9 +133,11 @@ async function main(signal) {
   console.log(diff.branch, "vs", diff.base.slice(0, 9), "(" + count + (count === 1 ? " file)" : " files)"), "GitHub", hosted.mode, hosted.reason);
   if (process.argv[2] === "--run") {
     try {
-      await runChanged(diff, process.argv.slice(3), args => nodeCheck(args, signal), base => listRelated(base, signal));
+      const planned = [];
+      await runChanged(diff, process.argv.slice(3), args => { planned.push(args); });
+      if (planned.length) await withLocalBudget(localBudgetDir(process.cwd()), signal => runAll(planned, signal));
     } catch (error) {
-      if (!signal?.aborted) console.error(error.message);
+      console.error(error.message);
       process.exitCode = 1;
     }
   } else {
@@ -128,6 +146,5 @@ async function main(signal) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  if (process.argv[2] === "--run") await withLocalBudget(localBudgetDir(process.cwd()), main);
-  else await main();
+  await main();
 }

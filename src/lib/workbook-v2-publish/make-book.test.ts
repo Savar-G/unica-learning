@@ -62,6 +62,7 @@ function source(): NextBookSource {
   return {
     levels: async () => seen("levels", structuredClone(w.levels)),
     interests: async () => seen("interests", [...w.interests]),
+    savedPace: async () => "keep",
     books: async () => seen("books", structuredClone(w.books)),
     snapshot: async (_levelId, contentHash) => {
       if (contentHash !== undefined) {
@@ -239,6 +240,20 @@ describe("the check of the start against the newest test (UNI-383)", () => {
     expect(allocate).not.toHaveBeenCalled();
     expect(allocatePair).not.toHaveBeenCalled();
     expect(w.store.tables.allocations).toHaveLength(0);
+  });
+
+  it.each([false, true])("catches a retake that finishes while the workbook is being built (split: %s)", async (split) => {
+    const d = split ? setup(splitBook()) : setup({ policy: SHORT });
+    approveStart();
+    const open = d.job.renderer;
+    d.job.renderer = async () => {
+      w.newest = async () => "a-completed-retake";
+      return open();
+    };
+    expect(await makeBook(d, CHILD)).toMatchObject({ status: "refused", reason: "tests-unread" });
+    expect(opened(d)).toBe(split ? 2 : 1);
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.store.tables.books).toHaveLength(0);
   });
 
   it("fails closed on the allocation recheck read and still resumes an already reserved book", async () => {
@@ -467,7 +482,7 @@ describe("the book", () => {
     if (typeof saved === "string") throw new Error(saved);
     expect(saved.checks).toMatchObject({ book: "whole", pagesPerDay: DEFAULT_NEXT_BOOK_POLICY.levelConfig("3")!.pagesPerDay });
     expect(saved.book).toMatchObject({ scenario: "space" });
-  }, 60_000);
+  });
 
   it("keeps the full build input in the private workbook bucket under <parent>/<workbook>/, which family deletion empties", async () => {
     const result = ok(await makeBook(setup({ policy: SHORT }), CHILD));
@@ -514,7 +529,10 @@ describe("the book", () => {
     expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
     expect(w.reports).toEqual(["publish"]);
     const [reserved] = w.store.tables.allocations;
-    const fromTrigger = ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD, { sourceWorkbookId: BOOK_1 }));
+    const retry = setup({ policy: SHORT, seed: "b" });
+    retry.source.savedPace = vi.fn(async () => "more" as const);
+    const fromTrigger = ok(await makeBook(retry, CHILD, { sourceWorkbookId: BOOK_1 }));
+    expect(retry.source.savedPace).not.toHaveBeenCalled();
     expect(fromTrigger).toMatchObject({ status: "published", workbookIds: [reserved.workbookId] });
     const fromButton = ok(await makeBook(setup({ policy: SHORT, seed: "c" }), CHILD));
     expect(fromButton).toMatchObject({ status: "existing", workbookIds: [reserved.workbookId] });
@@ -529,9 +547,26 @@ describe("the book", () => {
     const again = ok(await makeBook(setup({ policy, store, seed: "b" }), CHILD));
     expect(again).toMatchObject({ status: "existing", workbookIds: first.workbookIds });
     expect(w.store.tables.books).toHaveLength(2);
-  }, 60_000);
+  });
 
-  it("turns the parent's saved request into fewer, the same or more pages a day than the level's pace", async () => {
+  it.each([["more", 11], ["fewer", 7]] as const)("uses the parent's saved %s request for the next book", async (choice, pages) => {
+    const d = setup({ policy: SHORT });
+    const read = vi.fn(async () => choice);
+    d.source.savedPace = read;
+    ok(await makeBook(d, CHILD));
+    expect(w.store.tables.allocations[0].allocation.pagesPerDay).toBe(pages);
+    expect(read).toHaveBeenCalledWith(CHILD, PARENT, 2);
+  });
+
+  it("keeps a staff request ahead of the parent's opposite choice", async () => {
+    w.levels = [{ ...LEVEL, pagesRequest: "fewer" }];
+    const d = setup({ policy: SHORT });
+    d.source.savedPace = async () => "more";
+    ok(await makeBook(d, CHILD));
+    expect(w.store.tables.allocations[0].allocation.pagesPerDay).toBe(7);
+  });
+
+  it("turns the level request into fewer, the same or more pages a day than the level's pace", async () => {
     const paces: number[] = [];
     for (const pagesRequest of ["fewer", "same", "more"] as const) {
       w.store = memoryPublishStore({ ...STORE_OPTIONS, numbers: { [CHILD]: [1] } });
@@ -723,6 +758,31 @@ describe("a retry of a reserved book", () => {
     expect(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD)).toMatchObject({ status: "failed", step: "snapshot" });
     expect(w.reports).toEqual(["snapshot"]);
     expect(w.store.tables.books).toHaveLength(0);
+  });
+});
+
+describe("optional practice after the required sheets", () => {
+  it.each([true, false])("uses only an eligible sheet and keeps normal order on a failed read (available = %s)", async available => {
+    const order = FULL_BOOK_SNAPSHOT.topics.flatMap(t => t.sheets);
+    const completed = order.slice(0, -5);
+    unscannedBook1();
+    w.results.tables.sheets.set(CHILD, completed.map((sheetId, i) => ({
+      workbookId: BOOK_1, sheetId, attempt: 1, frontPage: i * 2 + 1, backPage: i * 2 + 2, reason: "new",
+    })));
+    w.results.tables.results.set(CHILD, completed.map(sheetId => ({
+      workbookId: BOOK_1, sheetId, attempt: 1, itemsTotal: 2, itemsScored: 2, mistakes: 0, printedRevision: "r1", marksVersion: 1, result: "mastered",
+    })));
+    const d = setup({ policy: SHORT });
+    const practiceDue = vi.fn(async () => {
+      if (!available) throw new Error("offline");
+      return ["not-in-the-bank", order.at(-1)!, completed[0]];
+    });
+    d.source.practiceDue = practiceDue;
+    ok(await makeBook(d, CHILD));
+    expect(practiceDue).toHaveBeenCalledWith(CHILD, PARENT, FULL_BOOK_SNAPSHOT.id);
+    const printed = w.store.tables.books[0].payload.sheets;
+    expect(printed.map(s => s.sheetId)).toEqual([...order.slice(-5), available ? completed[0] : completed.at(-1)]);
+    expect(printed.at(-1)).toMatchObject({ reason: "practice", attempt: 2 });
   });
 });
 

@@ -141,7 +141,7 @@ const PLACE_VALUES = {
 const REPLACED = "equal-groups-2";
 const sheetIdOf = (id: string, copy: number): string => (idOf(id, copy) === REPLACED ? PLACE_VALUES.id : idOf(id, copy));
 
-export const FULL_BOOK_SNAPSHOT = {
+export const LEGACY_FULL_BOOK_SNAPSHOT = {
   ...EIGHT_SHEETS,
   topics: Array.from({ length: COPIES }, (_, copy) => EIGHT_SHEETS.topics.map((topic, t) => ({
     ...topic, id: idOf(topic.id, copy), code: `3-${copy * EIGHT_SHEETS.topics.length + t + 1}`, sheets: topic.sheets.map((id) => sheetIdOf(id, copy)),
@@ -150,6 +150,25 @@ export const FULL_BOOK_SNAPSHOT = {
     const firstPage = 2 * (copy * EIGHT_SHEETS.sheets.length + i) + 1;
     return idOf(sheet.id, copy) === REPLACED ? { ...PLACE_VALUES, firstPage } : { ...sheet, id: idOf(sheet.id, copy), firstPage };
   })).flat(),
+};
+
+function productSide(id: string, items: number) {
+  return {
+    template: "facts-2x10-wide-answer", instruction: "Multiply, then add.",
+    rows: [{ id, shape: "div.check", items, limits: {
+      dividend: { min: 18, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "some",
+    } }],
+  };
+}
+
+export const FULL_BOOK_SNAPSHOT = {
+  ...LEGACY_FULL_BOOK_SNAPSHOT,
+  id: "invented-full-level-3-v3",
+  sheets: LEGACY_FULL_BOOK_SNAPSHOT.sheets.map(sheet => ({
+    ...sheet,
+    front: productSide("front-products", sheet.front.rows.reduce((total, row) => total + row.items, 0)),
+    back: productSide("back-products", sheet.id.startsWith("times-facts") ? 20 : sheet.back.rows.reduce((total, row) => total + row.items, 0)),
+  })),
 };
 
 export const FULL_BOOK_SHEETS = 54;

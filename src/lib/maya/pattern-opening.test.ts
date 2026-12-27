@@ -4,7 +4,7 @@ import { ruleConversationalModel } from "@/lib/maya-model-fake";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { printedPattern } from "@/lib/maya-teaching/pattern-fixtures";
 import { operationText } from "@/lib/question-package";
-import { spokenQuestion } from "./lines";
+import { spokenQuestion } from "./spoken-question";
 
 for (const form of ["missing3", "missing9", "term4", "plant3", "pair", "days8"] as const) {
   for (const confirmWorkbook of [false, true]) {

@@ -1,132 +1,23 @@
-export const HEALTH_KEYS = [
-  "runs_failed", "fit_failed", "gate_flags", "marking_waiting", "photo_refused", "photo_unknown",
-  "maya_technical", "maya_flagged", "email_failed", "report_missing", "feedback_new", "card_refused",
-] as const;
-export type HealthKey = (typeof HEALTH_KEYS)[number];
+const some = (one: string, many: string) => (n: number) => `${n} ${n === 1 ? one : many}`;
 
-export interface HealthRow {
-  key: HealthKey;
-  n7: number;
-  d7: number;
-  n30: number;
-  d30: number;
-  at: string | null;
-}
+const WAITING = {
+  marking_waiting: { text: some("answer to mark", "answers to mark"), href: "/admin/scans", window: "n30" },
+  feedback_new: { text: some("feedback message to read", "feedback messages to read"), href: "/admin/feedback", window: "n30" },
+  card_refused: { text: some("saved card to check", "saved cards to check"), href: "/admin/card-alerts", window: "n30" },
+  report_missing: { text: some("finished test with no report", "finished tests with no report"), href: "/admin/tests", window: "n30" },
+  maya_flagged: { text: some("flagged Maya call this week", "flagged Maya calls this week"), href: "/admin/maya", window: "n7" },
+  email_failed: { text: some("bounced email this week", "bounced emails this week"), href: "/admin/emails", window: "n7" },
+} as const;
+type WaitingKey = keyof typeof WAITING;
+const KEYS = Object.keys(WAITING) as WaitingKey[];
 
-export type HealthTone = "bad" | "warn" | "ok" | "muted";
+export interface HealthRow { key: string; n7: number | string; n30: number | string }
+export interface WaitingItem { key: string; text: string; href: string }
 
-interface Spec {
-  label: string;
-  fails: string;
-  counted: string;
-  href: string;
-  link: string;
-  atLabel: string;
-  strict?: boolean;
-  badRate?: number;
-  wait?: { warnHours: number; badHours: number };
-}
-
-const SPECS: Record<HealthKey, Spec> = {
-  runs_failed: { label: "Workbook runs that failed or stopped", fails: "failed or stopped", counted: "runs", href: "/admin/workbooks", link: "Production", atLabel: "Last one", badRate: 0.2 },
-  fit_failed: { label: "Workbook questions that failed a check", fails: "failed or not checked", counted: "questions", href: "/admin/workbooks", link: "Production", atLabel: "Last draft", badRate: 0.05 },
-  gate_flags: { label: "Questions the quality gates flagged", fails: "flagged", counted: "gate checks", href: "/admin/workbooks", link: "Production", atLabel: "Last one", badRate: 0.15 },
-  marking_waiting: { label: "Answers waiting for our team to mark", fails: "waiting now", counted: "answers read in the window", href: "/admin/scans", link: "Marking", atLabel: "Oldest waiting", wait: { warnHours: 12, badHours: 48 } },
-  photo_refused: { label: "Photos the check sent back", fails: "sent back", counted: "photos checked", href: "/admin/scans", link: "Marking", atLabel: "Last one", badRate: 0.3 },
-  photo_unknown: { label: "Photo checks that could not decide", fails: "undecided", counted: "photo checks", href: "/admin/scans", link: "Marking", atLabel: "Last one", badRate: 0.1 },
-  maya_technical: { label: "Maya chats that ended on a technical issue", fails: "ended on a technical issue", counted: "ended chats and calls", href: "/admin/maya", link: "Maya calls", atLabel: "Last one", badRate: 0.1 },
-  maya_flagged: { label: "Maya chats flagged for safety or content", fails: "flagged", counted: "ended chats and calls", href: "/admin/maya", link: "Maya calls", atLabel: "Last one", strict: true },
-  email_failed: { label: "Emails that bounced or failed", fails: "bounced or failed", counted: "emails to parents", href: "/admin/emails", link: "Emails", atLabel: "Last one", badRate: 0.05 },
-  report_missing: { label: "Finished tests with no report after 1 hour", fails: "with no report", counted: "finished tests", href: "/admin/tests", link: "Tests", atLabel: "Last one", strict: true },
-  feedback_new: { label: "Parent feedback not read yet", fails: "not read", counted: "messages", href: "/admin/feedback", link: "Feedback", atLabel: "Oldest unread", wait: { warnHours: 72, badHours: 168 } },
-  card_refused: { label: "Cards added after the report stopped offering a plan", fails: "open", counted: "alerts", href: "/admin/card-alerts", link: "Card alerts", atLabel: "Oldest open", wait: { warnHours: 0, badHours: 24 } },
-};
-
-export const MIN_FOR_RATE = 5;
-export const ALL_FAILED_MIN = 3;
-
-export interface Measure {
-  key: HealthKey;
-  label: string;
-  tone: HealthTone;
-  n7: number;
-  d7: number;
-  n30: number;
-  d30: number;
-  rate7: number | null;
-  rate30: number | null;
-  text7: string;
-  text30: string;
-  at: string | null;
-  atLabel: string;
-  href: string;
-  link: string;
-  why: string;
-}
-
-const HOUR_MS = 3_600_000;
-const rateOf = (n: number, d: number) => (d >= MIN_FOR_RATE ? Math.round((n / d) * 100) : null);
-const ratio = (n: number, d: number) => (d > 0 ? n / d : 0);
-
-function toneOf(s: Spec, r: HealthRow, now: Date): HealthTone {
-  if (r.n30 === 0) return r.d30 === 0 && !s.wait ? "muted" : "ok";
-  if (s.wait) {
-    const hours = r.at ? (now.getTime() - new Date(r.at).getTime()) / HOUR_MS : 0;
-    return hours >= s.wait.badHours ? "bad" : hours >= s.wait.warnHours ? "warn" : "ok";
-  }
-  if (s.strict) return r.n7 > 0 ? "bad" : "warn";
-  if (r.n7 > 0 && r.d7 >= MIN_FOR_RATE && ratio(r.n7, r.d7) >= (s.badRate ?? 0.1)) return "bad";
-  if (r.n7 >= ALL_FAILED_MIN && r.n7 === r.d7) return "bad";
-  return "warn";
-}
-
-function whyOf(s: Spec, r: HealthRow, tone: HealthTone): string {
-  if (tone === "muted") return "Nothing to count in the last 30 days.";
-  if (r.n30 === 0) return `None ${s.fails} in the last 30 days.`;
-  if (s.wait) return tone === "ok" ? "Waiting, but not for long." : `The oldest has waited the longest of its kind.`;
-  if (s.strict) return r.n7 > 0 ? "Any in the last 7 days needs a look." : "None in the last 7 days, some in the last 30.";
-  if (tone === "bad") return `Above ${Math.round((s.badRate ?? 0.1) * 100)}% in the last 7 days.`;
-  return r.n7 > 0 ? "Some in the last 7 days, but the rate is low or the count is small." : "None in the last 7 days, some in the last 30.";
-}
-
-const TONE_RANK: Record<HealthTone, number> = { bad: 0, warn: 1, ok: 2, muted: 3 };
-
-export function healthMeasures(rows: readonly HealthRow[], now: Date): Measure[] {
-  const byKey = new Map(rows.map((r) => [r.key, r]));
-  return HEALTH_KEYS.map((key) => {
-    const s = SPECS[key];
-    const r = byKey.get(key) ?? { key, n7: 0, d7: 0, n30: 0, d30: 0, at: null };
-    const tone = toneOf(s, r, now);
-    const text = (n: number, d: number) => (s.wait ? `${n} waiting` : `${n} of ${d} ${s.counted}`);
-    return {
-      key, label: s.label, tone, n7: r.n7, d7: r.d7, n30: r.n30, d30: r.d30,
-      rate7: s.wait ? null : rateOf(r.n7, r.d7), rate30: s.wait ? null : rateOf(r.n30, r.d30),
-      text7: text(r.n7, r.d7), text30: text(r.n30, r.d30),
-      at: r.at, atLabel: s.atLabel, href: s.href, link: s.link, why: whyOf(s, r, tone),
-    };
-  }).sort((a, b) =>
-    TONE_RANK[a.tone] - TONE_RANK[b.tone]
-    || ratio(b.n7, b.d7) - ratio(a.n7, a.d7)
-    || b.n30 - a.n30
-    || HEALTH_KEYS.indexOf(a.key) - HEALTH_KEYS.indexOf(b.key));
-}
-
-export interface HealthSummary {
-  bad: number;
-  warn: number;
-  oldestWaiting: string | null;
-}
-
-export function healthSummary(measures: readonly Measure[]): HealthSummary {
-  const marking = measures.find((m) => m.key === "marking_waiting");
-  return {
-    bad: measures.filter((m) => m.tone === "bad").length,
-    warn: measures.filter((m) => m.tone === "warn").length,
-    oldestWaiting: marking && marking.n30 > 0 ? marking.at : null,
-  };
-}
-
-export function readHealthRows(raw: readonly { key: string; n7: number | string; d7: number | string; n30: number | string; d30: number | string; at: string | null }[]): HealthRow[] {
-  const known = new Set<string>(HEALTH_KEYS);
-  return raw.filter((r) => known.has(r.key)).map((r) => ({ key: r.key as HealthKey, n7: Number(r.n7), d7: Number(r.d7), n30: Number(r.n30), d30: Number(r.d30), at: r.at }));
+export function waitingItems(rows: readonly HealthRow[]): WaitingItem[] {
+  return KEYS.flatMap((key) => {
+    const { text, href, window } = WAITING[key];
+    const n = Number(rows.find((r) => r.key === key)?.[window] ?? 0);
+    return n > 0 ? [{ key, text: text(n), href }] : [];
+  });
 }

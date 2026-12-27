@@ -51,29 +51,34 @@ const MESH_SWEEPS = 200;
 
 export function smoothField(columns: number, rows: number, anchors: readonly Anchor[]): { dx: Float64Array; dy: Float64Array } {
   const { dx, dy } = filled(columns, rows, anchors);
-  const data = new Map(anchors.map((k) => [k.j * columns + k.i, k]));
+  const data = new Array<Anchor | undefined>(dx.length);
+  for (const k of anchors) data[k.j * columns + k.i] = k;
   for (let sweep = 0; sweep < MESH_SWEEPS; sweep++) {
     for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
       const at = j * columns + i;
       let n = 0, sx = 0, sy = 0;
-      for (const [b, c] of [[j - 1, i], [j + 1, i], [j, i - 1], [j, i + 1]]) {
-        if (b < 0 || c < 0 || b >= rows || c >= columns) continue;
-        sx += dx[b * columns + c]; sy += dy[b * columns + c]; n++;
-      }
-      let a11 = MESH_STIFFNESS * n, a12 = 0, a22 = MESH_STIFFNESS * n, r1 = MESH_STIFFNESS * sx, r2 = MESH_STIFFNESS * sy;
-      for (const [di, dj] of [[1, 0], [0, 1]]) for (const c of [-1, 0, 1]) {
-        const ci = i + c * di, cj = j + c * dj;
-        if (ci - di < 0 || cj - dj < 0 || ci + di >= columns || cj + dj >= rows) continue;
-        const w = c === 0 ? -2 : 1;
-        let ox = 0, oy = 0;
-        for (const [m, wm] of [[-1, 1], [0, -2], [1, 1]] as const) {
-          const at2 = (cj + m * dj) * columns + ci + m * di;
-          if (at2 === at) continue;
-          ox += wm * dx[at2]; oy += wm * dy[at2];
+      if (j > 0) { sx += dx[at - columns]; sy += dy[at - columns]; n++; }
+      if (j + 1 < rows) { sx += dx[at + columns]; sy += dy[at + columns]; n++; }
+      if (i > 0) { sx += dx[at - 1]; sy += dy[at - 1]; n++; }
+      if (i + 1 < columns) { sx += dx[at + 1]; sy += dy[at + 1]; n++; }
+      let diagonal = MESH_STIFFNESS * n, r1 = MESH_STIFFNESS * sx, r2 = MESH_STIFFNESS * sy;
+      for (let axis = 0; axis < 2; axis++) {
+        const stride = axis === 0 ? 1 : columns;
+        const position = axis === 0 ? i : j, size = axis === 0 ? columns : rows;
+        for (let offset = -1; offset <= 1; offset++) {
+          if (position + offset < 1 || position + offset + 1 >= size) continue;
+          const center = at + offset * stride, first = center - stride, last = center + stride;
+          const w = offset === 0 ? -2 : 1;
+          let ox = 0, oy = 0;
+          if (first !== at) { ox += dx[first]; oy += dy[first]; }
+          if (center !== at) { ox += -2 * dx[center]; oy += -2 * dy[center]; }
+          if (last !== at) { ox += dx[last]; oy += dy[last]; }
+          diagonal += MESH_BENDING * w * w;
+          r1 -= MESH_BENDING * w * ox; r2 -= MESH_BENDING * w * oy;
         }
-        a11 += MESH_BENDING * w * w; a22 += MESH_BENDING * w * w; r1 -= MESH_BENDING * w * ox; r2 -= MESH_BENDING * w * oy;
       }
-      const k = data.get(at);
+      let a11 = diagonal, a12 = 0, a22 = diagonal;
+      const k = data[at];
       if (k) {
         a11 += k.s[0]; a12 += k.s[1]; a22 += k.s[2];
         r1 += k.s[0] * k.dx + k.s[1] * k.dy; r2 += k.s[1] * k.dx + k.s[2] * k.dy;

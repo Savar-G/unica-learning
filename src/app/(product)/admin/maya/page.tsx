@@ -1,17 +1,19 @@
 import { AdminFrame } from "@/components/admin-frame";
 import { SectionHead, Tiles } from "@/components/admin-blocks";
 import { MayaCallList, MayaPicker } from "@/components/admin-maya";
+import { LiveOverview } from "@/components/admin-maya-live";
 import { MayaWorkbookPicker } from "@/components/admin-maya-workbook";
 import { callFlagged, callSummary } from "@/lib/admin-pages";
 import { getWorkbook, requireAdmin } from "@/lib/admin-store";
 import { loadTestFamilies } from "@/lib/admin-test-families-server";
 import { ADMIN_PATH } from "@/lib/admin-view";
-import { callStats, demoChildren, listCalls, nextCallModel, voiceReady } from "@/lib/maya-call-server";
+import { callStats, demoChildren, listCalls, liveStats, nextCallModel, voiceReady } from "@/lib/maya-call-server";
 import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: `${ADMIN_PATH}/maya`, title: "Admin: Maya calls", description: "Admin area.", index: false });
 
 const WEEK_DAYS = 7;
+const LIVE_DAYS = 30;
 
 export default async function MayaCallsPage({ searchParams }: PageProps<"/admin/maya">) {
   const admin = await requireAdmin();
@@ -22,10 +24,11 @@ export default async function MayaCallsPage({ searchParams }: PageProps<"/admin/
   const detail = typeof workbook === "string" ? await getWorkbook(admin, workbook) : null;
   const view = await loadTestFamilies(admin);
   const now = new Date();
-  const [children, calls, stats] = await Promise.all([
+  const [children, calls, stats, spoken] = await Promise.all([
     demoChildren(admin),
     listCalls(admin, 50, typeof cursor === "string" ? cursor : undefined, view.hidden, child),
     callStats(admin, new Date(now.getTime() - WEEK_DAYS * 86_400_000), view.ids),
+    liveStats(admin, new Date(now.getTime() - LIVE_DAYS * 86_400_000), view.ids),
   ]);
   const week = callSummary(stats.rows, now, view.isTest, WEEK_DAYS);
   const more = stats.capped ? " or more" : "";
@@ -47,6 +50,8 @@ export default async function MayaCallsPage({ searchParams }: PageProps<"/admin/
         { key: "minutes", label: "Call minutes", value: `${week.minutes}${more}`, sub: "Saved call time, last 7 days" },
         { key: "flagged", label: "Flagged calls", value: `${week.flagged}${more}`, sub: stats.capped ? "Counted from the newest calls only. Open the list to check every flag." : week.flagged ? "With a safety flag, last 7 days" : "No safety flag in 7 days", tone: week.flagged ? "bad" : null },
       ]} />
+
+      <LiveOverview calls={spoken.rows} capped={spoken.capped} days={LIVE_DAYS} />
 
       <SectionHead id="mc-list" title="Every call" line={<>Safety calls come first, the most urgent first. Calls within each group are newest first. Test calls do not use the child&apos;s minutes.{!view.show && " Test calls are calls of test families, so they are hidden. Turn on Show test families, at the bottom of the menu, to see them."}</>} />
       {child && <p className="adm-note">The call list shows only the selected child. The weekly totals cover all real families.</p>}

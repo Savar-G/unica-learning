@@ -42,7 +42,6 @@ export {
   INTERRUPTS,
   MAIN_STATES,
   PAUSES,
-  SAFETY_GUIDANCE,
   TEACHABLE_KINDS,
   TIME_LIMITS,
   CLOSING_LEAD_MS,
@@ -53,6 +52,7 @@ export {
   type Effect,
   type Expect,
   type Interrupt,
+  type LiveEnd,
   type MainState,
   type Outcome,
   type PaperStatus,
@@ -69,6 +69,7 @@ export {
   type TranscriptTurn,
   type Understanding,
 } from "./session";
+export { SAFETY_GUIDANCE } from "./safety-guidance";
 export {
   ACTS,
   PART_LIMITS,
@@ -91,7 +92,8 @@ export {
   type Talk,
   type Warm,
 } from "./proposal";
-export { allLineTexts, heldSentences, openingLine, spokenQuestion, LINE_IDS, LINES_VERSION, TEMPLATES, type LineChoice, type LineId, type LineOffer, type Slots, type TemplateKey } from "./lines";
+export { allLineTexts, heldSentences, helloLine, isHelloLine, openingLine, LINE_IDS, LINES_VERSION, TEMPLATES, type LineChoice, type LineId, type LineOffer, type Slots, type TemplateKey } from "./lines";
+export { spokenQuestion } from "./spoken-question";
 export { talkMath } from "./claims";
 export { deriveDrawings, legacyDraw, problemFacts, READ_REASONS, sentenceCueWord, type BoardRead, type DrawRequest, type ReadReason, type TiedDrawing } from "./board-ties";
 export { speechKey, speechWords } from "./speech";

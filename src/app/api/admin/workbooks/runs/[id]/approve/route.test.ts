@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import type { DraftMarksStore } from "@/lib/next-book-refresh";
 
 vi.mock("server-only", () => ({}));
 const newest = vi.hoisted(() => ({ lower: vi.fn() }));
@@ -31,13 +32,13 @@ vi.mock("@/lib/supabase-auth", () => ({
     },
   }),
 }));
-vi.mock("@/lib/next-book-snapshot-store", () => ({ nextBookSnapshotStore: () => ({
-  latestForDraft: async () => h.newMarks ? { id: "snap-1", revision: 1, frozen: { ledger: [], held: [] } } : null,
+vi.mock("@/lib/next-book-snapshot-store", () => ({ draftMarksStore: (): DraftMarksStore => ({
+  latestForDraft: async () => h.newMarks ? { id: "snap-1", revision: 1, plan: null } : null,
   drawnForDraft: async () => {
     if (h.checkDown) throw new Error("database down");
-    return h.newMarks ? { id: "snap-1", revision: 1, frozen: { ledger: [], held: [] } } : null;
+    return h.newMarks ? { id: "snap-1", revision: 1, plan: null } : null;
   },
-  read: async () => ({ id: "snap-1", revision: 1, frozen: { ledger: [], held: [] } }),
+  read: async () => ({ frozen: { ledger: [], held: [] } }),
   evidence: async () => [{ key: "k1", version: 1, day: 8, pageId: "p8" }],
 }) }));
 vi.mock("@/lib/workbook-ship-store", () => ({ workbookShipStore: () => ({}) }));

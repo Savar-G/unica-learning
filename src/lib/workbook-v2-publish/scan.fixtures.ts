@@ -61,6 +61,12 @@ export async function markPublishedPage(payload: PublishPayload, number: number,
           shape: a.shape, params: a.params,
         })), { headers: { "Content-Range": `*/${items.length}` } });
       }
+      if (url.pathname.endsWith("/scan_marking_items")) {
+        const scope = { parent_id: `eq.${PARENT}`, child_id: `eq.${childId}`, workbook_id: `in.(${id})`, printed_revision: `in.(${printedRevision})`, page_id: `in.(${page.id})` };
+        if (Object.entries(scope).some(([key, value]) => url.searchParams.get(key) !== value)) throw Error("unscoped mark read");
+        calls.push("marks");
+        return Response.json(rows, { headers: { "Content-Range": `0-${rows.length - 1}/${rows.length}` } });
+      }
       if (!url.pathname.endsWith("/rpc/scan_marking_command")) throw Error(url.pathname);
       const { p_action: action, p_parent: parent, p_photo: photoId, p_token: token, p_data: data } = JSON.parse(String(init?.body));
       calls.push(action);
@@ -92,7 +98,7 @@ export async function markPublishedPage(payload: PublishPayload, number: number,
             : row);
           return Response.json(true);
         case "outbox": return Response.json([]);
-        case "effective": return Response.json(data.after == null ? rows : []);
+        case "revision": return Response.json(1);
         case "finish": case "settle": case "pause": return Response.json(true);
         default: throw Error(action);
       }

@@ -15,6 +15,7 @@ import {
 } from "@/lib/question-package";
 import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
+import { FRACTION_STANDARD, upgradedFractionPackage } from "./fraction-copy";
 
 const BLANK = "□";
 
@@ -33,6 +34,7 @@ export function promptOf(face: Face): string {
 
 function standardOf(shape: string): string {
   if (shape === "fact.add" || shape === "fact.sub") return "3.4";
+  if (shape.startsWith("frac.")) return FRACTION_STANDARD;
   if (shape === "add.column" || shape === "sub.column") return "3.3";
   return "3.5";
 }
@@ -193,9 +195,10 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
   });
   const format = isDiscriminantAnswer(item.answer.parts) ? "tick-and-number" : regions.length !== 1 ? "boxes" : item.answer.parts[0].kind === "place-name" ? "write-words" : "write-number";
   const packageItem: Item = { format, scorable: false, parentChecked: false, regions, checks: [], error: null };
-  return {
+  const stored: QuestionPackage = {
     id: `v2:${item.id}`, ref, templateId: null, textSource: "code", text: promptOf(item.face), item: packageItem,
     answer: null, operation: null, steps: [], skill: { standard: standardOf(item.shape), skills: [] },
     level, difficulty: 2, wrongAnswers: [], easierExample: null,
   };
+  return upgradedFractionPackage(stored) ?? stored;
 }

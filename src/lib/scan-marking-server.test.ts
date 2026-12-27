@@ -43,6 +43,7 @@ const eventRow = { id: "event-1", idempotency_key: outboxEvent.key, parent_id: p
   skill_standard: "2.4", skills: ["2.4-add-within-100"], result: "wrong", stuck_step: null, mistake: null, hints: 0, time_ms: null, occurred_at: outboxEvent.occurredAt,
   evidence_kind: null, evidence_id: null };
 const db = createClient<Database>("https://marking-launch.example.test", "synthetic-service-key", {
+  db: { retry: false },
   auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input, init) => {
     const url = new URL(String(input)); state.queries.push(url);
@@ -52,6 +53,7 @@ const db = createClient<Database>("https://marking-launch.example.test", "synthe
       expect(url.searchParams.get(field)).toBe(`eq.${parent}`);
       return Response.json((isTest ? state.test : state.admin) ? [{ [field]: state.wrongParent ? "other-family" : parent }] : []);
     }
+    if (url.pathname.endsWith("/scan_limits")) return Response.json([{ active_jobs: 2 }]);
     if (url.pathname.endsWith("/scan_photos")) {
       if (!state.photo) return Response.json([]);
       expect(url.searchParams.get("parent_id")).toBe(`eq.${parent}`);
@@ -65,15 +67,15 @@ const db = createClient<Database>("https://marking-launch.example.test", "synthe
         : Response.json([{ revision: rev, profile_revision: state.profilePending ? 1 : rev, sheet_results_revision: state.sheetResultsPending ? 1 : rev }]);
     }
     if (url.pathname.endsWith("/scan_marking_items")) {
-      expect(url.searchParams.get("parent_id")).toBe(`eq.${parent}`); expect(url.searchParams.get("item_id")).toBe(`eq.${expected.identity.itemId}`);
-      return Response.json([{ result_version: state.mark.resultVersion, observation: state.mark }]);
+      expect(["parent_id", "child_id", "workbook_id", "printed_revision", "page_id"].map((f) => url.searchParams.get(f))).toEqual([`eq.${parent}`, `eq.${child}`, "in.(book)", "in.(print)", "in.(page)"]);
+      return Response.json([persisted()], { headers: { "content-range": "0-0/1" } });
     }
     if (url.pathname.endsWith("/rpc/recover_scan_marking_oldest")) return Response.json([{ parent, photo: "expired-photo" }]);
     if (url.pathname.endsWith("/rpc/scan_marking_command")) {
       const body = JSON.parse(String(init?.body));
       expect(body.p_parent).toBe(parent); state.commands.push(body.p_action);
       if (body.p_action === "detail") return Response.json({ job: null });
-      if (body.p_action === "effective") return Response.json(body.p_data.after ? [] : [persisted()]);
+      if (body.p_action === "revision") return Response.json(1);
       if (body.p_action === "outbox") return Response.json(state.outbox && !body.p_data?.after ? [{ ...persisted(), original_event: outboxEvent }] : []);
       if (body.p_action === "ack") { state.outbox = false; state.profilePending = true; return Response.json(true); }
       if (body.p_action === "change") {
@@ -151,7 +153,7 @@ it("refuses unlisted direct work and already-sent recovery work without dispatch
   ]);
   expect(direct).toBe("off");
   expect(recovery).toEqual({ status: "processed", results: ["off"] });
-  expect(state.queries.map(q => q.pathname)).toEqual(["/rest/v1/rpc/recover_scan_marking_oldest", "/rest/v1/rpc/recover_scan_marking_oldest"]);
+  expect(state.queries.map(q => q.pathname)).toEqual(["/rest/v1/scan_limits", "/rest/v1/rpc/recover_scan_marking_oldest", "/rest/v1/rpc/recover_scan_marking_oldest"]);
   expect(state.commands).toEqual([]); expect(profile.calls).toBe(0);
 });
 

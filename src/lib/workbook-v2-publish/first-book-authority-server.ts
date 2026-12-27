@@ -124,6 +124,7 @@ export async function prepareFirstBookIssueBinding(
   const planned = allocationOf(request, {
     workbookId: active.workbookId, qrTokens: allocation.qrTokens, allocatedAt: active.allocatedAt, parentId: active.parentId,
     history: issued.history, historyVersion: issued.version, familyRegion, approval: binding, previousApproval: approval,
+    priorContentRules: allocation.book.contentRules ?? null, priorPageLayout: allocation.book.pageLayout ?? null,
   });
   if (!planned.ok || planned.candidate.inputHash !== active.inputHash || sha256(planned.input) !== inputDigest
     || canonicalJson(planned.candidate.allocation) !== canonicalJson(allocation)) return null;

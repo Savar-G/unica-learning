@@ -1,4 +1,4 @@
-import { bookOneDraft, frameAssessmentId, samplePageIndexes } from "@/lib/results-deck";
+import { bookOneDraft, samplePageIndexes } from "@/lib/results-deck";
 import { GOAL_COLUMNS, type GoalColumns } from "@/lib/child-goals";
 import { commentFromRow, editFromRow, type EditCheckpoint, type ReviewComment, type WorkbookEdit } from "@/lib/workbook-edit-record";
 import { vancouverTime } from "@/lib/workbook-review-display";
@@ -18,7 +18,7 @@ import { sessionClient } from "@/lib/supabase-auth";
 import type { AssessmentStatus } from "@/lib/test-api";
 import type { LogKind, LogStatus } from "@/lib/email-log-kinds";
 import { signWork } from "@/lib/work-store";
-import { PLAN_KEY_MS } from "@/lib/card-reconcile";
+import { CARD_WATCH_MS, PLAN_KEY_MS } from "@/lib/card-reconcile";
 import { findSavedCard } from "@/lib/saved-card";
 import { stripeCardProvider } from "@/lib/saved-card-server";
 import { stripe } from "@/lib/stripe";
@@ -32,6 +32,7 @@ import { WORKBOOK_FILES_BUCKET, type Workbook, type WorkbookSummary } from "@/li
 import type { RunActivity } from "@/lib/workbook-run-progress";
 import { workbookStore } from "@/lib/workbook-store";
 import { loadFamilyPlanOffer } from "@/lib/family-plan-offer-server";
+import type { PlanCurrency } from "@/lib/site";
 import type { FamilyPlanOffer } from "@/lib/family-plan-words";
 import type { WorkbookEmailRecord, WorkbookEmailStatus } from "@/lib/workbook-email";
 import { READABLE_DRAFT_VERSIONS, type DraftRendering, type RenderProblem, type StoredWorkbook } from "@/lib/stored-workbook";
@@ -368,27 +369,6 @@ export async function getChildProfile(a: AdminSession, id: string): Promise<Chil
   return child ? { child, stored, events } : null;
 }
 
-export interface ParentListRow extends ParentRow {
-  children: ChildRow[];
-  tests: { total: number; completed: number };
-}
-
-export async function listParents(a: AdminSession, offset = 0): Promise<Page<ParentListRow>> {
-  const { rows, more } = page(must<ParentRow[]>(await a.db.rpc("admin_parents").select(PARENT_COLUMNS).order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + LIST_MAX), "parents"));
-  const ids = rows.map((p) => p.id);
-  const [children, tests] = await Promise.all([
-    byIds<ChildRow>(ids, "children", (chunk) => a.db.rpc("admin_children").select(CHILD_COLUMNS).in("parent_id", chunk).order("created_at")),
-    byIds<{ parent_id: string; status: AssessmentStatus }>(ids, "tests", (chunk) => a.db.rpc("admin_assessments").select("id, parent_id, status").in("parent_id", chunk)),
-  ]);
-  return {
-    more,
-    rows: rows.map((p) => {
-      const mine = tests.filter((t) => t.parent_id === p.id);
-      return { ...p, children: children.filter((c) => c.parent_id === p.id), tests: { total: mine.length, completed: mine.filter((t) => t.status === "completed").length } };
-    }),
-  };
-}
-
 export interface CardSetupRow {
   id: string;
   created_at: string;
@@ -398,6 +378,7 @@ export interface CardSetupRow {
   report_id: string | null;
   plan: "one" | "both";
   price: number;
+  currency?: PlanCurrency;
   stripe_customer_id: string | null;
   card_saved_at: string | null;
   planMonthly?: number | null;
@@ -409,7 +390,7 @@ export interface CardSetupRow {
   stuckPlanStart?: number | null;
   planKind?: string | null;
   firstWorkbook?: { id: string | null; delivered: boolean } | null;
-  familyWindow?: FamilyPlanOffer["window"] | null;
+  familyOffer?: FamilyPlanOffer | null;
 }
 
 async function withWorkbookEmails(a: AdminSession, cards: CardSetupRow[]): Promise<CardSetupRow[]> {
@@ -459,23 +440,25 @@ async function withWorkbookEmails(a: AdminSession, cards: CardSetupRow[]): Promi
 }
 
 async function withStartChecks(a: AdminSession, cards: CardSetupRow[]): Promise<CardSetupRow[]> {
-  const open = cards.filter((c) => c.planStarted === false && c.card_saved_at && c.stripe_customer_id);
-  if (!open.length) return cards;
+  const waiting = cards.filter((c) => c.planStarted === false);
+  if (!waiting.length) return cards;
+  const open = waiting.filter((c) => c.card_saved_at && c.stripe_customer_id);
+  const offersRead = Promise.all(waiting.map(async (c): Promise<[string, FamilyPlanOffer | null]> => [c.id, await loadFamilyPlanOffer(c.parent_id, c.child_id)]));
   const books = await byIds<{ id: string; parent_id: string; child_id: string; number: number; status: string }>(open.map((c) => c.child_id), "first workbooks",
     (chunk) => a.db.from("workbooks").select("id, parent_id, child_id, number, status").in("child_id", chunk).eq("number", 1).neq("status", "voided")).catch(() => null);
   const receipts = workbookDeliveryStore(a.db);
-  type Checks = Pick<CardSetupRow, "firstWorkbook" | "familyWindow">;
-  const checks = new Map(await Promise.all(open.map(async (c): Promise<[string, Checks]> => {
-    if (!books) return [c.id, { firstWorkbook: null }];
+  const firstBooks = new Map(await Promise.all(open.map(async (c): Promise<[string, CardSetupRow["firstWorkbook"]]> => {
+    if (!books) return [c.id, null];
     const mine = books.filter((b) => b.child_id === c.child_id && b.parent_id === c.parent_id)
       .map((b) => ({ id: b.id, parentId: b.parent_id, childId: b.child_id, number: b.number, status: b.status }));
     const id = (mine.find((b) => b.status === "shipped") ?? mine[0])?.id ?? null;
     const delivered = await firstDelivery(receipts, mine, c.parent_id, c.child_id).then((r) => !!r, () => null);
-    if (delivered === null) return [c.id, { firstWorkbook: null }];
-    const familyWindow = delivered ? (await loadFamilyPlanOffer(c.parent_id, c.child_id))?.window ?? null : null;
-    return [c.id, { firstWorkbook: { id, delivered }, familyWindow }];
+    return [c.id, delivered === null ? null : { id, delivered }];
   })));
-  return cards.map((c) => ({ ...c, ...checks.get(c.id) }));
+  const offers = new Map(await offersRead);
+  return cards.map((c) => ({
+    ...c, ...(firstBooks.has(c.id) && { firstWorkbook: firstBooks.get(c.id) }), ...(offers.has(c.id) && { familyOffer: offers.get(c.id) }),
+  }));
 }
 
 export interface WaitlistRow {
@@ -621,9 +604,11 @@ export async function draftPdfUrl(a: AdminSession, runId: string): Promise<strin
   if (!isUuid(runId)) return null;
   const [run] = must<{ draft_id: string | null }[]>(await a.db.from("workbook_runs").select("draft_id").eq("id", runId).limit(1), "workbook run");
   if (!run?.draft_id) return null;
-  const revision = await a.db.from("workbook_draft_revisions").select("revision, rendering, render_problems").eq("draft_id", run.draft_id).order("revision", { ascending: false }).limit(1).maybeSingle()
-    .then((r) => must<{ revision: number; rendering: DraftRendering | null; render_problems: RenderProblem[] } | null>(r, "draft revision"));
-  return signPdf(a, revision?.rendering?.pdfPath);
+  const revision = await a.db.from("workbook_draft_revisions").select("pdfPath:rendering->pdfPath").eq("draft_id", run.draft_id).order("revision", { ascending: false }).limit(1).maybeSingle()
+    .then((r) => must<{ pdfPath: unknown } | null>(r, "draft revision"));
+  if (!revision?.pdfPath) return null;
+  if (typeof revision.pdfPath !== "string") throw new TypeError("Invalid draft PDF path");
+  return signPdf(a, revision.pdfPath);
 }
 
 export async function draftSamplePages(a: AdminSession, childId: string, assessmentId: string): Promise<{ draftId: string | null; urls: string[] }> {
@@ -633,14 +618,18 @@ export async function draftSamplePages(a: AdminSession, childId: string, assessm
   const withDraft = runs.filter((r): r is { id: string; draft_id: string } => !!r.draft_id);
   if (!withDraft.length) return none;
   const [frames, drafts] = await Promise.all([
-    a.db.from("workbook_run_frames").select("run_id, frame").in("run_id", withDraft.map((r) => r.id)).then((r) => must<{ run_id: string; frame: unknown }[]>(r, "workbook 1 frames")),
+    a.db.from("workbook_run_frames").select("run_id, assessmentId:frame->planning->placement->profile->assessment->assessmentId")
+      .in("run_id", withDraft.map((r) => r.id)).then((r) => must<{ run_id: string; assessmentId: unknown }[]>(r, "workbook 1 frames")),
     a.db.from("workbook_drafts").select("id, number").in("id", withDraft.map((r) => r.draft_id)).then((r) => must<{ id: string; number: number }[]>(r, "workbook 1 drafts")),
   ]);
-  const draftId = bookOneDraft(withDraft.map((r) => ({
-    draftId: r.draft_id,
-    draftNumber: drafts.find((d) => d.id === r.draft_id)?.number ?? null,
-    assessmentId: frameAssessmentId(frames.find((f) => f.run_id === r.id)?.frame ?? null),
-  })), assessmentId);
+  const draftId = bookOneDraft(withDraft.map((r) => {
+    const plannedId = frames.find((f) => f.run_id === r.id)?.assessmentId;
+    return {
+      draftId: r.draft_id,
+      draftNumber: drafts.find((d) => d.id === r.draft_id)?.number ?? null,
+      assessmentId: typeof plannedId === "string" ? plannedId : null,
+    };
+  }), assessmentId);
   if (!draftId) return none;
   const revision = await a.db.from("workbook_draft_revisions").select("rendering").eq("draft_id", draftId).order("revision", { ascending: false }).limit(1).maybeSingle()
     .then((r) => must<{ rendering: DraftRendering | null } | null>(r, "draft revision"));
@@ -1158,7 +1147,7 @@ export async function dashboardRows(a: AdminSession): Promise<DashboardRows> {
     allRows<RawChild>(a.db.rpc("admin_children").select(CHILD_COLUMNS).order("id"), "children"),
     allRows<DashTestRow>(a.db.rpc("admin_assessments").select(DASH_TEST_COLUMNS).order("id"), "tests"),
     allRows<RawReport>(a.db.rpc("admin_reports").select(DASH_REPORT_COLUMNS).order("id"), "reports"),
-    cardRows.then(async (rows) => (await confirmCardsInStripe(rows), rows)),
+    cardRows.then(async (rows) => (await confirmCardsInStripe(rows.filter((c) => Date.parse(c.updated_at) > Date.now() - CARD_WATCH_MS)), rows)),
     allRows<RawWaitlist>(a.db.rpc("admin_waitlist_joins").select(DASH_WAITLIST_COLUMNS).order("id"), "waitlist"),
     allRows<RawEmail>(a.db.from("email_log").select(DASH_EMAIL_COLUMNS).order("id"), "email log"),
     cardSubscriptions(cardRows),

@@ -43,9 +43,20 @@ export function signupSourceLabel(source: Record<string, string> | null): string
   }
 }
 
+export function assistantSource(source: string) {
+  switch (source) {
+    case "chatgpt.com": case "chat.openai.com": case "chatgpt": return "chatgpt";
+    case "perplexity.ai": case "perplexity": return "perplexity";
+    case "claude.ai": case "claude": return "claude";
+    case "gemini.google.com": case "gemini": return "gemini";
+    case "copilot.microsoft.com": case "copilot": return "copilot";
+    default: return null;
+  }
+}
+
 export function isAdVisit(tags: Record<string, string>): boolean {
   const source = tags.utm_source?.trim().toLowerCase();
-  return Boolean((source && source !== FLYER_SOURCE) || tags.gclid || tags.fbclid);
+  return Boolean((source && source !== FLYER_SOURCE && !assistantSource(source)) || tags.gclid || tags.fbclid);
 }
 
 export interface AdVisitPost {

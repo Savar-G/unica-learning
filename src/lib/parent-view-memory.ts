@@ -195,6 +195,13 @@ export function memoryParentViewReaders(tables: MemoryParentViewTables) {
         read("switches");
         return tables.switches ?? { progress: false, maya: false, scanPages: false };
       },
+      async workingLevel({ id, childId }) {
+        read("results");
+        const completed = own(tables.tests).some((t) => t.id === id && t.childId === childId && t.status === "completed");
+        const reported = own(tables.reports).some((r) => r.assessmentId === id && r.childId === childId);
+        if (!completed || !reported) return null;
+        return own(tables.results).find((r) => r.assessmentId === id && r.childId === childId)?.level.working ?? null;
+      },
       async testResult(assessmentId) {
         read("results");
         const reported = own(tables.reports).some((r) => r.assessmentId === assessmentId);

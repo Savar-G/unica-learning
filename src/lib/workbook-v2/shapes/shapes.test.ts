@@ -103,12 +103,12 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     const ids = sheets.map((sheet) => sheet.id);
     const snapshot = { format: 1, id: "all-shapes", level: { id: "level", name: "1" }, topics: [{ id: "topic", code: "1-1", title: "All shapes", sheets: ids }], sheets };
     const book = { bookId: "all-shapes", childId: "child", sheets: ids.map((sheetId) => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-front`, back: `${sheetId}-back` } })) };
-    const result = await buildBook({ snapshot, book }, await openRenderer(testAssets()), PART_OF_BOOK);
+    const result = await buildBook({ snapshot, book }, await openRenderer(testAssets()), PART_OF_BOOK, SHAPES, { legacyContent: true });
     expect(result, result.status === "failed" ? result.problems.join("\n") : undefined).toMatchObject({ status: "built" });
     if (result.status !== "built") return;
     expect(new Set(result.items.map((item) => item.shape))).toEqual(new Set(SHAPES.keys()));
     expect(result.notices.filter((notice) => examples.some(({ id }) => notice.includes(`"${id}"`)))).toEqual([]);
-  }, 90_000);
+  });
 });
 
 describe("decimal conversion", () => {

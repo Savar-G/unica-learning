@@ -64,7 +64,7 @@ function recordingStripe(answer: (url: string, method: string) => { status?: num
   return { client, requests };
 }
 
-const REQUEST = { ref: "card-1", customer: "cus_1", parentId: "p1", childId: "c1", returnUrl: "https://unica.test/return", cancelUrl: "https://unica.test/cancel" };
+const REQUEST = { ref: "card-1", currency: "CAD" as const, customer: "cus_1", parentId: "p1", childId: "c1", returnUrl: "https://unica.test/return", cancelUrl: "https://unica.test/cancel" };
 
 describe("the card update on Stripe", () => {
   it("makes a hosted page in setup mode for this customer, with no address, plan or child's name", async () => {
@@ -85,6 +85,13 @@ describe("the card update on Stripe", () => {
     expect(body.get("cancel_url")).toBe("https://unica.test/cancel");
     expect(body.get("shipping_address_collection[allowed_countries][0]")).toBeNull();
     expect(body.get("custom_text[submit][message]")).not.toMatch(/nothing is charged/i);
+  });
+
+  it("opens a US family's page in US dollars", async () => {
+    const { client, requests } = recordingStripe(() => ({ body: { id: "cs_test_1", url: "https://checkout.stripe.com/c/1" } }));
+    await stripeBillingProvider(client).createCardUpdate(REQUEST);
+    await stripeBillingProvider(client).createCardUpdate({ ...REQUEST, currency: "USD" });
+    expect(requests.map((r) => r.body.get("currency"))).toEqual(["cad", "usd"]);
   });
 
   const session = (over: Record<string, unknown> = {}, intent: Record<string, unknown> = {}) => ({
@@ -201,7 +208,7 @@ describe("the billing store", () => {
     const requests: URL[] = [];
     const store = supabaseBillingStore(db(requests, {
       children: [{ id: "c1", first_name: "Leah" }, { id: "c2", first_name: "Omar" }],
-      card_setups: [{ id: "card-1", child_id: "c1", stripe_customer_id: "cus_1", card_saved_at: "2026-11-01T00:00:00Z" }],
+      card_setups: [{ id: "card-1", child_id: "c1", currency: "CAD", stripe_customer_id: "cus_1", card_saved_at: "2026-11-01T00:00:00Z" }],
     }));
     expect(await store.family(P1)).toEqual([
       { childId: "c1", firstName: "Leah", cardId: "card-1", customer: "cus_1", cardSaved: true },
@@ -212,8 +219,8 @@ describe("the billing store", () => {
 
   it("reads one card by the row and the parent, so another family's row reads as none", async () => {
     const requests: URL[] = [];
-    const store = supabaseBillingStore(db(requests, { card_setups: { id: "card-1", child_id: "c1", stripe_customer_id: "cus_1", card_saved_at: null } }));
-    expect(await store.card(P1, "card-1")).toEqual({ cardId: "card-1", childId: "c1", customer: "cus_1", cardSaved: false });
+    const store = supabaseBillingStore(db(requests, { card_setups: { id: "card-1", child_id: "c1", currency: "USD", stripe_customer_id: "cus_1", card_saved_at: null } }));
+    expect(await store.card(P1, "card-1")).toEqual({ cardId: "card-1", childId: "c1", currency: "USD", customer: "cus_1", cardSaved: false });
     expect(requests[0].searchParams.get("id")).toBe("eq.card-1");
     expect(requests[0].searchParams.get("parent_id")).toBe(`eq.${P1}`);
   });
@@ -264,7 +271,8 @@ describe("the billing store", () => {
 
   const noStart = { start_generation: null, start_key: null, start_card: null, start_at: null, start_state: null, start_subscription: null, start_first_charge: null, start_finished_at: null, start_email: null, start_alert: null };
   const rowColumns = { card_id: "card-1", customer: "cus_1", session_id: "cs_test_1", payment_method_id: "pm_new", needs_repair: true, ...noStart };
-  const startAnswer = { admitted: false, generation: 2, key: "key-1", card: "pm_first", at: new Date(1000).toISOString(), state: "started", subscription: "sub_1", first_charge: "2026-12-05T18:00:00+00:00", finished_at: new Date(2000).toISOString(), email: "pending", alert: null };
+  const startAnswer = { admitted: false, generation: 2, key: "key-1", card: "pm_first", at: new Date(1000).toISOString(), state: "started", subscription: "sub_1", first_charge: "2026-12-05T18:00:00+00:00", finished_at: new Date(2000).toISOString(), email: "pending", alert: null, claim: "busy" };
+  const terms = { purpose: "initial", monthlyCents: 7999, notice: "2026-12-22" } as const;
   const planStart = { familyTerms: false, trialEnd: null, generation: 2, key: "key-1", card: "pm_first", at: 1000, state: "started", subscription: "sub_1", firstCharge: "2026-12-05T18:00:00.000Z", finished: 2000, email: "pending", alert: null };
 
   it("reads a row by card, by customer and for the sweep, with its newest plan start when there is one", async () => {
@@ -284,25 +292,40 @@ describe("the billing store", () => {
 
   it("admits a plan start with the generation, the key and the card, and reads the record that answers", async () => {
     const { store, sent } = rpcStore(() => Response.json(startAnswer));
-    expect(await store.admitPlanStart("card-1", 2, "key-2", "pm_second", { purpose: "initial", monthlyCents: 7999 })).toEqual(planStart);
-    expect(sent).toEqual([{ name: "admit_family_plan_start", body: { p_card: "card-1", p_generation: 2, p_key: "key-2", p_payment_method: "pm_second", p_purpose: "initial", p_monthly_cents: 7999, p_revision: "" } }]);
-    await expect(rpcStore(() => Response.json({ key: "key-1" })).store.admitPlanStart("card-1", 1, "k", "pm")).rejects.toThrow("unreadable");
-    await expect(rpcStore(() => Response.json({ message: "boom" }, { status: 500 })).store.admitPlanStart("card-1", 1, "k", "pm")).rejects.toThrow("admission");
+    const body = { p_card: "card-1", p_generation: 2, p_key: "key-2", p_payment_method: "pm_second", p_claim: "press-1", p_purpose: "initial", p_monthly_cents: 7999, p_revision: "", p_notice: "2026-12-22" };
+    expect(await store.claimPlanStart("card-1", 2, "key-2", "pm_second", "press-1", terms)).toEqual({ ...planStart, claim: "busy" });
+    await store.claimPlanStart("card-1", 2, "key-2", "pm_second", "press-1", { ...terms, expect: { monthlyCents: 5999, free: true }, paid: true, preview: "seen" });
+    expect(sent).toEqual([{ name: "claim_agreed_plan_start", body }, { name: "claim_agreed_plan_start", body: { ...body, p_preview: "seen", p_max_cents: 5999, p_free: true, p_paid: true } }]);
+    for (const answer of [{ key: "key-1" }, { ...startAnswer, claim: undefined }, { ...startAnswer, claim: "maybe" }]) {
+      await expect(rpcStore(() => Response.json(answer)).store.claimPlanStart("card-1", 1, "k", "pm", "press-1", terms)).rejects.toThrow("unreadable");
+    }
+    await expect(rpcStore(() => Response.json({ message: "boom" }, { status: 500 })).store.claimPlanStart("card-1", 1, "k", "pm", "press-1", terms)).rejects.toThrow("admission");
+  });
+
+  it("sends and refuses a plan start only for the request that names its claim, and only on a clear yes", async () => {
+    const { store, sent } = rpcStore(() => Response.json(true));
+    expect([await store.sendPlanStart("card-1", 2, "press-1"), await store.refusePlanStart("card-1", 2, "press-1")]).toEqual([true, true]);
+    const body = { p_card: "card-1", p_generation: 2, p_claim: "press-1" };
+    expect(sent).toEqual([{ name: "send_plan_start", body: { ...body, p_signup: false } }, { name: "refuse_plan_start", body: { ...body, p_final: false } }]);
+    const no = rpcStore(() => Response.json(null)).store;
+    expect([await no.sendPlanStart("card-1", 2, "press-1"), await no.refusePlanStart("card-1", 2, "press-1")]).toEqual([false, false]);
+    const broken = rpcStore(() => Response.json({ message: "boom" }, { status: 500 })).store;
+    await expect(broken.sendPlanStart("card-1", 2, "press-1")).rejects.toThrow("send");
+    await expect(broken.refusePlanStart("card-1", 2, "press-1")).rejects.toThrow("refusal");
   });
 
   it("reads the family admission amount and absolute trial end without inventing legacy terms", async () => {
     const family = { ...startAnswer, purpose: "initial", monthly_cents: 5999, family_terms: true, trial_end: "2026-12-05T18:00:00Z" };
     const { store, sent } = rpcStore(() => Response.json(family));
-    expect(await store.admitPlanStart("card-1", 2, "key-2", "pm_second", { purpose: "initial", monthlyCents: 7999 })).toMatchObject({ monthlyCents: 5999, familyTerms: true, trialEnd: "2026-12-05T18:00:00.000Z" });
+    expect(await store.claimPlanStart("card-1", 2, "key-2", "pm_second", "press-1", terms)).toMatchObject({ monthlyCents: 5999, familyTerms: true, trialEnd: "2026-12-05T18:00:00.000Z" });
     expect(await store.startTerms?.("card-1", 2)).toEqual({ purpose: "initial", monthlyCents: 5999, familyTerms: true, trialEnd: "2026-12-05T18:00:00.000Z" });
-    expect(sent.map(r => r.name)).toEqual(["admit_family_plan_start", "family_plan_start_terms"]);
+    expect(sent.map(r => r.name)).toEqual(["claim_agreed_plan_start", "family_plan_start_terms"]);
   });
 
   it("closes a record, notes its email and its alert, and lets an admin close it, each by generation", async () => {
     const { store, sent } = rpcStore(() => Response.json(true));
     await store.finishPlanStart("card-1", 2, { state: "started", subscription: "sub_1", firstCharge: "2026-12-05T18:00:00.000Z", email: true });
     await store.finishPlanStart("card-1", 3, { state: "other", subscription: "sub_2" });
-    await store.finishPlanStart("card-1", 4, { state: "refused" });
     await store.notePlanEmail("card-1", 2, "sent");
     expect(await store.claimPlanAlert("card-1", 2)).toBe(true);
     await store.notePlanAlert("card-1", 2, { state: "released", error: "Resend answered 429" });
@@ -311,14 +334,13 @@ describe("the billing store", () => {
     expect(sent).toEqual([
       { name: "finish_plan_start", body: { p_card: "card-1", p_generation: 2, p_state: "started", p_subscription: "sub_1", p_first_charge: "2026-12-05T18:00:00.000Z", p_email: true } },
       { name: "finish_plan_start", body: { p_card: "card-1", p_generation: 3, p_state: "other", p_subscription: "sub_2", p_first_charge: null, p_email: false } },
-      { name: "finish_plan_start", body: { p_card: "card-1", p_generation: 4, p_state: "refused", p_subscription: null, p_first_charge: null, p_email: false } },
       { name: "note_plan_start_email", body: { p_card: "card-1", p_generation: 2, p_state: "sent" } },
       { name: "claim_plan_start_alert", body: { p_card: "card-1", p_generation: 2 } },
       { name: "note_plan_start_alert", body: { p_card: "card-1", p_generation: 2, p_state: "released", p_email_id: null, p_error: "Resend answered 429" } },
       { name: "team_end_plan_start", body: { p_card: "card-1", p_generation: 2, p_admin: "admin-1" } },
       { name: "note_card_checked", body: { p_card: "card-1" } },
     ]);
-    await expect(rpcStore(() => Response.json({ message: "boom" }, { status: 500 })).store.finishPlanStart("card-1", 1, { state: "refused" })).rejects.toThrow("finish");
+    await expect(rpcStore(() => Response.json({ message: "boom" }, { status: 500 })).store.finishPlanStart("card-1", 1, { state: "other", subscription: "sub_1" })).rejects.toThrow("finish");
     await expect(rpcStore(() => Response.json({ message: "boom" }, { status: 500 })).store.teamEndPlanStart("card-1", 1, "a")).rejects.toThrow("team end");
   });
 });

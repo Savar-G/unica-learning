@@ -1,6 +1,7 @@
 import { isUuid } from "@/lib/workbook-content";
 import { isId } from "@/lib/workbook-v2/bank/fields";
-import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { hasSetQuestions, pinsMatchSet } from "@/lib/workbook-v2/bank/set-questions";
+import { validateSnapshot, type ExampleSource } from "@/lib/workbook-v2/bank/snapshot";
 import type { Json } from "@/lib/database.types";
 import type { AnswerPart, Side } from "@/lib/workbook-v2/contract";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
@@ -59,6 +60,7 @@ export function compileApprovedComposition(
   sourceHash: string,
   composition: ApprovedComposition,
   frozenApprovals: readonly SupplementalOwnerApproval[],
+  legacySnapshotHash?: string,
 ): { ok: true; request: PublishRequest; composition: CompiledComposition } | { ok: false; problem: string } {
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return refuse(bank.problems.join("\n"));
@@ -67,6 +69,7 @@ export function compileApprovedComposition(
     || composition.pairs.length === 0 || composition.pairs.length !== request.sheets.length) {
     return refuse("the approved composition does not match the scheduled physical pairs");
   }
+  const setLevel = [...bank.snapshot.sheets.values()].some(hasSetQuestions);
   const raw = request.snapshot as Record<string, unknown> & { topics: RawTopic[]; sheets: RawSheet[] };
   const sheets = new Map(raw.sheets.map(sheet => [sheet.id, sheet]));
   const rank = new Map([...bank.snapshot.sheets.keys()].map((id, index) => [id, index]));
@@ -100,7 +103,7 @@ export function compileApprovedComposition(
       return refuse("the approved physical pairs must match the ordered first-book schedule");
     }
     pairIds.add(pair.id);
-    const faces: Partial<Record<Side, Record<string, unknown>>> = {};
+    const faces: Partial<Record<Side, Record<string, unknown> & { exampleSource: ExampleSource }>> = {};
     let topicId: string | undefined;
     for (const side of SIDES) {
       const ref = pair[side];
@@ -116,6 +119,7 @@ export function compileApprovedComposition(
       topicId = owner.topic.id;
       let body: Record<string, unknown>;
       if (isRegular(ref.faceId)) {
+        if (!pinsMatchSet(owner[ref.faceId], ref.questions)) return refuse(`${key} pins do not match the frozen questions`);
         const at = rank.get(ref.sheetId)! * 2 + (ref.faceId === "back" ? 1 : 0);
         if (at <= lastRegular) return refuse("keep regular faces in frozen reading order");
         lastRegular = at;
@@ -130,6 +134,7 @@ export function compileApprovedComposition(
         if (!isRecord(selected)) return refuse("the approved supplemental face is absent from its frozen owner");
         body = { ...selected };
         delete body.id;
+        if (setLevel) body.setQuestions = ref.questions.map(({ rowId, question }) => ({ rowId, question }));
       }
       const exampleSource = isRegular(ref.faceId)
         ? { sheetId: ref.sheetId, side: ref.faceId }
@@ -156,6 +161,16 @@ export function compileApprovedComposition(
     return selected ? [{ ...topic, sheets: selected }] : [];
   });
   const snapshot = { ...raw, id: `composed-${hash({ sourceHash, composition }).slice(0, 24)}`, topics, sheets: compiledSheets };
+  if (bank.snapshot.level.contentRules && (!legacySnapshotHash || hash(snapshot) !== legacySnapshotHash)) {
+    snapshot.sheets = compiledSheets.map((sheet, i) => {
+      const originOf = (side: Side) => {
+        const face = sheet[side]!;
+        const owner = bank.snapshot.sheets.get(pairs[i][side].sheetId)!;
+        return { ...face, exampleSource: { ...face.exampleSource, firstPage: owner.firstPage } };
+      };
+      return { ...sheet, front: originOf("front"), back: originOf("back") };
+    });
+  }
   const compiled = validateSnapshot(snapshot);
   if (!compiled.ok) return refuse(compiled.problems.join("\n"));
   return {

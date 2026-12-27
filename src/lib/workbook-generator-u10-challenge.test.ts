@@ -57,7 +57,7 @@ it.each([2, 3])("plans three checked Challenge cards on every teaching step of U
     issues: generated.draft.quality?.issues,
   }).toEqual({ failed: [], issues: [] });
   expect(generated.draft.quality?.ready).toBe(true);
-}, 60_000);
+});
 
 it("reserves complete estimate-practice pairs before the day time pass", () => {
   const curriculum = curriculumFor("bc")!;

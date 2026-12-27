@@ -1,4 +1,4 @@
-.cmp-kicker { margin: 0 0 18px; font: 400 12.5px/1.3 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+.cmp-kicker { margin: 0 0 18px; font: 500 16px/1.3 var(--sans); color: var(--ink-2); }
 
 .cmp-tbl { display: grid; grid-template-columns: minmax(150px, 0.8fr) repeat(3, minmax(0, 1fr)); }
 .cmp-row { display: contents; }

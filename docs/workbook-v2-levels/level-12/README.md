@@ -25,7 +25,7 @@ The 20 method records remain private. The founder review approved the drafted te
 
 ## Validation
 
-Use the [reference level prep guide](../../reference-level-prep.md). Set both input paths to directories outside every Git checkout.
+Set both input paths to directories outside every Git checkout.
 
 ```sh
 records=/absolute/path/to/private/records

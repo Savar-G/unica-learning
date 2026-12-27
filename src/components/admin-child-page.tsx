@@ -83,7 +83,7 @@ function WorkbookRow({ w, scan }: { w: WorkbookSummary; scan: ReactNode }) {
       <b><Link href={adminWorkbookPath(w.id)}>Workbook {w.number}</Link></b>
       <WorkbookStatusChip status={w.status} />
       {w.generator === "v2" && <Chip tone="info">v2</Chip>}
-      <span className="rec-quiet">Levels {workbookLevelsText(w) || "-"} · made {when(w.createdAt)}</span>
+      <span className="rec-quiet">Levels {workbookLevelsText(w) || "-"}, made {when(w.createdAt)}</span>
     </div>
     {scan}
   </li>;

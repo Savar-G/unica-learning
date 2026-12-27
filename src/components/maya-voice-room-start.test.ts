@@ -410,6 +410,24 @@ it("an old RPC completion and room event cannot borrow a new call's attempt", as
   expect(lk.rooms[1].disconnect).not.toHaveBeenCalled();
 });
 
+it.each(["before", "during"])("does not say the call is live before the microphone is on, Maya there %s it", async (when) => {
+  await mount();
+  await act(async () => { await api.prepare(); });
+  await settle();
+  const [r] = lk.rooms;
+  let micReady = () => {};
+  r.localParticipant.setMicrophoneEnabled.mockImplementationOnce(() => new Promise<void>((resolve) => { micReady = resolve; }));
+  const maya = { identity: "maya", kind: 4, attributes: { "maya.segment": "1", "maya.speech": "live" } };
+  if (when === "before") r.remoteParticipants.set("maya", maya);
+  await act(async () => { void api.connect(); });
+  if (when === "during") { r.remoteParticipants.set("maya", maya); await act(async () => { r.emit("ParticipantConnected", maya); }); }
+  await settle();
+  expect(api.phase).toBe("connecting");
+  await act(async () => { micReady(); });
+  await settle();
+  expect(api.phase).toBe("live");
+});
+
 it("a failed browser diagnostic observer cannot prevent the RPC or media close", async () => {
   await mount(); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
   const observer = vi.spyOn(voiceStartTrace(), "mark").mockImplementation(() => { throw Error("observer"); });

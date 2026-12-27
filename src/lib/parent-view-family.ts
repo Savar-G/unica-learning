@@ -1,6 +1,7 @@
 import "server-only";
 import { attemptState } from "@/lib/assessment";
 import { childStage, type TestFact } from "@/lib/child-stage";
+import { childRegion } from "@/lib/child-region";
 import type { ChildView, ParentViewReader, PlanRecord, ReportRecord, TestRecord } from "@/lib/parent-view";
 
 function testFact(tests: readonly TestRecord[], reports: readonly ReportRecord[], now: number): TestFact {
@@ -38,7 +39,8 @@ export async function readFamily(reader: ParentViewReader, now: number) {
       plan: plans.find((p) => p.childId === child.id)?.kind ?? "unknown",
     }, { ...switches, scanPages: switches.scanPages || !!switches.scanPlanChildren?.has(child.id), maya: switches.maya || !!switches.mayaPlanChildren?.has(child.id) });
     const finished = reportsByTime(own.tests, own.reports);
-    return { id: child.id, firstName: child.firstName, schoolGrade: child.grade, ...view, currentWorkbook: newest > 0 ? { number: newest } : null, reportIds: finished.map((f) => f.reportId), finishedTests: finished.filter((f) => f.finishedAt > 0) };
+    const region = childRegion({ country: child.country ?? null, subdivision: child.subdivision ?? null, province: child.province })?.subdivision;
+    return { id: child.id, firstName: child.firstName, schoolGrade: child.grade, ...(region ? { region } : {}), ...view, currentWorkbook: newest > 0 ? { number: newest } : null, reportIds: finished.map((f) => f.reportId), finishedTests: finished.filter((f) => f.finishedAt > 0) };
   });
   return { views, children, tests, reports, deliveries, workbooks };
 }

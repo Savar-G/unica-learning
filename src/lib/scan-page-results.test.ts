@@ -46,7 +46,11 @@ it("allows navigation and finishing without revealing steps and keeps progress f
 it("uses quiet review wording and never counts team waits as incorrect", () => {
   expect(reviewLine([question, { ...question, itemId: "fourteen", number: 14 }, { ...question, kind: "team", number: 16 }])).toBe("2 to go over: questions 7 and 14");
   expect(reviewLine([question])).toBe("1 to go over: question 7");
-  expect(reviewLine([{ ...question, kind: "team" }])).toBe("No answers to go over right now.");
+  expect(reviewLine([{ ...question, kind: "team" }])).toBe("Our team is checking 1 answer. There is nothing you need to do.");
+  expect(reviewLine([{ ...question, kind: "right" }])).toBe("Every answer is right.");
+  expect(reviewLine([{ ...question, kind: "right" }, { ...question, kind: "unscored" }])).toBe("Every marked answer is right.");
+  expect(reviewLine([{ ...question, kind: "right" }, { ...question, kind: "pending" }])).toBe("");
+  expect(reviewLine([])).toBe("");
 });
 it.each(["busy", "retry", "cap", "unavailable"] as const)("keeps %s as a non-ready state", status => {
   expect(resultsExplanationResponse({ status }, 200, "9")).toEqual({ status });

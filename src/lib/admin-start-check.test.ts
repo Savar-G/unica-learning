@@ -391,6 +391,6 @@ describe("parents never get it", () => {
     const files = (readdirSync("src", { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
     const found = files.filter((f) => /ran out of questions before it found|admin-start-check/.test(readFileSync(join("src", f), "utf8")));
     expect(found.length).toBeGreaterThan(3);
-    for (const f of found) expect(f).toMatch(/^(app\/\(product\)\/admin\/|components\/admin-|lib\/admin-)/);
+    for (const f of found) expect(f.replaceAll("\\", "/")).toMatch(/^(app\/\(product\)\/admin\/|components\/admin-|lib\/admin-)/);
   });
 });

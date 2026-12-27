@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { adConfig, adsBlockedPath, CARD_VALUE, cleanAdAddress, createAdTags, metaCleanAddress, metaCleanReferrer, type AdConfig } from "@/lib/ad-tags";
+import { adConfig, adsBlockedPath, cleanAdAddress, createAdTags, metaCleanAddress, metaCleanReferrer, type AdConfig } from "@/lib/ad-tags";
 import type { ConsentState } from "@/lib/consent";
+import { PLAN_PRICES, type PlanCurrency } from "@/lib/site";
 
 const ENV = {
   NEXT_PUBLIC_META_PIXEL_ID: "1234567890",
@@ -268,12 +269,12 @@ describe("Meta and the referrer", () => {
 });
 
 describe("ad conversions", () => {
-  function sent(event: string, path: string) {
+  function sent(event: string, path: string, currency?: PlanCurrency) {
     const p = page({ consent: "granted", path });
     p.tags.begin();
     p.idle();
     p.meta.length = 0;
-    p.tags.conversion(event);
+    p.tags.conversion(event, currency);
     return p;
   }
   const REPORT = "/account/report/3f2b8c1e-9d4a-4f6b-8e2c-1a2b3c4d5e6f?src=email";
@@ -302,11 +303,15 @@ describe("ad conversions", () => {
   });
 
   it("send card_saved to Google only, worth the first charge (CAD 79.99): the thank-you address holds a Stripe reference", () => {
-    expect(CARD_VALUE).toBe(79.99);
+    expect(PLAN_PRICES.CAD.first).toBe(79.99);
     const p = sent("card_saved", THANKS);
     expect(p.meta).toEqual([]);
     expect(p.google[0][2]).toMatchObject({ send_to: "AW-1234567890/cardLbl", value: 79.99, currency: "CAD" });
     expect(JSON.stringify(p.google)).not.toContain("cs_test");
+  });
+
+  it("send a US family's card_saved in US dollars", () => {
+    expect(sent("card_saved", THANKS, "USD").google[0][2]).toMatchObject({ send_to: "AW-1234567890/cardLbl", value: 55.99, currency: "USD" });
   });
 
   it("send nothing for other events, and no personal data with any conversion", () => {

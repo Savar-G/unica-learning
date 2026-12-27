@@ -54,6 +54,8 @@ describe("the worker image's packages", () => {
     expect([...imported].filter(p => p.startsWith("@/"))).toEqual([]);
     expect([...imported].sort()).toEqual(Object.keys(deps).sort());
     for (const f of Object.keys(r.metafile.inputs)) expect(f).toMatch(/^(src\/lib\/|worker\/maya-voice\/src\/)/);
+    expect(Object.keys(r.metafile.inputs)).toContain("worker/maya-voice/src/live-service.ts");
+    expect(Object.keys(r.metafile.inputs)).not.toContain("worker/maya-voice/src/openai-practice.ts");
   });
 });
 

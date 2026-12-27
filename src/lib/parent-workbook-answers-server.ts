@@ -1,9 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import type { ParentWorkbookAnswerSource } from "@/lib/parent-workbook-answers";
+import { answerDays, validAnswerPositions, type ParentWorkbookAnswerSource } from "@/lib/parent-workbook-answers";
 import { workbookDeliveryStore } from "@/lib/workbook-delivery-store";
-import { workbookStore } from "@/lib/workbook-store";
+import { workbookAnswerDay, workbookStore } from "@/lib/workbook-store";
 
 export function parentWorkbookAnswerSource(session: SupabaseClient<Database>, parent: string): ParentWorkbookAnswerSource {
   return {
@@ -22,6 +22,13 @@ export function parentWorkbookAnswerSource(session: SupabaseClient<Database>, pa
       if (!receipt) return null;
       return { workbookId: receipt.workbookId, parentId: receipt.parentId, childId: receipt.childId, number: receipt.number, deliveredAt: receipt.deliveredAt };
     },
-    content: id => workbookStore(session).workbook(id),
+    async content(id, day) {
+      if (day) {
+        const content = await workbookAnswerDay(session, parent, id, day);
+        if (!content) return null;
+        if (content !== "fallback" && validAnswerPositions(content.index)) return { ...content, days: answerDays(content.index) };
+      }
+      return workbookStore(session).workbook(id);
+    },
   };
 }

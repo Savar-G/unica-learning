@@ -16,6 +16,21 @@ export const PARENT_REVIEWS: readonly { quote: string; who: string }[] = [
 const ADVANCE_MS = 3000;
 const REDUCE = "(prefers-reduced-motion: reduce)";
 
+function observeStage(stage: HTMLDivElement | null) {
+  if (!stage || typeof IntersectionObserver !== "function") return;
+  let connected = true;
+  const observer = new IntersectionObserver((entries) => {
+    const latest = entries.at(-1);
+    if (connected && latest) stage.toggleAttribute("data-offscreen", !latest.isIntersecting);
+  }, { rootMargin: "300px 0px" });
+  observer.observe(stage);
+  return () => {
+    connected = false;
+    observer.disconnect();
+    stage.removeAttribute("data-offscreen");
+  };
+}
+
 function useReducedMotion() {
   return useSyncExternalStore(
     (on) => {
@@ -37,8 +52,6 @@ export function ParentReviews() {
   const touch = useRef<number | null>(null);
 
   const step = useCallback((d: number) => setCur((c) => (c + d + n) % n), [n]);
-  const choose = (i: number) => setCur(i);
-  const move = (d: number) => step(d);
 
   useEffect(() => {
     if (reduce || hover || focus) return;
@@ -49,8 +62,8 @@ export function ParentReviews() {
   const onFocusIn = (e: FocusEvent<HTMLElement>) => setFocus(e.target.matches(":focus-visible"));
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "ArrowLeft") move(-1);
-    else if (e.key === "ArrowRight") move(1);
+    if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "ArrowRight") step(1);
     else return;
     e.preventDefault();
   };
@@ -58,9 +71,9 @@ export function ParentReviews() {
   return (
     <section className="prv" aria-labelledby="prvT">
       <div className="prv-panel">
-        <p className="eyebrow prv-label">Parent reviews</p>
         <h2 id="prvT">Parents love us</h2>
         <div
+          ref={observeStage}
           className="prv-stage"
           role="region"
           aria-roledescription="carousel"
@@ -75,7 +88,7 @@ export function ParentReviews() {
             if (touch.current === null) return;
             const dx = e.changedTouches[0].clientX - touch.current;
             touch.current = null;
-            if (Math.abs(dx) > 40) move(dx < 0 ? 1 : -1);
+            if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
           }}
         >
           <div aria-live="off">
@@ -94,7 +107,7 @@ export function ParentReviews() {
                   aria-label={`${i + 1} of ${n}`}
                   aria-hidden={!on || undefined}
                   data-far={Math.abs(o) > 2 || undefined}
-                  onClick={on ? undefined : () => choose(i)}
+                  onClick={on ? undefined : () => setCur(i)}
                 >
                   <blockquote>“{quote}”</blockquote>
                   <figcaption>{who}</figcaption>
@@ -104,15 +117,15 @@ export function ParentReviews() {
           </div>
         </div>
         <div className="prv-ctl" onFocus={onFocusIn} onBlur={() => setFocus(false)}>
-          <button type="button" className="prv-btn" onClick={() => move(-1)} aria-label="Previous review">
+          <button type="button" className="prv-btn" onClick={() => step(-1)} aria-label="Previous review">
             <span aria-hidden="true">←</span>
           </button>
           <div className="prv-dots">
             {PARENT_REVIEWS.map(({ who }, i) => (
-              <button key={i} type="button" aria-current={i === cur || undefined} aria-label={`Review ${i + 1} of ${n}, ${who}`} onClick={() => choose(i)} />
+              <button key={i} type="button" aria-current={i === cur || undefined} aria-label={`Review ${i + 1} of ${n}, ${who}`} onClick={() => setCur(i)} />
             ))}
           </div>
-          <button type="button" className="prv-btn" onClick={() => move(1)} aria-label="Next review">
+          <button type="button" className="prv-btn" onClick={() => step(1)} aria-label="Next review">
             <span aria-hidden="true">→</span>
           </button>
         </div>

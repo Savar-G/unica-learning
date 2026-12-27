@@ -477,5 +477,4 @@ describe("every email log kind (B1)", () => {
 it("names the admin's start button by its real text in the card saved step", () => {
   expect(STAGE_ACTION.card_saved).toContain(`press "${familyPlanWords.adminAction}" under Plans and delivery`);
   expect(familyPlanWords.adminAction).toBe("Workbook delivered: start plan");
-  expect(STAGE_ACTION.card_saved).not.toContain("start free month");
 });

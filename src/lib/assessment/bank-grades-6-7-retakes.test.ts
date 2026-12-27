@@ -19,7 +19,7 @@ describe("siblings and retakes in grades 6-7", () => {
     }
     expect(sharedTemplates / templates, `grade ${grade} templates`).toBeLessThan(0.6);
     expect(sharedQuestions / questions, `grade ${grade} questions`).toBeLessThan(0.12);
-   }, 30_000);
+   });
 
   it.each([6, 7] as Grade[])("grade %i: siblings share few templates and few questions, in every province", (grade) => {
     for (const province of TAGGED) {
@@ -34,5 +34,5 @@ describe("siblings and retakes in grades 6-7", () => {
       expect(sharedTemplates / templates, `grade ${grade} ${province} templates`).toBeLessThan(limit(grade, province).templates);
       expect(sharedQuestions / questions, `grade ${grade} ${province} questions`).toBeLessThan(limit(grade, province).questions);
     }
-   }, 30_000);
+   });
 });

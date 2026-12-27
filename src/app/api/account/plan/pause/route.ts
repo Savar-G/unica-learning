@@ -2,7 +2,9 @@ import { formatCalendarDate, formatInZone, localDay } from "@/lib/family-time";
 import { confirmPause, PAUSE_WEEKS_PER_YEAR, previewPause } from "@/lib/plan-pause";
 import { livePauses } from "@/lib/plan-controls-server";
 import { planControlFail as fail, planControlRequest } from "@/lib/plan-control-request";
+import { pressedAt } from "@/lib/pressed-at";
 export async function POST(request: Request) {
+  const now = +pressedAt(request);
   const parsed = await planControlRequest(request);
   if (parsed instanceof Response) return parsed;
   const { parent, card, body } = parsed;
@@ -10,7 +12,6 @@ export async function POST(request: Request) {
   const seams = livePauses();
   if (!seams) return fail("unavailable", 503);
   try {
-    const now = Date.now();
     const result = body.action === "confirm" ? await confirmPause(parent, card, body.weeks, String(body.token), now, seams) : await previewPause(parent, card, body.weeks, now, seams);
     if (!result.ok) return fail(result.error, result.error === "not_found" ? 404 : 409);
     const context = await seams.store.context(parent, card, now);

@@ -21,7 +21,7 @@ The 20 method records stay private. Each is a draft with computed evidence and a
 
 ## Validation
 
-Use the [reference level prep guide](../../reference-level-prep.md) with the private record and method folders. Set both paths below to folders outside every Git checkout.
+Run the prep script with the private record and method folders. Set both paths below to folders outside every Git checkout.
 
 ```sh
 records="/absolute/path/to/private/records"

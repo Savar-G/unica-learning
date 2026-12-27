@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
 import { warpTransform, type Quad } from "@/lib/warp";
-import { Eyebrow, Nav as NavBar, Section } from "@/ds";
+import { Nav as NavBar, Section } from "@/ds";
 import { Motion } from "@/components/motion";
 import { StartLink, StartNote } from "@/components/start-link";
 import { Footer, START_LABEL } from "@/components/sections";
@@ -13,7 +13,7 @@ import { WorkbookReader } from "./whats-included-book";
 import { ScanPhone } from "./whats-included-scan";
 import { DashboardDemo } from "./whats-included-dash";
 import { SourceWires } from "./whats-included-wires";
-import { ASSETS, MarkedPage, NextCover, PageTwo, TAG_LABEL, type Change } from "./whats-included-parts";
+import { ASSETS, BOOK, FacingPage, MarkedPage, NextCover, TAG_LABEL, type ChangeTag } from "./whats-included-parts";
 import "@/ds/styles/guidance.css";
 import "./whats-included.css";
 
@@ -24,10 +24,9 @@ const LINKS = [
   { label: "FAQ", href: "/#faq" },
 ];
 
-function StepHead({ eyebrow, title, lead, id, children }: { eyebrow: string; title: string; lead: string; id: string; children?: React.ReactNode }) {
+function StepHead({ title, lead, id, children }: { title: string; lead: string; id: string; children?: React.ReactNode }) {
   return (
     <Rise className="wi-st">
-      <Eyebrow>{eyebrow}</Eyebrow>
       <h2 id={id}>{title}</h2>
       <p className="lead">{lead}</p>
       {children}
@@ -46,10 +45,10 @@ function ScanPhoto() {
     <Fit w={CROP.w} h={CROP.h} className="wi-ov-fit">
       <div className="wi-ov">
         <div className="wi-ov-in" style={{ transform: `translate(${-CROP.x}px, ${-CROP.y}px)` }}>
-          <img className="wi-ov-bg" src={`${ASSETS}/scan-base.jpg`} alt="A parent holds a phone over an open Unica workbook. Scan pages, on our website, finds page 1, marks it, and shows 28 of 30 right." />
+          <img loading="lazy" className="wi-ov-bg" src={`${ASSETS}/scan-base.jpg`} alt="A parent holds a phone over an open Unica workbook. Scan pages, on our website, finds page 2, marks it, and shows 6 of 8 right." />
           <div className="wi-ov-paper" style={{ WebkitMaskImage: mask, maskImage: mask }}>
-            <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_L) }}><MarkedPage width={541} name className="flat" /></div>
-            <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_R) }}><PageTwo width={541} className="flat" /></div>
+            <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_L) }}><MarkedPage width={541} className="flat" /></div>
+            <div className="wi-warp" style={{ width: 541, height: 700, transform: warpTransform(541, 700, PAGE_R) }}><FacingPage width={541} className="flat" /></div>
           </div>
           <div className="wi-warp wi-ov-screen" style={{ width: 282, height: 564, transform: warpTransform(282, 564, SCREEN) }}><ScanPhone /></div>
           <div className="wi-warp wi-ov-glare" style={{ width: 282, height: 564, transform: warpTransform(282, 564, SCREEN) }} />
@@ -59,16 +58,16 @@ function ScanPhoto() {
   );
 }
 
-const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: string; changes: Change["tag"][]; labels: string[] }[] = [
+const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: string; changes: ChangeTag[]; labels: string[] }[] = [
   {
     title: "From her marked pages", sub: "Every page scanned on our website",
     thumb: <div className="th-page"><MarkedPage width={260} marks /></div>,
-    showed: "When she subtracts across a zero, she takes the smaller digit from the bigger one, like 5 − 0 instead of 0 − 5. Adding: all right.",
-    changes: ["more", "less"], labels: ["subtracting across a zero", "adding"],
+    showed: "When the ones digit is 0, as in 60 − 25, she forgets to borrow: she does 5 − 0 instead of 0 − 5. Adding: all right.",
+    changes: ["more", "less"], labels: ["borrowing when there is a zero", "adding"],
   },
   {
     title: "From her sessions with Maya", sub: "The AI Teaching Assistant",
-    thumb: <div className="th-maya"><img src={`${ASSETS}/maya.png`} alt="" /><span>Let&apos;s look at 300 − 128 together.</span></div>,
+    thumb: <div className="th-maya"><img loading="lazy" src={`${ASSETS}/maya.png`} alt="" /><span>Let&apos;s look at 300 − 128 together.</span></div>,
     showed: "Most of her questions to Maya were about subtracting. On 300 − 128 she needed Maya's steps, then finished on her own.",
     changes: ["more"], labels: ["subtracting across a zero"],
   },
@@ -76,14 +75,8 @@ const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: str
     title: "From her first assessment", sub: "And the monthly re-check",
     thumb: <div className="th-lv"><small>Working level</small><b>Grade 2</b><div className="sc">{["K", "1", "2", "3", "4", "5"].map((g) => <i key={g} className={g === "2" ? "on" : g === "3" ? "sch" : ""}>{g}</i>)}</div><em>School grade: 3</em></div>,
     showed: "Her working level, and the skills still to come at that level.",
-    changes: ["new", "rev"], labels: ["multiplying by 10", "unit fractions"],
+    changes: ["new", "rev"], labels: ["3-digit subtraction with two borrows", "adding and subtracting 2-digit numbers"],
   },
-];
-const COVER_CHANGES: Change[] = [
-  { tag: "more", label: "more", text: "Subtracting across a zero", from: [1, 2] },
-  { tag: "new", label: "new", text: "Multiplying by 10", from: [3] },
-  { tag: "less", label: "less", text: "Carrying, now strong", from: [1] },
-  { tag: "rev", label: "rev", text: "Unit fractions", from: [3] },
 ];
 
 function Sources() {
@@ -103,7 +96,7 @@ function Sources() {
         ))}
       </ol>
       <div className="wi-cvw">
-        <NextCover changes={COVER_CHANGES} zoom={1.12} />
+        <NextCover width={280} alt="Leah's next workbook cover: Level 2, Book 4, Adding and subtracting, made from her last workbook" />
         <p className="wi-cvn">It arrives before this workbook runs out. You can pause it from your account.</p>
       </div>
     </div>
@@ -125,8 +118,8 @@ const CARDS = [
     tone: "t2", title: "Workbook", text: "Made from the free assessment. Mailed home, two a month.",
     im: (
       <div className="ct-books">
-        <img className="back" src={`${ASSETS}/wb/leah-02-plan.jpg`} alt="" />
-        <img className="front" src={`${ASSETS}/wb/leah-01-cover.jpg`} alt="" />
+        <img loading="lazy" className="back" src={`${BOOK}/leah-plan.webp`} alt="" />
+        <img loading="lazy" className="front" src={`${BOOK}/leah-cover.webp`} alt="" />
       </div>
     ),
   },
@@ -135,18 +128,18 @@ const CARDS = [
     im: (
       <div className="ct-board">
         <div className="ct-sum"><span>300</span><span>− 128</span><span className="ans">172</span></div>
-        <div className="maya"><img src={`${ASSETS}/maya.png`} alt="" /><span>Maya</span></div>
+        <div className="maya"><img loading="lazy" src={`${ASSETS}/maya.png`} alt="" /><span>Maya</span></div>
       </div>
     ),
   },
-  { tone: "t4", title: "Scan pages", text: "Scan the pages with your phone, on our website. They come back marked, with the steps.", im: <img className="ct-phone" src={`${ASSETS}/app-marked.png`} alt="" /> },
-  { tone: "t5", title: "Parent dashboard", text: "Level, skills, past work and sessions with Maya.", im: <div className="mini-br wide"><div className="bar" /><img src={`${ASSETS}/dash.jpg`} alt="" /></div> },
+  { tone: "t4", title: "Scan pages", text: "Scan the pages with your phone, on our website. They come back marked, with the steps.", im: <img loading="lazy" className="ct-phone" src={`${ASSETS}/app-marked.png`} alt="" /> },
+  { tone: "t5", title: "Parent dashboard", text: "Level, skills, past work and sessions with Maya.", im: <div className="mini-br wide"><div className="bar" /><img loading="lazy" src={`${ASSETS}/dash.jpg`} alt="" /></div> },
   {
     tone: "t6", title: "Next workbook", text: "Built on everything before it. Arrives before this one ends.",
     im: (
       <div className="ct-next">
-        <img className="prev" src={`${ASSETS}/wb/leah-01-cover.jpg`} alt="" />
-        <div className="cur"><NextCover zoom={0.4} /></div>
+        <img loading="lazy" className="prev" src={`${BOOK}/leah-cover.webp`} alt="" />
+        <div className="cur"><NextCover width={120} /></div>
       </div>
     ),
   },
@@ -160,18 +153,17 @@ export function WhatsIncluded() {
       <NavBar brand={BRAND} home="/" links={LINKS} cta={<StartLink className="btn sm" src="included-nav">Free assessment</StartLink>} />
       <div className="frame">
         <main id="main" className="wi">
-          <Rise className="wi-hero">
-            <Eyebrow>What&apos;s included</Eyebrow>
+          <div className="wi-hero rise-on-load">
             <h1>Everything your child gets, in the order it happens.</h1>
             <p className="lead">A free assessment, a workbook made for your child, and help when they get stuck. Then each new workbook is built from everything that came before.</p>
             <div className="wi-cta">
               <StartLink src="included-hero">{START_LABEL}</StartLink>
               <Link className="btn ghost" href="/sample-report">See a sample report</Link>
             </div>
-          </Rise>
+          </div>
 
           <Section className="wi-row" aria-labelledby="wiAs">
-            <StepHead id="wiAs" eyebrow="Free assessment" title="It starts with a free assessment." lead="Your child takes a short test online, on a laptop or tablet. Then you get a report: the level your child works at, and the skills to work on next.">
+            <StepHead id="wiAs" title="It starts with a free assessment." lead="Your child takes a short test online, on a laptop or tablet. Then you get a report: the level your child works at, and the skills to work on next.">
               <Link className="wi-lnk" href="/sample-report">See a sample report <span aria-hidden="true">→</span></Link>
             </StepHead>
             <div className="wi-as">
@@ -181,36 +173,35 @@ export function WhatsIncluded() {
           </Section>
 
           <Section className="wi-band" aria-labelledby="wiWb">
-            <StepHead id="wiWb" eyebrow="Personalized workbook" title="Then your child's workbook arrives." lead="Made from the free assessment, personalized for your child, and mailed home." />
+            <StepHead id="wiWb" title="Then your child's workbook arrives." lead="Made from the free assessment, personalized for your child, and mailed home." />
             <WorkbookReader />
           </Section>
 
           <Section className="wi-gd" aria-labelledby="wiTa">
-            <StepHead id="wiTa" eyebrow="AI Teaching Assistant" title="If they get stuck, Maya helps them work it out." lead="Maya, the Unica AI Teaching Assistant, opens the exact question from the workbook on a whiteboard they both see. Your child calls Maya and talks it through. She starts with hints and can show an easier example on the board. Your child answers, asks why, or picks up the pen." />
+            <StepHead id="wiTa" title="If they get stuck, Maya helps them work it out." lead="Maya, the Unica AI Teaching Assistant, opens the exact question from the workbook on a whiteboard they both see. Your child calls Maya and talks it through. She starts with hints and can show an easier example on the board. Your child answers, asks why, or picks up the pen." />
             <Rise className="gd-media">
-              <DemoVideo className="gd-wide" src="/video/guidance-demo.mp4" poster="/video/guidance-demo-poster.jpg" label={MAYA_LABEL} />
-              <DemoVideo className="gd-board" src="/video/guidance-demo-board.mp4" poster="/video/guidance-demo-board-poster.jpg" label={MAYA_LABEL} />
+              <DemoVideo className="gd-wide" src="/video/guidance-demo.mp4" poster="/video/guidance-demo-poster.webp" label={MAYA_LABEL} />
+              <DemoVideo className="gd-board" src="/video/guidance-demo-board.mp4" poster="/video/guidance-demo-board-poster.webp" label={MAYA_LABEL} />
             </Rise>
           </Section>
 
           <Section className="wi-full" aria-labelledby="wiApp">
-            <StepHead id="wiApp" eyebrow="Scan pages" title="When the day's pages are done, scan them. We mark them." lead="Take a photo of each page with your phone, on our website. There is nothing to install. Each page comes back marked, with the steps for anything wrong." />
+            <StepHead id="wiApp" title="When the day's pages are done, scan them. We mark them." lead="Take a photo of each page with your phone, on our website. There is nothing to install. Each page comes back marked, with the steps for anything wrong." />
             <ScanPhoto />
           </Section>
 
           <Section className="wi-full center" aria-labelledby="wiDb">
-            <StepHead id="wiDb" eyebrow="Parent dashboard" title="Every scan updates your dashboard." lead="Level, skills, past work and every session with Maya, on our website. Use the same account on your phone or laptop." />
+            <StepHead id="wiDb" title="Every scan updates your dashboard." lead="Level, skills, past work and every session with Maya, on our website. Use the same account on your phone or laptop." />
             <DashboardDemo />
           </Section>
 
           <Section className="wi-full" aria-labelledby="wiNx">
-            <StepHead id="wiNx" eyebrow="Next workbook" title="Then the next workbook is made from all of it." lead="Her marked pages, her sessions with Maya and her assessment decide what comes next: more practice where she slipped, less where she is strong. It arrives before this one runs out." />
+            <StepHead id="wiNx" title="Then the next workbook is made from all of it." lead="Her marked pages, her sessions with Maya and her assessment decide what comes next: more practice where she slipped, less where she is strong. It arrives before this one runs out." />
             <Sources />
           </Section>
 
           <Section className="wi-closing" aria-labelledby="wiAll">
             <Rise>
-              <Eyebrow>All of it, together</Eyebrow>
               <h2 id="wiAll">From a free assessment to the next workbook.</h2>
             </Rise>
             <ul className="wi-cards">

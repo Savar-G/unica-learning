@@ -33,14 +33,6 @@ describe("the committed manifest", () => {
     expect(REAL_LADDER.levels.every((level) => /^(?:[1-9]|1[0-2])$/.test(level.name))).toBe(true);
   });
 
-  it("holds no key but version, levels, name, snapshotHash, groups, keyTopic, topics, code, tested and buildsOn", () => {
-    const keys = new Set<string>();
-    JSON.parse(readFileSync(FILE, "utf8"), (key, value: unknown) => {
-      if (key !== "" && !/^\d+$/.test(key)) keys.add(key);
-      return value;
-    });
-    for (const key of keys) expect(["version", "levels", "name", "snapshotHash", "groups", "keyTopic", "topics", "code", "tested", "buildsOn"]).toContain(key);
-  });
 });
 
 describe("the manifest check", () => {

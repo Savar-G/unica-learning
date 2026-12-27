@@ -7,15 +7,6 @@ import { loadTimings, PINNED_SHARD_FILES, planShards, sortByDuration } from "./u
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const TIMINGS = loadTimings(fileURLToPath(new URL("./unit-timings.json", import.meta.url)));
-const EXCLUDED = new Set([
-  "src/lib/maya-gate/gate.test.ts",
-  "src/lib/maya-gate/word-count-grade-1.test.ts",
-  "src/lib/maya-gate/word-count-grade-4.test.ts",
-  "src/lib/scan-binding-scale-chromium.test.ts",
-  "src/lib/scan-binding-scale-2-chromium.test.ts",
-  "src/lib/scan-binding-scale-3-chromium.test.ts",
-]);
-
 function walkTests(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -29,7 +20,7 @@ function walkTests(dir, out = []) {
 }
 
 const tests = new Set(walkTests(path.join(ROOT, "src")));
-const unitFiles = [...tests].filter(file => !EXCLUDED.has(file) && !file.startsWith("src/lib/workbook-v2/"));
+const unitFiles = [...tests].filter(file => !file.startsWith("src/lib/workbook-v2/"));
 
 test("recorded timings follow test renames and deletions", () => {
   const stale = Object.keys(TIMINGS).filter(file => !tests.has(file));

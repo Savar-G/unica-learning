@@ -1,4 +1,6 @@
 import "server-only";
+import { observeAssessmentOutcome } from "@/lib/assessment-acquisition-server";
+import type { AssessmentSource } from "@/lib/assessment-acquisition";
 import { after } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
@@ -15,7 +17,6 @@ import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import type { ClaimDeps, ClaimSession } from "./claim-route";
 import { supabaseClaimV2Store, type FinishReportFamily } from "./claim-store";
 import type { ParentStartV2Deps } from "./parent-start";
-import type { ReportAccount } from "./test-client";
 import { supabaseParentStartV2Store } from "./parent-start-store";
 import type { AttemptStartDeps } from "./start";
 import { rushDuringReportRollout } from "./rush-rollout";
@@ -24,7 +25,7 @@ import { generateAttemptToken } from "./token";
 import type { OnCompleted, ReportDamagedFacts } from "./service";
 import type { AssessmentV2Store } from "./types";
 
-export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
+export interface AssessmentV2ServerDeps { onFinish: (request: Request, id: string) => void; capture?: (id: string, source: AssessmentSource) => Promise<void>; store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
 
 const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
   Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
@@ -41,6 +42,17 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
   if (!db) return null;
   return {
     store: supabaseAssessmentV2Store(db),
+    onFinish: (request, attempt) => observeAssessmentOutcome(request, { event: "finish", attempt }),
+    async capture(id, source) {
+      after(async () => {
+        try {
+          const { error } = await db.rpc("capture_assessment_source", {
+            p_attempt: id, p_channel: source.channel, p_evidence: source.evidence, p_landing: source.landing,
+          });
+          if (error) throw error;
+        } catch { console.error("[assessment] source unavailable"); }
+      });
+    },
     bankStore: supabaseBankStore(db),
     now: Date.now,
     newSeed: () => randomInt(0, 2_147_483_647),
@@ -99,6 +111,7 @@ export function claimV2ServerDeps(origin: string): ClaimDeps | null {
     now: Date.now,
     start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout(db) },
     savePhone: async (parentId, phone) => (await import("@/lib/parent-phone-server")).storeParentPhone(db, parentId, phone),
+    onSave: (request, attempt, parent) => observeAssessmentOutcome(request, { event: "save", attempt, parent }),
     onClaim(owner, reportOnly, saved) {
       const reportV2 = process.env.REPORT_V2_ENABLED === "on";
       if (!reportV2 && !saved) return;
@@ -132,15 +145,6 @@ export async function ownedAttemptChildName(parentId: string, attemptId: string,
     if (error || typeof attempt?.child_id !== "string") return null;
     const { data: child, error: childError } = await db.from("children").select("first_name").eq("id", attempt.child_id).eq("parent_id", parentId).maybeSingle();
     return !childError && typeof child?.first_name === "string" && child.first_name.trim() ? child.first_name.trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function reportAccount(): Promise<ReportAccount | null> {
-  try {
-    const { data: { user } } = await (await sessionClient()).auth.getUser();
-    return user?.id && user.email && user.email_confirmed_at ? { parentId: user.id, email: user.email } : null;
   } catch {
     return null;
   }

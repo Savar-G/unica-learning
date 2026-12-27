@@ -1,0 +1,5 @@
+.us-assessment .res-cta .btn { min-height: 44px; }
+.us-strips figcaption { font-size: 1.25em; letter-spacing: -.02em; }
+.us-strips svg { display: block; width: min(100%, 480px); margin: 22px 0; }
+.us-strips text { font-family: var(--mono); }
+.us-strips p:last-child { margin-bottom: 0; }

@@ -72,6 +72,7 @@ export function memoryScanCropStore(o: { now: () => number }) {
       }
       return true;
     },
+    previewFrame: ref => store.frame(ref),
     async frame(ref) {
       const p = own(ref);
       if (!p) return null;

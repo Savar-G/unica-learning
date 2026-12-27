@@ -87,15 +87,19 @@ const REFUSED = "PT409";
 const TAKEN = "23505";
 const PAGE_ROWS = 1000;
 const COLUMNS = "id, level_id, sheet_id, revision, seed, side, author, body, created_at, bank_sheet_comment_resolutions(resolved_by, resolved_at)";
+const COUNT_COLUMNS = "sheet_id, bank_sheet_comment_resolutions(comment_id)";
 
 interface CommentRecord {
   id: number; level_id: string; sheet_id: string; revision: number; seed: number | null; side: string | null; author: string; body: string; created_at: string;
   bank_sheet_comment_resolutions: { resolved_by: string; resolved_at: string } | { resolved_by: string; resolved_at: string }[] | null;
 }
 
+function resolutionOf<T>(raw: T | T[] | null): T | null {
+  return Array.isArray(raw) ? raw[0] ?? null : raw;
+}
+
 function commentOf(row: CommentRecord): SheetComment {
-  const raw = row.bank_sheet_comment_resolutions;
-  const resolution = Array.isArray(raw) ? raw[0] ?? null : raw;
+  const resolution = resolutionOf(row.bank_sheet_comment_resolutions);
   const seed = REVIEW_SEEDS.find((s) => s === row.seed) ?? null;
   const side = COMMENT_SIDES.find((s) => s === row.side) ?? null;
   const place: CommentPlace = seed !== null && side !== null ? { seed, side } : { seed: null, side: null };
@@ -108,15 +112,14 @@ function commentOf(row: CommentRecord): SheetComment {
 export function supabaseCommentStore(db: SupabaseClient<Database>): SheetCommentStore {
   const fail = (what: string, error: { message: string }) => new Error(`[sheet review] ${what}: ${error.message}`);
   // External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
-  const allPages = async (what: string, column: "sheet_id" | "level_id", value: string): Promise<CommentRecord[]> => {
-    const out: CommentRecord[] = [];
+  async function* pages<Columns extends string>(what: string, columns: Columns, column: "sheet_id" | "level_id", value: string) {
     for (let from = 0; ; from += PAGE_ROWS) {
-      const { data, error } = await db.from("bank_sheet_comments").select(COLUMNS).eq(column, value).order("id").range(from, from + PAGE_ROWS - 1);
+      const { data, error } = await db.from("bank_sheet_comments").select(columns).eq(column, value).order("id").range(from, from + PAGE_ROWS - 1);
       if (error) throw fail(what, error);
-      out.push(...data);
-      if (data.length < PAGE_ROWS) return out;
+      yield data;
+      if (data.length < PAGE_ROWS) return;
     }
-  };
+  }
   return {
     async levelOfSheet(sheetId) {
       const { data, error } = await db.from("bank_sheets").select("level_id").eq("sheet_id", sheetId).limit(1);
@@ -124,11 +127,18 @@ export function supabaseCommentStore(db: SupabaseClient<Database>): SheetComment
       return data[0]?.level_id ?? null;
     },
     async readComments(sheetId) {
-      return (await allPages("comments", "sheet_id", sheetId)).map(commentOf);
+      const comments: SheetComment[] = [];
+      for await (const rows of pages("comments", COLUMNS, "sheet_id", sheetId)) comments.push(...rows.map(commentOf));
+      return comments;
     },
     async openCounts(levelId) {
       const counts = new Map<string, number>();
-      for (const c of (await allPages("comment counts", "level_id", levelId)).map(commentOf)) if (!c.resolved) counts.set(c.sheet_id, (counts.get(c.sheet_id) ?? 0) + 1);
+      for await (const rows of pages("comment counts", COUNT_COLUMNS, "level_id", levelId)) {
+        for (const row of rows) {
+          if (resolutionOf(row.bank_sheet_comment_resolutions)) continue;
+          counts.set(row.sheet_id, (counts.get(row.sheet_id) ?? 0) + 1);
+        }
+      }
       return counts;
     },
     async addComment(comment) {

@@ -25,8 +25,8 @@ export function GuidanceDemo() {
   return (
     <div className="gd-body">
       <div className="gd-media">
-        <DemoVideo className="gd-wide" src="/video/guidance-demo.mp4" poster="/video/guidance-demo-poster.jpg" label={LABEL} />
-        <DemoVideo className="gd-board" src="/video/guidance-demo-board.mp4" poster="/video/guidance-demo-board-poster.jpg" label={LABEL} />
+        <DemoVideo className="gd-wide" src="/video/guidance-demo.mp4" poster="/video/guidance-demo-poster.webp" label={LABEL} />
+        <DemoVideo className="gd-board" src="/video/guidance-demo-board.mp4" poster="/video/guidance-demo-board-poster.webp" label={LABEL} />
       </div>
       <div className="gd-points">
         <h3 className="gd-kick">What Maya does</h3>

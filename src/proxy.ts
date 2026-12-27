@@ -5,6 +5,7 @@ import type { Database } from "@/lib/database";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase-public";
 import { DESK_COOKIE, DESK_HOME, deskGate } from "@/lib/desk";
 import { FAMILY_DELETED_PATH, FAMILY_DELETED_STATUS, familyPath } from "@/lib/family-delete";
+import { stampPress } from "@/lib/pressed-at";
 import { scanPagesAccess } from "@/lib/scan-pages-access";
 import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
 import { signupPauseCutoff, signupPauseState } from "@/lib/signup-pause-server";
@@ -12,6 +13,7 @@ import { adminClient } from "@/lib/supabase-auth";
 
 // External (Next.js / Supabase Auth): Server Components cannot set cookies so middleware refreshes expired sessions, and global sign-out does not immediately revoke stateless JWT access tokens.
 export async function proxy(request: NextRequest) {
+  stampPress(request.headers);
   let response = NextResponse.next({ request });
   const supabase = createServerClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     cookies: {

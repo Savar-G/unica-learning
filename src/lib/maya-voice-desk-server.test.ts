@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProductObserver } from "@/lib/product-monitoring";
+import { memoryV2ItemReader } from "@/lib/maya-workbook-v2";
 import { createClient } from "@supabase/supabase-js";
 import { TokenVerifier } from "livekit-server-sdk";
 import type { Database } from "@/lib/database";
@@ -12,8 +13,9 @@ import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { voiceRoom } from "@/lib/maya-voice";
-import type { QuestionPackage } from "@/lib/question-package";
+import { QUESTION_PACKAGE_VERSION, type QuestionPackage } from "@/lib/question-package";
 import type { ChatContext } from "@/lib/maya-chat-server";
+import type { WorkbookShipment } from "@/lib/workbook-content";
 
 vi.mock("server-only", () => ({}));
 const state = vi.hoisted(() => ({ statuses: [] as string[], customers: [] as string[], db: null as unknown }));
@@ -22,7 +24,7 @@ vi.mock("@/lib/stripe", () => ({ stripe: () => ({ subscriptions: { list: ({ cust
   for (const status of state.statuses) yield { status, customer };
 })() } }) }));
 vi.mock("@/lib/supabase-auth", async (original) => ({ ...(await original<typeof import("@/lib/supabase-auth")>()), adminClient: () => state.db }));
-const { deskVoice, readVoiceUsedSeconds, runVoice, voiceGate } = await import("@/lib/maya-voice-desk-server");
+const { deskVoice, readVoiceUsedSeconds, runVoice, serverVoiceDeps, voiceGate } = await import("@/lib/maya-voice-desk-server");
 
 const LIVEKIT = { LIVEKIT_URL: "wss://unica-test.livekit.cloud", LIVEKIT_API_KEY: "APItest", LIVEKIT_API_SECRET: "a-test-secret-that-is-long-enough-for-hs256-0123456789" };
 const PROJECT = { url: LIVEKIT.LIVEKIT_URL, apiKey: LIVEKIT.LIVEKIT_API_KEY, apiSecret: LIVEKIT.LIVEKIT_API_SECRET };
@@ -95,6 +97,16 @@ describe("the voice gate", () => {
     expect(await voiceGate(fakeDb({ plans }), "parent", 4, "sibling", open)).toBe("closed");
     expect(await voiceGate(fakeDb({ plans: [planRow("child", "ended")] }), "parent", 4, "child", open)).toBe("closed");
     expect(await voiceGate(fakeDb(), "parent", 4, "child", open)).toBe("closed");
+  });
+
+  it("does not read the plan a second time when the desk has just found chat open, and still needs its own switch", async () => {
+    const chat = vi.fn(async () => "open" as const), db = fakeDb({ plans });
+    expect(await voiceGate(db, "parent", 4, "child", open, chat)).toBe("open");
+    expect(db.requests.map((r) => r.pathname.split("/").pop())).toEqual(["test_accounts"]);
+    expect(await voiceGate(fakeDb({ plans }), "parent", 4, "child", open, async () => "closed")).toBe("closed");
+    expect(await voiceGate(fakeDb({ plans }), "parent", 4, "child", LIVEKIT, chat)).toBe("closed");
+    expect(await voiceGate(fakeDb({ plans }), "parent", 2, "child", open, chat)).toBe("too_young");
+    expect(chat).toHaveBeenCalledTimes(1);
   });
 
   it("is stopped for another family by MAYA_CHAT_ENABLED=off, even with the voice switch on", async () => {
@@ -170,13 +182,14 @@ describe("the voice week read", () => {
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const BOOK = "44444444-4444-4444-8444-444444444444";
+const SHIPPED: WorkbookShipment = { workbookId: BOOK, childId: CHILD, parentId: PARENT, status: "shipped" };
 const REF = { source: "workbook" as const, workbookId: BOOK, page: 1, question: 1 };
 const PKG: QuestionPackage = { ...SAMPLE_PACKAGES["add-27-39"], ref: REF };
 const zone = familyZone({ timeZone: "America/Vancouver", postal: null, province: "BC" });
 const verifier = new TokenVerifier(PROJECT.apiKey, PROJECT.apiSecret);
 const ctx = (over: Partial<ChatContext> = {}): ChatContext => ({ db: {} as never, parent: PARENT, child: CHILD, name: "Leah", grade: 4, zone, ...over });
 
-function setup(over: { used?: number; accepted?: boolean; project?: typeof PROJECT | null; canCall?: boolean; book?: Record<string, unknown> | null; found?: boolean; testFamilies?: string[]; note?: () => Promise<"done" | "pending"> } = {}) {
+function setup(over: { used?: number; accepted?: boolean; project?: typeof PROJECT | null; canCall?: boolean; book?: WorkbookShipment | null; found?: boolean; testFamilies?: string[]; note?: () => Promise<"done" | "pending"> } = {}) {
   let n = 0;
   const now = Date.parse("2026-11-11T20:00:00Z");
   const store = memoryCallStore({ testFamilies: over.testFamilies ?? [] });
@@ -195,9 +208,10 @@ function setup(over: { used?: number; accepted?: boolean; project?: typeof PROJE
   const deps = {
     calls, store,
     books: {
-      workbook: async () => (over.book === undefined ? { childId: CHILD, parentId: PARENT, status: "shipped" } : over.book) as never,
+      shipment: async () => over.book === undefined ? SHIPPED : over.book,
       question: async () => (over.found === false ? { status: "not-found" as const } : { status: "found" as const, package: PKG }),
     },
+    v2: memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v1", printedRevision: null }]]), []),
     notice: { accepted: async () => accepted.value },
     project: over.project === undefined ? PROJECT : over.project,
     usedSeconds: async () => used.seconds,
@@ -210,6 +224,38 @@ const ID = "55555555-5555-4555-8555-555555555555";
 const start = (id = ID, question = REF) => ({ type: "start" as const, id, question });
 
 describe("a desk voice request", () => {
+  it("reads one shipment and one question, then checks the printed revision and answer separately", async () => {
+    const requests: URL[] = [];
+    const revision = "a".repeat(28);
+    const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async input => {
+      const url = new URL(String(input));
+      requests.push(url);
+      switch (url.pathname.split("/").pop()) {
+        case "workbooks": return Response.json([{ id: BOOK, parent_id: PARENT, child_id: CHILD, status: "shipped", generator: "v2", printed_revision: revision }]);
+        case "workbook_pages": return Response.json([{ id: "page-one" }]);
+        case "workbook_questions": return Response.json([{ schema_version: QUESTION_PACKAGE_VERSION, package: PKG }]);
+        case "workbook_item_answers": return Response.json([]);
+        default: return Response.json({ message: "unexpected read" }, { status: 400 });
+      }
+    } } });
+    const s = setup(), context = ctx({ db });
+    const { books, v2 } = serverVoiceDeps(context);
+    const result = await runVoice(context, start(), { ...s.deps, books, v2 });
+    expect(result).toMatchObject({ call: null, error: "invalid_question" });
+    expect(result.ticket).toBeUndefined();
+    expect(s.store.rows()).toHaveLength(0);
+    const reads = (table: string) => requests.filter(url => url.pathname === "/rest/v1/" + table).map(url => Object.fromEntries(url.searchParams));
+    expect(reads("workbooks")).toEqual([
+      { select: "id,parent_id,child_id,status", id: `eq.${BOOK}`, parent_id: `eq.${PARENT}`, child_id: `eq.${CHILD}` },
+      { select: "parent_id,child_id,generator,printed_revision", id: `eq.${BOOK}` },
+    ]);
+    expect(reads("workbook_pages")).toEqual([{ select: "id", workbook_id: `eq.${BOOK}`, page_number: "eq.1" }]);
+    expect(reads("workbook_questions")).toEqual([expect.objectContaining({ page_id: "eq.page-one", question_number: "eq.1" })]);
+    expect(reads("workbook_item_answers")).toEqual([expect.objectContaining({
+      parent_id: `eq.${PARENT}`, child_id: `eq.${CHILD}`, workbook_id: `eq.${BOOK}`, printed_revision: `eq.${revision}`, page_number: "eq.1", question_number: "eq.1",
+    })]);
+  });
+
   it("starts a call for this child, with a ticket for that room and that child only", async () => {
     const s = setup();
     const r = await s.run(start());
@@ -233,13 +279,107 @@ describe("a desk voice request", () => {
     expect(s.store.rows()).toHaveLength(0);
   });
 
+  it("does not start a call when the shipment read fails", async () => {
+    const s = setup(), db = fakeDb({ broken: "workbooks" });
+    const context = ctx({ db });
+    const { shipment } = serverVoiceDeps(context).books;
+    await expect(runVoice(context, start(), { ...s.deps, books: { shipment, question: s.deps.books.question } })).rejects.toThrow("workbook shipment load: read failed");
+    expect(s.store.rows()).toEqual([]);
+  });
+
+  it("asks everything it needs at once, and gives the first refusal in the same order as before", async () => {
+    const s = setup();
+    const waiting: string[] = [], go = Promise.withResolvers<void>();
+    const slow = <T,>(name: string, work: () => Promise<T>) => async () => { waiting.push(name); await go.promise; return work(); };
+    const { notice, books, usedSeconds } = s.deps;
+    s.deps.notice = { accepted: slow("notice", () => notice.accepted()) };
+    s.deps.books = { shipment: slow("book", books.shipment), question: slow("question", books.question) };
+    s.deps.usedSeconds = slow("week", usedSeconds);
+    const running = s.run(start());
+    await vi.waitFor(() => expect(waiting).toHaveLength(4));
+    expect(waiting.sort()).toEqual(["book", "notice", "question", "week"]);
+    go.resolve();
+    expect((await running).ticket).toBeTruthy();
+    expect(waiting.filter((x) => x === "week")).toHaveLength(2);
+    expect(waiting.filter((x) => x === "notice")).toHaveLength(2);
+
+    const down = async () => { throw Error("down"); };
+    const refused = setup({ accepted: false });
+    refused.deps.books = { shipment: down, question: down };
+    expect(await refused.run(start())).toMatchObject({ call: null, error: "notice_required" });
+    const lost = setup({ book: null });
+    lost.deps.books.question = down;
+    expect(await lost.run(start())).toMatchObject({ call: null, error: "not_found" });
+    const broken = setup();
+    broken.deps.usedSeconds = down;
+    await expect(broken.run(start())).rejects.toThrow("down");
+    for (const x of [refused, lost, broken]) expect(x.store.rows()).toHaveLength(0);
+  });
+
+  it("gives no ticket when the parent's agreement cannot be read again after the call was made", async () => {
+    const s = setup();
+    const reads = [true, false];
+    s.deps.notice = { accepted: async () => reads.shift()! };
+    const r = await s.run(start());
+    expect(r).toMatchObject({ error: "notice_required", call: { status: "ended" } });
+    expect(r.ticket).toBeUndefined();
+  });
+
+  it("asks LiveKit which workers are on their way only when the call was already there", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => { asked.push(String(input instanceof Request ? input.url : input).split("/").pop()!); return Response.json(asked.at(-1) === "ListDispatch" ? { agentDispatches: [] } : { id: "d", agentName: "maya-voice", room: voiceRoom(ID) }); });
+    try {
+      const s = setup();
+      expect((await s.run(start())).ticket).toBeTruthy();
+      expect(asked.splice(0)).toEqual(["CreateDispatch"]);
+      expect((await s.run({ type: "token", id: ID })).ticket).toBeTruthy();
+      expect(asked.splice(0)).toEqual(["ListDispatch", "CreateDispatch"]);
+      expect((await s.run(start())).ticket).toBeTruthy();
+      expect(asked.splice(0)).toEqual(["ListDispatch", "CreateDispatch"]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("sends one worker when a slow start is overtaken by a second request for the same call (round 34)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const sentTo: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const list = String(input instanceof Request ? input.url : input).endsWith("ListDispatch");
+      if (!list) sentTo.push(voiceRoom(ID));
+      const one = { id: "d", agentName: "maya-voice", room: voiceRoom(ID) };
+      return Response.json(list ? { agentDispatches: sentTo.length ? [one] : [] } : one);
+    });
+    try {
+      const s = setup();
+      const from = Date.now(), slow = Promise.withResolvers<number>(), reads = [Promise.resolve(0), slow.promise];
+      s.deps.usedSeconds = () => reads.shift() ?? Promise.resolve(0);
+      const first = s.run(start());
+      await vi.waitFor(() => expect(reads).toHaveLength(0));
+      expect((await s.run({ type: "token", id: ID })).ticket).toBeTruthy();
+      expect(sentTo).toHaveLength(1);
+      vi.spyOn(Date, "now").mockImplementation(() => from + 3000);
+      slow.resolve(0);
+      expect((await first).ticket).toBeTruthy();
+      expect(sentTo).toHaveLength(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("needs a shipped workbook of this child, and a question that is found", async () => {
-    for (const book of [null, { childId: "someone-else", parentId: PARENT, status: "shipped" }, { childId: CHILD, parentId: "another-family", status: "shipped" }, { childId: CHILD, parentId: PARENT, status: "draft" }]) {
+    for (const book of [null, { ...SHIPPED, workbookId: ID }, { ...SHIPPED, childId: "someone-else" }, { ...SHIPPED, parentId: "another-family" }, { ...SHIPPED, status: "draft" }] as const) {
       const s = setup({ book });
       expect(await s.run(start())).toMatchObject({ call: null, error: "not_found" });
       expect(s.store.rows()).toHaveLength(0);
     }
     const s = setup({ found: false });
+    expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
+    expect(s.store.rows()).toHaveLength(0);
+  });
+
+  it("starts a Workbook v2 question only when it is the copy of its printed answer row (UNI-393)", async () => {
+    const s = setup();
+    s.deps.v2 = memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v2", printedRevision: "a".repeat(28) }]]), []);
+    expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
+    s.deps.v2 = memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v2", printedRevision: null }]]), []);
     expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
     expect(s.store.rows()).toHaveLength(0);
   });
@@ -328,12 +468,14 @@ describe("a desk voice request", () => {
 
   it("starts the same call again as that call, with a fresh ticket, and refuses another question for it", async () => {
     const s = setup();
+    const shipment = vi.spyOn(s.deps.books, "shipment");
     const first = await s.run(start());
     const again = await s.run(start());
     expect(s.store.rows()).toHaveLength(1);
     expect(again.call).toEqual(first.call);
     expect(again.ticket?.token).toBeTruthy();
     expect(await s.run(start(ID, { ...REF, page: 2 }))).toMatchObject({ call: null, error: "conflict" });
+    expect(shipment).toHaveBeenCalledTimes(1);
     const racing = setup();
     const real = racing.deps.calls.startVoice;
     racing.deps.calls = { ...racing.deps.calls, startVoice: async (input) => { await real(input); throw Error("duplicate key"); } };

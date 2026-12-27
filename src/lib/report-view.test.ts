@@ -39,7 +39,7 @@ function placementView(placement: Placement, province: Province, name: string): 
   return {
     id: "r-1",
     childName: name,
-    planOffer: { monthly: 79.99, window: "new" },
+    planOffer: { monthly: 79.99, window: "none" },
     province,
     completedAt: "2026-10-10T19:30:00Z",
     questions: 36,
@@ -243,13 +243,13 @@ describe("the date and the closing line", () => {
     expect(reportDate(late(view(knowsUpTo(4), { province: "ON" })))).toBe("October 11, 2026");
   });
   it("gives the date, the questions, the minutes and the curriculum the test measured against", () => {
-    expect(metaLine(view(knowsUpTo(4), { province: "ON" }))).toBe("Math placement · October 10, 2026 · 36 questions in 34 minutes · measured against Ontario grade expectations");
+    expect(metaLine(view(knowsUpTo(4), { province: "ON" }))).toBe("Math placement on October 10, 2026. 36 questions in 34 minutes, measured against Ontario grade expectations.");
   });
   it("says 1 minute, not 1 minutes", () => {
-    expect(metaLine({ ...view(knowsUpTo(4)), minutes: 1 })).toContain("36 questions in 1 minute ·");
+    expect(metaLine({ ...view(knowsUpTo(4)), minutes: 1 })).toContain("36 questions in 1 minute,");
   });
   it("adds no curriculum note for another province, which is scored against BC (D-083)", () => {
-    expect(metaLine(view(knowsUpTo(4), { province: "other" }))).toBe("Math placement · October 10, 2026 · 36 questions in 34 minutes");
+    expect(metaLine(view(knowsUpTo(4), { province: "other" }))).toBe("Math placement on October 10, 2026. 36 questions in 34 minutes.");
   });
 });
 
@@ -257,12 +257,12 @@ describe("the next step", () => {
   it("BC families add a card, and see the math price and when the charge starts", () => {
     const step = nextStep(view(knowsUpTo(4)));
     expect(step).toMatchObject({ kind: "card", title: "Start Maya's plan" });
-    expect(step.text).toContain("CAD 79.99 a month.");
+    expect(step.text).toContain("CAD 79.99 a month until you cancel.");
     expect(step.text).not.toContain("reading");
-    expect(step.text).toContain("Your family gets one free month. It starts when your first workbook arrives.");
+    expect(step.text).toContain("Your first payment is at most CAD 79.99, charged when we confirm your child's first workbook has arrived.");
   });
-  it("offers the first month free in place of the money-back guarantee (D-139)", () => {
-    expect(nextStep(view(knowsUpTo(4))).text).not.toMatch(/money-back/);
+  it("offers no free month and no money-back guarantee", () => {
+    expect(nextStep(view(knowsUpTo(4))).text).not.toMatch(/money-back|free month/);
   });
   it("a family in another tagged province joins the waitlist for that curriculum", () => {
     expect(nextStep(view(knowsUpTo(4), { province: "ON" }))).toMatchObject({ kind: "waitlist", title: "Books for the Ontario curriculum are coming" });
@@ -272,7 +272,7 @@ describe("the next step", () => {
   });
   it("BC families get the one plan, math at CAD 79.99, the price of the site's plan", () => {
     expect(nextStep(view(knowsUpTo(4))).plans).toEqual([
-      { plan: "one", subject: "Math", price: 79.99, label: "CAD 79.99 a month." },
+      { plan: "one", subject: "Math", price: 79.99, label: "Up to CAD 79.99 a month." },
     ]);
   });
   it("waitlist families get no plans to choose", () => {
@@ -289,6 +289,8 @@ describe("the link to the next step (#66)", () => {
     expect(reportReturnPath("abc", { src: "email", step: "plan" })).toBe("/account/report/abc?src=email&step=plan#rpt-next");
     expect(reportReturnPath("abc", { src: "email", step: null })).toBe("/account/report/abc?src=email");
     expect(reportReturnPath("abc", { src: "account", step: null })).toBe("/account/report/abc");
+    expect(reportReturnPath("abc", { src: "account", step: null, full: true })).toBe("/account/report/abc?view=full");
+    expect(reportReturnPath("abc", { src: "account", step: null, cancelled: true })).toBe("/account/report/abc?card=cancelled");
   });
 });
 
@@ -494,7 +496,7 @@ describe("strengths, gaps, next topics and workbook 1 (#198, D-305)", () => {
   it("says what is in workbook 1 from the plan: the main work and why, the review, the harder problems and what comes after", () => {
     const book = bookOneView(withBook(view(knowsUpTo(3))))!;
     expect(book.note).toBe("10 days, about 25 minutes a day. Made from Maya's answers.");
-    expect(book.main).toMatchObject({ title: "Adding and subtracting", grade: "Grade 3 · most of each day", skills: BOOK.main[0].skills });
+    expect(book.main).toMatchObject({ title: "Adding and subtracting", grade: "Grade 3, most of each day", skills: BOOK.main[0].skills });
     expect(book.main.why).toBe("Why: Maya got 0 of 2 of these right on the test.");
     expect(book.review?.items).toEqual(["Facts to 20: near doubles; make a ten; doubles; and more"]);
     expect(book.challenge?.items).toHaveLength(3);

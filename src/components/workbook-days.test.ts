@@ -26,7 +26,7 @@ it("loads every page of the book's results, in order, and puts each in the day i
   expect(paths[0]).toContain("child=child"); expect(paths[0]).toContain("workbook=book"); expect(paths[0]).toContain("status=all");
   expect(paths[1]).toContain("after=cursor");
   const [one, two] = [...host.querySelectorAll("details")];
-  expect(one.textContent).toContain("Page 3: Results ready · 3 of 3 right");
+  expect(one.textContent).toContain("Page 3: Results ready, 3 of 3 right");
   expect(one.querySelector("a")?.getAttribute("href")).toBe("/account/scan/results/photo-3");
   expect(one.textContent).toContain("Page 4: No photo yet");
   expect(two.textContent).toContain("Page 5: 2 answers for our team to check");
@@ -122,7 +122,7 @@ it("lists a day's extra practice pages after its required ones, with the state w
   await show();
   const items = [...host.querySelectorAll("#day-1 li")];
   expect(items).toHaveLength(3);
-  expect(items[2].textContent).toContain("Page 9 · Extra practice: 1 answer for our team to check");
+  expect(items[2].textContent).toContain("Page 9 (extra practice): 1 answer for our team to check");
   expect(items[2].querySelector("a")?.getAttribute("href")).toBe("/account/scan/results/photo-9");
   expect(items[2].querySelector("a")?.getAttribute("aria-label")).toContain("extra practice page 9");
   expect(host.querySelector("#day-2")?.textContent).not.toContain("Extra practice");
@@ -137,4 +137,48 @@ it("says once, above the weeks, how many pages our team is checking, and nothing
   expect(host.querySelector(".wd-check")?.textContent).toBe("Our team is checking 1 page");
   await show({ checking: 0 });
   expect(host.querySelector(".wd-check")).toBeNull();
+});
+
+it("asks for the whole book at once, then only whether anything changed, and keeps what it shows when nothing did", async () => {
+  vi.useFakeTimers();
+  const asked: URLSearchParams[] = [], replies: unknown[] = [
+    { pages: [result(3)], counts: {}, after: null, version: "one" }, { unchanged: true }, { unchanged: true },
+    { pages: [result(3, { right: 2, wrong: 1 })], counts: {}, after: null, version: "two" }, { unchanged: true }];
+  vi.stubGlobal("fetch", async (path: string) => { asked.push(new URL(path, "http://synthetic.local").searchParams); return Response.json(replies.shift()); });
+  const refresh = () => act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  await show();
+  expect(asked[0].get("all")).toBe("1"); expect(asked[0].has("known")).toBe(false);
+  await refresh();
+  expect(asked[1].get("known")).toBe("one"); expect(host.textContent).toContain("3 of 3 right");
+  await toggle(1, false); await toggle(1, true);
+  expect(asked[2].get("known")).toBe("one"); expect(host.textContent).toContain("3 of 3 right");
+  await refresh();
+  expect(asked[3].get("known")).toBe("one"); expect(host.textContent).toContain("2 of 3 right");
+  await refresh();
+  expect(asked[4].get("known")).toBe("two"); expect(host.textContent).toContain("2 of 3 right");
+});
+
+it("reads the whole book again after a failed refresh, and after a reply without a version", async () => {
+  vi.useFakeTimers();
+  const asked: URLSearchParams[] = [], replies = [
+    Response.json({ pages: [result(3)], counts: {}, after: null, version: "one" }), new Response("{}", { status: 503 }),
+    Response.json({ pages: [result(3)], counts: {}, after: null, version: null }), Response.json({ pages: [], counts: {}, after: null })];
+  vi.stubGlobal("fetch", async (path: string) => { asked.push(new URL(path, "http://synthetic.local").searchParams); return replies.shift()!; });
+  const refresh = () => act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  await show(); await refresh();
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  await refresh();
+  expect(host.textContent).toContain("Page 3: Results ready");
+  await refresh();
+  expect(asked.map(query => query.get("known"))).toEqual([null, "one", null, null]);
+});
+
+it("keeps the version of the first reply when a very large book takes more than one", async () => {
+  vi.useFakeTimers();
+  const asked: URLSearchParams[] = [], replies: unknown[] = [
+    { pages: [result(3)], counts: {}, after: "cursor", version: "first" }, { pages: [result(5)], counts: {}, after: null, version: "second" }, { unchanged: true }];
+  vi.stubGlobal("fetch", async (path: string) => { asked.push(new URL(path, "http://synthetic.local").searchParams); return Response.json(replies.shift()); });
+  await show(); await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  expect(asked.map(query => [query.get("after"), query.get("known")])).toEqual([[null, null], ["cursor", null], [null, "first"]]);
+  expect(host.textContent).toContain("Page 5: Results ready");
 });

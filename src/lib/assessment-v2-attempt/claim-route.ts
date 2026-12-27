@@ -1,6 +1,6 @@
 import { claimAttemptV2, type ClaimStartDeps } from "./claim";
 import type { ClaimV2Store } from "./claim-store";
-import { attemptTokenOf, hasNul, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
+import { attemptTokenOf, hasNul, isAttemptId, readJsonBody, v2Closed, v2Error, v2Json } from "./http";
 import type { OnCompleted } from "./service";
 import type { V2Gate } from "./routes";
 import { normalizePhone } from "@/lib/phone-number";
@@ -13,14 +13,14 @@ export interface ClaimDeps {
   now: () => number;
   start?: ClaimStartDeps;
   savePhone?: (parentId: string, phone: string) => Promise<boolean>;
+  onSave?: (request: Request, id: string, parent: string) => void;
   onClaim?: (owner: Parameters<OnCompleted>[0], reportOnly: boolean, saved?: { email: string }) => void;
 }
 
 export async function claimAttemptRoute(request: Request, id: string, gate: V2Gate, session: () => Promise<ClaimSession>, deps: () => ClaimDeps | null): Promise<Response> {
   if (!(await gate()).open) return v2Closed();
   if (!isAttemptId(id)) return v2Json({ error: "not_found", message: "No test was found." }, 404);
-  const raw = await readBody(request);
-  const body = raw === null ? { ok: false as const, code: "bad_request" as const, status: 413, message: "The request is too big." } : parseJsonBody(raw);
+  const body = await readJsonBody(request);
   if (!body.ok) return v2Error(body);
   const d = deps();
   if (!d) return v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);
@@ -52,6 +52,7 @@ export async function claimAttemptRoute(request: Request, id: string, gate: V2Ga
     }, done.status);
   }
   const { attemptId, childId, alreadyClaimed, reportOnly, reportPath } = done;
+  if (who.parentId && !alreadyClaimed) d.onSave?.(request, attemptId, who.parentId);
   if (who.parentId) d.onClaim?.({ attemptId, childId, parentId: who.parentId }, reportOnly, !alreadyClaimed && who.email ? { email: who.email } : undefined);
   if (who.parentId && phoneNumber && !await d.savePhone?.(who.parentId, phoneNumber)) {
     return v2Json({ error: "store_failed", message: "We could not save the report. Try again." }, 503);

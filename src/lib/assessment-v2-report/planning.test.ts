@@ -9,6 +9,9 @@ import { goalMonthsOf, projectionMonths, reportPath } from "./path";
 import { buildReportPlanning, type ReportPlanningInput, type ReportPlanningStore } from "./planning";
 import { planWorkbook1, previewBookId, previewQrText, type ReportStart, type Workbook1Plan } from "./workbook-plan";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
+
 const CHILD = "30000000-0000-4000-8000-000000000001";
 const TOPICS = Array.from({ length: 20 }, (_, i) => i + 1);
 const topicRef = (level: string, topic: number) => ({ levelId: `level-${level}`, topicId: `${level}-${topic}` });
@@ -416,5 +419,5 @@ it("estimates a floor start through the whole gap to the goal, within the pace r
   expect(goalMonthsOf(path, start)).toBe(5);
   const missingGrade = new Map([["3", topicsOf("3")], ["5", topicsOf("5")]]);
   expect(goalMonthsOf(reportPath({ ...family, topicsByLevel: missingGrade }), start)).toBeNull();
-  expect(goalMonthsOf(reportPath({ ...family, schoolGrade: 6, topicsByLevel: complete }), start)).toBeNull();
+  expect(goalMonthsOf(reportPath({ ...family, schoolGrade: 6, topicsByLevel: complete }), start)).toBe(6);
 });

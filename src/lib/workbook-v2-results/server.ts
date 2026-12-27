@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { markingCommand, scanMarkingReader } from "@/lib/scan-marking-reader";
+import { readMarkHistory } from "@/lib/mark-history";
+import { markingCommand } from "@/lib/scan-marking-reader";
 import { childMarksFrom } from "./marks";
 import { rebuildSheetResults, type RebuildOutcome } from "./rebuild";
 import { supabaseBookStore } from "./supabase-store";
@@ -9,14 +10,17 @@ import type { MarkSource } from "./types";
 
 export function scanMarkSource(db: SupabaseClient<Database>): MarkSource {
   const command = markingCommand(db);
-  const reader = scanMarkingReader(db);
   return {
     async version(parentId, childId) {
       const value = await command("revision", parentId, null, null, { child: childId });
       if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("marking_revision_shape");
       return value;
     },
-    async marks(parentId, childId) { return childMarksFrom(await reader.effective(parentId, childId)); },
+    async marks(parentId, childId) {
+      const items = await readMarkHistory(db, parentId, childId, { retryPending: true });
+      if (!items) throw new Error("marking_store");
+      return childMarksFrom(items);
+    },
   };
 }
 

@@ -5,25 +5,10 @@ import { hasOpenV2, withV2Attempts, type V2ChildAttempt } from "./account-state"
 import { startParentAttemptV2, type ParentStartV2Deps } from "./parent-start";
 import { assessmentWaitlistPath, gradeIsLive, placementLiveGrades } from "./live-levels";
 import { isV2Grade } from "./service";
-import { assessmentV2Mode, V2_START_PATH } from "./switch";
+import { assessmentV2Mode } from "./switch";
 import { attemptPath } from "./test-client";
 
 type Env = Readonly<Record<string, string | undefined>>;
-
-export async function publicStartTarget(
-  env: Env,
-  query: Readonly<Record<string, string | string[] | undefined>>,
-  gate: () => Promise<AssessmentV2Access>,
-): Promise<string | null> {
-  if (assessmentStartsPaused(env) || assessmentV2Mode(env) !== "on") return null;
-  if (!(await gate()).open) return null;
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    for (const item of typeof value === "string" ? [value] : value ?? []) search.append(key, item);
-  }
-  const qs = search.toString();
-  return qs ? `${V2_START_PATH}?${qs}` : V2_START_PATH;
-}
 
 const opensNewTest = (state: StartState): boolean => state.kind === "start" || state.kind === "expired";
 

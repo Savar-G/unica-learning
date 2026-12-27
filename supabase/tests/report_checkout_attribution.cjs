@@ -10,6 +10,14 @@ async function checkReportCheckoutAttribution({ db, migration, read, family, com
   await db.query(migration("20261206052454_report_call_bookings.sql"));
   await db.query(migration("20261209051458_report_checkout_attribution.sql"));
 
+  const { REPORT_EVENTS } = await import("../../src/lib/report-events.ts");
+  const eventCheck = await read(`
+    select pg_get_constraintdef(oid) as value from pg_constraint
+    where conrelid = 'public.report_events'::regclass and conname = 'report_events_event_check'
+  `);
+  assert.deepEqual([...eventCheck.matchAll(/'([^']+)'::text/g)].map((match) => match[1]).sort(), [...REPORT_EVENTS].sort());
+  console.log("PASS migrated event CHECK matches the app state list");
+
   const keyFor = ({ parent, attempt }) => read("select report_event_key_for($1,$2) as value", [parent, attempt]);
   const eventCount = (key, event) => read(
     "select count(*)::int as value from report_events where report_key=$1 and event=$2", [key, event]);

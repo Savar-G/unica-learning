@@ -128,7 +128,9 @@ export interface Answer {
   misconception: MisconceptionId | null;
 }
 
-export interface Session {
+export type AssignedBlocks = Pick<AdaptiveTest, "version" | "blocks" | "locked" | "complete" | "sufficientEvidence">;
+
+export interface Session<A extends AssignedBlocks = AdaptiveTest> {
   profile: ChildProfile;
   seed: number;
   stage1: Question[];
@@ -137,10 +139,11 @@ export interface Session {
   route: Route | null;
   stage3Route?: Stage3Route | null;
   answers: Answer[];
-  adaptive?: AdaptiveTest;
+  adaptive?: A;
 }
 
-export type StoredTest = Pick<Session, "profile" | "seed" | "stage1" | "stage2" | "stage3" | "adaptive">;
+export type StoredTest<A extends AssignedBlocks = AdaptiveTest> = Pick<Session<A>, "profile" | "seed" | "stage1" | "stage2" | "stage3" | "adaptive">;
+export type QuestionSession = Session<AssignedBlocks>;
 
 export type StrandStatus = "secure" | "developing" | "needs-attention";
 

@@ -16,7 +16,7 @@ export default async function SheetHelpPage({ params }: PageProps<"/account/shee
   const notice = await sheetHelpCall(parent, id);
   if (!notice) notFound();
   return (
-    <SupportPage label="" title={SHEET_HELP_COPY.title(notice.skill)}>
+    <SupportPage title={SHEET_HELP_COPY.title(notice.skill)}>
       <p className="lead">{SHEET_HELP_COPY.body(notice.child.first_name, notice.skill)}</p>
       <form method="post" action="/api/desk/open">
         <input type="hidden" name="child" value={notice.child_id} />

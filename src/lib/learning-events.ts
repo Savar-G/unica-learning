@@ -1,4 +1,4 @@
-import { BC_SKILL_MAP } from "@/lib/assessment";
+import { BC_SKILL_MAP } from "@/lib/assessment/bc-skill-map";
 import type { QuestionRef } from "@/lib/question-package";
 
 export type EventSource = "call" | "marking" | "assessment";

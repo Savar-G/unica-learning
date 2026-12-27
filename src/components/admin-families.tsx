@@ -37,7 +37,7 @@ function Card({ c }: { c: BoardCard }) {
           <span className="fam-kids">{c.kids}</span>
         </div>
       </div>
-      {act && <p className="fam-need"><span className="adm-sr">Needs you: </span>{c.needs.join(" · ")}</p>}
+      {act && <p className="fam-need"><span className="adm-sr">Needs you: </span>{c.needs.map((need) => <span key={need} className="fam-need-line">{need}</span>)}</p>}
       <p className="fam-status">{c.status}</p>
       <div className="fam-meta">
         <span className="fam-since">{c.since}</span>
@@ -123,7 +123,7 @@ export function FamiliesList({ rows, now, pager, empty }: { rows: Family[]; now:
         <tbody>
           {rows.map((f) => (
             <tr key={f.id}>
-              <td><Link href={adminParentPath(f.id)} prefetch={false}><b>{f.name}</b></Link><TestMark test={f.test} /><span className="adm-sub">{f.email}{f.postal ? ` · ${f.postal}` : ""}</span>{f.promoCode && <span className="adm-sub">Promo {f.promoCode}</span>}</td>
+              <td><Link href={adminParentPath(f.id)} prefetch={false}><b>{f.name}</b></Link><TestMark test={f.test} /><span className="adm-sub">{f.email}</span>{f.postal && <span className="adm-sub">{f.postal}</span>}{f.promoCode && <span className="adm-sub">Promo {f.promoCode}</span>}</td>
               <td>{f.children.map((c) => `${c.name} (gr ${gradeShort(c.grade)}, ${c.province})`).join(", ") || "-"}</td>
               <td><StageChip stage={f.stage} />{f.expired && f.stage === "started" && <span className="adm-sub">Test expired</span>}{f.unsubscribed && <span className="adm-sub">Turned reminders off</span>}</td>
               <td className="adm-nowrap">{since(f.stageAt, now)}</td>

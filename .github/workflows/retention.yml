@@ -38,7 +38,7 @@ jobs:
         timeout-minutes: 5
       - run: node scripts/build-retention-worker.mjs
         timeout-minutes: 1
-      # Sentry Cron Monitor "family-retention" (docs/sentry.md): a scheduled run checks in when it starts and when it
+      # Sentry Cron Monitor "family-retention": a scheduled run checks in when it starts and when it
       # ends, so a missed or failed run opens an issue. Manual runs do not check in. The address holds the public DSN key.
       - name: Sentry check-in (start)
         if: github.event_name == 'schedule'

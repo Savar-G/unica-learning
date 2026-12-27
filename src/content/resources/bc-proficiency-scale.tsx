@@ -8,7 +8,7 @@ export const meta: ResourceMeta = {
   description: "The BC proficiency scale for parents: what each level means on a K-9 report card, what you get and when, and why there is no official percentage chart.",
   category: "BC school guides",
   lead: "In BC, children in Kindergarten to Grade 9 get a four-level proficiency scale on their report card instead of letter grades or percentages.",
-  updated: "2026-11-01",
+  updated: "2026-12-26",
   faqs: [
     {
       q: "What is the BC proficiency scale?",
@@ -104,6 +104,10 @@ export default function Body() {
         </p>
       </Section>
 
+      <AssessmentCta slug={`${meta.slug}-levels`}>
+        A report card level is a summary. It does not list the math skills your child is missing. The free online math assessment shows their math level and gaps.
+      </AssessmentCta>
+
       <Section title="What parents get and when">
         <p>
           Schools must share at least five communications of learning in a school year. Two are informal, such as a parent-teacher conference, a call or an email. Three are written: two written Learning Updates and one Summary of Learning at the end of the school year or semester.<Cite n={2} /> The Summary of Learning is what many parents still call the final report card.<Cite n={2} />
@@ -136,7 +140,24 @@ export default function Body() {
 
       <Section title="Can I convert the proficiency scale to a percentage or letter grade?" id="percentages">
         <p>
-          Many parents search for a BC proficiency scale conversion chart. There is no official one. The ministry&apos;s reporting guidelines give a table of percentage ranges only for the letter grades used in Grades 10 to 12 (for example, B is 73 to 85 percent).<Cite n={4} /> For Kindergarten to Grade 9, the guidelines describe how a teacher places a child on the scale: they look at all the evidence of learning, give the most weight to recent work, and use professional judgment. They say averaging marks over a term does not give an accurate picture of learning.<Cite n={4} />
+          Many parents search for a BC proficiency scale conversion chart. There is no official one. The ministry&apos;s reporting guidelines give a table of percentage ranges only for the letter grades used in Grades 10 to 12.<Cite n={4} />
+        </p>
+        <DataTable
+          caption="Official BC percentages, by grade"
+          columns={["What the report shows", "Grades", "Official percentage"]}
+          rows={[
+            ["Emerging, Developing, Proficient or Extending", "K to 9", "None"],
+            ["A", "10 to 12", "86 to 100"],
+            ["B", "10 to 12", "73 to 85"],
+            ["C+", "10 to 12", "67 to 72"],
+            ["C", "10 to 12", "60 to 66"],
+            ["C-", "10 to 12", "50 to 59"],
+            ["F", "10 to 12", "0 to 49"],
+          ]}
+          note={<>From the ministry&apos;s reporting guidelines.<Cite n={4} /></>}
+        />
+        <p>
+          For Kindergarten to Grade 9, the guidelines describe how a teacher places a child on the scale: they look at all the evidence of learning, give the most weight to recent work, and use professional judgment. They say averaging marks over a term does not give an accurate picture of learning.<Cite n={4} />
         </p>
         <p>
           So the scale describes how consistently a child shows the learning standards. It is not an average of test scores. The ministry also says Proficient does not mean perfect.<Cite n={3} /> If you see a chart online that says &ldquo;Proficient equals 73 to 85 percent&rdquo;, it was not made by the ministry.

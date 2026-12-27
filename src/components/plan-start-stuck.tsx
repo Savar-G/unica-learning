@@ -12,7 +12,7 @@ const ERRORS: Record<string, string> = {
   unavailable: "We could not read Stripe, so the start stays open. Try again later.",
 };
 
-export function PlanStartStuck({ cardId, parentId, child, generation, allowInitialStart, familyWindow = null }: { cardId: string; parentId: string; child: string; generation: number; allowInitialStart: boolean; familyWindow?: FamilyPlanOffer["window"] | null }) {
+export function PlanStartStuck({ cardId, parentId, child, generation, allowInitialStart, familyOffer = null }: { cardId: string; parentId: string; child: string; generation: number; allowInitialStart: boolean; familyOffer?: FamilyPlanOffer | null }) {
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState(false);
   const [error, setError] = useState("");
@@ -32,8 +32,8 @@ export function PlanStartStuck({ cardId, parentId, child, generation, allowIniti
     finally { setBusy(false); }
   }
   if (closed) return <>
-    <span className="adm-note">{allowInitialStart ? "Start closed. You can start the free month again." : "Start closed."}</span>
-    {allowInitialStart && <StartPlan parentId={parentId} cardId={cardId} child={child} familyWindow={familyWindow} />}
+    <span className="adm-note">{allowInitialStart ? "Start closed. You can start the plan again." : "Start closed."}</span>
+    {allowInitialStart && <StartPlan parentId={parentId} cardId={cardId} child={child} familyOffer={familyOffer} />}
   </>;
   return <>
     <p role="alert" className="adm-note">This start needs the team. Stripe did not answer it, and after 24 hours we still find no plan. Do not start another one. Open this family in Stripe to check.</p>

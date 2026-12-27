@@ -1,3 +1,4 @@
+import { contentRulesFor, type WorkbookContentRules } from "../checks/content-rules";
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES, dayOf, volumeSchedule, type DayPlan, type Volume } from "./physical-schedule";
 import { plainCopy } from "../bank/plain";
 import type { Snapshot } from "../bank/snapshot";
@@ -14,7 +15,7 @@ import type { ChildPosition, QueueEntry, QueueReason } from "./position";
 export { COVER_PAGES, MAX_TOTAL_PAGES, MAX_SHEETS } from "./physical-schedule";
 
 export interface BookSheetJson { sheetId: string; attempt: number; qr: { front: string; back: string }; startsDay?: true; practice?: true }
-export interface BookRequestJson { bookId: string; childId: string; sheets: BookSheetJson[]; dayPlan?: DayPlan; region?: string; scenario?: string; history?: BookHistory }
+export interface BookRequestJson { contentRules?: WorkbookContentRules; bookId: string; childId: string; sheets: BookSheetJson[]; dayPlan?: DayPlan; region?: string; scenario?: string; history?: BookHistory }
 
 export interface BookSize {
   pagesPerDay: number;
@@ -119,8 +120,22 @@ export function withPractice(position: Pick<ChildPosition, "practice">, chosen: 
   return extra ? [...chosen, extra] : null;
 }
 
-export const endsLevel = (last: { sheetId: string; practice: boolean } | undefined, snapshot: Pick<Snapshot, "sheets">): boolean =>
+type Placed = { sheetId: string; attempt: number };
+export const onlyRepeats = (sheets: readonly Pick<Placed, "attempt">[]): boolean => sheets.length > 0 && sheets.every((sheet) => sheet.attempt > 1);
+
+const lastSheetEnds = (last: (Placed & { practice: boolean }) | undefined, snapshot: Pick<Snapshot, "sheets">): boolean =>
   last !== undefined && (last.practice || endsSnapshot(last.sheetId, snapshot));
+
+export const endsLevel = (sheets: readonly (Placed & { practice: boolean })[], snapshot: Pick<Snapshot, "sheets">): boolean =>
+  lastSheetEnds(sheets.at(-1), snapshot) || onlyRepeats(sheets);
+
+export const takesWholeQueue = (position: Pick<ChildPosition, "queue">, chosen: readonly QueueEntry[]): boolean =>
+  onlyRepeats(chosen) && chosen.length === position.queue.length;
+
+const endsQueue = (position: ChildPosition, chosen: readonly QueueEntry[], snapshot: Pick<Snapshot, "sheets">, repeatsEnd: boolean): boolean => {
+  const last = chosen.at(-1);
+  return lastSheetEnds(last && { ...last, practice: last.reason === "practice" }, snapshot) || (repeatsEnd && takesWholeQueue(position, chosen));
+};
 
 export function wrongDay(lengths: readonly number[], pagesPerDay: number, ends = false): number {
   const count = lengths.reduce((sum, n) => sum + n, 0);
@@ -151,31 +166,29 @@ export interface BookDays { sheets: QueueEntry[]; days: number[]; starts: boolea
 interface VolumeDays extends BookDays { volume: Volume; start: number }
 type PlanFailure = { ok: false; problems: string[] };
 
-export function planBookDays(position: ChildPosition, input: BookSize, snapshot?: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure {
+export function planBookDays(position: ChildPosition, input: BookSize, snapshot?: Pick<Snapshot, "sheets">, repeatsEnd = true): ({ ok: true } & BookDays) | PlanFailure {
   const size = readBookSize(input);
   if (Array.isArray(size)) return { ok: false, problems: size };
   const sheets = nextBookSheets(position, input);
   if (typeof sheets[0] === "string") return { ok: false, problems: sheets as string[] };
-  return bookDays(position, sheets as QueueEntry[], input.pagesPerDay, size.days, snapshot);
+  return bookDays(position, sheets as QueueEntry[], input.pagesPerDay, size.days, snapshot, repeatsEnd);
 }
 
-export function planEndingBook(position: ChildPosition, pagesPerDay: number, days: number, snapshot: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure | null {
+export function planEndingBook(position: ChildPosition, pagesPerDay: number, days: number, snapshot: Pick<Snapshot, "sheets">, repeatsEnd = true): ({ ok: true } & BookDays) | PlanFailure | null {
   const problems = positionProblems(position);
   if (problems.length > 0) return { ok: false, problems };
   const { queue } = position;
   if (queue.length === 0 || queue.length > MAX_SHEETS) return null;
   const chosen = queue.length % 2 === 0 ? [...queue] : withPractice(position, queue);
   if (!chosen || chosen.length < 2 || chosen.length > MAX_SHEETS) return null;
-  const last = chosen.at(-1);
-  if (!endsLevel(last && { sheetId: last.sheetId, practice: last.reason === "practice" }, snapshot)) return null;
-  return bookDays(position, chosen, pagesPerDay, days, snapshot);
+  if (!endsQueue(position, chosen, snapshot, repeatsEnd)) return null;
+  return bookDays(position, chosen, pagesPerDay, days, snapshot, repeatsEnd);
 }
 
-function bookDays(position: ChildPosition, chosen: QueueEntry[], pagesPerDay: number, days: number, snapshot?: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure {
+function bookDays(position: ChildPosition, chosen: QueueEntry[], pagesPerDay: number, days: number, snapshot: Pick<Snapshot, "sheets"> | undefined, repeatsEnd: boolean): ({ ok: true } & BookDays) | PlanFailure {
   const starts = chosen.map((_, i) => startsDay(i, pagesPerDay, days));
   const lengths = dayLengths(starts);
-  const last = chosen.at(-1);
-  const wrong = wrongDay(lengths, pagesPerDay, snapshot !== undefined && endsLevel(last && { sheetId: last.sheetId, practice: last.reason === "practice" }, snapshot));
+  const wrong = wrongDay(lengths, pagesPerDay, snapshot !== undefined && endsQueue(position, chosen, snapshot, repeatsEnd));
   if (wrong >= 0) {
     const perDay = sheetsOfDay(wrong, pagesPerDay);
     return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}.`] };
@@ -215,7 +228,9 @@ export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], star
     return { ok: false, problems: [`The book has ${chosen.length} sheets, so it needs exactly ${2 * chosen.length} QR texts, and it has ${Array.isArray(tokens) ? tokens.length : 0}.`] };
   }
   if (input.position.childId !== input.childId) return { ok: false, problems: [`The position is of the child "${input.position.childId}", not "${input.childId}".`] };
+  const contentRules = contentRulesFor(input.snapshot.level);
   const raw: BookRequestJson = {
+    ...(contentRules && { contentRules }),
     bookId: input.bookId,
     childId: input.childId,
     sheets: chosen.map((entry, i) => ({

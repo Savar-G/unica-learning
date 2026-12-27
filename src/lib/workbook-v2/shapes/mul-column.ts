@@ -1,7 +1,7 @@
 import { pick } from "../hash";
 import type { Answer, Step, StepMark } from "../contract";
 import { chooseQuestion, countQuestions, mulColumnHas, mulColumnSpace, scoreRange, widestQuestion, type Kind, type MulColumnLimits, type MulColumnQuestion } from "./mul-column-count";
-import { emptyProblem, readLimitFields, type Item, type Shape } from "./shape";
+import { emptyProblem, isRecord, readLimitFields, type Item, type Shape } from "./shape";
 
 import { productAnswer, solveProductRows } from "./whole-arithmetic";
 
@@ -55,9 +55,11 @@ function difficulty(q: MulColumnQuestion): number {
 }
 
 function readLimits(raw: unknown): { ok: true; limits: MulColumnLimits } | { ok: false; problem: string } {
-  const read = readLimitFields(raw, RANGES, WORDS);
+  const words = isRecord(raw) && Object.hasOwn(raw, "form") ? { ...WORDS, form: ["line"] } : WORDS;
+  const read = readLimitFields(raw, RANGES, words);
   if (typeof read === "string") return { ok: false, problem: read };
   const limits = read as unknown as MulColumnLimits;
+  if (limits.form && limits.digits.max !== 2) return { ok: false, problem: "line multiplication needs two digits" };
   if (countQuestions(limits) > 0) return { ok: true, limits };
   return { ok: false, problem: emptyProblem(read, RANGES, WORDS, (wider) => countQuestions(wider as unknown as MulColumnLimits)) };
 }
@@ -69,7 +71,12 @@ export const mulColumn: Shape<MulColumnLimits, MulColumnQuestion> = {
   readLimits,
   generate: (limits, seed) => item(chooseQuestion(limits, (count) => pick(seed, count))),
   answer,
-  solveAgain: rows => rows[1]?.length === 2 ? solveProductRows(rows) : null,
+  solveAgain(rows) {
+    if (rows.length !== 1) return rows[1]?.length === 2 ? solveProductRows(rows) : null;
+    const match = /^([1-9]\d)(×[2-9])=□$/.exec(rows[0]);
+    const solved = match && solveProductRows([match[1], match[2]]);
+    return solved && { question: { ...solved.question, form: "line" }, answer: solved.answer };
+  },
   steps,
   difficulty,
   difficultyRange: (limits) => scoreRange(limits, score),
@@ -77,8 +84,14 @@ export const mulColumn: Shape<MulColumnLimits, MulColumnQuestion> = {
   count: countQuestions,
   space(limits) {
     const space = mulColumnSpace(limits);
-    return { count: space.count, at: (index) => item(space.at(index)) };
+    return {
+      count: space.count, at: (index) => item(space.at(index)),
+      containsIdentity: identity => mulColumnHas({ ...limits, form: undefined }, identity),
+    };
   },
   contains: (question, limits) => mulColumnHas(limits, question),
-  face: ({ a, b }) => ({ kind: "column", top: String(a), sign: "×", bottom: String(b) }),
+  identity: ({ a, b }) => ({ a, b }),
+  face: ({ a, b, form }) => form === "line"
+    ? { kind: "equation", tokens: [{ text: String(a) }, { text: "×" }, { text: String(b) }, { text: "=" }, { blank: "answer" }] }
+    : { kind: "column", top: String(a), sign: "×", bottom: String(b) },
 };

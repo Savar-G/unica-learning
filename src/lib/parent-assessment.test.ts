@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { formatInZone } from "@/lib/family-time";
-import { freeMonthWords, openingPath, otherTests, reportAction, testWords, whatHappensNext } from "@/lib/parent-assessment";
+import { openingPath, otherTests, reportAction, testWords } from "@/lib/parent-assessment";
 import type { ChildView } from "@/lib/parent-view";
-import { nextStep } from "@/lib/report-view";
-import { sampleReportView } from "@/lib/sample-children";
-import { PLANS } from "@/lib/site";
-import { cardTerms } from "@/lib/stripe";
 
 vi.mock("server-only", () => ({}));
 
@@ -112,46 +108,13 @@ describe("older tests", () => {
   });
 });
 
-describe("the free month's words", () => {
-  const terms = cardTerms(PLANS.one.price);
-  const words = freeMonthWords("Leah");
-
-  it("names the plan without promising another free month", () => {
-    expect(words.button).toBe("Start plan");
-    expect(words.title).toBe("Start Leah's plan");
-  });
-
-  it("uses the Stripe page's own wording for what is charged and when", () => {
-    expect(terms.startsWith("Nothing is charged today.")).toBe(true);
-    expect(words.note).toContain("Nothing is charged today.");
-    expect(words.bar).toContain("Nothing is charged today.");
-    const sharedWindow = "Your family gets one free month. It starts when your first workbook arrives.";
-    expect(terms).toContain(sharedWindow);
-    expect(words.bar).toContain(sharedWindow);
-    expect(whatHappensNext("Leah").some((s) => s.detail.includes(sharedWindow))).toBe(true);
-    expect(words.bar).toContain("A child who starts after that window is charged when their plan starts.");
-  });
-
-  it("gives the same price as the Stripe page, in the report's own sentence", () => {
-    const text = nextStep({ ...sampleReportView(), planOffer: { monthly: PLANS.one.price, window: "new" } }).text;
-    expect(terms).toContain(`CAD ${PLANS.one.price.toFixed(2)}`);
-    expect(text).toContain(`CAD ${PLANS.one.price.toFixed(2)} a month`);
-  });
-
-  it("never says free trial, she or her", () => {
-    const all = [...Object.values(words), ...whatHappensNext("Leah").flatMap((s) => [s.title, s.detail])].join(" ");
-    expect(all).not.toMatch(/\b(?:trial|she|her)\b/i);
-    expect(all).toContain("Leah");
-  });
-});
-
 describe("how it works, before the test", () => {
   it("says the plan starts from the report and nothing is paid until the workbooks can be ordered", () => {
     for (const state of [{ kind: "start", retake: false }, { kind: "expired", attemptId: "a1" }] as const) {
       const words = testWords(state, "Leah", false);
       expect(words.info.steps?.[2]).toEqual({
         title: "You choose what comes next",
-        detail: "For the BC curriculum, start the plan from the report. You won't pay anything until the workbooks are ready to order.",
+        detail: "Start the plan from the report. You won't pay anything until the workbooks are ready to order.",
       });
       expect(JSON.stringify(words)).not.toMatch(/free month|Nothing is charged/);
     }

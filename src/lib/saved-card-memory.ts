@@ -1,8 +1,10 @@
 import type { CardEvidence, CardKey, CardRecord, SavedCards } from "@/lib/saved-card";
+import type { PlanCurrency } from "@/lib/site";
 
 export interface MemoryCardRow extends CardRecord, CardKey {
   reportId: string | null;
   savedSession?: string | null;
+  currency?: PlanCurrency;
 }
 
 type Operation = "load" | "choose" | "record" | "find" | "keepPlan" | "methodsInUse" | "release";
@@ -47,14 +49,14 @@ export function memorySavedCards({ rows: initial = [], saved: cards = [], offere
         const row = mine(key);
         return answer("load", row ? recordOf(row) : null);
       },
-      async choose(key, { reportId, plan, price }) {
+      async choose(key, { reportId, plan, price, currency }) {
         await begin("choose");
         let row = rows.find((r) => r.childId === key.childId);
         if (row && row.parentId !== key.parentId) throw new Error("Another family's child");
         if (!row) {
-          row = { id: `card-${++next}`, ...key, reportId, plan, price, stripe_customer_id: null, card_saved_at: null };
+          row = { id: `card-${++next}`, ...key, reportId, plan, price, currency, stripe_customer_id: null, card_saved_at: null };
           rows.push(row);
-        } else if (!row.card_saved_at) Object.assign(row, { reportId, plan, price });
+        } else if (!row.card_saved_at) Object.assign(row, { reportId, plan, price, currency });
         return answer("choose", recordOf(row));
       },
       async record(evidence) {

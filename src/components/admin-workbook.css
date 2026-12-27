@@ -29,9 +29,6 @@
 .adm-wb-checks .adm-sub { flex-basis: 100%; }
 .adm-wb-type { font-weight: 400; color: var(--ink-2); }
 .adm-wb-flags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 10px; min-height: 1px; }
-.adm-wb-draft { padding-left: 12px; border-left: 4px solid transparent; }
-.adm-wb-draft.is-bad { border-left-color: var(--tang); }
-.adm-wb-draft.is-warn { border-left-color: var(--sun); }
 .adm-wb-solo { max-width: 340px; }
 .adm-wb-missing { display: grid; gap: 6px; align-content: start; aspect-ratio: 816 / 1056; padding: 16px; border: 2px dashed var(--line); border-radius: 6px; background: var(--soft); font-size: 14px; }
 .adm-wb-missing ul, .adm-wb-problems { margin: 0; padding-left: 18px; font-size: 14px; }

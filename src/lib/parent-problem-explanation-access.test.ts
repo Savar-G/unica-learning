@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const f = vi.hoisted(() => ({ marking: false, scopes: [] as unknown[] }));
-vi.mock("@/lib/scan-marking-server", () => ({ markingAccess: async (_db: unknown, _parent: unknown, _env: unknown, scope: unknown) => { f.scopes.push(scope); return f.marking; } }));
+vi.mock("@/lib/scan-marking-access", () => ({ markingAccess: async (_db: unknown, _parent: unknown, _env: unknown, scope: unknown) => { f.scopes.push(scope); return f.marking; } }));
 vi.mock("@/lib/parent-problem-explanation-store", () => ({ parentExplanationStore: () => ({}) }));
 vi.mock("@/lib/parent-problem-explanation-ai", () => ({ explanationAiClient: () => ({}) }));
 vi.mock("@/lib/parent-problem-explanation", () => ({ explainParentProblem: vi.fn() }));

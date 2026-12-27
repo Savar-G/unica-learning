@@ -30,17 +30,17 @@ function areaAt(answer: Rect, rightClear: number, vertical: { top: number; botto
   };
 }
 
-export function divisionReview(mixed = false): PageTemplate<BracketPlace> {
+export function divisionReview(mixed = false, firstRow = TOP, rowGap = 0): PageTemplate<BracketPlace> {
   const { template: id, gap, quotient, remainder, workLines } = DIVISION_REVIEW;
   const workHeight = workLines * PRINT_RULES.workLine;
   const vertical = mixed ? MIXED_DIVISION_REACH : reach;
   const body = quotient.h + vertical.top + vertical.bottom + PRINTED_LINE.height + PRINTED_LINE.gap + CELL.h;
-  const pitch = (ROWS_BOTTOM - TOP - body - workHeight) / 2;
+  const pitch = (ROWS_BOTTOM - firstRow - body - workHeight) / 2;
   const rWidth = roleTextWidth("R", tokenRole("R"));
   const labelWidth = roleTextWidth("(6)", PRINTED_ROLES.number);
   const place = (side: Side, index: number): BracketPlace => {
     const x = contentLeft(side) + (index % 2) * (COLUMN_WIDTH + COLUMN_GAP);
-    const top = TOP + Math.floor(index / 2) * pitch;
+    const top = firstRow + Math.floor(index / 2) * pitch;
     const height = index < 4 ? pitch : body + workHeight;
     const qLeft = x + (mixed ? Math.max(bracket.outside + bracket.sign, fixedMathWidth("(10)") + gap) : bracket.outside + bracket.sign);
     const qTop = top + vertical.top;
@@ -66,7 +66,7 @@ export function divisionReview(mixed = false): PageTemplate<BracketPlace> {
       sign: rect(sign, bar + PRINTED_LINE.height, bracket.sign, PRINTED_LINE.gap + CELL.h),
       inside,
       line: rect(sign, bar, bracket.sign + quotient.w, PRINTED_LINE.height),
-      work: mixed ? rect(sign, top + body, bracket.sign + quotient.w, workHeight) : rect(x, top + body, COLUMN_WIDTH, height - body),
+      work: mixed ? rect(sign, top + body, bracket.sign + quotient.w, workHeight) : rect(x, top + body, COLUMN_WIDTH, height - body - (index < 4 ? rowGap : 0)),
     };
   };
   const layout = (side: Side) => ({ frame: frame(side), places: Array.from({ length: 6 }, (_, i) => place(side, i)) });
@@ -92,20 +92,27 @@ function mixedInlinePlaces(side: Side, top: number, pitch: number, count: number
 function mixedBookDivision(id: string, columnPitch: number, endBlankPlace: EndBlankPlace, movedDown: MovePlace): PageTemplate {
   const base = divisionReview(true);
   const review = isMixedReview(id) ? MIXED_REVIEW_TEMPLATES[id] : undefined;
-  const { inline, bracket } = review ?? { inline: 4, bracket: 4 };
+  const bands: readonly (readonly [string, number])[] = review?.bands ?? [["inline", 4], ["bracket", 4]];
   const top = 104;
   const factPitch = 62;
   const side = (s: Side) => {
-    const inlinePlaces = mixedInlinePlaces(s, top, factPitch, inline, !review, columnPitch, endBlankPlace);
-    let y = top + inline / 2 * factPitch + 12;
-    const bracketPlaces = base.sides[s].places.slice(0, bracket).map((place, i) => {
-      const work = place.work!;
-      const height = 3 * PRINT_RULES.workLine;
-      const shifted = movedDown({ ...place, work: { ...work, h: height }, slot: { ...place.slot, h: work.y - place.slot.y + height } }, y - place.slot.y);
-      if (i % 2 === 1) y = shifted.slot.y + shifted.slot.h + 4;
-      return shifted;
-    });
-    return { frame: frame(s), places: [...inlinePlaces, ...bracketPlaces] };
+    const places: (TokenPlace | BracketPlace)[] = [];
+    let y = top;
+    for (const [kind, count] of bands) {
+      if (kind === "inline") {
+        places.push(...mixedInlinePlaces(s, y, factPitch, count, !review, columnPitch, endBlankPlace));
+        y += count / 2 * factPitch + 12;
+        continue;
+      }
+      for (const [i, place] of base.sides[s].places.slice(0, count).entries()) {
+        const work = place.work!;
+        const height = 3 * PRINT_RULES.workLine;
+        const shifted = movedDown({ ...place, work: { ...work, h: height }, slot: { ...place.slot, h: work.y - place.slot.y + height } }, y - place.slot.y);
+        places.push(shifted);
+        if (i % 2 === 1) y = shifted.slot.y + shifted.slot.h + 4;
+      }
+    }
+    return { frame: frame(s), places };
   };
   return {
     id, faces: ["equation", "bracket"],

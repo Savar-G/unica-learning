@@ -26,7 +26,7 @@ export type StepResult = { ok: true; step: TestStep; break?: BreakResume } | { o
 export type FinishResult = { ok: true } | { ok: false; error: TestError };
 
 export const ANSWER_MAX = 12;
-export { QUESTION_TIME_CAP_MS } from "@/lib/assessment";
+export { QUESTION_TIME_CAP_MS } from "@/lib/assessment/constants";
 
 export interface WorkPayload {
   image?: string;

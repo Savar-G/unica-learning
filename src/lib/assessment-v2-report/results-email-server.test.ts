@@ -61,10 +61,10 @@ function fixture({ status = "placed", rushed = false, liveLevels, retained }: {
       topicStates: [],
       levels: status === "clear" ? [{ levelId: "six", passed: true, by: "probe" }] : [], answers: [] },
   };
-  const answers = rushed ? Array.from({ length: 15 }, (_, position) => ({
+  const assessment_v2_answers = rushed ? Array.from({ length: 15 }, (_, position) => ({
     position, level_id: "six", topic_id: "6-4", question_id: String(position), boxes: ["0"], right: false,
     time_ms: 100, away_count: 0, away_ms: 0, answered_at: time,
-  })) : [];
+  })).reverse() : [];
   const db = createClient<Database>("https://fixture.invalid", "fixture", {
     auth: { persistSession: false },
     db: { retry: false },
@@ -111,9 +111,7 @@ function fixture({ status = "placed", rushed = false, liveLevels, retained }: {
         case "/rest/v1/rpc/report_retake_status":
           return Response.json({ latest: state.latest, available: true, seen: false, openId: null });
         case "/rest/v1/assessment_v2_attempts":
-          return Response.json([state.unknownResult ? { ...attempt, result: { ...attempt.result, status: "unknown" } } : attempt]);
-        case "/rest/v1/assessment_v2_answers":
-          return Response.json(answers);
+          return Response.json([{ ...attempt, assessment_v2_answers, ...(state.unknownResult && { result: { ...attempt.result, status: "unknown" } }) }]);
         case "/rest/v1/parents":
           return Response.json([{ name: state.name, email: "parent@example.test", deletion_requested_at: null, time_zone: "America/Vancouver", created_at: time }]);
         case "/rest/v1/children":
@@ -126,9 +124,9 @@ function fixture({ status = "placed", rushed = false, liveLevels, retained }: {
         case "/rest/v1/bank_snapshots":
           return Response.json([{ id: "live-snapshot", level_id: "two", content_hash: "fixture", scope: "full" }]);
         case "/rest/v1/bank_snapshot_items":
-          return Response.json(url.searchParams.get("select")?.includes("code:content")
-            ? [{ snapshot_id: "snapshot", ...firstTopic }]
-            : [{ snapshot_id: "live-snapshot", content: { code: "2-3", title: "Earlier workbook topic", sheets: [] } }]);
+          return Response.json(url.searchParams.get("snapshot_id") === "in.(live-snapshot)"
+            ? [{ snapshot_id: "live-snapshot", ...retainedTopic, sheets: ["retained-first-sheet"] }]
+            : [{ snapshot_id: "snapshot", ...firstTopic }]);
         case "/rest/v1/test_accounts":
           return Response.json(state.testAccount ? [{ parent_id: owner.parentId }] : []);
         case "/rest/v1/workbooks":
@@ -272,6 +270,15 @@ describe("results email admission and recovery", () => {
     expect(f.delivered).toHaveLength(1);
     expect(f.calls).not.toContain("claim_report_v2_results_email");
     expect(f.calls).toContain("assessment_v2_report_email");
+  });
+
+  it("finds the retained workbook start by its live sheet when the saved plan names a different sheet", async () => {
+    const f = fixture({ liveLevels: { lower: 3, upper: 8 }, retained: { reportOnly: false, saved: "different-sheet" } });
+    const report = await loadV2ReportView(f.db, owner.parentId, owner.attemptId);
+    expect(report).toMatchObject({ status: "found", report: {
+      planning: { workbook1: { code: "2-3", stillStarts: true }, plan: null },
+      view: { whereText: "Workbook 1 still starts with earlier workbook topic." },
+    } });
   });
 
   it.each([true, false])("reads the saved start on the report when the live catalogue fails (report only: %s)", async (reportOnly) => {

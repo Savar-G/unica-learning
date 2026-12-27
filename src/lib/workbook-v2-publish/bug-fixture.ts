@@ -4,11 +4,12 @@ import { buildBook } from "@/lib/workbook-v2/build/build-book";
 import { tokenText } from "@/lib/workbook-v2/contract";
 import { notationText } from "@/lib/workbook-v2/notation";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { gitRepoOf, resolvedPath } from "@/lib/workbook-v2/testing/git-repo";
 import { KNOWN_SYNTHETIC_SNAPSHOT_HASHES } from "@/lib/workbook-v2/testing/golden-books";
 import type { SavedInput } from "./input";
-import { checksOf, readReplayExpected, readSavedInput, replayBook, type ReplayExpected } from "./replay";
+import { checksOf, readReplayExpected, readSavedInput, replayBook, storedBookOptions, type ReplayExpected } from "./replay";
 
 export const BUG_FIXTURES_DIR = "src/lib/workbook-v2-publish/bug-fixtures";
 
@@ -120,7 +121,8 @@ export async function runBugFixture(fixture: BugFixture, renderer: Renderer): Pr
     const replay = await replayBook(fixture.input, fixture.expected, renderer);
     return replay.ok ? { ok: true, actual: "the replay is the same" } : { ok: false, actual: `${replay.firstDifference.kind}: ${replay.firstDifference.message}` };
   }
-  const built = await buildBook({ snapshot: fixture.input.snapshot, book: fixture.input.book }, renderer, checksOf(fixture.input));
+  const built = await buildBook({ snapshot: fixture.input.snapshot, book: fixture.input.book },
+    renderer, checksOf(fixture.input), SHAPES, storedBookOptions(fixture.input));
   if (expect.kind === "builds") return built.status === "built" ? { ok: true, actual: "the book builds" } : { ok: false, actual: `the book does not build: ${built.problems.join("; ")}` };
   if (expect.kind === "refused") {
     if (built.status === "built") return { ok: false, actual: "the book builds, and it must be refused" };

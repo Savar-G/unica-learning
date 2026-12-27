@@ -1,4 +1,4 @@
-import type { PlanId, SavedPlanId } from "@/lib/site";
+import type { PlanCurrency, PlanId, SavedPlanId } from "@/lib/site";
 
 export const REPORT_CHECKOUT_VERSIONS = ["v1", "v2"] as const;
 export type ReportCheckoutVersion = (typeof REPORT_CHECKOUT_VERSIONS)[number];
@@ -45,6 +45,7 @@ export interface CardChoice {
   reportId: string | null;
   plan: PlanId;
   price: number;
+  currency: PlanCurrency;
 }
 
 export interface CardStore {

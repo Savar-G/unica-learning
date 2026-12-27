@@ -90,10 +90,9 @@ export function TestCheck({ name, part, numbers, marked, onOpen, onDone, problem
   return (
     <section className="test-check" aria-labelledby="test-check-title">
       <div className="test-check-in">
-        <p className="test-kicker">Part {part} · {numbers.length} questions</p>
         <h1 id="test-check-title" ref={heading} tabIndex={-1} className="test-title">Check your answers, {name}.</h1>
         <p className="test-lead">
-          Tap a number to look at that question again. You can change your answer.
+          Part {part} has {numbers.length} questions. Tap a number to look at that question again. You can change your answer.
           {numbers.some((n) => marked?.has(n)) && " The ones with a flag are the ones you marked."}
         </p>
         <div className={`test-tiles${numbers.length > 12 ? " is-many" : ""}`}>

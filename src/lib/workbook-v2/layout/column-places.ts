@@ -24,9 +24,9 @@ export const EXAMPLE_STACK_ROWS = { top: 324, pitch: 144, rows: 3 };
 
 export const stackWidth = (digits: number) => Math.max(STACK.w, STACK.signRoom + digits * STACK_DIGIT_PITCH + STACK.rightRoom);
 
-export function columnPlace(side: Side, digits: number, column: number, boxTop: number): ColumnPlace {
+export function columnPlace(side: Side, digits: number, column: number, boxTop: number, answerOffset = STACK.block): ColumnPlace {
   const x = contentLeft(side) + column * STACK.pitchX;
-  const block = x + STACK.block;
+  const block = x + answerOffset;
   const width = stackWidth(digits);
   const ones = block + width - STACK.ones;
   const line = (baseline: number) => Array.from({ length: digits }, (_, i) => onBaseline(ones - (digits - i - 0.5) * STACK_DIGIT_PITCH, baseline, STACK_DIGIT_PITCH, STACK.digitH, STACK_SIZE));
@@ -40,7 +40,8 @@ export function columnPlace(side: Side, digits: number, column: number, boxTop: 
     question: rect(block, topCells[0].y, width, rule.y + rule.h - topCells[0].y),
     topCells, bottomCells, sign: { ...bottomCells[0], x: block + STACK.signInset }, rule,
     ...area,
-    work: rect(work, slot.y, slot.x + slot.w - work, slot.h),
+    work: answerOffset === STACK.block ? rect(work, slot.y, slot.x + slot.w - work, slot.h)
+      : rect(x + STACK.block, slot.y, area.reach.x - STACK.workGap - x - STACK.block, slot.h),
   };
 }
 

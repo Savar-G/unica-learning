@@ -349,6 +349,21 @@ describe("workbook job alerts on the cron route", () => {
     ]);
   });
 
+  it("keeps test accounts apart from real families with the same job problem", async () => {
+    const observe = vi.fn();
+    setProductObserver(observe);
+    h.claimAlerts.mockResolvedValueOnce({ data: [
+      { reason: "failed", job_count: 2, test: false },
+      { reason: "failed", job_count: 1, test: true },
+    ], error: null });
+    await post();
+    await finishRequest();
+    expect(observe.mock.calls).toEqual([
+      [{ code: "workbook.job_failed", attributes: { count: 2 } }],
+      [{ code: "workbook.job_failed", attributes: { count: 1, kind: "admin_test" } }],
+    ]);
+  });
+
   it("does not claim alerts for an unauthorized or dry request, a preview, or an invalid webhook", async () => {
     await post("", null);
     await post("?dry=1");

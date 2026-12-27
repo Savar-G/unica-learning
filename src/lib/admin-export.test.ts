@@ -372,18 +372,10 @@ describe("a test from before the extra round was removed (#190, D-145)", () => {
     question_shows: [shown(main - 1, `q${main - 1}`), shown(main, "x-0")],
   };
 
-  it("has no column for the round on a test or an answer", async () => {
-    const tests = await download(data, { dataset: "tests", format: "csv", withTests: true });
-    const answers = await download(data, { dataset: "answers", format: "csv", withTests: true });
-    expect(tests).not.toContain("extra_");
-    expect(answers.split("\n")[0]).not.toContain("round");
-  });
-
   it("lists the questions as drawn for the main test only", async () => {
     const rows = await csv(data, { dataset: "questions", withTests: true });
     expect(rows.map((r) => r.question_id)).not.toContain("x-0");
     expect(rows).toHaveLength(everyQuestion(stored).length);
-    expect(Object.keys(rows[0])).not.toContain("round");
   });
 });
 
@@ -453,9 +445,5 @@ describe("the columns the export reads", () => {
     const missing = asked.flatMap(({ table, columns }) => columns.filter((c) => !tables.get(table)?.has(c)).map((c) => `${table}.${c}`));
     expect(new Set(asked.map((a) => a.table))).toEqual(new Set(["assessments", "children", "answers", "question_shows", "assessment_facts", "fact_answers", "learner_profiles"]));
     expect([...new Set(missing)]).toEqual([]);
-    const read = new Set(asked.flatMap(({ table, columns }) => columns.map((c) => `${table}.${c}`)));
-    for (const c of ["assessments.extra_offered_at", "assessments.extra_skipped_at", "assessments.extra_started_at", "assessments.extra_finished_at", "answers.round"]) {
-      expect(read).not.toContain(c);
-    }
   });
 });

@@ -5,15 +5,16 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ReportEnrolment } from "@/lib/assessment-v2-report/planning";
+import { purchaseCurrency } from "@/lib/assessment-v2-report/purchase";
 import { gradeName, withFamilyCardOperation, type Province } from "@/lib/assessment";
 import { emailConfigProblem, sendEmail } from "@/lib/email-delivery";
 import type { SendTag } from "@/lib/email-send-kinds";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { waitlistEmail } from "@/lib/founder-emails";
 import type { CardCheckResult, CardResult, NextStepError, ReportSrc, WaitlistResult } from "@/lib/next-step";
-import { REPORT_PLANS, reportPath, type PlanOption } from "@/lib/report-view";
+import { reportPath, reportPlans, type PlanOption } from "@/lib/report-view";
 import { CURRICULA, curriculumOf } from "@/lib/signup";
-import { priceWithOffer, type PlanId } from "@/lib/site";
+import { priceWithOffer, type PlanCurrency, type PlanId } from "@/lib/site";
 import { reportCardCustomer, reportCardCheckout, stripe, type ReportCardSetup } from "@/lib/stripe";
 import { signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
@@ -23,6 +24,9 @@ import { beginCardOperation, endCardOperation } from "@/lib/family-deletion-stor
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportCheckoutFailure, reportEventKey } from "@/lib/report-events-server";
+import { tellFamilyPlanOffer, recordCheckoutTerms } from "@/lib/family-plan-offer-server";
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
+import { recordCheckoutNotice } from "@/lib/plan-agreement-server";
 import { v2Offer } from "@/lib/card-offer-server";
 import { newestLower } from "@/lib/lower-placement";
 
@@ -47,9 +51,10 @@ interface ReportRow {
   assessment_id: string | null;
   cta: string | null;
   assessment: { province: Province; grade: number } | null;
-  child: { first_name: string } | null;
+  child: { first_name: string; country?: string | null } | null;
   v2?: boolean;
   cardOffered?: boolean;
+  planOpen?: boolean;
   lowerWaitlistAttemptId?: string;
 }
 
@@ -62,7 +67,7 @@ interface ParentRow {
 async function load(admin: SupabaseClient<Database>, parentId: string, reportId: string, cta: "card" | "waitlist"): Promise<{ report: ReportRow; parent: ParentRow } | Fail> {
   const [{ data: report, error }, { data: parent, error: parentError }] = await Promise.all([
     admin.from("reports")
-      .select("id, child_id, assessment_id, cta:model->>callToAction, assessment:assessments(province, grade), child:children(first_name)")
+      .select("id, child_id, assessment_id, cta:model->>callToAction, assessment:assessments(province, grade), child:children(first_name, country)")
       .eq("id", reportId).eq("parent_id", parentId).maybeSingle(),
     admin.from("parents").select("name, email, postal").eq("id", parentId).maybeSingle(),
   ]);
@@ -100,7 +105,8 @@ async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, at
   return {
     id: attempt.id, child_id: attempt.childId, assessment_id: null, v2: true,
     cta: offer.purchase.kind === "waitlist" ? "waitlist" : "card", cardOffered: offer.card,
-    assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child" },
+    planOpen: purchaseCurrency(child) !== null,
+    assessment: { province: curriculumOf(child.province), grade: attempt.grade }, child: { first_name: child.firstName ?? "your child", country: child.country },
   };
 }
 
@@ -158,7 +164,9 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     if (decision.status === "not_found") return fail("not_found", 404);
     if (!report.cardOffered) return fail("invalid", 409);
   }
-  const option = REPORT_PLANS.find((p) => p.plan === plan);
+  const currency: PlanCurrency = report.child?.country === "US" ? "USD" : "CAD";
+  if (!report.v2 && currency !== "CAD") return fail("invalid", 409);
+  const option = reportPlans(currency).find((p) => p.plan === plan);
   if (!option || (report.v2 && plan !== "one")) return fail("invalid", 400);
   const enrolled = await refuseEnrolled(admin, parentId, report, readEnrolment, "card");
   if (enrolled) return enrolled;
@@ -173,7 +181,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   };
 
   const s = stripe();
-  const chosen = await chooseCardPlan({ parentId, childId: report.child_id }, { reportId: report.v2 ? null : report.id, plan, price: option.price }, savedCards(admin, s));
+  const chosen = await chooseCardPlan({ parentId, childId: report.child_id }, { reportId: report.v2 ? null : report.id, plan, price: option.price, currency }, savedCards(admin, s));
   if (chosen.state === "saved") {
     if (report.v2) {
       const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
@@ -193,6 +201,12 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     return fail("store_failed", 502);
   }
   const { row } = chosen;
+  const offer = await tellFamilyPlanOffer(admin, parentId, report.child_id).catch(() => null);
+  if (!offer || (offer.currency ?? "CAD") !== currency) {
+    planFailed();
+    console.error(offer ? "[next-step] plan offer in another currency" : "[next-step] plan offer unread", row.id);
+    return fail("store_failed", 502);
+  }
   const key = await eventKey;
 
   const setup: ReportCardSetup = {
@@ -203,6 +217,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     plan,
     subject: option.subject,
     price: option.price,
+    currency,
     grade: report.assessment!.grade,
     curriculum: report.assessment!.province,
     parentId,
@@ -213,6 +228,7 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     ...(key && { reportEventKey: key }),
     customerId: row.stripe_customer_id,
     origin,
+    offer,
     cancelPath: `${reportPath(report.id)}?card=cancelled#rpt-next`,
   };
   const alert = (reason: string) => after(() => alertSavar(cardAlert(setup, report, option, src, reason, origin), { kind: "card_link_alert", parentId, childId: report.child_id }));
@@ -251,6 +267,19 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
       if (registered.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(registered.reportId) };
       if (registered.status === "saved") return { ok: true, state: "saved", plan };
       return fail("not_found", 404);
+    }
+    const told = await (async () => {
+      if (!await recordCheckoutTerms(admin, { cardId: row.id, sessionId: session.id, offer })) return false;
+      await recordCheckoutNotice(admin, session.id, MAYA_NOTICE_VERSION);
+      return true;
+    })().catch((e: unknown) => {
+      console.error("[next-step] checkout terms not saved", row.id, e instanceof Error ? e.message : String(e));
+      return false;
+    });
+    if (!told) {
+      if (!await closeUnissued(s, session.id)) throw new Error("Checkout page without saved terms was not confirmed closed");
+      planFailed();
+      return fail("store_failed", 502);
     }
     return { ok: true, state: "stripe", cardUrl: session.url };
   } catch (e) {
@@ -317,7 +346,7 @@ export async function joinWaitlist(
   if (!data?.length) return { ok: true, state: "already" };
   const note = waitlistEmail({
     parentName: parent.name, childName: report.child!.first_name, curriculum: province === "other" ? null : province === "BC" ? "BC" : CURRICULA[province],
-    reportUrl: joinedReport,
+    planOpen: report.planOpen, reportUrl: joinedReport,
   });
   after(() => sendToParent(parent.email, note, "waitlist", { kind: "waitlist_note", parentId, childId: report.child_id }));
   after(() => alertSavar({
@@ -345,7 +374,7 @@ function cardAlert(setup: ReportCardSetup, report: ReportRow, option: PlanOption
     text: [
       `Plan chosen from the report, but ${reason}: email them a link to add a card.`,
       `Parent: ${setup.name} <${setup.email}>`,
-      `Plan: ${option.subject}, ${priceWithOffer(option.price)}`,
+      `Plan: ${option.subject}, up to ${priceWithOffer(setup.offer.monthly, setup.currency)}`,
       `Child: ${report.child!.first_name}, school ${gradeName(setup.grade)}`,
       ...(setup.postal ? [`Postal code: ${setup.postal}`] : []),
       `Opened from: ${src === "email" ? "the report email" : "the account"}`,

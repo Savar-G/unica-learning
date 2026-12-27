@@ -1,5 +1,5 @@
 import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
-import { isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
+import { practiceTemplate, isSystemTemplate, WORKED_SYSTEMS, FULL_WIDTH_WIDE_ANSWER, MIXED_DIVISION_REACH, MIXED_DIVISION_TEMPLATE, MIXED_REWRITE_TEMPLATE, isMixedBookDivision, isMixedReview, pairedDivisionTemplate } from "../contract";
 import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isRationalStoryTemplate, rationalStoryAnswerWidth } from "../layout/rational-story-place";
@@ -7,9 +7,9 @@ import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from 
 import { WORKING_MIXED, DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, isWorkedLinearEquation, isWorkedPolynomial, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { FRACTION_BOX, NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
-import { fractionReach, resultReach } from "../layout/stacked-fraction-line";
+import { BOOK_REWRITE_ASIDE_LABEL, fractionReach, resultReach } from "../layout/stacked-fraction-line";
 import { isBookFractionTemplate, isGuidedFractionTemplate, guidedFinalBlank, isNumerator, NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
-import { WORKSHEET_EQUALS_BOX_GAP, WORKSHEET_MATH_GAP } from "../layout/worksheet-math-ink";
+import { equalsBoxGap, WORKSHEET_MATH_GAP } from "../layout/worksheet-math-ink";
 import { roleTextWidth } from "../layout/text-width";
 import { ROWS_BOTTOM } from "../layout/beside-frame";
 import { faceBlanks, type Area } from "./face-print";
@@ -119,7 +119,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
     const leftClear = compactLine || workedEquation || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || part.name === finalBlank ? WORKSHEET_MATH_GAP : pairedDivision ? DIVISION_REVIEW.gap : CLEAR.left;
     const rightClear = guidedNumerator ? NUMERATOR_RIGHT_REACH : pairedDivision && part.name === "quotient" ? DIVISION_REVIEW.gap : item.face.kind === "story" ? wideStory ? FRACTION_STORY_BOX.reach : PRINT_RULES.story.answer.reach : CLEAR.right;
     const topClear = mixedDivision ? MIXED_DIVISION_REACH.top : item.face.kind === "column" ? CLEAR.stackTop : item.face.kind === "story" ? PRINT_RULES.story.answer.above : CLEAR.top;
-    const compactStory = item.face.kind === "story" && (page.template.startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
+    const compactStory = item.face.kind === "story" && (practiceTemplate(page.template).startsWith("book-") || page.template === EXAMPLE_WORKING_STORIES);
     const fractionClear = guidedNumerator ? fractionReach : resultReach;
     checkArea(answer, reach, part, isOpenTemplate(page.template), tell,
       bookGuided ? fractionClear.left : leftClear,
@@ -148,8 +148,11 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       tell(`question ${item.number} must centre R between the two answer boxes with ${gap} points on each side`);
     }
   }
-  areas.slice(1).forEach((area, i) => {
-    if (!isBefore(areas[i].rect, area.rect)) tell(`${regionName(area)} must come after ${regionName(areas[i])}`);
+  const aside = bookGuided && question?.ink.some(ink => ink.kind === "text" && ink.text === BOOK_REWRITE_ASIDE_LABEL);
+  const final = areas.at(-1);
+  const ordered = aside && final ? [final, ...areas.slice(0, -1)] : areas;
+  ordered.slice(1).forEach((area, i) => {
+    if (!isBefore(ordered[i].rect, area.rect)) tell(`${regionName(area)} must come after ${regionName(ordered[i])}`);
   });
   for (const region of own) {
     const hasPart = region.role === "answer" || region.role === "reach";
@@ -195,13 +198,13 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
       rails.set(slot.rect.x, { answer: answer.rect.x, end: Math.max(rail?.end ?? end, end) });
     }
     for (const { answer, end } of rails.values()) {
-      if (!near(end + WORKSHEET_MATH_GAP, answer) && !near(end + WORKSHEET_EQUALS_BOX_GAP, answer)) {
+      if (!near(end + WORKSHEET_MATH_GAP, answer) && !near(end + equalsBoxGap(page.sourceLayout), answer)) {
         tell("the answer column must follow its widest expression by four points");
       }
     }
     return;
   }
-  const mixedReview = isMixedReview(page.template);
+  const mixedReview = isMixedReview(practiceTemplate(page.template));
   if (isBookMathLine(page.template) || mixedReview || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template)) {
     const equations = isWorkedPolynomial(page.template) ? new Set(onPage.filter(({ face }) => face.kind === "equation").map(({ id }) => id)) : null;
     const compactItems = page.template === MIXED_REWRITE_TEMPLATE
@@ -221,7 +224,7 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
     checkAnswerColumns(answers, 3, tell);
     return;
   }
-  if (page.template === DIVISION_REVIEW.template) {
+  if (practiceTemplate(page.template) === DIVISION_REVIEW.template) {
     for (const part of ["quotient", "remainder"]) checkAnswerColumns(answers.filter((r) => r.part === part), 2, tell);
     return;
   }

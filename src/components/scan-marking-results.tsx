@@ -23,7 +23,7 @@ export function ScanMarkingResults({ result, showHeading = true, photo, parent, 
           {result.solutionsAvailable && item.questionText && <p>{item.questionText}</p>}
           {result.solutionsAvailable && item.correctAnswer && <p>Stored correct answer: {item.correctAnswer}</p>}
           {item.readAnswerText !== null && <p>We read: {item.readAnswerText === "" ? "Empty answer" : item.readAnswerText}</p>}
-          {item.result !== null && <p className="small">{item.actor === "parent" ? "Parent" : item.actor === "admin" ? "Our team" : "Automatic check"}{Number.isFinite(Date.parse(item.at)) && <> · {familyMoment(item.at, zone)}</>}</p>}
+          {item.result !== null && <p className="small">{item.actor === "parent" ? "Parent" : item.actor === "admin" ? "Our team" : "Automatic check"}{Number.isFinite(Date.parse(item.at)) && <>, {familyMoment(item.at, zone)}</>}</p>}
           {result.solutionsAvailable && itemExplanation?.(item)}
           {photo && item.explainable === true && item.canChange && result.completion.status === "complete" && item.result === "wrong" && (item.state === "scored" || item.state === "parent-checked") && item.readAnswerText?.trim()
             && <ScanProblemExplanation key={`${parent}:${photo}:${item.itemId}:${item.version}:${item.readAnswerText}`} parent={parent} photo={photo} itemId={item.itemId} version={item.version} number={item.number} />}

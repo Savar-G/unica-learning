@@ -63,13 +63,26 @@ function readDiskFingerprints(root) {
   }
 }
 
+function readBlobs(root, base, paths) {
+  const out = execFileSync("git", ["cat-file", "--batch"], {
+    cwd: root, input: paths.map((path) => `${base}:${path}\n`).join(""), stdio: ["pipe", "pipe", "ignore"], maxBuffer: 1 << 28,
+  });
+  let at = 0;
+  return paths.map((path) => {
+    const start = out.indexOf("\n", at) + 1;
+    const size = Number(/ blob (\d+)$/.exec(out.toString("utf8", at, start - 1))?.[1]);
+    if (!Number.isSafeInteger(size)) throw new Error(`git cannot read ${base}:${path}`);
+    at = start + size + 1;
+    return [path, out.toString("utf8", start, start + size)];
+  });
+}
+
 function readGitFingerprints(root, base) {
   const folderFiles = git(root, ["ls-tree", "-r", "--name-only", base, "--", FINGERPRINTS_DIR]);
   if (folderFiles === null) return { status: "error" };
   const jsonPaths = folderFiles.split("\n").filter((p) => p.endsWith(".json")).sort();
   if (jsonPaths.length > 0) {
-    const entries = jsonPaths.map((p) => [p.slice(FINGERPRINTS_DIR.length + 1), git(root, ["show", `${base}:${p}`]) ?? ""]);
-    return { status: "found", data: mergeFiles(entries, { named: false }) };
+    return { status: "found", data: mergeFiles(readBlobs(root, base, jsonPaths), { named: false }) };
   }
   const legacy = git(root, ["ls-tree", "--name-only", base, "--", LEGACY_FINGERPRINTS]);
   if (legacy === null) return { status: "error" };

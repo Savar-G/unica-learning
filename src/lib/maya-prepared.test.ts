@@ -4,7 +4,7 @@ import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { memorySpendSeam } from "@/lib/maya-spend-seam";
-import { normalizeTurn } from "@/lib/maya-prepared";
+import { normalizeTurn, preparedReplies, PREPARE_LIMIT_MS, PREPARE_STOP_GRACE_MS } from "@/lib/maya-prepared";
 import { checkTrace } from "@/lib/maya-trace";
 import type { MayaModel, TurnBrief } from "@/lib/maya-model";
 
@@ -134,13 +134,13 @@ describe("prepare then commit", () => {
     expect(normalizeTurn("four")).toBe(normalizeTurn("4."));
     for (const text of ["-4", "4.5", "four no six", "not four", "four?", "wait four", "like four", "4=", "4%", "4/", "(4)"]) expect(normalizeTurn(text)).not.toBe(normalizeTurn("four"));
   });
-  it("settles an abort-ignoring request once with its actual cost and never speaks its late reply", async () => {
+  it("settles a thrown-away request once with its actual cost and never speaks its late reply", async () => {
     let complete!: (reply: unknown) => void;
     let cost!: (usd: number) => void;
     const signals: AbortSignal[] = [];
     const spend = memorySpendSeam(10);
     const settled: { used?: boolean }[] = [];
-    const seam = { ...spend, settle: (handle: Parameters<typeof spend.settle>[0], usd: number, how?: { used?: boolean }) => { spend.settle(handle, usd); settled.push(how ?? {}); } };
+    const seam = { ...spend, settle: (handle: Parameters<typeof spend.settle>[0], usd: number | null, how?: { used?: boolean }) => { spend.settle(handle, usd); settled.push(how ?? {}); } };
     const fake = conversationalFake({ answer: response });
     let n = 0;
     const model: MayaModel = { ...fake, propose: (brief, signal, onText, onCost) => {
@@ -152,7 +152,8 @@ describe("prepare then commit", () => {
     await session.start();
     session.prepare("6");
     await session.child("5");
-    expect(signals[0].aborted).toBe(true);
+    expect(signals[0].aborted).toBe(false);
+    expect(spend.settled).toEqual([]);
     cost(0.123);
     complete(response());
     await Promise.resolve(); await Promise.resolve();
@@ -160,20 +161,22 @@ describe("prepare then commit", () => {
     expect(spend.settled[0].usd).toBe(0.123);
     expect(settled).toEqual([{ used: false }]);
   });
-  it("keeps the full reservation when an aborted provider never reports a bill", async () => {
+  it("keeps the reservation, never the reservation read as US dollars, when the provider never ends or reports a bill", async () => {
     vi.useFakeTimers();
     try {
-      const amounts: number[] = [];
+      const amounts: (number | null)[] = [];
       const model: MayaModel = { id: "unresponsive", promptVersion: "test", output: 3, propose: () => new Promise(() => {}) };
       const { session } = setup({ model, spend: { take: (kind) => ({ kind, micros: 50_000 }), settle: (_handle, usd) => { amounts.push(usd); }, giveBack: () => { throw new Error("sent attempt must not be refunded"); } } });
       await session.start();
       session.prepare("6");
       await session.finish();
       expect(amounts).toEqual([]);
-      await vi.advanceTimersByTimeAsync(6_000);
-      expect(amounts).toHaveLength(1);
-      expect(amounts[0]).toBeGreaterThanOrEqual(0.05);
-      expect(session.trace().preparations).toMatchObject([{ status: "discarded", estimated: true }]);
+      await vi.advanceTimersByTimeAsync(PREPARE_LIMIT_MS + PREPARE_STOP_GRACE_MS - 1);
+      expect(amounts).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(amounts).toEqual([null]);
+      expect(session.trace().preparations).toMatchObject([{ status: "discarded" }]);
+      expect(session.trace().preparations?.[0]).not.toHaveProperty("usd");
     } finally { vi.useRealTimers(); }
   });
   it("settles an expired equal-key prepare once and calls the live model", async () => {
@@ -191,12 +194,12 @@ describe("prepare then commit", () => {
       const out = await session.child("6");
       expect(out.prepared).toBe("miss");
       expect(requests).toBe(2);
-      expect(spend.settled).toHaveLength(1);
-      expect(spend.settled[0].usd).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(PREPARE_STOP_GRACE_MS);
+      expect(spend.settled).toMatchObject([{ usd: null }]);
       expect(spend.givenBack).toEqual([]);
       await session.finish();
       expect(spend.settled).toHaveLength(1);
-      expect(session.trace().preparations).toMatchObject([{ status: "discarded", reason: "stale", estimated: true }]);
+      expect(session.trace().preparations).toMatchObject([{ status: "discarded", reason: "stale" }]);
     } finally { vi.useRealTimers(); }
   });
   it("does not prepare while child runs; concurrent input cancels a prepared hit without late output", async () => {
@@ -217,7 +220,79 @@ describe("prepare then commit", () => {
     const second = session.child("stop");
     complete(reply("The answer is 24.", "guide", { step: "ones", level: 0 }));
     await Promise.all([first, second]);
-    expect(signals[0].aborted).toBe(true);
+    expect(signals[0].aborted).toBe(false);
     expect(spoken.join(" ")).not.toContain("24");
   });
+});
+
+describe("the cost of a thrown-away prepared answer", () => {
+  const brief = {} as TurnBrief;
+  type Ask = (signal: AbortSignal, onCost: (usd: number, estimated?: true) => void, onText: (soFar: string) => void) => Promise<unknown>;
+  const start = (ask: Ask) => {
+    const seam = memorySpendSeam();
+    const cache = preparedReplies({ id: "m", promptVersion: "t", output: 3, propose: (_brief, signal, onText, onCost) => ask(signal, onCost!, onText!) }, seam, () => 0);
+    expect(cache.start("k", brief, { text: "6", reason: "interim" }, seam.take("speculative")!)).toBe(true);
+    return { cache, reply: cache.get("k")!, counted: () => seam.settled.map((x) => x.usd) };
+  };
+  const after = <T>(ms: number, run: () => T) => new Promise<T>((resolve) => setTimeout(() => resolve(run()), ms));
+  const faked = async (run: () => Promise<void>) => {
+    vi.useFakeTimers();
+    try { await run(); } finally { vi.useRealTimers(); }
+  };
+
+  it("counts a known cost as it is", () => faked(async () => {
+    const t = start(async (_signal, onCost) => { onCost(0.0051); return response(); });
+    await vi.advanceTimersByTimeAsync(0);
+    t.cache.discard(t.reply, "text", 0);
+    expect(t.counted()).toEqual([0.0051]);
+    expect(t.reply.cost()).toEqual({ usd: 0.0051 });
+  }));
+
+  it("lets the request finish and counts the cost that comes after it was thrown away", () => faked(async () => {
+    const signals: AbortSignal[] = [];
+    const t = start((signal, onCost) => { signals.push(signal); return after(2_500, () => { onCost(0.0051); return response(); }); });
+    await vi.advanceTimersByTimeAsync(800);
+    t.cache.discard(t.reply, "not_plain", 0);
+    expect(t.reply.available()).toBe(false);
+    expect(t.counted()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_700);
+    expect(signals[0].aborted).toBe(false);
+    expect(t.counted()).toEqual([0.0051]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(t.counted()).toHaveLength(1);
+  }));
+
+  it("stops a request at its time limit and takes the estimate that the stop gives", () => faked(async () => {
+    const t = start((signal, onCost) => new Promise((_, reject) => {
+      signal.addEventListener("abort", () => { onCost(0.04, true); reject(new Error("time is up")); }, { once: true });
+    }));
+    t.cache.discard(t.reply, "text", 0);
+    await vi.advanceTimersByTimeAsync(PREPARE_LIMIT_MS);
+    expect(t.counted()).toEqual([0.04]);
+    expect(t.reply.cost()).toEqual({ usd: 0.04, estimated: true });
+  }));
+
+  it("counts an unknown cost once when no cost ever comes", () => faked(async () => {
+    const t = start(async () => { throw new Error("the connection was lost"); });
+    t.cache.discard(t.reply, "text", 0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(t.counted()).toEqual([null]);
+    expect(t.reply.cost()).toBeNull();
+  }));
+
+  it("lets go of a used answer at once when the child speaks, and still counts its cost", () => faked(async () => {
+    const heard: string[] = [];
+    let say!: (soFar: string) => void;
+    const t = start((_signal, onCost, onText) => { say = onText; return after(2_000, () => { onCost(0.006); return response(); }); });
+    const turn = new AbortController();
+    const used = expect(t.reply.use((text) => heard.push(text), turn.signal)).rejects.toThrow("stopped");
+    say("Let's");
+    turn.abort();
+    await used;
+    say("Let's look");
+    expect(heard).toEqual(["Let's"]);
+    expect(t.counted()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(t.counted()).toEqual([0.006]);
+  }));
 });

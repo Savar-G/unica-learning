@@ -28,11 +28,10 @@ function SampleExpression({ expression }: { expression: string }) {
 function SampleWorksheets({ level }: { level: string }) {
   return <div className="report-v2-paper-stack">
     {reportSampleWorksheets(level).map(({ title, example, exercises }) => <div className="report-v2-sample-sheet" key={title}>
-      <div className="report-v2-sample-heading">Workbook 1</div>
-      <div className="report-v2-sample-title">{title}</div>
+      <div className="report-v2-sample-head"><div className="report-v2-sample-title">{title}</div><span className="report-v2-sample-time">Time</span></div>
       <div className="report-v2-sample-example"><SampleExpression expression={example} /></div>
       <ol>{exercises.map((exercise, index) => <li key={exercise}>
-        <span>{index + 1}.</span><SampleExpression expression={exercise} /><span>=</span><span className="report-v2-sample-answer" />
+        <b>({index + 1})</b><SampleExpression expression={exercise} /><span>=</span><span className="report-v2-sample-answer" />
       </li>)}</ol>
     </div>)}
   </div>;
@@ -86,9 +85,9 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
   const call = next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
     {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}
   </p>;
-  const waitlistCard = waitlist && next.startLabel && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
-    id={next.id} title={next.title} heading={next.heading} label={next.startLabel}
-    joinedTitle={fixedWording("next.waitlistJoined")}
+  const waitlistCard = waitlist && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
+    id={next.id} title={next.title} heading={next.heading}
+    label={fixedWording("next.waitlistJoin")} joinedTitle={fixedWording("next.waitlistJoined")}
     joinedMessage={fillWording("next.waitlistAvailability", { child: waitlist.childName })
       ?? fillWording("next.waitlistAvailability", { child: "your child" })}>
     {call}

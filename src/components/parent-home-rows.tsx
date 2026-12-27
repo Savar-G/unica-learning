@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChatUsageRow } from "@/components/chat-usage";
 import type { ChatUsage } from "@/lib/maya-chat";
-import type { WorkbookSummary } from "@/lib/workbook-content";
+import type { CurrentWorkbook } from "@/lib/account-workbooks";
 import type { HomeProgress } from "@/lib/progress-preview-server";
 
 export function MayaNoticeCard() {
@@ -9,12 +9,12 @@ export function MayaNoticeCard() {
     <div className="acct-card acct-notice">
       <h2>Before your child uses Maya.</h2>
       <p>Please read a short notice and agree. A child cannot do this for you.</p>
-      <Link className="btn" href="/account/maya-notice">Read the notice</Link>
+      <Link className="btn" href="/account/maya-notice" prefetch={false}>Read the notice</Link>
     </div>
   );
 }
 
-export function DeskText({ name, workbook, pinSet }: { name: string; workbook: WorkbookSummary; pinSet: boolean | null }) {
+export function DeskText({ name, workbook, pinSet }: { name: string; workbook: CurrentWorkbook; pinSet: boolean | null }) {
   return (
     <span>
       <b>Workbook {workbook.number}</b>
@@ -25,7 +25,7 @@ export function DeskText({ name, workbook, pinSet }: { name: string; workbook: W
   );
 }
 
-export function DeskRow({ childId, name, workbook, pinSet }: { childId: string; name: string; workbook: WorkbookSummary; pinSet: boolean | null }) {
+export function DeskRow({ childId, name, workbook, pinSet }: { childId: string; name: string; workbook: CurrentWorkbook; pinSet: boolean | null }) {
   return (
     <div className="acct-desk">
       <DeskText name={name} workbook={workbook} pinSet={pinSet} />

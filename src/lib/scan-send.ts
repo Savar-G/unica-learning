@@ -3,6 +3,7 @@ import { monitorProduct } from "@/lib/product-monitoring";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { scanChecksDecision, type Env } from "@/lib/scan-marking-access";
+import { openMarksReadyNotice } from "@/lib/marks-ready-server";
 
 export const HOLD_SECONDS = 10;
 export const MAX_HOLD_SECONDS = 600;
@@ -49,13 +50,16 @@ export async function sendGroups(db: SupabaseClient<Database>, parent: string, g
     const { data, error } = send === "send_scan_photos"
       ? await db.rpc("send_scan_photos_receipt", args)
       : await db.rpc(send, args);
-    if (error) { monitorProduct("scan.send_failed", { count: ids.length }); failed++; out.failed.push(...ids); continue; }
+    if (error) { monitorProduct("scan.send_failed", { count: ids.length, photoId: ids[0] }); failed++; out.failed.push(...ids); continue; }
     const receipt = send === "send_scan_photos" && Array.isArray(data) && typeof data[0] === "object" ? data[0] : null;
     const sent = receipt ? receipt.sent : send === "send_due_scan_photos" && Array.isArray(data) ? data as string[] : [];
     const newlySent = receipt ? receipt.newly_sent : send === "send_due_scan_photos" ? sent : [];
     out.byChild.push({ child, sent });
     out.sent.push(...sent);
-    if (newlySent.length) monitorProduct("scan.send_accepted", { count: newlySent.length });
+    if (newlySent.length) {
+      monitorProduct("scan.send_accepted", { count: newlySent.length });
+      await openMarksReadyNotice(db, parent, child, newlySent);
+    }
   }
   if (tried && failed === tried) throw new ReportedScanSendError();
   out.sent.sort();

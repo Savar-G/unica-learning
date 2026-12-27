@@ -2,18 +2,26 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createBoardSender } from "@/lib/board-protocol";
+import { BOARD_RPC, boardRpcTransport } from "@/lib/board-rpc";
 import { voiceStartMarks, voiceStartTrace } from "@/lib/maya-voice-start-trace";
+import { newLines, type SpokenLine } from "@/lib/maya-voice-lines";
 import { useDeskVoice, VoiceBoard, VoiceControls, VoiceLimit, VoiceTranscript } from "./desk-voice";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceUsage } from "@/lib/maya-voice-desk";
 
 type Participant = { identity: string; kind: number; attributes: Record<string, string> };
-interface TestRoom { remoteParticipants: Map<string, Participant>; emit(event: string, ...args: unknown[]): void; disconnect: ReturnType<typeof vi.fn>; localParticipant: { performRpc: ReturnType<typeof vi.fn> } }
+type BoardHandler = (data: { callerIdentity: string; payload: string }) => Promise<string>;
+interface TestRoom { board?: BoardHandler; remoteParticipants: Map<string, Participant>; emit(event: string, ...args: unknown[]): void; disconnect: ReturnType<typeof vi.fn>; localParticipant: { performRpc: ReturnType<typeof vi.fn> } }
 const rooms = vi.hoisted(() => [] as TestRoom[]);
 vi.mock("livekit-client", () => {
   class Room {
     remoteParticipants = new Map<string, Participant>();
     handlers = new Map<string, Array<(...args: unknown[]) => void>>();
-    localParticipant = { registerRpcMethod: vi.fn(), setMicrophoneEnabled: vi.fn(async () => {}), performRpc: vi.fn(async () => {}) };
+    board?: BoardHandler;
+    localParticipant = {
+      registerRpcMethod: (name: string, handle: BoardHandler) => { if (name === BOARD_RPC) this.board = handle; },
+      setMicrophoneEnabled: vi.fn(async () => {}), performRpc: vi.fn(async () => {}),
+    };
     connected: unknown[] = [];
     registerTextStreamHandler() {}
     constructor() { rooms.push(this as never); }
@@ -38,7 +46,7 @@ afterEach(async () => { await act(async () => root?.unmount()); root = undefined
 
 function Harness({ voice, question = 2 }: { voice: { usage: VoiceUsage } | null; question?: number | null }) {
   const state = useDeskVoice(voice, { book: "wb1", page: 3, question });
-  return createElement("div", null,
+  return createElement("div", { "data-shown": state.shown },
     createElement("dl", null, createElement(VoiceLimit, { state })),
     createElement(VoiceTranscript, { state }),
     state.showBoard ? createElement(VoiceBoard, { state, still: true }) : null,
@@ -105,6 +113,19 @@ it("says the week is used, with the day it starts again, and offers no call", as
   expect(host.textContent).toContain("Used this week");
   expect(host.textContent).toContain("You've used Maya's call time for this week. She'll be back on Monday.");
   expect(f.button("Call Maya")).toBeUndefined();
+});
+
+it("does not say the call is live before Maya can hear", async () => {
+  const f = await mount();
+  await f.click("Call Maya");
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await f.click("Start the call");
+  const maya = worker();
+  await join(rooms[0], { ...maya, attributes: {} });
+  expect(host.textContent).not.toContain("On the call");
+  rooms[0].remoteParticipants.set(maya.identity, maya);
+  await act(async () => { rooms[0].emit("ParticipantAttributesChanged", {}, maya); });
+  expect(host.textContent).toContain("On the call");
 });
 
 it("counts the live call once: the week before the call minus the call's own time, not the server's reserved count", async () => {
@@ -236,24 +257,6 @@ it("tells a child whose microphone is blocked how to allow it, and leaves no liv
   expect(sent.map((b) => b.type)).toEqual(["start", "cancel"]);
 });
 
-it("says a missing microphone plainly", async () => {
-  const f = await mount({ mic: "none" });
-  await f.click("Call Maya");
-  expect(host.textContent).toContain("We cannot find a microphone.");
-});
-
-it("shows the refusal of a start in plain words as the check opens, and returns to the control", async () => {
-  answer = () => ({ call: null, usage: { ...USAGE, leftSeconds: 5 }, error: "voice_week_used" });
-  const f = await mount();
-  await f.click("Call Maya");
-  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  expect(rooms).toHaveLength(0);
-  expect(host.textContent).toContain("You've used Maya's call time for this week. She'll be back on Monday.");
-  expect(host.textContent).toContain("Used this week");
-  expect(f.button("Call Maya")).toBeUndefined();
-  expect(f.button("Start the call")).toBeUndefined();
-});
-
 it("shows the busy refusal of the weekly check after the insert in today's words", async () => {
   answer = () => ({ call: call({ ended: true }), usage: USAGE, error: "busy" });
   const f = await mount();
@@ -283,4 +286,143 @@ it("asks the server to end a call whose start got no answer, then lets the child
   expect(host.textContent).toContain("The call did not start. Try again in a moment.");
   expect(f.button("Call Maya")).toBeDefined();
   expect(calls).toBe(0);
+});
+
+const said = (text: string, second = 1, speaker: SpokenLine["speaker"] = "maya"): SpokenLine => ({ speaker, text, second });
+const reads = () => sent.filter((b) => b.type === "read").length;
+const tell = (update: object, from = worker()) => act(async () => { rooms[0].emit("DataReceived", new TextEncoder().encode(JSON.stringify({ segment: 1, ended: false, ...update })), from, undefined, "maya.call"); await new Promise((r) => setTimeout(r, 0)); });
+async function onCall() {
+  const f = await mount();
+  await f.click("Call Maya");
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await f.click("Start the call");
+  await join(rooms[0]);
+  expect(host.textContent).toContain("On the call");
+  sent.length = 0;
+  return f;
+}
+
+it("shows only released drawings, restores the saved board on retry and starts the next call empty", async () => {
+  const f = await onCall();
+  const board = () => host.querySelector(".maya-board")?.outerHTML;
+  const shown = () => host.firstElementChild?.getAttribute("data-shown");
+  const draw = async (room: TestRoom) => {
+    const transport = boardRpcTransport({ performRpc: ({ payload }) => room.board!({ callerIdentity: worker().identity, payload }) }, "child", () => crypto.randomUUID());
+    const sender = createBoardSender({ sessionId: lastId, senderId: worker().identity, transport });
+    const batch = { transactionId: "first", commands: [{ op: "write", id: "sum", text: "27", place: { region: "main" } }] };
+    const scope = { utteranceId: "question", generation: 1 };
+    await act(async () => {
+      expect(await sender.connect()).toEqual({ ok: true });
+      expect(await sender.send({ transactionId: "invalid", commands: [] }, { scope })).toMatchObject({ ok: false, code: "refused" });
+      expect(await sender.send({ ...batch, transactionId: "skip" }, { scope })).toMatchObject({ state: "accepted" });
+      await sender.interrupt(scope);
+      expect(await sender.sync()).toBe(true);
+      expect(await sender.send(batch, { scope: { ...scope, generation: 2 } })).toMatchObject({ state: "accepted" });
+    });
+    expect(board()).toBeUndefined();
+    await act(async () => {
+      expect(await sender.release("first", { ...scope, generation: 2 })).toMatchObject({ state: "shown" });
+      await sender.sync();
+    });
+    expect(shown()).toBe("0");
+    expect(board()).toContain("<path");
+    return sender;
+  };
+  const sender = await draw(rooms[0]);
+  const first = board();
+  await act(async () => { expect(await sender.connect()).toEqual({ ok: true }); });
+  expect(shown()).toBe("1");
+  expect(board()).toEqual(first);
+  await act(async () => rooms[0].emit("Disconnected"));
+  const key = `unica-voice-board:${lastId}`;
+  sessionStorage.setItem(key, sessionStorage.getItem(key)!.replace('"text":"27"', '"text":"82"'));
+  answer = () => ({ call: call(), usage: USAGE, ticket: { url: "ws://fake", token: "t", room: "r", identity: "child", expiresAt: "x" } });
+  await f.click("Try again");
+  await join(rooms[1]);
+  expect(shown()).toBe("1");
+  expect(board()).toContain("<path");
+  expect(board()).not.toEqual(first);
+  await act(async () => rooms[1].emit("Disconnected"));
+  await f.click("Stop the call");
+  await f.click("Call Maya");
+  await f.click("Start the call");
+  await join(rooms[2]);
+  await draw(rooms[2]);
+  expect(board()).toEqual(first);
+});
+
+it("shows the words Maya's worker sends at once, without asking the website for the call", async () => {
+  await onCall();
+  const lines = [said("Hi Leah, what have you tried?"), said("I got 56.", 4, "child"), said("How did you add the ones?", 6)];
+  await tell({ revision: 5, more: newLines([], lines.slice(0, 1)) });
+  await tell({ revision: 6, more: newLines(lines.slice(0, 1), lines) });
+  expect(host.textContent).toContain("Hi Leah, what have you tried?");
+  expect(host.textContent).toContain("I got 56.");
+  expect(host.textContent).toContain("How did you add the ones?");
+  await tell({ revision: 7, more: newLines(lines, [...lines.slice(0, 2), said("How did you add?", 6)]) });
+  expect(host.textContent).not.toContain("the ones?");
+  expect(reads()).toBe(0);
+});
+
+it("reads the call when the words do not fit what the page holds, or came without words, and keeps newer words over an older read", async () => {
+  await onCall();
+  const lines = [said("Hi Leah."), said("Um.", 3, "child"), said("Take your time.", 5)];
+  answer = () => ({ call: call({ started: true, revision: 9, transcript: lines }), usage: USAGE });
+  await tell({ revision: 9, more: newLines(lines.slice(0, 2), lines) });
+  expect(reads()).toBe(1);
+  expect(host.textContent).toContain("Take your time.");
+  const next = [...lines, said("What is seven plus nine?", 9)];
+  await tell({ revision: 10, more: newLines(lines, next) });
+  expect(reads()).toBe(1);
+  await tell({ revision: 11 });
+  expect(reads()).toBe(2);
+  expect(host.textContent).toContain("What is seven plus nine?");
+  await tell({ revision: 12, more: { from: 0, lines: [{ speaker: "note", text: "secret", second: 1 }], sum: 1 } });
+  expect(reads()).toBe(3);
+  expect(host.textContent).not.toContain("secret");
+});
+
+it("does not go back to older words that arrive after a newer read", async () => {
+  await onCall();
+  const old = [said("Hi Leah.")], lines = [...old, said("I got 66.", 3, "child")];
+  answer = () => ({ call: call({ started: true, revision: 9, transcript: lines }), usage: USAGE });
+  await tell({ revision: 9 });
+  expect(reads()).toBe(1);
+  await tell({ revision: 8, more: newLines([], old) });
+  expect(host.textContent).toContain("I got 66.");
+  const next = [...lines, said("Yes, 66.", 6)];
+  await tell({ revision: 10, more: newLines(lines, next) });
+  expect(host.textContent).toContain("Yes, 66.");
+  expect(reads()).toBe(1);
+});
+
+it("takes no words from a worker that no longer has the call", async () => {
+  await onCall();
+  await tell({ revision: 5, more: newLines([], [said("From another worker.")]) }, { ...worker(), identity: "maya-0" });
+  await tell({ revision: 5, segment: 0, more: newLines([], [said("From an older worker.")]) });
+  expect(host.textContent).not.toContain("From an");
+});
+
+it("stops asking the website every few seconds while words arrive, and asks again when they stop", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  try {
+    await onCall();
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await pass(8_000);
+    expect(reads()).toBe(1);
+    let lines: SpokenLine[] = [];
+    answer = () => ({ call: call({ started: true, revision: 50, transcript: lines }), usage: USAGE });
+    for (let i = 0; i < 6; i++) {
+      const next = [...lines, said(`Line ${i}.`, i)];
+      await tell({ revision: 10 + i, more: newLines(lines, next) });
+      lines = next;
+      await pass(10_000);
+    }
+    expect(host.textContent).toContain("Line 5.");
+    expect(reads()).toBe(1);
+    await pass(32_000);
+    expect(reads()).toBe(2);
+    await pass(16_000);
+    expect(reads()).toBe(2);
+  } finally { vi.useRealTimers(); }
 });

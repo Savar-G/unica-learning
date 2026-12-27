@@ -1,6 +1,6 @@
 # Level 9 preparation
 
-This draft gives UNI-206 a teaching sequence to review for all 20 topics. Each topic has ten double-sided sheets. The opener introduces one method. The back starts with short recall from that topic, then continues the front's work with fewer prompts. The last sheet applies the topic to stories, ending in a two-step problem.
+This is the teaching sequence for all 20 topics, approved in UNI-206 on 2026-12-01 ([founder questions](founder-questions.md)). Each topic has ten double-sided sheets. The opener introduces one method. The back starts with short recall from that topic, then continues the front's work with fewer prompts. The last sheet applies the topic to stories, ending in a two-step problem.
 
 | File | Use in the founder review |
 | --- | --- |
@@ -9,7 +9,7 @@ This draft gives UNI-206 a teaching sequence to review for all 20 topics. Each t
 | [Missing pages](missing-pages.md) | Missing openers, every front and back without verified method evidence, and forms the classifier cannot identify |
 | [Shape map](shape-map.md) | Results of the B2 check against verified reference items |
 | [Shape list](shape-list.md) | Proposed print and answer requirements for the draft ladders |
-| [Founder questions](founder-questions.md) | Decisions to record in UNI-206 |
+| [Founder questions](founder-questions.md) | Decisions recorded on 2026-12-01, and one open question |
 
 ## Evidence
 
@@ -23,7 +23,7 @@ Graph sheets keep the reference's drawing on a printed grid, and every graph que
 
 ## Validation
 
-Use the [reference level prep guide](../../reference-level-prep.md) with the private record and method folders. Set both paths below to folders outside every Git checkout.
+Run the prep script with the private record and method folders. Set both paths below to folders outside every Git checkout.
 
 ```sh
 records="/absolute/path/to/private/records"

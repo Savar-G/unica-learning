@@ -1,3 +1,4 @@
+import { observeAssessmentOutcome } from "@/lib/assessment-acquisition-server";
 import { cookies } from "next/headers";
 import { parentId, sessionClient, adminClient } from "@/lib/supabase-auth";
 import { activityInput, ACTIVITY_CONSENT_COOKIE, telemetryRequestAllowed } from "@/lib/customer-activity";
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
     const { data, error } = await db.rpc("record_customer_activity", { p_parent: parent, p_child: input.child, p_book: input.book,
       p_request: input.request, p_event: input.event, p_page: input.page, p_actor: parent, p_note: null });
     if (error) return reply(503);
+    if (data === "saved" && input.event === "page_visit") observeAssessmentOutcome(request, { event: "subscriptions", parent });
     return reply(data === "saved" || data === "duplicate" ? 204 : data === "rate_limited" ? 429 : 403);
   } catch { return reply(503); }
 }

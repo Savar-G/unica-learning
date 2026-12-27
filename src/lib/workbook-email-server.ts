@@ -7,8 +7,10 @@ import { sendEmailOnce, sendEmailOnceInTime, type DeliveryOutcome, type EmailMes
 import { planReminderDue } from "@/lib/plan-reminder";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { recoverSavedCard, type SavedCards } from "@/lib/saved-card";
+import { tellFamilyPlanOffer } from "@/lib/family-plan-offer-server";
 import { savedCards } from "@/lib/saved-card-server";
 import { familyZone, formatInZone } from "@/lib/family-time";
+import { isPlanCurrency } from "@/lib/site";
 import { loadFamilyRegion } from "@/lib/family-time-server";
 import { markingAccess } from "@/lib/scan-marking-access";
 import { explanationAvailable } from "@/lib/parent-problem-explanation-ai";
@@ -61,9 +63,10 @@ export async function sendWorkbookNotice(db: SupabaseClient<Database>, key: Work
     db.from("children").select("first_name").eq("id", card.child_id).eq("parent_id", card.parent_id).maybeSingle(),
   ]);
   if (parent.error || child.error || !parent.data || !child.data) throw Error("store_failed");
+  const offer = key.kind === "welcome" ? await tellFamilyPlanOffer(db, card.parent_id, card.child_id).catch(() => null) : null;
   const message: EmailMessage = {
     sender: PARENT_NOTICE_SENDER, to: parent.data.email, replyTo: SUPPORT_EMAIL,
-    ...workbookEmail({ parentName: parent.data.name, childName: child.data.first_name, kind: key.kind, workbookNumber: key.workbookNumber, delivery: key.delivery }),
+    ...workbookEmail({ parentName: parent.data.name, childName: child.data.first_name, kind: key.kind, workbookNumber: key.workbookNumber, delivery: key.delivery, terms: { kind: "card_saved", offer } }),
   };
   return sendEmailOnce(workbookEmailLedger(db, message), key, message, { transport });
 }
@@ -118,8 +121,8 @@ async function markingOpen(read: MarkingRead, db: SupabaseClient<Database>, pare
 }
 
 export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { cardId: string; generation: number; price: number; firstChargeAt: string; origin: string }, transport?: MailTransport, inTime: () => boolean = () => true, marking: MarkingRead = productMarking, explain: () => boolean = () => explanationAvailable()): Promise<TimedDeliveryOutcome> {
-  const { data: card, error } = await db.from("card_setups").select("parent_id, child_id").eq("id", p.cardId).maybeSingle();
-  if (error || !card) throw Error("store_failed");
+  const { data: card, error } = await db.from("card_setups").select("parent_id, child_id, currency").eq("id", p.cardId).maybeSingle();
+  if (error || !card || !isPlanCurrency(card.currency)) throw Error("store_failed");
   const [parent, child, region] = await Promise.all([
     db.from("parents").select("name, email, postal, time_zone").eq("id", card.parent_id).maybeSingle(),
     db.from("children").select("first_name, grade").eq("id", card.child_id).eq("parent_id", card.parent_id).maybeSingle(),
@@ -132,7 +135,7 @@ export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { card
   if (terms.data?.family_terms && (terms.data.monthly_cents == null || !terms.data.first_charge_at)) throw Error("Plan start terms incomplete");
   const price = terms.data?.monthly_cents == null ? p.price : terms.data.monthly_cents / 100;
   const chargeAt = terms.data?.first_charge_at ?? p.firstChargeAt;
-  const free = !terms.data?.family_terms || !!terms.data.trial_end;
+  const free = (!terms.data?.family_terms || !!terms.data.trial_end) && Date.parse(chargeAt) > Date.now();
   const reminder = !terms.data?.family_terms || !!terms.data.trial_end && planReminderDue(Date.now(), Date.parse(terms.data.trial_end));
   const firstCharge = formatInZone(chargeAt, zone, { year: "numeric", month: "long", day: "numeric" });
   const marks = await markingOpen(marking, db, card.parent_id, card.child_id);
@@ -140,7 +143,7 @@ export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { card
   try { explains = marks && explain() === true; } catch { explains = false; }
   const message: EmailMessage = {
     sender: { to: "parent" }, to: parent.data.email, replyTo: SUPPORT_EMAIL,
-    ...planStartEmail({ parentName: parent.data.name, childName: child.data.first_name, grade: child.data.grade, price, firstCharge, marking: marks, explain: explains, ...(terms.data?.family_terms ? { sharedWindow: true, free, reminder } : {}) }),
+    ...planStartEmail({ parentName: parent.data.name, childName: child.data.first_name, grade: child.data.grade, price, currency: card.currency, firstCharge, marking: marks, explain: explains, free, ...(terms.data?.family_terms ? { sharedWindow: true, reminder } : {}) }),
     log: { kind: "plan_start", parentId: card.parent_id, childId: card.child_id },
   };
   return sendEmailOnceInTime(planStartEmailLedger(db, message), { cardId: p.cardId, generation: p.generation }, message, { transport, inTime });

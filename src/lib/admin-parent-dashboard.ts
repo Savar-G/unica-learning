@@ -36,13 +36,17 @@ export const PARENT_PREVIEW_VIEWS = [
     scenario("report_pending", "Report being prepared", "test_running"), scenario("wait", "Next test not open", "active"),
   ] },
   { id: "report", label: "Assessment report / offer", scenarios: [
-    scenario("choose", "BC: start free month", "report_ready_bc"), scenario("checking", "BC: checking card", "report_ready_bc"),
+    scenario("choose", "BC: start plan", "report_ready_bc"), scenario("checking", "BC: checking card", "report_ready_bc"),
     scenario("unknown", "BC: card check unavailable", "report_ready_bc"), scenario("error", "BC: payment page failed", "report_ready_bc"),
     scenario("busy_card", "BC: opening card page", "report_ready_bc"),
     scenario("cancelled", "BC: card not saved", "report_ready_bc"), scenario("later", "BC: card link by email", "report_ready_bc"),
     scenario("saved", "BC: card saved before reload", "report_ready_bc"), scenario("waitlist", "Other curriculum: join waitlist", "report_ready_waitlist"),
     scenario("busy_waitlist", "Other curriculum: joining", "report_ready_waitlist"),
     scenario("joined", "Other curriculum: joined", "report_ready_waitlist"), scenario("waitlist_error", "Waitlist unavailable", "report_ready_waitlist"),
+    scenario("full", "BC: full report", "report_ready_bc"),
+    scenario("new_choose", "New test: start plan", "report_ready_bc"), scenario("new_waitlist", "New test: join waitlist", "report_ready_bc"),
+    scenario("new_joined", "New test: joined waitlist", "report_ready_bc"), scenario("new_full", "New test: full report", "report_ready_bc"),
+    scenario("quick", "Quick answers, before the plan", "report_ready_bc"),
     scenario("unreliable", "Result needs a new test", "active"), scenario("ended", "Past report after plan ended", "ended"),
   ] },
   { id: "overview", label: "Home", scenarios: [
@@ -139,7 +143,7 @@ export function sampleChildren(selection: PreviewSelection): ChildView[] {
   const make = (id: string, firstName: string): ChildView => {
     const stage = selectedScenario(selection).stage;
     const view = childStage(SAMPLE_STAGE_FACTS[stage], { progress: true, maya: true, scanPages: true });
-    return { id, firstName, schoolGrade: 3, ...view,
+    return { id, firstName, schoolGrade: 3, region: "BC", ...view,
       currentWorkbook: stage === "active" || stage === "ended" ? { number: 3 } : null,
       reportIds: SAMPLE_STAGE_FACTS[stage].test.state === "report_ready" ? ["sample-report"] : [],
       finishedTests: SAMPLE_STAGE_FACTS[stage].test.state === "report_ready" ? [{ reportId: "sample-report", finishedAt: SAMPLE_NOW - 86400000 }] : [],

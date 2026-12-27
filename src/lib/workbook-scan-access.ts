@@ -1,11 +1,14 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
-import { childPlanAccess } from "@/lib/plan-access";
+import { childPlanAccess, childrenPlanAccess, type PlanAccess } from "@/lib/plan-access";
+import type { PlanKey } from "@/lib/plan-state";
 import { isUuid } from "@/lib/workbook-content";
 
 export { scanMaintenanceRelease } from "@/lib/workbook-scan-release";
 import type { ScanRelease } from "@/lib/workbook-scan-release";
+
+const planOpen = (plan: PlanAccess) => plan.open === true && (plan.reason === "open" || plan.reason === "ending_until_end");
 
 export function scanProgressAccess(db: SupabaseClient<Database>, release: ScanRelease) {
   async function testParent(parentId: string): Promise<boolean> {
@@ -23,7 +26,25 @@ export function scanProgressAccess(db: SupabaseClient<Database>, release: ScanRe
     if (marker.data) return false;
     const plan = await childPlanAccess({ parentId, childId }, { db });
     if (plan.reason === "read_failed") throw new Error("scan_maintenance_plan_gate_read");
-    return plan.open === true && (plan.reason === "open" || plan.reason === "ending_until_end");
+    return planOpen(plan);
   }
-  return { allowed, testParent };
+  async function allowedAmong<T extends PlanKey>(rows: readonly T[], limit = rows.length): Promise<T[]> {
+    if (!rows.length) return [];
+    const markers = await db.from("test_accounts").select("parent_id").in("parent_id", rows.map(row => row.parentId));
+    if (markers.error) throw new Error("scan_maintenance_test_gate_read");
+    const marked = new Set(markers.data.map(row => row.parent_id));
+    const open = new Set<T>(), families: T[] = [];
+    for (const row of rows) {
+      const listed = release.parents.includes(row.parentId.toLowerCase());
+      if (marked.has(row.parentId)) {
+        if (listed) open.add(row);
+        if (open.size === limit) break;
+      } else if (!listed && release.mode === "families") families.push(row);
+    }
+    const plans = await childrenPlanAccess(families, { db });
+    if (!plans) throw new Error("scan_maintenance_plan_gate_read");
+    families.forEach((row, i) => { if (planOpen(plans[i])) open.add(row); });
+    return rows.filter(row => open.has(row)).slice(0, limit);
+  }
+  return { allowed, allowedAmong };
 }

@@ -5,7 +5,6 @@ import type { Database } from "@/lib/database";
 import { saveEmailCopy } from "@/lib/email-copies";
 import type { SendLedger } from "@/lib/email-delivery";
 import type { DueFirstPagesEmail, FirstPagesEmailStore } from "@/lib/first-pages-email";
-import type { FirstPagesResult } from "@/lib/first-pages";
 import { lowerPlacement } from "@/lib/lower-placement";
 import { parentUnsubscribed } from "@/lib/reminder-store";
 import { MAX_SEND_ATTEMPTS } from "@/lib/reminders";
@@ -16,6 +15,7 @@ import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 export const FIRST_PAGES_EMAIL_DAYS = 7;
 const DUE_PAGE = 100;
 const DUE_SCAN_MOST = 2000;
+const SENT_LOOKUP_MS = 500;
 
 function must<T>(r: { data: T; error: { message: string } | null }, what: string): T {
   if (r.error) throw new Error(`first pages email ${what}: ${r.error.message}`);
@@ -59,15 +59,25 @@ export function firstPagesEmailStore(admin: SupabaseClient<Database>, stripe: St
   return {
     async due(limit) {
       const out: DueFirstPagesEmail[] = [];
+      let batchSentLookups = true;
       const since = new Date(Date.now() - FIRST_PAGES_EMAIL_DAYS * 86_400_000).toISOString();
       for (let from = 0; out.length < limit && from < DUE_SCAN_MOST; from += DUE_PAGE) {
-        const sets = must(await admin.from("workbook_first_pages").select("id, assessment_id, parent_id, child_id, result, decision, kept_by")
+        const sets = must(await admin.from("workbook_first_pages").select("id, assessment_id, parent_id, child_id, pdf_path:result->files->pdf->path, decision, kept_by")
           .eq("status", "ready").is("kept_by", null).gte("ready_at", since).order("ready_at").order("id").range(from, from + DUE_PAGE - 1), "due load") ?? [];
-        for (const s of sets) {
+        const candidates = sets.filter((s) => s.decision !== "drop" && s.pdf_path);
+        let sent: Set<string | null> | undefined;
+        if (batchSentLookups && candidates.length > 1) {
+          try {
+            const logs = must(await admin.from("email_log").select("assessment_id").eq("kind", "first_pages").eq("status", "sent")
+              .in("assessment_id", candidates.map((s) => s.assessment_id)).abortSignal(AbortSignal.timeout(SENT_LOOKUP_MS)).retry(false), "sent load");
+            sent = new Set(logs?.map((log) => log.assessment_id));
+          } catch {
+            batchSentLookups = false;
+          }
+        }
+        for (const s of candidates) {
           if (out.length >= limit) break;
-          if (s.decision === "drop") continue;
-          const result = s.result as unknown as FirstPagesResult | null;
-          if (!result?.files?.pdf?.path) continue;
+          if (sent?.has(s.assessment_id)) continue;
           const log = must(await admin.from("email_log").select("id, status, attempts").eq("assessment_id", s.assessment_id).eq("kind", "first_pages").maybeSingle(), "log load");
           if (log && (log.status !== "failed" || log.attempts >= MAX_SEND_ATTEMPTS)) continue;
           const [parent, child, report] = await Promise.all([
@@ -79,7 +89,7 @@ export function firstPagesEmailStore(admin: SupabaseClient<Database>, stripe: St
           if (!p || !c || !r) continue;
           const d: DueFirstPagesEmail = {
             firstPagesId: s.id, assessmentId: s.assessment_id, reportId: r.id, parentId: s.parent_id, childId: s.child_id,
-            parentName: p.name, parentEmail: p.email, childName: c.first_name, pdfPath: result.files.pdf.path,
+            parentName: p.name, parentEmail: p.email, childName: c.first_name, pdfPath: s.pdf_path as string,
             retry: log ? { logId: log.id, attempts: log.attempts } : null,
           };
           if (await databaseBlocked(admin, d).catch(() => "unreadable")) continue;

@@ -1,4 +1,4 @@
-import { PACIFIC_ZONE, addMonths, familyZone, localDateTime, localMonth, oldestChildRegion } from "@/lib/family-time";
+import { PACIFIC_ZONE, addMonths, familyZone, localDateTime, localMonth, oldestChildRegion, type FamilyZone } from "@/lib/family-time";
 import { PLANS } from "@/lib/site";
 import { planTerms } from "@/lib/subscription-plan";
 import { parseDetails, type UsageDetail } from "@/lib/admin-ai-usage";
@@ -30,6 +30,7 @@ export interface CostPlan {
   endsAt: string | null;
   endingFree: boolean;
   agreedCents: number | null;
+  currency?: string | null;
 }
 export interface CostChild { id: string; firstName: string; createdAt: string; province: string | null; country?: string | null; subdivision?: string | null; plan: CostPlan }
 export interface CostFamily {
@@ -92,9 +93,18 @@ export interface UnitCostView {
 
 export function familyBounds(families: readonly CostFamily[], month: string): FamilyBounds[] {
   const next = `${addMonths(month, 1)}-01`;
+  const byZone = new Map<FamilyZone, Pick<FamilyBounds, "from" | "to">>();
   return families.map((f) => {
     const zone = familyZone({ timeZone: f.timeZone, postal: f.postal, ...oldestChildRegion(f.children.map((c) => ({ id: c.id, created_at: c.createdAt, province: c.province, country: c.country, subdivision: c.subdivision }))) });
-    return { parentId: f.parentId, from: new Date(localDateTime(`${month}-01`, zone)).toISOString(), to: new Date(localDateTime(next, zone)).toISOString() };
+    let bounds = byZone.get(zone);
+    if (!bounds) {
+      bounds = {
+        from: new Date(localDateTime(`${month}-01`, zone)).toISOString(),
+        to: new Date(localDateTime(next, zone)).toISOString(),
+      };
+      byZone.set(zone, bounds);
+    }
+    return { parentId: f.parentId, ...bounds };
   });
 }
 
@@ -136,7 +146,8 @@ export function buildView(input: {
   const row = (f: CostFamily, child: CostChild | null, s: CostSums | undefined): ChildMonth | null => {
     const from = fromOf.get(f.parentId);
     if (!from) return null;
-    const paid = child ? paidInMonth(child.plan, from) : 0;
+    const charged = child ? paidInMonth(child.plan, from) : 0;
+    const paid = charged !== null && child?.plan.currency === "USD" ? Math.round(charged * rate) : charged;
     const workbooks = s?.workbooksShipped ?? 0;
     const physical = workbooks * WORKBOOK_PHYSICAL_COST_CENTS;
     const aiUnits = nanoUsd(s?.aiUsd ?? 0) * rateMillionths(rate) + microsUnits(s?.mayaModelMicros ?? 0);
@@ -206,7 +217,7 @@ export function parseFamilies(raw: unknown): CostFamily[] {
         return [{
           id, firstName: str(c.first_name) ?? "Child", createdAt: str(c.created_at) ?? "", province: str(c.province), country: str(c.country), subdivision: str(c.subdivision),
           plan: { kind: str(c.plan_kind), monthlyCents: c.monthly_cents === null || c.monthly_cents === undefined ? null : num(c.monthly_cents), endsAt: str(c.ends_at), endingFree: c.ending_free === true,
-            agreedCents: c.agreed_cents === null || c.agreed_cents === undefined ? null : num(c.agreed_cents) },
+            agreedCents: c.agreed_cents === null || c.agreed_cents === undefined ? null : num(c.agreed_cents), currency: str(c.currency) },
         }];
       }),
     }];

@@ -9,7 +9,7 @@ export async function planControlRequest(request: Request) {
   const parent = await parentId(await sessionClient());
   if (!parent) return planControlFail("signed_out", 401);
   if (!(await planManagementAccess(parent))) return planControlFail("not_found", 404);
-  let body: { card?: unknown; weeks?: unknown; token?: unknown; action?: unknown } | null;
+  let body: { card?: unknown; weeks?: unknown; token?: unknown; action?: unknown; notice?: unknown } | null;
   try { body = await request.json(); } catch { return planControlFail("bad_json", 400); }
   if (typeof body?.card !== "string" || !isUuid(body.card)) return planControlFail("invalid", 400);
   if (body.action !== "preview" && body.action !== "confirm") return planControlFail("invalid", 400);

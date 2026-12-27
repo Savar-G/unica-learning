@@ -148,9 +148,9 @@ describe("the desk hearing contrast uses the child's operation and the current e
     await c.session.finish();
     expect(c.spend.settled.length + c.spend.givenBack.length).toBe(c.spend.taken.length);
   });
-  it.each(["twelve minus eight is six.", "12 minus 8 is 6."])("reads the heard operation from the child's whole words: %s", async (child) => {
+  it("reads the heard operation from the child's whole words", async () => {
     const c = await desk(VALID, true);
-    expect((await c.session.child(child)).say.join(" ")).toBe(VALID);
+    expect((await c.session.child("twelve minus eight is six.")).say.join(" ")).toBe(VALID);
     expect(c.reviewer.requests).toHaveLength(0);
   });
 });

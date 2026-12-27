@@ -2,7 +2,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { readInkEvent, type InkEvent } from "@/lib/board-history";
-import { INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { limitsOf } from "@/lib/maya";
+import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { withWords } from "@/lib/maya-call-keep";
 import type { SweepCallSource, SweepCursor } from "@/lib/maya-call-sweep";
 import type { QuestionRef } from "@/lib/question-package";
 
@@ -10,6 +12,7 @@ type Row = Database["public"]["Tables"]["maya_calls"]["Row"];
 type Insert = Database["public"]["Tables"]["maya_calls"]["Insert"];
 type Update = Database["public"]["Tables"]["maya_calls"]["Update"];
 
+const KEEP_TRIES = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function questionColumns(q: QuestionRef): Pick<Insert, "question_source" | "assessment_id" | "assessment_question_id" | "workbook_id" | "workbook_page" | "workbook_question"> {
@@ -99,6 +102,7 @@ export function fromCallRow(r: Row): CallRecord {
     voice: r.voice,
     connectedSeconds: r.connected_seconds,
     flag: r.flag && r.flagged_at ? { level: r.flag, at: r.flagged_at } : null,
+    ...(r.late_words?.length ? { lateWords: r.late_words } : {}),
   };
 }
 
@@ -146,6 +150,29 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
       if (error) throw new Error(`maya call update: ${error.message}`);
       return (data ?? []).length === 1;
     },
+    async raise(id, flag) {
+      const lower = FLAG_LEVELS.slice(0, FLAG_LEVELS.indexOf(flag.level));
+      const { data, error } = await admin
+        .from("maya_calls")
+        .update({ flag: flag.level, flagged_at: flag.at, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .or(["flag.is.null", ...(lower.length ? [`flag.in.(${lower.join(",")})`] : [])].join(","))
+        .select("id");
+      if (error) throw new Error(`maya call flag: ${error.message}`);
+      return (data ?? []).length === 1;
+    },
+    async keepWords(id, words) {
+      for (let tries = 0; tries < KEEP_TRIES; tries++) {
+        const { data: row, error: unread } = await admin.from("maya_calls").select("late_words, updated_at").eq("id", id).maybeSingle();
+        if (unread) throw new Error(`maya call words: ${unread.message}`);
+        if (!row) return;
+        const late_words = withWords(row.late_words, words, MAX_LATE_WORDS);
+        const { data, error } = await admin.from("maya_calls").update({ late_words, updated_at: new Date().toISOString() }).eq("id", id).eq("updated_at", row.updated_at).select("id");
+        if (error) throw new Error(`maya call words: ${error.message}`);
+        if (data?.length === 1) return;
+      }
+      throw new Error("maya call words: the call kept changing");
+    },
     async pendingNotes(childId, limit) {
       if (!UUID.test(childId)) return [];
       const { data, error } = await admin
@@ -184,6 +211,12 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
       if (error) throw new Error(`maya call checkpoint: ${error.message}`);
       return (data ?? []).length === 1;
     },
+    async stands(id, revision) {
+      if (!UUID.test(id)) return false;
+      const { data, error } = await admin.from("maya_calls").select("revision, status").eq("id", id.toLowerCase()).maybeSingle();
+      if (error) throw new Error(`maya call check: ${error.message}`);
+      return data?.revision === revision && data.status === "live";
+    },
     async clearNote(id) {
       if (!UUID.test(id)) return false;
       const { data, error } = await admin
@@ -213,18 +246,31 @@ export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSourc
   const bounded = (limit: number) => Math.max(1, Math.min(limit, 50));
   return {
     async liveCalls(createdBefore, after, limit) {
-      let q = admin.from("maya_calls").select("*").eq("status", "live").lte("created_at", createdBefore);
+      let q = admin.from("maya_calls")
+        .select("id, revision, status, created_at, started_at, mode, session_version:live->text->session->version, limits:live->text->session->limits")
+        .eq("status", "live").lte("created_at", createdBefore);
       if (after) q = q.or(afterFilter("created_at", after));
       const { data, error } = await q.order("created_at", { ascending: true }).order("id", { ascending: true }).limit(bounded(limit));
       if (error) throw new Error(`maya live calls: ${error.message}`);
-      return (data ?? []).map(fromCallRow);
+      return (data ?? []).map((r) => {
+        const endAtMs = r.session_version == null ? null : limitsOf({ limits: r.limits ?? undefined }).endAtMs;
+        return { id: r.id, revision: r.revision, status: r.status, createdAt: r.created_at, startedAt: r.started_at, mode: r.mode, endAtMs };
+      });
     },
     async unfinishedCalls(endedFrom, writtenBefore, after, limit) {
-      let q = admin.from("maya_calls").select("*").eq("status", "ended").gte("ended_at", endedFrom).lte("updated_at", writtenBefore);
+      let q = admin.from("maya_calls").select("id, revision, status, created_at, ended_at")
+        .eq("status", "ended").gte("ended_at", endedFrom).lte("updated_at", writtenBefore);
       q = after ? q.or(`and(or(${UNFINISHED}),or(${afterFilter("ended_at", after)}))`) : q.or(UNFINISHED);
       const { data, error } = await q.order("ended_at", { ascending: true }).order("id", { ascending: true }).limit(bounded(limit));
       if (error) throw new Error(`maya unfinished calls: ${error.message}`);
-      return (data ?? []).map(fromCallRow);
+      return (data ?? []).map((r) => ({ id: r.id, revision: r.revision, status: r.status, createdAt: r.created_at, endedAt: r.ended_at }));
+    },
+    async flaggedCalls(writtenFrom, after, limit) {
+      let q = admin.from("maya_calls").select("id, kind, parent_id, child_id, flag, flagged_at").not("flag", "is", null).not("flagged_at", "is", null).gte("updated_at", writtenFrom);
+      if (after) q = q.gt("id", after);
+      const { data, error } = await q.order("id", { ascending: true }).limit(limit);
+      if (error) throw new Error(`maya flagged calls: ${error.message}`);
+      return (data ?? []).flatMap((r) => (r.flag && r.flagged_at ? [{ id: r.id, kind: r.kind, parentId: r.parent_id, childId: r.child_id, flag: { level: r.flag, at: r.flagged_at } }] : []));
     },
     async readPlace(kind) {
       const { data, error } = await admin.from("maya_call_sweep_cursors").select("at, call_id, until_at").eq("kind", kind).maybeSingle();

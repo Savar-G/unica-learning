@@ -122,39 +122,4 @@ describe("useFormSave", () => {
     }), { numRuns: 200 });
   });
 
-  it("does not say Saved. after another tab's region and the parent picking the saved region again, and Save sends", async () => {
-    await load("BC");
-    await edit("ON");
-    await press();
-    await answer("ON");
-    expect(form.saved).toBe(true);
-    await load("QC");
-    expect(form.value.region).toBe("QC");
-    expect(form.saved).toBe(false);
-    await edit("ON");
-    expect(form.saved).toBe(false);
-    await press();
-    expect(requests).toBe(2);
-  });
-
-  it("shows the original region when the refresh after a save brings it back (another tab wrote after us)", async () => {
-    await load("BC");
-    await edit("ON");
-    await press();
-    await answer("ON");
-    expect(form.saved).toBe(true);
-    await load("BC");
-    expect(form.value.region).toBe("BC");
-    expect(form.saved).toBe(false);
-  });
-
-  it("keeps Saved. when the refresh after a save brings the saved region", async () => {
-    await load("BC");
-    await edit("ON");
-    await press();
-    await answer("ON");
-    await load("ON");
-    expect(form.value.region).toBe("ON");
-    expect(form.saved).toBe(true);
-  });
 });

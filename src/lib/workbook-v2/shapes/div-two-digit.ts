@@ -116,7 +116,7 @@ function space(limits: Limits) {
 
 export const divTwoDigit: Shape<Limits, DivisionQuestion> = {
   id: "div.two-digit-bracket",
-  version: 1,
+  version: 2,
   answerKind: "whole-number",
   readLimits: (raw) => readLimitsThat<Limits>(readLimitFields(raw, ranges, words, sets), (limits) => size(runsOf(limits))),
   generate(limits, seed) {

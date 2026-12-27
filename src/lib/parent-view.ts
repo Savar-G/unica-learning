@@ -79,6 +79,7 @@ export interface ParentViewReader {
   plans(): Promise<PlanRecord[]>;
   switches(): Promise<TabSwitches & { scanPlanChildren?: ReadonlySet<string>; mayaPlanChildren?: ReadonlySet<string> }>;
   family(): Promise<{ timeZone: string | null; postal: string | null }>;
+  workingLevel(test: Pick<TestRecord, "id" | "childId">): Promise<Level | null>;
   testResult(assessmentId: string): Promise<TestResultRecord | null>;
   savedScans(): Promise<SavedScanRecord[]>;
   workbookPages(workbookId: string): Promise<WorkbookPageRecord[]>;
@@ -118,8 +119,10 @@ export interface ChildView extends StageView {
   id: string;
   firstName: string;
   schoolGrade: Grade;
+  region?: string;
   currentWorkbook: { number: number } | null;
   reportIds: string[];
+  attemptIds?: string[];
   finishedTests: { reportId: string; finishedAt: number }[];
 }
 
@@ -239,6 +242,8 @@ export interface OverviewView {
   weekLine: { lead: string; text: string } | null;
   highlights: string[];
   summaryMonth: string | null;
+  masteredThisWeek: number;
+  next: NextBook | null;
 }
 
 interface BookDays {
@@ -279,9 +284,9 @@ function dayWords(day: string, today: string): string {
   return day > addDays(today, -7) ? formatCalendarDate(day, { weekday: "long" }) : formatCalendarDate(day, { month: "short", day: "numeric" });
 }
 
-async function readSkillStates(reader: ParentViewReader, child: ChildView, book: { id: string } | undefined, marks: readonly SkillMark[]): Promise<{ states: StandardSkillState[]; history: StateChange[]; historyFailed: boolean; tests: SkillTestResult[]; workbookStandards: string[] } | null> {
+async function readSkillStates(reader: ParentViewReader, child: ChildView, book: { id: string } | undefined, marks: readonly SkillMark[] | Promise<readonly SkillMark[] | null>): Promise<{ states: StandardSkillState[]; history: StateChange[]; historyFailed: boolean; tests: SkillTestResult[]; workbookStandards: string[] } | null> {
   let historyFailed = false;
-  const [workbookStandards, results, history] = await Promise.all([
+  const [workbookStandards, results, history, known] = await Promise.all([
     book ? reader.workbookStandards(book.id).catch(() => null) : [],
     reader.skillTests(child.id).catch(() => null),
     reader.skillHistory(child.id).catch((e) => {
@@ -289,10 +294,11 @@ async function readSkillStates(reader: ParentViewReader, child: ChildView, book:
       console.error("[parent-view] skill history read failed", e instanceof Error ? e.message : "failed");
       return [] as StateChange[];
     }),
+    marks,
   ]);
-  if (!workbookStandards || !results) return null;
+  if (!workbookStandards || !results || !known) return null;
   const tests = tallies(results);
-  return { states: skillStates({ schoolGrade: child.schoolGrade, workbookStandards, tests, marks }), history, historyFailed, tests, workbookStandards };
+  return { states: skillStates({ schoolGrade: child.schoolGrade, workbookStandards, tests, marks: known }), history, historyFailed, tests, workbookStandards };
 }
 
 export async function readOverview(reader: ParentViewReader, childId: string, now: number): Promise<OverviewView | null> {
@@ -310,20 +316,26 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   const resultPreparing = latest !== null && !reports.some((r) => r.assessmentId === latest.id);
   const late = resultPreparing && resultLate(latest!.completedAt!, now);
 
-  const [days, progress] = await Promise.all([
-    readBookDays(reader, child, now, zone, { workbooks, deliveries, corrections, scans }),
-    reader.overviewProgress(child.id).catch(progressReadFailed),
+  const newest = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
+  const bookDays = readBookDays(reader, child, now, zone, { workbooks, deliveries, corrections, scans });
+  const rowOf = (book: BookDays | null) => book && bookToday(book.start, today, { ended: child.readOnly });
+  const marking = reader.overviewProgress(child.id).catch(progressReadFailed);
+  const [days, plan, progress, read, recent, next] = await Promise.all([
+    bookDays,
+    bookDays.then((book) => (book && rowOf(book) ? reader.planTopics(child.id, book.id).catch(() => null) : null)),
+    marking,
+    readSkillStates(reader, child, newest, marking.then((m) => m?.skillMarks ?? null)),
+    reader.recentMistakes(child.id, now - (STRUGGLING_WINDOW_DAYS + 1) * 86_400_000).catch((e) => {
+      console.error("[parent-view] recent mistakes read failed", e instanceof Error ? e.message : "failed");
+      return [] as MistakeRecord[];
+    }),
+    homeNextBook(reader, child, newest, { today, ended: child.readOnly, deliveredOn: newest ? confirmedWorkbookDelivery(deliveries, corrections, child.id, newest.id, now) : null, zone }),
   ]);
   const week = days ? workbookWeek(today, days.start, days.doneDays, { ended: child.readOnly }) : null;
   let workbook: OverviewView["workbook"] = null;
   let scanPrompt: OverviewView["scanPrompt"] = null;
-  const newest = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
   const onTheWay = newest && newest.id !== days?.id ? newest.number : null;
-  const row = days && bookToday(days.start, today, { ended: child.readOnly });
-  const [plan, read] = await Promise.all([
-    days && row ? reader.planTopics(child.id, days.id).catch(() => null) : null,
-    progress ? readSkillStates(reader, child, newest, progress.skillMarks) : null,
-  ]);
+  const row = rowOf(days);
   if (days) {
     workbook = {
       number: days.number,
@@ -342,11 +354,7 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   let repeatedMistake: { name: string; days: number } | null = null;
   {
     const nextStandards: ReadonlySet<string> = read && days !== null && onTheWay !== null && !child.readOnly ? new Set(read.workbookStandards) : new Set();
-    const mistakes = read ? await reader.recentMistakes(child.id, now - (STRUGGLING_WINDOW_DAYS + 1) * 86_400_000).catch((e) => {
-      console.error("[parent-view] recent mistakes read failed", e instanceof Error ? e.message : "failed");
-      return [] as MistakeRecord[];
-    }) : [];
-    if (read) skills = homeSkills(read.states, progress!.helpMarks, read.historyFailed ? [] : read.history, { now, zone, mistakes, nextStandards });
+    if (read) skills = homeSkills(read.states, progress!.helpMarks, read.historyFailed ? [] : read.history, { now, zone, mistakes: recent, nextStandards });
     if (read && progress) {
       if (!read.historyFailed) {
         const firstTest = tests.filter((t) => t.childId === child.id && t.status === "completed" && t.completedAt !== null).reduce<number | null>((best, t) => (best === null || t.completedAt! < best ? t.completedAt! : best), null);
@@ -373,7 +381,23 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   });
 
   const summaryMonth = offeredSummaryMonth(firstDeliveryMonth(deliveries, corrections, child.id, zone), now, zone);
-  return { child, resultPreparing, resultLate: late, week: week?.circles ?? null, workbook, onTheWay, scanPrompt, skills, weekLine: story.line, highlights: story.highlights, summaryMonth };
+  return { child, resultPreparing, resultLate: late, week: week?.circles ?? null, workbook, onTheWay, scanPrompt, skills, weekLine: story.line, highlights: story.highlights, summaryMonth, masteredThisWeek: newlyMastered.length, next };
+}
+
+async function homeNextBook(
+  reader: ParentViewReader, child: ChildView, newest: ShippedWorkbook | undefined,
+  { today, ended, deliveredOn, zone }: { today: string; ended: boolean; deliveredOn: string | null; zone: FamilyZone },
+): Promise<NextBook | null> {
+  if (!newest) return null;
+  const shippedOn = newest.shippedAt === null ? null : localDay(newest.shippedAt, zone);
+  if (shippedOn === null && !ended) return { kind: "none" };
+  try {
+    const pausedWeeks = reader.pauseWeeks ? await reader.pauseWeeks(child.id, newest.number + 1) : 0;
+    return nextBook({ shippedOn, deliveredOn: deliveredOn === null ? null : localDay(deliveredOn, zone), today, ended, pausedWeeks });
+  } catch (e) {
+    console.error("[parent-view] next workbook read failed", e instanceof Error ? e.message : "failed");
+    return null;
+  }
 }
 
 function homeSkills(
@@ -461,6 +485,7 @@ export interface ProgressNumbers {
   startedOn: string | null;
   monthName: string;
   topics: TopicBarView[];
+  skills: HomeSkillsView;
 }
 
 const progressReadFailed = (e: unknown, source: "marking" | "sheet progress" = "marking") => {
@@ -494,9 +519,9 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
   const own = tests.filter((t) => t.childId === child.id && t.status === "completed" && t.completedAt !== null);
   const latest = own.reduce<TestRecord | null>((best, t) => (!best || t.completedAt! > best.completedAt! ? t : best), null);
   const first = own.reduce<TestRecord | null>((best, t) => (!best || t.completedAt! < best.completedAt! ? t : best), null);
-  const { level } = latest && reports.some((r) => r.assessmentId === latest.id)
-    ? await testLevel(reader, latest, child.schoolGrade, zone)
-    : { level: null };
+  const workingLevel = latest && reports.some((r) => r.childId === child.id && r.assessmentId === latest.id)
+    ? await reader.workingLevel(latest)
+    : null;
   const book = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
   const read = await readSkillStates(reader, child, book, marking.skillMarks);
   if (!read) throw new Error("progress: skill inputs unavailable");
@@ -509,7 +534,7 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
   });
   const days = await readBookDays(reader, child, now, zone, { workbooks, deliveries, corrections, scans });
   const areas = skillMapView({
-    firstName: child.firstName, schoolGrade: child.schoolGrade, workingLevel: level?.working ?? null, tests: read.tests,
+    firstName: child.firstName, schoolGrade: child.schoolGrade, workingLevel, tests: read.tests,
     workbookStandards: read.workbookStandards, workbookNumber: book?.number ?? null, marks: marking.skillMarks, day: (at) => localDay(at, zone),
   });
   return {
@@ -523,6 +548,7 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
       startedOn: startDay ? formatCalendarDate(startDay, { month: "short", day: "numeric" }) : null,
       monthName: formatCalendarDate(`${localMonth(now, zone)}-01`, { month: "long" }),
       topics: topicBars(areas, help),
+      skills: homeSkills(read.states, marking.helpMarks, read.history, { now, zone, mistakes: [], nextStandards: new Set() }),
     },
   };
 }

@@ -8,7 +8,7 @@
 .pz-lines dt { font: 400 12.5px/1.5 var(--mono); color: var(--ink-2); padding-top: 2px; }
 .pz-lines dd { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink); }
 
-.pz-sheet { display: block; width: 100%; height: auto; aspect-ratio: 900 / 1620; background: #fff; border-radius: 6px;
+.pz-sheet { display: block; width: 100%; height: auto; aspect-ratio: 900 / 1165; background: #fff; border-radius: 6px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 18px 40px -18px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
 .pz-thumb { container-type: inline-size; }
 .pz-deck-stage { animation: pz-in 0.25s ease; }
@@ -48,7 +48,7 @@
   .pz-row .pz-lines dd { font-size: 14.5px; }
 }
 
-.sample-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin: 0 0 32px; padding: 20px 24px; border-radius: 4px; background: var(--card); border-left: 4px solid var(--g1); }
+.sample-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin: 0 0 32px; padding: 20px 24px; border-radius: 4px; background: var(--card); }
 .sample-note > div { display: grid; gap: 8px; max-width: 64ch; }
 .sample-note p { margin: 0; }
 .sample-note .btn { justify-self: start; }

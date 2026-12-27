@@ -11,13 +11,13 @@ it("uses a separate bounded model and reserves independently before every shared
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer synthetic-key-never-network");
     expect(body.model).toBe(EXPLANATION_MODEL); expect(body.max_tokens).toBe(768); expect(body.reasoning).toEqual({ effort: "low", exclude: true }); expect(body.usage).toEqual({ include: true }); expect(Buffer.byteLength(String(init?.body))).toBeLessThanOrEqual(EXPLANATION_MAX_BYTES);
     expect(body.provider).toEqual({ ignore: ["google-vertex", "google-ai-studio"], require_parameters: true, only: ["anthropic"], allow_fallbacks: false, max_price: { prompt: 1, completion: 3, request: 0 } });
-    return calls === 1 ? Response.json({ model: EXPLANATION_MODEL, usage: { cost: 0.0001, prompt_tokens: 100, completion_tokens: 0 } }, { status: 503 }) : response(); };
+    return calls === 1 ? Response.json({ model: EXPLANATION_MODEL, error: { message: "busy" }, usage: { cost: 0, prompt_tokens: 0, completion_tokens: 0 } }, { status: 503 }) : response(); };
   const transport = explanationAiClient(env, base)(async () => { costs.push(transport!.costMicros()); order.push("reserve"); })!;
   expect(await transport.client.json(request, new AbortController().signal)).toEqual(valid);
-  expect(order).toEqual(["reserve", "fetch", "reserve", "fetch"]); expect(costs).toEqual([null, 100]); expect(transport.costMicros()).toBe(200);
+  expect(order).toEqual(["reserve", "fetch", "reserve", "fetch"]); expect(costs).toEqual([null, 0]); expect(transport.costMicros()).toBe(200);
 });
 it("a denied second admission prevents the retry transport", async () => {
-  let admitted = 0; const base = vi.fn(async () => new Response("unknown", { status: 503 }));
+  let admitted = 0; const base = vi.fn(async () => Response.json({ error: { message: "busy" } }, { status: 503 }));
   const transport = explanationAiClient(env, base)(async () => { if (++admitted === 2) throw Error("cap"); })!;
   await expect(transport.client.json(request, new AbortController().signal)).rejects.toThrow("cap"); expect(base).toHaveBeenCalledTimes(1); expect(transport.costMicros()).toBeNull();
 });
@@ -25,14 +25,14 @@ it.each([undefined, { cost: "0", prompt_tokens: 1, completion_tokens: 1 }, { cos
   const transport = explanationAiClient(env, async () => response(usage === undefined ? null : usage))(async () => {})!;
   await transport.client.json(request, new AbortController().signal); expect(transport.costMicros()).toBeNull();
 });
-it("body-read failures and unknown network errors retain a reservation for each attempt", async () => {
+it("an unknown network error keeps its one reservation and is never sent again", async () => {
   let admitted = 0; const base = vi.fn(async () => { throw Error("synthetic-network-loss"); });
   const transport = explanationAiClient(env, base)(async () => { admitted++; })!;
-  await expect(transport.client.json(request, new AbortController().signal)).rejects.toThrow(); expect(admitted).toBe(2); expect(base).toHaveBeenCalledTimes(2); expect(transport.costMicros()).toBeNull();
+  await expect(transport.client.json(request, new AbortController().signal)).rejects.toThrow(); expect(admitted).toBe(1); expect(base).toHaveBeenCalledTimes(1); expect(transport.costMicros()).toBeNull();
 });
 it("an aborted retry cannot settle its new hold using the previous response cost", async () => {
   let attempts = 0; const controller = new AbortController();
-  const transport = explanationAiClient(env, async () => Response.json({ model: EXPLANATION_MODEL, usage: { cost: 0.1, prompt_tokens: 10, completion_tokens: 0 } }, { status: 503 }))(async () => {
+  const transport = explanationAiClient(env, async () => Response.json({ model: EXPLANATION_MODEL, error: { message: "busy" }, usage: { cost: 0, prompt_tokens: 0, completion_tokens: 0 } }, { status: 503 }))(async () => {
     if (++attempts === 2) { controller.abort(); throw Error("refused-after-reserve"); }
   })!;
   await expect(transport.client.json(request, controller.signal)).rejects.toThrow("refused-after-reserve"); expect(transport.costMicros()).toBeNull();

@@ -6,18 +6,18 @@ export const meta: ResourceMeta = {
   slug: "kumon-vs-mathnasium",
   title: "Kumon vs Mathnasium: cost, method and fit",
   description:
-    "Kumon vs Mathnasium in BC: subjects, method, time and cost side by side, with Kumon prices as listed in October 2026 and questions to ask both centres.",
+    "Kumon vs Mathnasium cost in BC: Kumon lists $180-$260 a month per subject; Mathnasium works out to about $200-$455. Compare method, time and fit.",
   category: "Comparing options",
   lead: "Kumon and Mathnasium both start with an assessment and set a child's own plan, but they differ in subjects, routine and how they publish prices.",
-  updated: "2026-11-01",
+  updated: "2026-12-26",
   faqs: [
     {
       q: "Which costs more, Kumon or Mathnasium?",
-      a: "We cannot compare them on price from public pages. Kumon BC centres listed $180 to $260 per subject per month in October 2026, plus an $80 enrolment fee. Mathnasium's North Vancouver page describes a flat monthly membership and a one-time enrolment fee but does not print the price. Ask your local Mathnasium centre for a written quote.",
+      a: "For math only, Mathnasium usually costs more if your child goes three times a week. Kumon BC centres listed $180 to $260 per subject per month in October 2026, plus an $80 enrolment fee. Mathnasium Canada says its cost is usually equal to $25 to $35 a session, which is about $200 to $315 a month at two sessions a week and $300 to $455 at three, plus an enrolment fee. Each centre sets its own price, so ask both for a written quote.",
     },
     {
       q: "How much does Mathnasium cost in BC?",
-      a: "Mathnasium does not publish a price on its North Vancouver centre page. It describes a flat monthly membership plus a one-time enrolment fee, and says the membership price is the same online or in person. Call or visit the centre for the price for your child.",
+      a: "Mathnasium's North Vancouver page does not print a monthly price. Mathnasium Canada says the cost is usually equal to $25 to $35 a session and recommends two to three sessions a week. That is about $200 to $455 a month by our arithmetic, plus a one-time enrolment fee. Your centre gives the real price for your child.",
     },
     {
       q: "Does Mathnasium teach reading?",
@@ -44,6 +44,7 @@ export const meta: ResourceMeta = {
     { label: "TutorLyft: How much does a math tutor in Vancouver cost per hour? (updated June 28, 2026)", url: "https://www.tutorlyft.com/blogs/how-much-does-a-math-tutor-in-vancouver-cost-per-hour", accessed: "2026-10-09" },
     { label: "Mathnasium franchise site (describes Mathnasium as a math-only education franchise)", url: "https://franchise.mathnasium.com/", accessed: "2026-10-09" },
     { label: "Kumon: How Kumon works", url: "https://www.kumon.com/how-kumon-works", accessed: "2026-10-09" },
+    { label: "Mathnasium Canada: Contact us, FAQ \"What does Mathnasium cost?\"", url: "https://www.mathnasium.com/ca/contact-us", accessed: "2026-12-26" },
   ],
   related: ["kumon-cost-bc", "is-kumon-worth-it", "kumon-alternatives", "tutor-cost-bc"],
 };
@@ -56,7 +57,7 @@ export default function Body() {
           <>Kumon: math and reading. Mathnasium: math only.<Cite n={5} /><Cite n={10} /></>,
           <>Both start with an assessment and set each child&apos;s own plan.<Cite n={5} /><Cite n={7} /></>,
           <>Kumon BC centres listed $180-$260 per subject per month in October 2026, plus $80 enrolment.<Cite n={1} /><Cite n={2} /></>,
-          <>Mathnasium North Vancouver: flat monthly membership plus enrolment fee; price not published.<Cite n={7} /></>,
+          <>Mathnasium: about $200-$455 a month, our estimate from its own $25-$35 per session range, plus an enrolment fee.<Cite n={7} /><Cite n={12} /></>,
           <>Kumon: centre typically twice a week plus daily work at home. Mathnasium: most students attend 2-3 times a week.<Cite n={5} /><Cite n={7} /></>,
         ]}
       />
@@ -79,14 +80,10 @@ export default function Body() {
             ["Where the work happens", <>At the centre and at home; an online Canada Virtual centre is listed<Cite n={4} /><Cite n={5} /></>, <>At the centre or online<Cite n={7} /></>],
             ["How often", <>Centre typically twice a week; daily work at home, about 30 minutes per subject a day<Cite n={5} /><Cite n={11} /></>, <>Most students attend 2-3 times a week<Cite n={7} /></>],
             ["How progress is tracked", <>Instructor grades each worksheet and plans lessons<Cite n={5} />; parents can check the myKumon portal, and the Kumon Connect app for digital worksheets<Cite n={6} /></>, "Ask the centre"],
-            ["BC cost", <>$180-$260 per subject / month, plus $80 enrolment; materials fee $20-$30 at most centres<Cite n={1} /><Cite n={2} /></>, <>Flat monthly membership plus one-time enrolment fee; price not published, ask the centre<Cite n={7} /></>],
+            ["BC cost", <>$180-$260 per subject / month, plus $80 enrolment; materials fee $20-$30 at most centres<Cite n={1} /><Cite n={2} /></>, <>About $200-$315 a month at 2 sessions a week, $300-$455 at 3 (our estimate)<Cite n={12} />, plus a one-time enrolment fee<Cite n={7} /></>],
           ]}
-          note="From each company's own pages, October 2026. Prices and schedules vary by centre; confirm with your local centre."
+          note="From each company's own pages, October 2026; Mathnasium session range read December 26, 2026. Prices and schedules vary by centre; confirm with your local centre."
         />
-        <p>
-          For an estimate of a month at Mathnasium from its own per-session range, read{" "}
-          <Link href="/blog/mathnasium-cost-bc">how much Mathnasium costs in BC</Link>.
-        </p>
         <p>Have an hourly quote from a tutor as well? Use the <Link href="/resources/tutor-cost-bc#calculator">free tutoring cost calculator</Link> to include the number of weeks and extra fees. Compare it with <Link href="/pricing">Unica&apos;s current program price and trial terms</Link>. These options provide different kinds of help.</p>
       </Section>
 
@@ -120,9 +117,15 @@ export default function Body() {
           <Link href="/resources/kumon-cost-bc">how much Kumon costs per month in BC</Link>.
         </p>
         <p>
-          Mathnasium does not print a price on its North Vancouver page. It describes a flat monthly membership and a one-time
-          enrolment fee, and says the membership price is the same online or in person.<Cite n={7} /> So the only way to compare
-          cost is to ask your local Mathnasium centre for a quote and set it beside your local Kumon centre&apos;s fees.
+          Mathnasium&apos;s North Vancouver page does not print a price. It describes a flat monthly membership and a one-time
+          enrolment fee, and says the membership price is the same online or in person.<Cite n={7} /> Mathnasium Canada does give a
+          range: the cost is usually equal to $25-$35 a session, and it recommends two to three sessions a week.<Cite n={12} /> A month
+          has four to five weeks, so that is about $200-$315 at two sessions a week and $300-$455 at three. We show the steps in{" "}
+          <Link href="/blog/mathnasium-cost-bc">how much Mathnasium costs in BC</Link>.
+        </p>
+        <p>
+          So for math only, the two overlap at two Mathnasium sessions a week, and Mathnasium usually costs more at three. For math
+          and reading, only Kumon covers both. Centres set their own prices, so ask each one for a written quote.
         </p>
         <Callout label="Tip">
           <p>Ask both centres for the total for your first three months: enrolment, tuition or membership, and any materials fee. That number is easier to compare than a monthly rate.</p>
@@ -168,8 +171,8 @@ export default function Body() {
         <p>
           Workbooks at home are another route. Unica mails personalized math workbooks for Grades 3 to 12 that follow
           the BC curriculum at your child&apos;s level, with a free online math assessment first and about 15-30 minutes a day, 5
-          days a week. Math costs CAD 79.99 a month, delivery included, with the first month
-          free and cancel anytime. More options are in our{" "}
+          days a week. Math costs CAD 79.99 a month, delivery included, and you can
+          cancel anytime. More options are in our{" "}
           <Link href="/resources/kumon-alternatives">guide to Kumon alternatives</Link>.
         </p>
       </Section>

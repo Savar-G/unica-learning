@@ -73,7 +73,7 @@ export async function CustomerActivityPanel({ admin, filters: f, tests, path = "
             <Table label={`${c.name}: current and prior books`} head={["Book", "Current state", "Actual delivery", "Observed scan receipts", "Details"]} empty="No book records.">
               {c.books.slice(0, 20).map((b, i) => <tr key={b.id}><td>Book {b.number}{i === 0 && !f.booksBefore ? " (latest)" : ""}</td><td>{title(b.status)}</td><td>{b.delivered ? familyWhen(Date.parse(b.delivered), c.zone) : "Not confirmed"}<p>First accepted scan: {b.firstScan ? familyWhen(Date.parse(b.firstScan), c.zone) : "Not recorded"}</p></td>
                 <td>{b.contractAvailable ? `${b.scannedPages} pages; ${b.receipts} accepted receipts` : "Print evidence unavailable"}{b.contractAvailable && b.receipts > b.scannedPages ? "; repeat receipts recorded" : ""}{b.repeatPhotos > 0 ? `; ${b.repeatPhotos} repeat page photos` : ""}</td>
-                <td><Link prefetch={false} href={href({ family: c.parent, child: c.id, book: b.id, after: null, childrenAfter: null })}>Days and history</Link> · <Link prefetch={false} href={`/admin/workbooks/${b.id}`}>Original book</Link></td></tr>)}
+                <td><Link prefetch={false} href={href({ family: c.parent, child: c.id, book: b.id, after: null, childrenAfter: null })}>Days and history</Link>, <Link prefetch={false} href={`/admin/workbooks/${b.id}`}>original book</Link></td></tr>)}
             </Table>
             {c.books.length > 20 && <Link prefetch={false} href={href({ family: c.parent, child: c.id, book: null, booksBefore: String(c.books[19].number), childrenAfter: null, after: null })}>Older books</Link>}
             {f.booksBefore && <p><Link prefetch={false} href={href({ booksBefore: null, book: null })}>Latest books</Link></p>}

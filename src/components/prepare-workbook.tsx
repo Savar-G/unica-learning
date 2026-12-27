@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { adminWorkbookPath, adminWorkbookRunPath } from "@/lib/admin-view";
+import { adminWorkbookPath, adminWorkbookRunPath } from "@/lib/admin-paths";
 
 export function PrepareWorkbook({ childId, child, runner = "server", label = "Prepare next workbook" }: { childId: string; child: string; runner?: "mac" | "server"; label?: string }) {
   const router = useRouter();

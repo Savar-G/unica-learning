@@ -1,6 +1,7 @@
 -- Hosted assertions for UNI-268 (migration 20261205230126_bank_sheet_review). Every synthetic row rolls back: run it
 -- as postgres through the Management API query endpoint, after the migration. It answers one row of named checks, or
 -- an error that names the broken rule. Synthetic level id: synth-test-probe268 (invented data, no source).
+-- The two-session companion bank_sheet_review_locks.mjs runs this probe and the manual edit races on local Postgres.
 begin;
 set local statement_timeout = '15s';
 do $$
@@ -161,8 +162,8 @@ begin
   end loop;
   checks := array_append(checks, 'resolve once, insert only'::text);
 
-  -- The comment trigger reads the sheet row under a key share lock (not a share lock), so it never waits for a direct
-  -- sheet edit that holds the sheet row and waits for the level row.
+  -- KEY SHARE is compatible with content-only updates. Even SET sheet_id = sheet_id can conflict with it.
+  -- Lock the level first for manual edits (see migrations/LOCK_ORDER.md).
   if pg_get_functiondef('public.bank_sheet_comment_current_revision()'::regprocedure) not like '%where s.sheet_id = new.sheet_id for key share;%' then
     raise exception 'comment_sheet_lock_not_key_share';
   end if;

@@ -104,7 +104,7 @@ export function SheetToggle({ sheet, code, sent, label, disabled, onToggle }: {
   return <button type="button" className={`adm-cu-disc${sent ? " is-checked" : ""}`} aria-pressed={sent} disabled={disabled}
     aria-label={`Sheet ${sheet}, topic ${code}: ${sent ? "sent. Mark it as still needed" : "still needed. Mark it as sent"}`}
     onClick={() => onToggle(!sent)}>
-    <span className={`adm-cu-dot${sent ? "" : " is-hot"}`} aria-hidden="true">{sent ? CHECK : "•"}</span>{label ?? sheet}
+    <span className={`adm-cu-dot${sent ? "" : " is-hot"}`} aria-hidden="true">{sent ? CHECK : null}</span>{label ?? sheet}
   </button>;
 }
 
@@ -132,7 +132,7 @@ export function CurriculumHeadActions({ levels, level, you, signedByYou, topics,
         ? <span className="adm-cu-confirm" role="group" aria-label={`Approve all as ${FOUNDER_NAME[you]}`}>
           <span>Confirm the teaching method and page order for all {remaining} remaining {remaining === 1 ? "topic" : "topics"} as {FOUNDER_NAME[you]}. Level sign-off is a separate step.</span>
           <button type="button" className="btn adm-btn" disabled={waiting}
-            onClick={() => { setConfirming(false); save("all", { action: "approve-all-topics", level, founder: you, expectedUpdatedAt }); }}>Confirm</button>
+            onClick={() => { setConfirming(false); save("all", { action: "approve-all-topics", level, founder: you, expectedUpdatedAt }); }}>Approve {remaining} {remaining === 1 ? "topic" : "topics"}</button>
           <button type="button" className="btn ghost adm-btn" onClick={() => setConfirming(false)}>Cancel</button>
         </span>
         : <div className="adm-cu-bulk">

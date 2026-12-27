@@ -138,6 +138,12 @@ export function memoryWorkbookStore(o: { children: readonly { id: string; parent
       return book ? { ...structuredClone(book.summary), ...structuredClone(book.print), pages: book.pages.map((p) => readPage(id, p)) } : null;
     },
 
+    async shipment({ workbookId, parentId, childId }) {
+      const book = books.get(workbookId)?.summary;
+      if (!book || book.parentId !== parentId || book.childId !== childId) return null;
+      return { workbookId, parentId, childId, status: book.status };
+    },
+
     async childWorkbooks(childId) {
       if (!isUuid(childId)) return [];
       return [...books.values()].filter((b) => b.summary.childId === childId).map((b) => structuredClone(b.summary)).sort((a, b) => b.number - a.number);

@@ -2,7 +2,7 @@ import { SUPPORT_EMAIL } from "@/lib/contact";
 import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { sendEmailOnceInTime, type EmailMessage, type MailTransport, type ReleasableLedger } from "@/lib/email-delivery";
 import { TIME_LIMIT_MS as SEND_LIMIT_MS } from "@/lib/email-resend";
-import { addDays, addMonths, familyZone, formatCalendarDate, localDateTime, localMonth, oldestChildRegion } from "@/lib/family-time";
+import { addDays, addMonths, familyZone, formatCalendarDate, localDateTime, localMonth, oldestChildRegion, type FamilyZone } from "@/lib/family-time";
 import { firstDeliveryMonth, offeredSummaryMonth } from "@/lib/monthly-summary-offer";
 import type { DeliveryCorrectionRecord, DeliveryRecord } from "@/lib/parent-view";
 import { canGetEmail } from "@/lib/reminder-schedule";
@@ -62,22 +62,38 @@ const oldestFirst = (a: MonthlyChild, b: MonthlyChild) => (a.created_at ?? "").l
 
 export function dueMonthlyEmails(state: MonthlyState, now: number): DueMonthly[] {
   const off = new Set(state.log.filter((e) => e.kind === "monthly_summary_unsubscribe").map((e) => e.parentId));
-  const due: DueMonthly[] = [];
-  for (const parent of state.parents) {
-    if (!parent.dashboardOpen || off.has(parent.id) || !canGetEmail(parent.email)) continue;
-    const kids = state.children.filter((c) => c.parentId === parent.id).sort(oldestFirst);
+  const parents = state.parents.filter((p) => p.dashboardOpen && !off.has(p.id) && canGetEmail(p.email));
+  if (parents.length === 0) return [];
+  const logsByParent = Map.groupBy(state.log.filter((e) => e.kind === "monthly_summary"), (e) => e.parentId);
+  const childrenByParent = Map.groupBy(state.children, (c) => c.parentId);
+  const deliveriesByChild = Map.groupBy(state.deliveries, (d) => d.childId);
+  const correctionsByWorkbook = Map.groupBy(state.corrections, (c) => c.workbookId);
+  const firstMonth = (childId: string, zone: FamilyZone) => {
+    const deliveries = deliveriesByChild.get(childId) ?? [];
+    const books = new Set(deliveries.map((d) => d.workbookId));
+    const corrections = [...books].flatMap((id) => correctionsByWorkbook.get(id) ?? []);
+    return firstDeliveryMonth(deliveries, corrections, childId, zone);
+  };
+  const families = parents.map((parent, index) => {
+    const kids = (childrenByParent.get(parent.id) ?? []).sort(oldestFirst);
     const zone = familyZone({ timeZone: parent.timeZone, postal: parent.postal, ...oldestChildRegion(kids) });
+    return { parentId: parent.id, kids, zone, index };
+  });
+  const due: (DueMonthly | null)[] = families.map(() => null);
+  for (const [zone, group] of Map.groupBy(families, (f) => f.zone)) {
     const thisMonth = localMonth(now, zone);
     const first = `${thisMonth}-01`;
     if (now < localDateTime(first, zone, SEND_HOUR) || now >= localDateTime(addDays(first, LATE_DAYS), zone)) continue;
     const month = addMonths(thisMonth, -1);
-    const childIds = kids.filter((c) => offeredSummaryMonth(firstDeliveryMonth(state.deliveries, state.corrections, c.id, zone), now, zone) === month).map((c) => c.id);
-    if (childIds.length === 0) continue;
-    const logged = state.log.find((e) => e.kind === "monthly_summary" && e.parentId === parent.id && e.month === month);
-    if (logged && (logged.status !== "failed" || logged.attempts >= MAX_SEND_ATTEMPTS)) continue;
-    due.push({ parentId: parent.id, month, childIds, retry: logged ? { logId: logged.id, attempts: logged.attempts } : null });
+    for (const { parentId, kids, index } of group) {
+      const logged = logsByParent.get(parentId)?.find((e) => e.month === month);
+      if (logged && (logged.status !== "failed" || logged.attempts >= MAX_SEND_ATTEMPTS)) continue;
+      const childIds = kids.filter((c) => offeredSummaryMonth(firstMonth(c.id, zone), now, zone) === month).map((c) => c.id);
+      if (childIds.length === 0) continue;
+      due[index] = { parentId, month, childIds, retry: logged ? { logId: logged.id, attempts: logged.attempts } : null };
+    }
   }
-  return due.sort((a, b) => a.month.localeCompare(b.month) || a.parentId.localeCompare(b.parentId));
+  return due.filter((d) => d !== null).sort((a, b) => a.month.localeCompare(b.month) || a.parentId.localeCompare(b.parentId));
 }
 
 export interface MonthlyEmailInput {

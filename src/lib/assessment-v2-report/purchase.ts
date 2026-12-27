@@ -2,12 +2,8 @@ import type { PlacementResult, PlacementRules, PlacementStatus } from "@/lib/ass
 import type { AttemptV2Row } from "@/lib/assessment-v2-attempt/types";
 import { LEGACY_PROVINCES } from "@/lib/assessment-v2-attempt/regions";
 import { lowerStart } from "@/lib/lower-placement";
-import { PLANS } from "@/lib/site";
+import { PLAN_PRICES, type PlanCurrency } from "@/lib/site";
 import { verifiedTopPass } from "./view";
-
-export type PurchaseCurrency = "CAD" | "USD";
-
-export const PLAN_PRICES: Readonly<Record<PurchaseCurrency, number | null>> = { CAD: PLANS.one.price, USD: null };
 
 export interface V2PurchaseInput {
   status: PlacementStatus;
@@ -17,23 +13,22 @@ export interface V2PurchaseInput {
 }
 
 export type V2Purchase =
-  | { kind: "purchase"; currency: PurchaseCurrency; monthly: number }
+  | { kind: "purchase"; currency: PlanCurrency; monthly: number }
   | { kind: "waitlist" }
-  | { kind: "none"; reason: "clear" | "report-only" | "no-region" | "no-price" };
+  | { kind: "none"; reason: "clear" | "report-only" | "no-region" };
 
-export function purchaseCurrency({ country, province }: Pick<V2PurchaseInput, "country" | "province">): PurchaseCurrency | null {
+export function purchaseCurrency({ country, province }: Pick<V2PurchaseInput, "country" | "province">): PlanCurrency | null {
   if (country === "US") return "USD";
   if (country === "CA") return "CAD";
   return country === null && LEGACY_PROVINCES.some((p) => p === province) ? "CAD" : null;
 }
 
-export function v2Purchase(input: V2PurchaseInput, prices: Readonly<Record<PurchaseCurrency, number | null>> = PLAN_PRICES): V2Purchase {
+export function v2Purchase(input: V2PurchaseInput): V2Purchase {
   if (input.status === "clear") return { kind: "none", reason: "clear" };
   if (input.reportOnly) return { kind: "none", reason: "report-only" };
   const currency = purchaseCurrency(input);
   if (!currency) return { kind: "none", reason: "no-region" };
-  const monthly = prices[currency];
-  return monthly === null ? { kind: "none", reason: "no-price" } : { kind: "purchase", currency, monthly };
+  return { kind: "purchase", currency, monthly: PLAN_PRICES[currency].first };
 }
 
 type PurchaseAttempt = {
@@ -60,4 +55,4 @@ export function attemptPurchase(attempt: PurchaseAttempt, child: Pick<V2Purchase
   return v2Purchase({ status, reportOnly: attempt.reportOnly, country: child.country, province: child.province });
 }
 
-export const opensCardPage = (purchase: V2Purchase): boolean => purchase.kind === "purchase" && purchase.currency === "CAD";
+export const opensCardPage = (purchase: V2Purchase): boolean => purchase.kind === "purchase";

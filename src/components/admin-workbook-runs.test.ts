@@ -5,7 +5,8 @@ import type { RunDetail } from "@/lib/admin-store";
 import type { RunSolve } from "@/lib/workbook-job";
 import { workedSteps, type QuestionPackage } from "@/lib/question-package";
 import { solveReason, toSolve } from "@/lib/workbook-solve-check";
-import { AdminWorkbookRun, ChildRunsTable } from "@/components/admin-workbook-runs";
+import { ChildRunsTable } from "@/components/admin-run-status";
+import { AdminWorkbookRun } from "@/components/admin-workbook-runs";
 import { ProductionBoard } from "@/components/admin-production";
 import { buildBooks } from "@/lib/admin-production";
 import { buildQuestion } from "@/lib/workbook-generator-items";
@@ -228,7 +229,7 @@ describe("admin workbook run progress", () => {
 
   it("shows the same pages, working line and time left on the run page and the child page", () => {
     for (const text of [onRunPage(running()), onChildPage(running())]) {
-      expect(text).toContain("Writing and checking pages · 20 of 80 day pages");
+      expect(text).toContain("Writing and checking pages, 20 of 80 day pages");
       expect(text).toContain("Working. Last saved work 12 seconds ago.");
       expect(text).toContain("About 12 minutes left.");
     }

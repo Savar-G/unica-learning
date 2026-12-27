@@ -5,6 +5,8 @@ import {
   type QuestionPackage,
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
+import { isUuid } from "@/lib/uuid";
+import { upgradedFractionPackage } from "@/lib/workbook-v2-publish/fraction-copy";
 import {
   isPrintedRevision,
   isSha256,
@@ -21,6 +23,7 @@ import {
   type TeachingContext,
 } from "@/lib/workbook-print-contract";
 
+export { isUuid };
 export const WORKBOOK_FILES_BUCKET = "workbook-pages";
 
 export interface WorkbookFile {
@@ -144,10 +147,13 @@ export interface Workbook extends WorkbookSummary {
   printedRevision: string | null;
 }
 
+export type WorkbookShipment = Pick<WorkbookSummary, "parentId" | "childId" | "status"> & { workbookId: string };
+
 export interface WorkbookStore {
   write(workbook: WorkbookInput): Promise<WorkbookWrite>;
   saveRendering(rendering: WorkbookRendering): Promise<WorkbookWrite>;
   workbook(id: string): Promise<Workbook | null>;
+  shipment(key: Omit<WorkbookShipment, "status">): Promise<WorkbookShipment | null>;
   childWorkbooks(childId: string): Promise<WorkbookSummary[]>;
   page(workbookId: string, pageNumber: number): Promise<WorkbookPage | null>;
   pageIndex(workbookId: string): Promise<{ number: number; questions: number }[]>;
@@ -155,13 +161,11 @@ export interface WorkbookStore {
   pageByToken(token: string): Promise<{ workbook: WorkbookSummary; page: number } | null>;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const QR_TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 const FILE_NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 const MAX_QUESTIONS = 1000;
 
-export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 export const isQrToken = (v: unknown): v is string => typeof v === "string" && QR_TOKEN.test(v);
 const isWhole = (v: unknown, min: number, max = Number.MAX_SAFE_INTEGER): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.trim() !== "" && v.length <= max;
@@ -308,7 +312,7 @@ export interface StoredQuestion {
   teaching?: unknown;
 }
 
-export function storedContent(stored: StoredQuestion, at: WorkbookQuestionRef): WorkbookQuestion["content"] {
+export function storedContent(stored: StoredQuestion | Pick<StoredQuestion, "schemaVersion" | "package">, at: WorkbookQuestionRef): WorkbookQuestion["content"] {
   const unavailable = (detail: string) => ({ status: "unavailable" as const, reason: "invalid-package" as const, detail });
   const check = checkQuestionPackage(stored.package, stored.schemaVersion);
   if (!stores(check)) return unavailable(check.reason);
@@ -316,7 +320,8 @@ export function storedContent(stored: StoredQuestion, at: WorkbookQuestionRef): 
   if (ref.source !== "workbook" || ref.workbookId !== at.workbookId || ref.page !== at.page || ref.question !== at.question) {
     return unavailable(`the stored package ${refText(ref, at.workbookId)}`);
   }
-  return { status: "found", package: check.package };
+  const upgraded = check.status === "not-checked" ? upgradedFractionPackage(check.package) : null;
+  return { status: "found", package: upgraded ?? check.package };
 }
 
 export function storedQuestion(stored: StoredQuestion, at: WorkbookQuestionRef, image: { width: number; height: number } | null = null): WorkbookQuestion {

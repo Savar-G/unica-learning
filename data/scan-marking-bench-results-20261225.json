@@ -1,0 +1,641 @@
+{
+ "measured": "2026-12-25",
+ "pages": "112 made-up pages (sets confirm and again), first reading of each page; Haiku, both Lunas and GPT-5.4 mini read the 56 confirm pages only",
+ "prompts": [
+  "whole-page-v2-readings-v4",
+  "whole-page-scalar-readings-v13"
+ ],
+ "spendUsd": 10.96,
+ "models": [
+  {
+   "name": "gpt-6.1-terra + opus-5.5",
+   "pages": 112,
+   "failedPages": 0,
+   "items": 1132,
+   "wrongMarks": {
+    "wrong": 6,
+    "of": 1054
+   },
+   "wrongAsRight": {
+    "wrong": 1,
+    "of": 256
+   },
+   "rightAsWrong": {
+    "wrong": 4,
+    "of": 728
+   },
+   "guessedUnreadable": {
+    "wrong": 3,
+    "of": 68
+   },
+   "misreads": {
+    "wrong": 32,
+    "of": 1051
+   },
+   "unsure": {
+    "wrong": 78,
+    "of": 1132
+   },
+   "clearUnsure": {
+    "wrong": 8,
+    "of": 869
+   },
+   "clearWrong": {
+    "wrong": 2,
+    "of": 861
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 8
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 8
+   },
+   "costPerPage": 0.021410798660714277,
+   "medianSeconds": 6.523,
+   "slowSeconds": 13.675,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 2,
+     "onlyCandidate": 4,
+     "onlyBaseline": 8,
+     "pairs": 1132,
+     "p": 0.3876953125000007
+    },
+    "unsure": {
+     "both": 5,
+     "onlyCandidate": 3,
+     "onlyBaseline": 20,
+     "pairs": 1132,
+     "p": 0.0004882812500000016
+    },
+    "difference": [
+     -0.010123545949291997,
+     0.0018324439014981014
+    ]
+   }
+  },
+  {
+   "name": "gpt-6.1-terra",
+   "pages": 112,
+   "failedPages": 0,
+   "items": 1132,
+   "wrongMarks": {
+    "wrong": 6,
+    "of": 1050
+   },
+   "wrongAsRight": {
+    "wrong": 1,
+    "of": 256
+   },
+   "rightAsWrong": {
+    "wrong": 4,
+    "of": 728
+   },
+   "guessedUnreadable": {
+    "wrong": 3,
+    "of": 68
+   },
+   "misreads": {
+    "wrong": 32,
+    "of": 1047
+   },
+   "unsure": {
+    "wrong": 82,
+    "of": 1132
+   },
+   "clearUnsure": {
+    "wrong": 12,
+    "of": 869
+   },
+   "clearWrong": {
+    "wrong": 2,
+    "of": 857
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 8
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 8
+   },
+   "costPerPage": 0.00880715580357143,
+   "medianSeconds": 3.941,
+   "slowSeconds": 6.698,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 2,
+     "onlyCandidate": 4,
+     "onlyBaseline": 8,
+     "pairs": 1132,
+     "p": 0.3876953125000007
+    },
+    "unsure": {
+     "both": 6,
+     "onlyCandidate": 6,
+     "onlyBaseline": 19,
+     "pairs": 1132,
+     "p": 0.014633297920227141
+    },
+    "difference": [
+     -0.01016071094617143,
+     0.001644356745418022
+    ]
+   }
+  },
+  {
+   "name": "gpt-6.1-terra + sonnet-5.5",
+   "pages": 112,
+   "failedPages": 0,
+   "items": 1132,
+   "wrongMarks": {
+    "wrong": 7,
+    "of": 1055
+   },
+   "wrongAsRight": {
+    "wrong": 1,
+    "of": 256
+   },
+   "rightAsWrong": {
+    "wrong": 4,
+    "of": 728
+   },
+   "guessedUnreadable": {
+    "wrong": 4,
+    "of": 68
+   },
+   "misreads": {
+    "wrong": 32,
+    "of": 1051
+   },
+   "unsure": {
+    "wrong": 77,
+    "of": 1132
+   },
+   "clearUnsure": {
+    "wrong": 8,
+    "of": 869
+   },
+   "clearWrong": {
+    "wrong": 2,
+    "of": 861
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 8
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 8
+   },
+   "costPerPage": 0.015077459375,
+   "medianSeconds": 5.585,
+   "slowSeconds": 8.925,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 3,
+     "onlyCandidate": 4,
+     "onlyBaseline": 7,
+     "pairs": 1132,
+     "p": 0.5488281250000006
+    },
+    "unsure": {
+     "both": 5,
+     "onlyCandidate": 3,
+     "onlyBaseline": 20,
+     "pairs": 1132,
+     "p": 0.0004882812500000016
+    },
+    "difference": [
+     -0.00854253057684387,
+     0.0025430003295372353
+    ]
+   }
+  },
+  {
+   "name": "sonnet-5.5 + opus-5.5",
+   "pages": 112,
+   "failedPages": 0,
+   "items": 1132,
+   "wrongMarks": {
+    "wrong": 10,
+    "of": 1048
+   },
+   "wrongAsRight": {
+    "wrong": 3,
+    "of": 256
+   },
+   "rightAsWrong": {
+    "wrong": 3,
+    "of": 728
+   },
+   "guessedUnreadable": {
+    "wrong": 7,
+    "of": 68
+   },
+   "misreads": {
+    "wrong": 17,
+    "of": 1041
+   },
+   "unsure": {
+    "wrong": 84,
+    "of": 1132
+   },
+   "clearUnsure": {
+    "wrong": 11,
+    "of": 869
+   },
+   "clearWrong": {
+    "wrong": 6,
+    "of": 858
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 8
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 8
+   },
+   "costPerPage": 0.03631491071428572,
+   "medianSeconds": 8.917,
+   "slowSeconds": 19.198,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 10,
+     "onlyCandidate": 0,
+     "onlyBaseline": 0,
+     "pairs": 1132,
+     "p": 1
+    },
+    "unsure": {
+     "both": 11,
+     "onlyCandidate": 0,
+     "onlyBaseline": 14,
+     "pairs": 1132,
+     "p": 0.00012207031250000005
+    },
+    "difference": [
+     -0.00042612901360264757,
+     -0.00003202008299605513
+    ]
+   }
+  },
+  {
+   "name": "sonnet-5.5",
+   "pages": 112,
+   "failedPages": 0,
+   "items": 1132,
+   "wrongMarks": {
+    "wrong": 10,
+    "of": 1030
+   },
+   "wrongAsRight": {
+    "wrong": 3,
+    "of": 256
+   },
+   "rightAsWrong": {
+    "wrong": 3,
+    "of": 728
+   },
+   "guessedUnreadable": {
+    "wrong": 7,
+    "of": 68
+   },
+   "misreads": {
+    "wrong": 17,
+    "of": 1023
+   },
+   "unsure": {
+    "wrong": 102,
+    "of": 1132
+   },
+   "clearUnsure": {
+    "wrong": 25,
+    "of": 869
+   },
+   "clearWrong": {
+    "wrong": 6,
+    "of": 844
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 8
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 8
+   },
+   "costPerPage": 0.021941982142857145,
+   "medianSeconds": 4.314,
+   "slowSeconds": 7.365,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 10,
+     "onlyCandidate": 0,
+     "onlyBaseline": 0,
+     "pairs": 1132,
+     "p": 1
+    },
+    "unsure": {
+     "both": 25,
+     "onlyCandidate": 0,
+     "onlyBaseline": 0,
+     "pairs": 1132,
+     "p": 1
+    },
+    "difference": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "haiku-5.5",
+   "pages": 56,
+   "failedPages": 0,
+   "items": 566,
+   "wrongMarks": {
+    "wrong": 8,
+    "of": 502
+   },
+   "wrongAsRight": {
+    "wrong": 1,
+    "of": 126
+   },
+   "rightAsWrong": {
+    "wrong": 2,
+    "of": 362
+   },
+   "guessedUnreadable": {
+    "wrong": 8,
+    "of": 40
+   },
+   "misreads": {
+    "wrong": 13,
+    "of": 494
+   },
+   "unsure": {
+    "wrong": 64,
+    "of": 566
+   },
+   "clearUnsure": {
+    "wrong": 22,
+    "of": 431
+   },
+   "clearWrong": {
+    "wrong": 1,
+    "of": 409
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 4
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 4
+   },
+   "costPerPage": 0.0012499803571428569,
+   "medianSeconds": 3.387,
+   "slowSeconds": 9.987,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 0,
+     "onlyCandidate": 8,
+     "onlyBaseline": 3,
+     "pairs": 566,
+     "p": 0.22656250000000022
+    },
+    "unsure": {
+     "both": 2,
+     "onlyCandidate": 20,
+     "onlyBaseline": 13,
+     "pairs": 566,
+     "p": 0.29620636859909
+    },
+    "difference": [
+     -0.001710614152202937,
+     0.021928694258711738
+    ]
+   }
+  },
+  {
+   "name": "gpt-5.4-mini",
+   "pages": 56,
+   "failedPages": 0,
+   "items": 566,
+   "wrongMarks": {
+    "wrong": 15,
+    "of": 525
+   },
+   "wrongAsRight": {
+    "wrong": 2,
+    "of": 126
+   },
+   "rightAsWrong": {
+    "wrong": 5,
+    "of": 362
+   },
+   "guessedUnreadable": {
+    "wrong": 12,
+    "of": 40
+   },
+   "misreads": {
+    "wrong": 19,
+    "of": 513
+   },
+   "unsure": {
+    "wrong": 41,
+    "of": 566
+   },
+   "clearUnsure": {
+    "wrong": 8,
+    "of": 431
+   },
+   "clearWrong": {
+    "wrong": 5,
+    "of": 423
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 4
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 4
+   },
+   "costPerPage": 0.006272933035714285,
+   "medianSeconds": 4.583,
+   "slowSeconds": 6.534,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 1,
+     "onlyCandidate": 14,
+     "onlyBaseline": 2,
+     "pairs": 566,
+     "p": 0.00418090820312501
+    },
+    "unsure": {
+     "both": 5,
+     "onlyCandidate": 3,
+     "onlyBaseline": 10,
+     "pairs": 566,
+     "p": 0.09228515625000004
+    },
+    "difference": [
+     0.007883420926899188,
+     0.03901434019433706
+    ]
+   }
+  },
+  {
+   "name": "gpt-6-luna",
+   "pages": 56,
+   "failedPages": 0,
+   "items": 566,
+   "wrongMarks": {
+    "wrong": 17,
+    "of": 528
+   },
+   "wrongAsRight": {
+    "wrong": 6,
+    "of": 126
+   },
+   "rightAsWrong": {
+    "wrong": 6,
+    "of": 362
+   },
+   "guessedUnreadable": {
+    "wrong": 10,
+    "of": 40
+   },
+   "misreads": {
+    "wrong": 25,
+    "of": 518
+   },
+   "unsure": {
+    "wrong": 38,
+    "of": 566
+   },
+   "clearUnsure": {
+    "wrong": 4,
+    "of": 431
+   },
+   "clearWrong": {
+    "wrong": 10,
+    "of": 427
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 4
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 4
+   },
+   "costPerPage": 0.0009445124999999998,
+   "medianSeconds": 4.856,
+   "slowSeconds": 6.942,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 2,
+     "onlyCandidate": 15,
+     "onlyBaseline": 1,
+     "pairs": 566,
+     "p": 0.0005187988281250003
+    },
+    "unsure": {
+     "both": 2,
+     "onlyCandidate": 2,
+     "onlyBaseline": 13,
+     "pairs": 566,
+     "p": 0.007385253906250019
+    },
+    "difference": [
+     0.013313250705232118,
+     0.03914590747330961
+    ]
+   }
+  },
+  {
+   "name": "gpt-5.6-luna",
+   "pages": 56,
+   "failedPages": 0,
+   "items": 566,
+   "wrongMarks": {
+    "wrong": 19,
+    "of": 527
+   },
+   "wrongAsRight": {
+    "wrong": 4,
+    "of": 126
+   },
+   "rightAsWrong": {
+    "wrong": 13,
+    "of": 362
+   },
+   "guessedUnreadable": {
+    "wrong": 12,
+    "of": 40
+   },
+   "misreads": {
+    "wrong": 33,
+    "of": 515
+   },
+   "unsure": {
+    "wrong": 39,
+    "of": 566
+   },
+   "clearUnsure": {
+    "wrong": 6,
+    "of": 431
+   },
+   "clearWrong": {
+    "wrong": 14,
+    "of": 425
+   },
+   "timeWrong": {
+    "wrong": 0,
+    "of": 4
+   },
+   "timeUnsure": {
+    "wrong": 0,
+    "of": 4
+   },
+   "costPerPage": 0.0019769678571428563,
+   "medianSeconds": 4.652,
+   "slowSeconds": 6.554,
+   "passes": false,
+   "against": {
+    "wrong": {
+     "both": 2,
+     "onlyCandidate": 17,
+     "onlyBaseline": 1,
+     "pairs": 566,
+     "p": 0.00014495849609374965
+    },
+    "unsure": {
+     "both": 2,
+     "onlyCandidate": 4,
+     "onlyBaseline": 13,
+     "pairs": 566,
+     "p": 0.04904174804687503
+    },
+    "difference": [
+     0.016406762134264005,
+     0.04451421594278737
+    ]
+   }
+  }
+ ]
+}

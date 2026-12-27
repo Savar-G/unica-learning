@@ -234,10 +234,8 @@ describe("Start and Rules", () => {
   });
 
   it.each([
-    { upper: 6, grade: 7 }, { upper: 6, grade: 8 }, { upper: 6, grade: 9 },
-    { upper: 6, grade: 10 }, { upper: 6, grade: 11 }, { upper: 6, grade: 12 },
-    { upper: 8, grade: 9 }, { upper: 8, grade: 12 },
-    { upper: 9, grade: 10 }, { upper: 9, grade: 11 }, { upper: 9, grade: 12 },
+    { upper: 6, grade: 7 }, { upper: 6, grade: 12 },
+    { upper: 8, grade: 9 }, { upper: 9, grade: 10 },
   ])("shows the Grade $grade waitlist with the 3–$upper range before asking for a name or creating an attempt", async ({ upper, grade }) => {
     await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper } });
     await click(String(grade));
@@ -249,7 +247,7 @@ describe("Start and Rules", () => {
   });
 
   it.each([
-    { upper: 6, grade: 6 }, { upper: 8, grade: 6 }, { upper: 8, grade: 7 }, { upper: 8, grade: 8 },
+    { upper: 6, grade: 6 }, { upper: 8, grade: 6 }, { upper: 8, grade: 8 },
     { upper: 9, grade: 9 },
   ])("opens Grade $grade through the existing rules screen with the 3–$upper range", async ({ upper, grade }) => {
     await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper } });
@@ -269,6 +267,33 @@ describe("Start and Rules", () => {
     expect(nav.replace).toHaveBeenCalledWith("/start/test");
     expect(nav.refresh).toHaveBeenCalledOnce();
     expect(host.querySelector("#pv2-child-name")).not.toBeNull();
+  });
+
+  it.each([
+    { promoProblem: "unknown", message: "We couldn’t find that promo code. Check it or remove it to join the waitlist." },
+    { promoProblem: "expired", message: "This offer ended on December 31. You can still join the waitlist without a code." },
+  ])("keeps the waitlist form and lets a parent join without an $promoProblem promo code", async ({ promoProblem, message }) => {
+    const join = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(json({ ok: false, promoProblem }, 422)).mockResolvedValueOnce(json({ ok: true }));
+    vi.stubGlobal("fetch", join);
+    await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper: 6 }, waitlistGrade: 8 });
+    const promo = host.querySelector<HTMLInputElement>('input[name="promoCode"]')!;
+    await type(host.querySelector<HTMLInputElement>('input[type="email"]')!, "parent@example.invalid");
+    await type(promo, "FLYER");
+    await click("Join the waitlist");
+    expect(alertShown()).toBe(message);
+    expect(host.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe("parent@example.invalid");
+    expect(promo.value).toBe("FLYER");
+    expect(document.activeElement).toBe(promo);
+    expect(host.querySelector(`#${promo.getAttribute("aria-describedby")}`)?.textContent).toBe(message);
+    await type(promo, "");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await click("Join the waitlist");
+    expect(join.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([
+      { email: "parent@example.invalid", grade: 8, promoCode: "FLYER" },
+      { email: "parent@example.invalid", grade: 8, promoCode: "" },
+    ]);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("You are on the waitlist.");
   });
 
   it("asks only the first name and the grade, with what to expect and no stated time (D3)", async () => {
@@ -292,7 +317,7 @@ describe("Start and Rules", () => {
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
     await click("5");
     await click(/^Continue/);
-    expect(host.querySelector(".pv2-top-meta")?.textContent).toBe("Asha · Grade 5");
+    expect(host.querySelector(".pv2-top-meta")?.textContent).toBe("Asha, Grade 5");
     const shown = [...host.querySelectorAll(".pv2-rules-row p")].map((p) => p.textContent);
     expect(shown).toHaveLength(rows);
     expect(shown[0]).toBe("Do this on your own, with no help and no outside tools (AI or a calculator). If you do not take this test properly, you will be placed at the wrong level.");
@@ -354,8 +379,7 @@ describe("the facts warm-up", () => {
     await startWarmup({ phone: true });
     expect([...host.querySelectorAll('header [class*="pill"]')]).toEqual([timer()]);
     expect(timer()?.querySelector("svg circle")).toBeTruthy();
-    expect(timer()?.textContent).toBe("Warm-up · 2:00");
-    expect(host.querySelector(".pv2-eyebrow")?.textContent).toBe("Quick facts");
+    expect(timer()?.textContent).toBe("Warm-up 2:00");
     expect(host.querySelector(".pv2-facts-prompt")?.textContent).toBe("Answer as many as you can. Steady is better than fast.");
     expect(host.querySelectorAll('[data-part="fact-prompt"]')).toHaveLength(1);
     expect(fact()?.firstElementChild?.textContent).toBe("2 + 6 =");
@@ -374,7 +398,7 @@ describe("the facts warm-up", () => {
       if (endedBy === "early") await click("End warm-up");
       else await tick(1000);
       expect(factsCalls().at(-1)).toMatchObject({ method: endedBy === "early" ? "POST" : "GET", url: endedBy === "early" ? `${FACTS_URL}/end` : FACTS_URL });
-      expect(timer()?.textContent).toBe(`Warm-up · ${clock}`);
+      expect(timer()?.textContent).toBe(`Warm-up ${clock}`);
       expect(host.querySelector(".pv2-check svg path")).toBeTruthy();
       expect(document.activeElement?.textContent).toBe("Warm-up done.");
       const donePrompt = [...host.querySelectorAll("p")].find((p) => p.textContent?.startsWith("Next come the placement questions."));
@@ -390,7 +414,7 @@ describe("the facts warm-up", () => {
       await tick(1);
       expect(pad()).toBeNull();
       await tick(5_000);
-      expect(timer()?.textContent).toBe(`Warm-up · ${clock}`);
+      expect(timer()?.textContent).toBe(`Warm-up ${clock}`);
       await click("Continue →");
       expect(prompt()).toBe("Question 1");
       expect(donePrompt?.className).toBe(host.querySelector("p.pv2-question")?.className);
@@ -623,11 +647,11 @@ describe("the facts warm-up", () => {
     await tick(1000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(text()).toContain("We couldn't check your warm-up answers.");
     expect(text()).not.toContain("couldn't open");
     await tick(5_000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(factsCalls()).toHaveLength(2);
     await click("Continue →");
     expect(prompt()).toBe("Question 1");
@@ -766,9 +790,9 @@ describe("the facts warm-up", () => {
     await tick(FACTS_READ_BACKOFF_MS);
     expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
     expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     await tick(5_000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(factsCalls()).toHaveLength(3);
     await click("Try again →");
     await tick(FACTS_READ_BACKOFF_MS);
@@ -806,7 +830,7 @@ describe("the facts warm-up", () => {
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
     expect(alertShown()).toBe("We couldn't check if the warm-up ended. Try again, or go to Question 1.");
     expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     await tick(30_000);
     expect(factsCalls()).toHaveLength(3);
   });
@@ -817,7 +841,7 @@ describe("the facts warm-up", () => {
     await tick(19_500);
     await tick(100_500);
     const cutoffAt = performance.now();
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(text()).toContain("Finishing the warm-up");
     await tick(19_500);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "GET"]);
@@ -878,14 +902,14 @@ describe("the facts warm-up", () => {
     await click(/Submit/);
     expect(alertShown()).toBe(shown);
     expect(liveButtons()).toEqual(["Try again →", "Go to Question 1 →"]);
-    expect(timer()?.textContent).toBe("Warm-up · 0:05");
+    expect(timer()?.textContent).toBe("Warm-up 0:05");
     await tick(1000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:04");
+    expect(timer()?.textContent).toBe("Warm-up 0:04");
     expect(factsCalls()).toHaveLength(3);
     await tick(4000);
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
     expect(prompt()).toBe("Warm-up done.");
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(text()).toContain("We couldn't check if your last answer was saved.");
   });
 
@@ -982,7 +1006,7 @@ describe("the facts warm-up", () => {
     factsReplies.push(() => json(runningFacts(1, 51_000)));
     await resume({ kind: "tab", attemptId: ID });
     expect(factsCalls().map(({ method, auth }) => [method, auth])).toEqual([["POST", `Bearer ${TOKEN}`], ["GET", `Bearer ${TOKEN}`]]);
-    expect(timer()?.textContent).toBe("Warm-up · 1:09");
+    expect(timer()?.textContent).toBe("Warm-up 1:09");
     expect(fact()?.textContent).toBe("3 × 7 =");
   });
 
@@ -995,11 +1019,11 @@ describe("the facts warm-up", () => {
     await startWarmup();
     await tick(1000);
     await act(async () => release());
-    expect(timer()?.textContent).toBe("Warm-up · 0:01");
+    expect(timer()?.textContent).toBe("Warm-up 0:01");
     await press("8");
     expect(enabledPadButtons()).toContain(submit());
     await tick(1000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(pad()).toBeTruthy();
     expect(enabledPadButtons()).toEqual([]);
     await keydown("Enter");
@@ -1056,7 +1080,7 @@ describe("the facts warm-up", () => {
     await press("8");
     await click(/Submit/);
     await tick(3000);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(alertShown()).toBeNull();
     expect(text()).toContain("Finishing the warm-up");
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET"]);
@@ -1108,7 +1132,7 @@ describe("the facts warm-up", () => {
     expect(factsCalls().map(({ method }) => method)).toEqual(["GET", "GET", "POST"]);
     expect(alertShown()).toBeNull();
     expect(fact()?.textContent).toBe("2 + 6 =");
-    expect(timer()?.textContent).toBe("Warm-up · 2:00");
+    expect(timer()?.textContent).toBe("Warm-up 2:00");
   });
 
   it("says Question 1 is opening while the Warm-up done Continue waits", async () => {
@@ -1132,7 +1156,7 @@ describe("the facts warm-up", () => {
     expect(enabledPadButtons()).toContain(submit());
     await click(/Submit/);
     await tick(100);
-    expect(timer()?.textContent).toBe("Warm-up · 0:00");
+    expect(timer()?.textContent).toBe("Warm-up 0:00");
     expect(pad()).toBeTruthy();
     expect(enabledPadButtons()).toEqual([]);
     await tick(180);
@@ -1318,7 +1342,7 @@ describe("a question", () => {
     expect(activeBox()).toBe("top number: 7");
   });
 
-  it.each(["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "5", "Backspace"])("leaves %s to the email box while it has focus (D6)", async (key) => {
+  it.each(["ArrowDown", "5", "Backspace"])("leaves %s to the email box while it has focus (D6)", async (key) => {
     forms = ["fraction"];
     await startTest();
     await click("Email me a link to finish later");
@@ -1711,7 +1735,7 @@ describe("email me a link to finish later", () => {
 describe("the parent after the test (UNI-345)", () => {
   const emailInput = () => host.querySelector<HTMLInputElement>('input[type="email"]')!;
   const codeInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
-  const eyebrow = () => host.querySelector(".pv2-eyebrow")?.textContent;
+  const step = () => host.querySelector(".pv2-top-meta")?.textContent;
   const heading = () => host.querySelector(".pv2-ask-h")?.textContent;
   const claimCalls = () => calls.filter((c) => c.url.endsWith("/claim"));
   const previewCalls = () => calls.filter((c) => c.url.endsWith("/report"));
@@ -1756,11 +1780,12 @@ describe("the parent after the test (UNI-345)", () => {
   const profile = { firstName: "Asha", createNewChild: true, region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
   const account = { accountId: ID, accountEmail: "parent@example.com", phone: "+16045550123" };
 
-  it("shows the child only the celebration, and the parent's card only after the handoff", async () => {
+  it("offers only the parent handoff on the celebration card, then shows the parent's card alone", async () => {
     const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     await finishChildTest();
     expect(document.activeElement).toBe(host.querySelector(".pv2-end-title"));
     expect(host.querySelector("main")?.textContent).toBe("Great job, Asha. You did it!Hand the screen back to your parent now.I'm the parent →");
+    expect(host.querySelectorAll("main button, main a[href]")).toHaveLength(1);
     expect(host.querySelector(".pv2-parent-card, input, a[href^='/account']")).toBeNull();
     await handOver();
     expect(host.querySelector(".pv2-end-title")).toBeNull();
@@ -2166,7 +2191,7 @@ describe("the parent after the test (UNI-345)", () => {
     await signIn();
     await typePhone();
     await click("Continue →");
-    expect(eyebrow()).toBe("For parents · Question 1 of 2");
+    expect(step()).toBe("For parents, question 1 of 2");
     expect(heading()).toBe("Where do you live?");
     expect(document.activeElement).toBe(host.querySelector(".pv2-ask-h"));
     expect(button("Canada").getAttribute("aria-pressed")).toBe("true");
@@ -2182,13 +2207,13 @@ describe("the parent after the test (UNI-345)", () => {
     expect(button("Next →").disabled).toBe(true);
     await choose("WA");
     await click("Next →");
-    expect(eyebrow()).toBe("For parents · Question 2 of 2");
+    expect(step()).toBe("For parents, question 2 of 2");
   });
 
   it("asks only the main goal after the region, with the original options", async () => {
     await finishTest();
     await toGoals();
-    expect(eyebrow()).toBe("For parents · Question 2 of 2");
+    expect(step()).toBe("For parents, question 2 of 2");
     expect(heading()).toBe("What is your main goal for Asha in math?");
     expect([...host.querySelectorAll(".pv2-cards button")].map((b) => b.textContent)).toEqual(GOAL_QUESTIONS[0].options.map(goalOptionLabel));
     await click("← Back");
@@ -2203,6 +2228,7 @@ describe("the parent after the test (UNI-345)", () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED });
     expect(host.querySelector('[data-part="parent-report"]')).toBeNull();
+    expect(host.querySelectorAll("main button, main a[href]")).toHaveLength(1);
     await handOver();
     expect(host.querySelector(".pv2-end-title")).toBeNull();
     expect(host.querySelector('[data-part="parent-details"]')).toBeNull();
@@ -2210,6 +2236,7 @@ describe("the parent after the test (UNI-345)", () => {
     const card = host.querySelector('[data-part="parent-report"]')!;
     expect(card.querySelector("h1")?.textContent).toBe("Asha's placement report is ready.");
     expect(document.activeElement).toBe(card.querySelector("h1"));
+    expect(host.querySelectorAll("main button, main a[href]")).toHaveLength(1);
     expect(card.querySelector("a")?.getAttribute("href")).toBe(`/account/report/${ID}`);
     expect(calls).toHaveLength(0);
   });

@@ -8,6 +8,7 @@ import { alertState } from "@/lib/maya-call-alert-store";
 import { callModel, callSeams } from "@/lib/maya-call-seams";
 import { fromCallRow, readInkLog } from "@/lib/maya-call-store";
 import type { Outcome } from "@/lib/maya";
+import type { LiveCallTrace } from "@/lib/maya-live-report";
 import { livekitProject } from "@/lib/maya-voice";
 import { lookupStoredQuestion, SUPPORTED_ASSESSMENT_TEMPLATES, templateSkillName } from "@/lib/question-package-assessment";
 import { valueText } from "@/lib/question-package";
@@ -223,6 +224,21 @@ export async function callStats(a: AdminSession, from: Date, leaveOut: readonly 
   const read = a.db.from("maya_calls").select("created_at, parent_id, call_seconds, flag, safety_severity, safety_flag").gte("created_at", from.toISOString());
   const rows = must<CallStatRow[]>(await (out ? read.not("parent_id", "in", out) : read).order("created_at", { ascending: false }).limit(CALL_STATS_MAX + 1), "maya call stats");
   return { rows: rows.slice(0, CALL_STATS_MAX), capped: rows.length > CALL_STATS_MAX };
+}
+
+export const LIVE_STATS_MAX = 300;
+
+export interface LiveStatRow extends LiveCallTrace { id: string }
+
+export async function liveStats(a: AdminSession, from: Date, leaveOut: readonly string[]): Promise<{ rows: LiveStatRow[]; capped: boolean }> {
+  const out = notIn(leaveOut);
+  const read = a.db.from("maya_calls").select("id, started_at, ended_at, child_turns, maya_turns, live:trace->live, outcome:trace->outcome").eq("mode", "voice").eq("status", "ended").not("trace->live", "is", null).gte("created_at", from.toISOString());
+  const rows = must<{ id: string; started_at: string | null; ended_at: string | null; child_turns: number | null; maya_turns: number | null; live: LiveCallTrace["live"]; outcome: LiveCallTrace["outcome"] }[]>(
+    await (out ? read.not("parent_id", "in", out) : read).order("created_at", { ascending: false }).limit(LIVE_STATS_MAX + 1), "maya live stats");
+  return {
+    capped: rows.length > LIVE_STATS_MAX,
+    rows: rows.slice(0, LIVE_STATS_MAX).map((r) => ({ id: r.id, live: r.live, outcome: r.outcome, startedAt: r.started_at, endedAt: r.ended_at, lines: { childTurns: r.child_turns ?? 0, mayaTurns: r.maya_turns ?? 0 } })),
+  };
 }
 
 export async function readCall(a: AdminSession, id: string): Promise<{ view: CallView; childName: string | null } | null> {

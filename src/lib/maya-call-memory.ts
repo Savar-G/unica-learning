@@ -1,6 +1,7 @@
 import { inkLog, type InkEvent } from "@/lib/board-history";
-import { INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallConnection, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
-import type { SweepCallSource, SweepCursor, SweepKind, SweepPlace } from "@/lib/maya-call-sweep";
+import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallConnection, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { withWords } from "@/lib/maya-call-keep";
+import { liveSweepCall, unfinished, type SweepCallSource, type SweepCursor, type SweepKind, type SweepPlace } from "@/lib/maya-call-sweep";
 
 interface MemoryCallStore extends CallStore, SweepCallSource {
   rows(): CallRecord[];
@@ -44,12 +45,29 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
       wrote(id);
       return true;
     },
+    async raise(id, flag) {
+      const r = rows.get(id);
+      if (!r || (r.flag && FLAG_LEVELS.indexOf(r.flag.level) >= FLAG_LEVELS.indexOf(flag.level))) return false;
+      rows.set(id, { ...r, flag: copy(flag) });
+      wrote(id);
+      return true;
+    },
+    async keepWords(id, words) {
+      const r = rows.get(id);
+      if (!r) return;
+      rows.set(id, { ...r, lateWords: withWords(r.lateWords, words, MAX_LATE_WORDS) });
+      wrote(id);
+    },
     async checkpoint(id, revision, live) {
       const r = rows.get(id);
       if (!r || r.revision !== revision || r.status !== "live") return false;
       rows.set(id, { ...r, live: copy(live) });
       wrote(id);
       return true;
+    },
+    async stands(id, revision) {
+      const r = rows.get(id);
+      return r?.revision === revision && r.status === "live";
     },
     async pendingNotes(childId, limit) {
       return [...rows.values()]
@@ -93,15 +111,21 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
         .filter((r) => r.status === "live" && Date.parse(r.createdAt) <= Date.parse(createdBefore) && afterCursor(r.createdAt, r.id, after))
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
         .slice(0, limit)
-        .map(copy);
+        .map(liveSweepCall);
     },
     async unfinishedCalls(endedFrom, writtenBefore, after, limit) {
       return [...rows.values()]
-        .filter((r) => r.status === "ended" && r.endedAt !== null && (r.live !== null || r.notePending !== null || (r.learningEventId !== null && r.profileRebuiltAt === null)))
+        .filter((r) => r.endedAt !== null && unfinished(r))
         .filter((r) => Date.parse(r.endedAt!) >= Date.parse(endedFrom) && (written.get(r.id) ?? 0) <= Date.parse(writtenBefore) && afterCursor(r.endedAt!, r.id, after))
         .sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!) || a.id.localeCompare(b.id))
         .slice(0, limit)
-        .map(copy);
+        .map(({ id, revision, status, createdAt, endedAt }) => ({ id, revision, status, createdAt, endedAt }));
+    },
+    async flaggedCalls(writtenFrom, after, limit) {
+      return [...rows.values()]
+        .flatMap(({ id, kind, parentId, childId, flag }) => (flag && (written.get(id) ?? 0) >= Date.parse(writtenFrom) && (after === null || id > after) ? [copy({ id, kind, parentId, childId, flag })] : []))
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .slice(0, limit);
     },
     async readPlace(kind) {
       return copy(places.get(kind) ?? null);

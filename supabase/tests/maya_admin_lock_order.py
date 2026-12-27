@@ -11,6 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import time
 
+if not __debug__:
+    raise SystemExit("Run without Python optimization. This probe requires assertions.")
+
 import psycopg
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -28,7 +31,9 @@ MISSING = "62100000-0000-4000-8000-000000000004"
 
 def connect():
     db = psycopg.connect(args.dsn, autocommit=True)
-    assert db.execute("select current_database()").fetchone()[0].startswith("unica_621_qa"), "Scratch database required"
+    if not db.execute("select current_database()").fetchone()[0].startswith("unica_621_qa"):
+        db.close()
+        raise SystemExit("Scratch database required")
     db.execute("set statement_timeout = '8s'; set deadlock_timeout = '100ms'")
     return db
 
@@ -68,7 +73,8 @@ def blocked(observer, waiter, holder):
 
 with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2) as workers:
     if args.phase == "baseline":
-        assert not control.execute("select to_regclass('public.parents')").fetchone()[0], "Empty database required"
+        if control.execute("select to_regclass('public.parents') is not null or to_regnamespace('auth') is not null").fetchone()[0]:
+            raise SystemExit("Empty database required")
         control.execute("""
           do $$ declare r text; begin
             foreach r in array array['anon','authenticated','service_role'] loop
@@ -93,10 +99,16 @@ with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2)
         control.execute(source("20261105081527_maya_chat_rehearsal_guard.sql").split("-- Same claim")[0])
         control.execute(source("20261105124144_maya_chat_lock_order.sql").split("-- Same claim")[0])
     else:
+        if control.execute("select exists(table auth.users) or exists(table public.admin_users) or exists(table public.parents)").fetchone()[0]:
+            raise SystemExit("Empty baseline fixture required")
         control.execute(next((root / "supabase/migrations").glob("*_maya_admin_lock_order.sql")).read_text())
 
+    def cleanup():
+        control.execute("delete from auth.users where id in (%s,%s,%s)", (P, Q, ADMIN))
+        control.execute("delete from public.admin_users where user_id=%s", (ADMIN,))
+
     def fixture():
-        control.execute("truncate auth.users cascade; truncate public.admin_users")
+        cleanup()
         control.execute("insert into auth.users(id) values (%s),(%s),(%s)", (P, Q, ADMIN))
         control.execute("insert into public.parents(id) values (%s),(%s)", (P, Q))
         control.execute("insert into public.admin_users(user_id) values (%s)", (ADMIN,))
@@ -172,7 +184,7 @@ with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2)
             print(f"PASS simultaneous test removal/rehearsal change: order {first},{second}", flush=True)
 
         fixture()
-        control.execute("update public.maya_chat_families set rehearsal=false")
+        control.execute("update public.maya_chat_families set rehearsal=false where parent_id in (%s,%s)", (P, Q))
         admin(a)
         assert result(a, f"select public.admin_set_maya_chat_family('{P}','rehearsal',true)") == "ok"
         admin(b)
@@ -184,7 +196,7 @@ with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2)
         assert control.execute("select count(*) from public.maya_chat_families where rehearsal").fetchone()[0] == 1
         print("PASS simultaneous rehearsal uniqueness", flush=True)
 
-    control.execute("truncate auth.users cascade; truncate public.admin_users")
+    cleanup()
     print("PASS synthetic fixture cleanup", flush=True)
     if args.phase == "fixed":
         control.execute((root / "supabase/tests/maya_admin_lock_order.sql").read_text())

@@ -3,14 +3,16 @@ import { recordActivity } from "@/lib/customer-activity-client";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Avatar, Icon } from "@/components/desk-icons";
 import { MayaBoard } from "@/components/maya-board";
+import { MicMeter } from "@/components/mic-meter";
 import { clock, useMayaVoiceRoom, useMicCheck, type MayaState } from "@/components/maya-voice-room";
 import type { BoardSnapshot } from "@/lib/board-protocol";
 import type { PlayStep } from "@/lib/board-svg";
 import {
-  afterCallLine, boardOfSnapshot, leftWhileLive, MIC_LINE, roomErrorLine, startErrorLine, voiceLeftLine, voiceScreen, voiceWeekUsed, voiceWeekUsedLine,
-  type VoiceFlow,
+  afterCallLine, leftWhileLive, MIC_LINE, replayVoiceBoard, roomErrorLine, startErrorLine, voiceLeftLine, voiceScreen, voiceWeekUsed, voiceWeekUsedLine,
+  type VoiceBoardReplay, type VoiceFlow,
 } from "@/lib/desk-voice-screen";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceTicket, VoiceUsage } from "@/lib/maya-voice-desk";
+import { withNewLines, type NewLines } from "@/lib/maya-voice-lines";
 import { voiceStartTrace } from "@/lib/maya-voice-start-trace";
 
 const MAYA_TEXT: Record<Exclude<MayaState, null>, string> = { listening: "Maya is listening", thinking: "Maya is thinking", speaking: "Maya is speaking" };
@@ -47,7 +49,9 @@ async function post(body: VoiceRequest, keepalive = false): Promise<DeskVoiceRep
 export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: string; page: number; question: number | null; child?: string }) {
   const [usage, setUsage] = useState<VoiceUsage | null>(initial?.usage ?? null);
   const [flow, setFlow] = useState<VoiceFlow>("idle");
-  const [call, setCall] = useState<DeskVoiceCall | null>(null);
+  const [call, showCall] = useState<DeskVoiceCall | null>(null);
+  const held = useRef<DeskVoiceCall | null>(null);
+  const setCall = useCallback((next: DeskVoiceCall | null) => { held.current = next; showCall(next); }, []);
   const [callId, setCallId] = useState("");
   const [startError, setStartError] = useState<string | null>(null);
   const [hungUp, setHungUp] = useState(false);
@@ -58,7 +62,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const { release: releaseMic } = mic;
   const ticket = useRef<VoiceTicket | null>(null);
   const live = useRef({ id: "", hungUp: false });
-  const drawn = useRef(-1);
+  const replay = useRef<VoiceBoardReplay | null>(null);
   const premade = useRef<Premade | null>(null);
   const [joinEarly, setJoinEarly] = useState<string | null>(null);
   const cancelling = useRef<Promise<unknown>>(Promise.resolve());
@@ -72,9 +76,18 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     const r = await post({ type: "read", id });
     if (!r || live.current.id !== id) return;
     if (r.usage) setUsage(r.usage);
-    const next = r.call;
-    if (next && next.id === id) setCall((prev) => (prev && (prev.ended || prev.revision > next.revision) ? prev : next));
-  }, []);
+    const next = r.call, prev = held.current;
+    if (next && next.id === id && !(prev && (prev.ended || prev.revision > next.revision))) setCall(next);
+  }, [setCall]);
+
+  const onLines = (more: NewLines, revision: number): boolean => {
+    const prev = held.current;
+    if (!prev || prev.ended || prev.id !== live.current.id) return false;
+    if (revision < prev.revision) return true;
+    const transcript = withNewLines(prev.transcript, more);
+    if (transcript) setCall({ ...prev, transcript, started: true, revision: Math.max(prev.revision, revision) });
+    return transcript !== null;
+  };
 
   const room = useMayaVoiceRoom({
     callId,
@@ -87,6 +100,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
       return r.ticket;
     },
     onUpdate: read,
+    onLines,
     async onEnded() {
       for (const ms of [300, 1200, 3000]) {
         await wait(ms);
@@ -95,12 +109,14 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
       if (live.current.hungUp) setFlow((f) => (f === "call" ? "after" : f));
     },
     onBoard(snapshot: BoardSnapshot, restored: boolean) {
-      const next = boardOfSnapshot(snapshot);
-      if (!next) return;
-      if (!restored && next.steps.length === drawn.current) return;
-      setShown(restored ? next.steps.length : Math.max(0, drawn.current));
-      drawn.current = next.steps.length;
-      setBoard(next);
+      if (!callId || callId !== live.current.id) return;
+      const previous = restored ? null : replay.current;
+      const next = replayVoiceBoard(snapshot, previous);
+      const drawn = previous?.board.steps.length;
+      if (!next || next.board.steps.length === drawn) return;
+      setShown(restored ? next.board.steps.length : drawn ?? 0);
+      replay.current = next;
+      setBoard(next.board);
     },
   });
 
@@ -109,7 +125,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const forget = () => {
     live.current.id = "";
     live.current.hungUp = false;
-    drawn.current = -1;
+    replay.current = null;
     ticket.current = null;
     setHungUp(false);
     setCall(null);
@@ -120,6 +136,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
 
   const renew = useCallback(() => {
     const id = crypto.randomUUID();
+    replay.current = null;
     live.current.id = id;
     setCallId(id);
     return id;
@@ -432,11 +449,7 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
           <span className={`desk-dot is-${mic.state === "working" ? "ok" : mic.state === "blocked" || mic.state === "none" || mic.state === "failed" ? "bad" : "idle"}`} aria-hidden="true" />
           <p role="status">{MIC_LINE[mic.state]}</p>
         </div>
-        {mic.state === "working" && (
-          <div className="desk-meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mic.level * 100)}>
-            <span style={{ transform: `scaleX(${mic.level})` }} />
-          </div>
-        )}
+        {mic.state === "working" && <MicMeter className="desk-meter" attach={mic.meter} />}
         <button type="button" className="desk-call" disabled={mic.state !== "working"} onClick={() => void state.begin()}><Icon name="phone" />Start the call</button>
         <div className="desk-voice-row">
           <button type="button" className="desk-chat-end" disabled={mic.state === "asking"} onClick={state.recheck}>Check again</button>
@@ -453,7 +466,7 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
 
       {screen === "live" && <>
         <div className="desk-live-row">
-          <span className="desk-live-chip">On the call · <span className="desk-mono">{clock(room.seconds)}</span></span>
+          <span className="desk-live-chip">On the call <span className="desk-mono">{clock(room.seconds)}</span></span>
           {room.maya && <span className={`desk-maya-state is-${room.maya}`} role="status">{MAYA_TEXT[room.maya]}</span>}
         </div>
         {left && <p className="desk-event">{left}</p>}

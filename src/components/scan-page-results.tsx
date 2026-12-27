@@ -2,12 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
 import { browserClient } from "@/lib/supabase-browser";
 import { useScanContext } from "@/lib/use-scan-context";
-import { boxInCrop, initialTogetherState, questionCrop, resultsExplanationResponse, reviewLine, togetherState,
+import { useRefreshWhile } from "@/hooks/use-refresh-while";
+import { boxInCrop, initialTogetherState, questionCrop, resultsExplanationResponse, resultsPending, reviewLine, togetherState,
   type QuestionExplanation, type ResultsPhoto as ResultsPhotoData, type ResultsQuestion, type ScanResultsPageData } from "@/lib/scan-page-results";
 import type { Box } from "@/lib/workbook-print-contract";
+import { ListRow, ListRows, ParentCard, StatusTag, type CardAction, type RowLead, type StatusTone } from "@/components/parent-ui";
+import { ParentIcon } from "@/components/parent-icons";
+import { FactLine } from "@/components/fact-line";
 import "./scan-page-results.css";
 
 const placement = (box: Box): CSSProperties => ({ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` });
@@ -25,9 +29,12 @@ export function ResultsPhoto({ photo, child, questions, question, whole = false,
     <Image unoptimized src={photo.src} width={photo.width} height={photo.height} alt={`${child}'s photographed page${question ? `, question ${question.number}${crop ? " close up" : " in the whole page"}` : ""}`}
       onError={() => setFailed(true)} style={crop ? { position: "absolute", maxWidth: "none", width: `${100 / crop.width}%`, height: `${100 / crop.height}%`, left: `${-crop.x / crop.width * 100}%`, top: `${-crop.y / crop.height * 100}%` } : { width: "100%", height: "auto" }} />
     {photo.aligned && question && outlined && <span className="spr-outline" style={placement(boxInCrop(outlined, frame))} aria-hidden="true" />}
-    {photo.aligned && !question && positioned.flatMap(item => item.regions.map((box, index) => item.kind === "review"
-      ? <button key={`${item.itemId}-${index}`} type="button" className="spr-marker" style={{ left: `${(box.x + box.width / 2) * 100}%`, top: `${(box.y + box.height / 2) * 100}%` }} onClick={() => onOpen?.(item.itemId)} aria-label={`Go through question ${item.number} together`}><span>{item.number}</span></button>
-      : <span key={`${item.itemId}-${index}`} className="spr-tick" style={{ left: `${(box.x + box.width / 2) * 100}%`, top: `${(box.y + box.height / 2) * 100}%` }} role="img" aria-label={`Question ${item.number} right`}>✓</span>))}
+    {photo.aligned && !question && positioned.flatMap(item => item.regions.map((box, index) => <Fragment key={`${item.itemId}-${index}`}>
+      <span className={`spr-box is-${item.kind}`} style={placement(box)} aria-hidden="true"><span>{item.kind === "review" ? item.number : "✓"}</span></span>
+      {item.kind === "review"
+        ? <button type="button" className="spr-marker" style={{ left: `${(box.x + box.width / 2) * 100}%`, top: `${(box.y + box.height / 2) * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }} onClick={() => onOpen?.(item.itemId)} aria-label={`Go through question ${item.number} together`} />
+        : <span className="spr-tick" style={placement(box)} role="img" aria-label={`Question ${item.number} right`} />}
+    </Fragment>))}
   </div>;
 }
 
@@ -43,7 +50,33 @@ function ExplanationNotice({ status, onRetry }: { status: QuestionExplanation["s
   </div>;
 }
 
-export function ScanPageResults({ data, photo, parent }: { data: ScanResultsPageData; photo: string; parent?: string }) {
+const ROW: Record<ResultsQuestion["kind"], { lead: RowLead; tone: StatusTone; word: string } | null> = {
+  right: { lead: "done", tone: "good", word: "Right" },
+  review: { lead: "dot-attention", tone: "attention", word: "Wrong" },
+  team: { lead: "dot-learning", tone: "learning", word: "Checking" },
+  pending: { lead: "none", tone: "neutral", word: "Not marked yet" },
+  unscored: { lead: "none", tone: "neutral", word: "Not scored" },
+};
+
+function QuestionRow({ question, onOpen }: { question: ResultsQuestion; onOpen?: () => void }) {
+  const look = ROW[question.kind]!;
+  const read = question.readAnswer?.trim();
+  const word = question.kind === "review" && !read ? "No answer" : look.word;
+  const facts = [read && `We read: ${read}`, question.kind === "team" && "Our team is checking this one."].filter(Boolean);
+  const meta = facts.length > 0 && <FactLine items={facts} />;
+  if (onOpen) return <button type="button" className="pd-row spr-row" data-lead={look.lead} onClick={onOpen}>
+    <span className="pd-row-lead" aria-hidden="true" />
+    <span className="pd-row-text"><span className="pd-row-title">Question {question.number}</span>{meta && <span className="pd-row-meta">{meta}</span>}</span>
+    <span className="pd-row-status"><StatusTag tone={look.tone}>{word}</StatusTag></span>
+    <ParentIcon name="chevron" size={16} className="pd-row-chev" />
+  </button>;
+  return <ListRow lead={look.lead} title={`Question ${question.number}`} meta={meta || undefined} status={<StatusTag tone={look.tone}>{word}</StatusTag>} />;
+}
+
+export const RESULTS_REFRESH_MS = 10_000;
+export const RESULTS_REFRESH_LIMIT = 60;
+
+export function ScanPageResults({ data, photo, parent, photoAction = null }: { data: ScanResultsPageData; photo: string; parent?: string; photoAction?: CardAction | null }) {
   const [state, dispatch] = useReducer(togetherState, initialTogetherState);
   const [answers, setAnswers] = useState<Record<string, QuestionExplanation>>({});
   const [ended, setEnded] = useState(false);
@@ -100,10 +133,16 @@ export function ScanPageResults({ data, photo, parent }: { data: ScanResultsPage
     if (initialFocus.current) { initialFocus.current = false; return; }
     heading.current?.focus();
   }, [state.screen, state.index]);
+  const waiting = resultsPending(data) && state.screen === "results" && !ended;
+  useRefreshWhile(waiting, RESULTS_REFRESH_MS, RESULTS_REFRESH_LIMIT);
   const scored = data.questions.filter(question => question.kind === "right" || question.kind === "review");
   const right = scored.filter(question => question.kind === "right").length;
+  const rest = data.questions.filter(question => question.kind !== "review" && question.kind !== "right");
+  const others = data.questions.every(question => question.kind === "pending") ? [] : [...reviews, ...rest];
+  const rights = data.questions.filter(question => question.kind === "right");
+  const summary = reviewLine(data.questions);
   const score = scored.length ? <p className="spr-score"><strong>{right}</strong> of {scored.length} right</p> : null;
-  const context = <p className="spr-context">{data.child}{data.day ? ` · ${data.day}` : ""}{data.page !== null ? ` · Page ${data.page}` : ""}</p>;
+  const context = <p className="spr-context"><FactLine items={[data.child, data.day, data.page !== null && `Page ${data.page}`]} /></p>;
   const answer = active ? answers[key(active)] : undefined;
   const explanation = active?.explainable && answer?.status === "ready" ? answer.explanation : undefined;
   const revealed = active ? state.revealed[active.itemId] ?? 0 : 0;
@@ -112,31 +151,40 @@ export function ScanPageResults({ data, photo, parent }: { data: ScanResultsPage
   if (ended) return <p role="status">This page is closed. Sign in again to see page results.</p>;
   return <section className="spr" aria-label="Page results">
     {state.screen === "results" ? <>
-      <h1 ref={heading} tabIndex={-1}>Page results</h1>{context}{score}
-      {data.budgetHeld && <p role="status">We cannot check more pages right now.</p>}
-      {data.unfinished && <p role="status">Looks unfinished: scan it when it’s done.</p>}
-      <figure className="spr-card spr-overview">
-        <ResultsPhoto key={data.photo?.src} photo={data.photo} child={data.child} questions={data.questions} onOpen={itemId => open(reviews.findIndex(question => question.itemId === itemId))} />
-        <figcaption>{reviewLine(data.questions)}</figcaption>
-      </figure>
-      {data.photo && !data.photo.aligned && <p className="spr-notice">Page markers are not available for this photo.</p>}
-      {reviews.length > 0 && <button className="spr-primary" type="button" onClick={() => open(0)}>Go through it together <span aria-hidden="true">→</span></button>}
-      {data.questions.some(question => question.kind === "team") && <div className="spr-waits">{data.questions.filter(question => question.kind === "team").map(question => <p key={question.itemId}>Question {question.number}: Our team is checking this one.</p>)}</div>}
-      {data.questions.some(question => question.kind === "pending") && <p role="status">Some answers are not marked yet.</p>}
-      {data.questions.some(question => question.kind === "unscored") && <p>Some answers on this page are not scored.</p>}
-      {!data.questions.length && <p role="status">Your page is not marked yet.</p>}
+      <h2 ref={heading} tabIndex={-1} className="pd-vh">Page results</h2>
+      <div className="spr-cols">
+        <ParentCard title="Answers" className="spr-answers" labelledBy="spr-answers-h">
+          {context}{score}
+          {summary && <p className="spr-summary">{summary}</p>}
+          {reviews.length > 0 && <button className="btn spr-primary" type="button" onClick={() => open(0)}>Go through it together <span aria-hidden="true">→</span></button>}
+          {data.budgetHeld && <p className="spr-line" role="status">We cannot check more pages right now.</p>}
+          {data.unfinished && <p className="spr-line" role="status">Looks unfinished: scan it when it’s done.</p>}
+          {waiting && <p className="spr-line" role="status">{data.questions.some(question => question.kind !== "pending") ? "Some answers are not marked yet." : "Your page is not marked yet."} You can close this page. The marks will be here when you come back.</p>}
+          {others.length > 0 && <ListRows>{others.map((question, index) => <QuestionRow key={question.itemId} question={question} onOpen={question.kind === "review" ? () => open(index) : undefined} />)}</ListRows>}
+          {rights.length > 0 && <details className="spr-rights"><summary>{rights.length === 1 ? "1 right answer" : `${rights.length} right answers`}</summary>
+            <ListRows>{rights.map(question => <QuestionRow key={question.itemId} question={question} />)}</ListRows></details>}
+          {data.questions.some(question => question.kind === "unscored") && <p className="spr-line">Some answers on this page are not scored.</p>}
+          {!data.questions.length && !waiting && !data.unfinished && <p className="spr-line" role="status">Your page is not marked yet.</p>}
+        </ParentCard>
+        <ParentCard title="Your photo" action={photoAction} className="spr-photo-card" labelledBy="spr-photo-h">
+          <div className="spr-overview">
+            <ResultsPhoto key={data.photo?.src} photo={data.photo} child={data.child} questions={data.questions} onOpen={itemId => open(reviews.findIndex(question => question.itemId === itemId))} />
+          </div>
+          {data.photo && !data.photo.aligned && <p className="spr-notice">Page markers are not available for this photo.</p>}
+        </ParentCard>
+      </div>
     </> : state.screen === "done" ? <div className="spr-card spr-done">
-      <span className="spr-done-tick" aria-hidden="true">✓</span><h1 ref={heading} tabIndex={-1}>All done</h1>{context}{score}
+      <span className="spr-done-tick" aria-hidden="true">✓</span><h2 ref={heading} tabIndex={-1}>All done</h2>{context}{score}
       <button className="spr-secondary" type="button" onClick={() => dispatch({ type: "results" })}>Back to page results</button>
     </div> : active && <>
       <button type="button" className="spr-back" onClick={() => dispatch({ type: "results" })}>‹ Back to page results</button>
-      <div className="spr-guide-heading"><h1 ref={heading} tabIndex={-1}>Go through it together</h1><p aria-live="polite">{state.index + 1} of {reviews.length}</p></div>{context}
+      <div className="spr-guide-heading"><h2 ref={heading} tabIndex={-1}>Go through it together</h2><p aria-live="polite">{state.index + 1} of {reviews.length}</p></div>{context}
       <div className="spr-card spr-guide">
         <div className="spr-toolbar"><span>Question {active.number}</span>{data.photo?.aligned && questionCrop(active) && <button type="button" className="spr-back" aria-pressed={state.whole} onClick={() => dispatch({ type: "whole" })}>{state.whole ? "Zoom to question" : "See whole page"}</button>}</div>
         <ResultsPhoto key={active.itemId} photo={active.evidencePhoto === photo ? data.photo : active.evidenceImage ?? null} child={data.child} questions={[]} question={active} whole={state.whole} />
         <div className="spr-guide-body" aria-busy={answer?.status === "loading"}>
           {active.questionText && !stale && <h2>{active.questionText}</h2>}
-          {!stale && <p className="spr-reading">{data.child} wrote {active.readAnswer?.trim() || "no answer"}{active.correctAnswer && <> · <span>Answer {active.correctAnswer}</span></>}</p>}
+          {!stale && <p className="spr-reading"><FactLine items={[`${data.child} wrote ${active.readAnswer?.trim() || "no answer"}`, active.correctAnswer && <span key="answer" className="spr-answer">Answer: {active.correctAnswer}</span>]} /></p>}
           {active.explainable && <div className="spr-modes" role="group" aria-label="Explanation mode">
             <button type="button" aria-pressed={!showAll} onClick={() => dispatch({ type: "mode", mode: "step" })}>Step by step</button>
             <button type="button" aria-pressed={showAll} onClick={() => dispatch({ type: "mode", mode: "all" })}>Show all</button>

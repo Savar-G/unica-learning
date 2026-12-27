@@ -34,13 +34,13 @@ const props = (query: Record<string, string> = {}) => ({ searchParams: Promise.r
 it("defaults to all app records despite the global test-family filter, while the selected range controls workspace and app costs", async () => {
   for (const range of ["7d", "30d", "month", "year"] as const) {
     const html = renderToStaticMarkup(await Page(props({ range })));
-    expect(f.rpc).toHaveBeenLastCalledWith("admin_ai_usage", expect.objectContaining({ p_with_tests: true }));
+    expect(f.rpc).toHaveBeenLastCalledWith("admin_ai_usage_v2", expect.objectContaining({ p_with_tests: true }));
     expect(html).toContain("USD 56.741652"); expect(html).toContain("USD 2.92");
     expect(html).not.toContain("private-fake-key");
     expect(html).not.toContain("fake-management-key");
     expect(html).not.toContain("USD 64.63");
     const selected = periodFor(range, Date.parse("2026-11-16T20:00:00Z"));
-    expect(f.rpc).toHaveBeenLastCalledWith("admin_ai_usage", expect.objectContaining({ p_from: selected.from.toISOString(), p_to: selected.to.toISOString() }));
+    expect(f.rpc).toHaveBeenLastCalledWith("admin_ai_usage_v2", expect.objectContaining({ p_from: selected.from.toISOString(), p_to: selected.to.toISOString() }));
     expect(f.receipts).toHaveBeenLastCalledWith(await f.admin.mock.results.at(-1)!.value, selected);
     const requests = vi.mocked(globalThis.fetch).mock.calls.slice(-3);
     expect(requests).toHaveLength(3);
@@ -60,7 +60,7 @@ it("enforces the existing admin gate before provider and database reads", async 
 it("uses the app period for receipts even when an old independent receipt filter is present", async () => {
   const html = renderToStaticMarkup(await Page(props({ range: "7d", providerRange: "month", report: "records" })));
   expect(f.receipts).toHaveBeenCalledWith(await f.admin.mock.results[0].value, expect.objectContaining({ range: "7d", from: new Date("2026-11-10T07:00:00Z") }));
-  expect(f.rpc).toHaveBeenCalledWith("admin_ai_usage", expect.objectContaining({ p_with_tests: true, p_from: "2026-11-10T07:00:00.000Z" }));
+  expect(f.rpc).toHaveBeenCalledWith("admin_ai_usage_v2", expect.objectContaining({ p_with_tests: true, p_from: "2026-11-10T07:00:00.000Z" }));
   expect(html).not.toContain("providerRange=");
   expect(html).toContain("OpenRouter provider receipts");
   expect(html).toContain("Do not add them together");
@@ -114,7 +114,7 @@ it("uses a safe report selection without changing any data scope", async () => {
     const html = renderToStaticMarkup(await Page(props({ report, range: "year" })));
     const label = report === "untrusted" ? "Features" : ({ features: "Features", models: "Models", keys: "API keys", families: "Families", records: "Records" } as Record<string, string>)[report];
     expect(html).toMatch(new RegExp(`aria-current="page"[^>]*>${label}`));
-    expect(f.rpc).toHaveBeenLastCalledWith("admin_ai_usage", expect.objectContaining({ p_with_tests: true }));
+    expect(f.rpc).toHaveBeenLastCalledWith("admin_ai_usage_v2", expect.objectContaining({ p_with_tests: true }));
     expect(html).toContain("range=year&amp;report=");
   }
 });

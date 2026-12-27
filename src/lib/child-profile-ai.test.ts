@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { learnerProfile, type LearnerProfile, type Question } from "@/lib/assessment";
 import { knowsUpTo, takeTest } from "@/lib/assessment/scripted-child";
 import { fakeAiClient } from "@/lib/ai-client-fake";
-import { childProfileAiClient } from "@/lib/child-profile-ai";
+import { childProfileAiClient, type QuestionReader } from "@/lib/child-profile-ai";
 import { readChildProfile, rebuildChildProfile, type ChildProfileStore } from "@/lib/child-profile";
 import { SpendRefused } from "@/lib/maya-spend-ai";
 import { memoryChildProfiles } from "@/lib/child-profile-memory";
 import { learningEvents, type LearningEvent, type NewLearningEvent } from "@/lib/learning-events";
-import { hasOperation, type QuestionLookup, type QuestionPackage, type QuestionRef } from "@/lib/question-package";
+import { hasOperation, type QuestionPackage } from "@/lib/question-package";
 import { assessmentQuestionPackage } from "@/lib/question-package-assessment";
 
 const PARENT = "00000000-0000-4000-8000-0000000000a1";
@@ -58,11 +58,11 @@ const ADDITION: Question = {
   prompt: "48 + 37 = ?", readAloud: "48 + 37 = ?", values: { a: 48, b: 37 }, answer: "85",
   wrong: [{ value: "75", misconception: "O3" }, { value: "11", misconception: "operation" }],
 };
-const questions = {
-  question: async (ref: QuestionRef) => (ref.source === "assessment" && ref.assessmentId === TEST && ref.questionId === "s1-3"
-    ? assessmentQuestionPackage(ref, ADDITION)
-    : { status: "not-found" as const }),
-};
+const questions: QuestionReader = async (refs) => refs.flatMap((ref) => {
+  if (ref.source !== "assessment" || ref.assessmentId !== TEST || ref.questionId !== "s1-3") return [];
+  const result = assessmentQuestionPackage(ref, ADDITION);
+  return result.status === "found" ? [result.package] : [];
+});
 const onAddition = { question: { source: "assessment" as const, assessmentId: TEST, questionId: "s1-3" }, skill: { standard: "2.4", skills: [] } };
 
 const finding = (events: string[], over: Record<string, unknown> = {}) => ({
@@ -85,6 +85,7 @@ describe("the child's profile AI findings", () => {
     expect(read?.profile.ai).toEqual({
       model: "fake",
       findings: [{ standard: "3.3", hypothesis: "The child may not yet regroup tens without help: the calls stop at the tens step.", events: [helped.id, again.id] }],
+      askedOf: expect.any(String),
     });
   });
 
@@ -111,12 +112,12 @@ describe("the child's profile AI findings", () => {
     ]);
   });
 
-  it("stores nothing of the AI when every finding is dropped", async () => {
+  it("stores no finding when every finding is dropped", async () => {
     const f = family();
     await f.add(call());
     const ai = fakeAiClient({ answer: () => ({ findings: [finding(["00000000-0000-4000-8000-00000000dead"])] }) });
-    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ built: true, revision: 1, findings: { outcome: "none" } });
-    expect((await readChildProfile(f.profiles, CHILD))?.profile.ai).toBeNull();
+    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ built: true, findings: { outcome: "none" } });
+    expect((await readChildProfile(f.profiles, CHILD))?.profile.ai?.findings).toEqual([]);
   });
 
   it("never changes the counted facts", async () => {
@@ -248,11 +249,7 @@ describe("what the AI reads", () => {
       easierExample: { ...p.easierExample, text: marker },
     };
     const named: QuestionPackage = { ...p, operation: { kind: "clock-convert", operands: [{ type: "time", hours: 3, minutes: 5, period: marker as never }] } };
-    const reader = {
-      question: async (ref: QuestionRef): Promise<QuestionLookup> => (ref.source === "assessment"
-        ? { status: "found", package: hostile }
-        : { status: "found", package: named }),
-    };
+    const reader: QuestionReader = async (refs) => refs.map((ref) => ref.source === "assessment" ? hostile : { ...named, ref });
     const f = family();
     await f.add(call({ ...onAddition, result: "wrong", stuckStep: "tens", mistake: "O3" }));
     await f.add(call({ ...onAddition, result: "wrong", stuckStep: null, mistake: "operation" }));
@@ -281,7 +278,7 @@ describe("what the AI reads", () => {
     await f.add(call({ ...onAddition, result: "wrong", stuckStep: "tens", mistake: "O3" }));
     const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
     const started = Date.now();
-    await rebuildChildProfile(CHILD, { ...f, ai, questions: { question: async () => ({ status: "found", package: long }) } });
+    await rebuildChildProfile(CHILD, { ...f, ai, questions: async () => [long] });
     expect(Date.now() - started).toBeLessThan(1000);
     const content = ai.requests[0].content[0].type === "text" ? ai.requests[0].content[0].text : "";
     expect(content).not.toContain("Alice");
@@ -332,7 +329,7 @@ describe("the findings deadline", () => {
     const f = family();
     await f.add(call());
     const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
-    const result = await rebuildChildProfile(CHILD, { ...f, ai, aiMs: 30, questions: { question: () => new Promise(() => {}) } });
+    const result = await rebuildChildProfile(CHILD, { ...f, ai, aiMs: 30, questions: () => new Promise(() => {}) });
     expect(result).toMatchObject({ built: true, findings: { outcome: "failed", problem: "time is up" } });
     expect(ai.requests).toEqual([]);
   });
@@ -404,6 +401,57 @@ describe("the findings when Maya's spending stops the AI (review of PR #640)", (
     const result = await rebuildChildProfile(CHILD, { ...f, ai: refused });
     expect(result).toMatchObject({ built: true, findings: { outcome: "kept" } });
     expect((await readChildProfile(f.profiles, CHILD))!.profile.ai).toEqual(earlier);
+  });
+
+  it("does not pay again when nothing changed since the findings were written", async () => {
+    const { f, earlier } = await withFindings();
+    const again = fakeAiClient({ answer: () => ({ findings: [] }) });
+    expect(await rebuildChildProfile(CHILD, { ...f, ai: again })).toMatchObject({ built: true, findings: { outcome: "kept" } });
+    expect(again.requests).toHaveLength(0);
+    expect((await readChildProfile(f.profiles, CHILD))!.profile.ai).toEqual(earlier);
+    await f.add(call());
+    await rebuildChildProfile(CHILD, { ...f, ai: again });
+    expect(again.requests).toHaveLength(1);
+  });
+
+  it("asks for new findings when the kept ones were written for older facts", async () => {
+    const { f } = await withFindings();
+    await f.add(call());
+    await rebuildChildProfile(CHILD, { ...f, ai: null, keepFindings: true });
+    const refused = { model: "fake", json: async () => { throw new SpendRefused("week_used"); } };
+    await rebuildChildProfile(CHILD, { ...f, ai: refused });
+    const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
+    await rebuildChildProfile(CHILD, { ...f, ai });
+    expect(ai.requests).toHaveLength(1);
+  });
+
+  it("asks again when a question the child answered can now be read", async () => {
+    const f = family();
+    await f.add(call(onAddition));
+    const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
+    await rebuildChildProfile(CHILD, { ...f, ai });
+    await rebuildChildProfile(CHILD, { ...f, ai, questions });
+    await rebuildChildProfile(CHILD, { ...f, ai, questions });
+    expect(ai.requests).toHaveLength(2);
+  });
+
+  it("keeps the paid findings when the questions cannot be read", async () => {
+    const { f, earlier } = await withFindings();
+    const broken = async () => { throw new Error("database down"); };
+    const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
+    expect(await rebuildChildProfile(CHILD, { ...f, ai, questions: broken })).toMatchObject({ built: true, findings: { outcome: "failed" } });
+    expect((await readChildProfile(f.profiles, CHILD))!.profile.ai).toEqual(earlier);
+    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ findings: { outcome: "kept" } });
+    expect(ai.requests).toHaveLength(0);
+  });
+
+  it("pays once for an answer with no findings", async () => {
+    const f = family();
+    await f.add(call());
+    const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
+    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ findings: { outcome: "none" } });
+    expect(await rebuildChildProfile(CHILD, { ...f, ai })).toMatchObject({ findings: { outcome: "kept" } });
+    expect(ai.requests).toHaveLength(1);
   });
 
   it("still drops the findings when the AI fails for another reason", async () => {

@@ -7,6 +7,8 @@ import { importDraft } from "@/lib/workbook-v2-bank/import-draft";
 import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { named } from "@/lib/workbook-v2-bank/store.fixtures";
 
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 vi.mock("server-only", () => ({}));
 
 const { assessmentV2Access } = await import("./access-server");
@@ -212,7 +214,7 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect((await store.readAttempt(id))!.attempt.status).toBe("completed");
     expect(family.attemptIds()).toEqual([id]);
     expect(onCompleted.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ attemptId: id, childId, parentId: parent }]));
-  }, 60_000);
+  });
 
   it.each([
     ["a v2 workbook", true, (f: Family, p: string, c: string) => f.addWorkbook(p, c, "v2")],

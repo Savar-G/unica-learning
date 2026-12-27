@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pointerFor } from "./skill-pointers.mjs";
 import { execFileSync } from "node:child_process";
 import { parseEnv } from "node:util";
 import { readFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -468,6 +469,9 @@ test("policy-guard catches banned schema, competitor leaks, banned copy, desk tu
     "src/components/desk-header.tsx": 'import Link from "next/link";\nexport const H = () => <Link href="/tutor/forgot-pin">Ask your tutor</Link>;\n',
     "src/components/desk-clean.tsx": 'import Link from "next/link";\nexport const C = () => <Link href="/tutor/forgot-pin">Forgot PIN</Link>;\n',
     "scripts/bad-e2e.ts": 'import { chromium } from "playwright";\nexport const b = chromium;\n',
+    "scripts/perf/design-lock.spec.ts": 'import { test } from "@playwright/test";\nexport const t = test;\n',
+    "scripts/perf/visitor.spec.ts": 'import { chromium } from "playwright";\nexport const b = chromium;\n',
+    "scripts/perf/other.spec.ts": 'import { test } from "@playwright/test";\nexport const t = test;\n',
     "src/lib/print-engine-chromium.ts": 'import puppeteer from "puppeteer-core";\nexport const p = puppeteer;\n',
     "scripts/parent-journey/journey.mjs": 'import puppeteer from "puppeteer-core";\nexport const j = puppeteer;\n',
     "scripts/parent-journey/other.mjs": 'import puppeteer from "puppeteer-core";\nexport const o = puppeteer;\n',
@@ -482,6 +486,9 @@ test("policy-guard catches banned schema, competitor leaks, banned copy, desk tu
     assert.ok(pairs.includes("no-banned-copy-phrases:src/components/desk-header.tsx"));
     assert.ok(!pairs.includes("no-banned-copy-phrases:src/components/desk-clean.tsx"));
     assert.ok(pairs.includes("no-browser-automation-import:scripts/bad-e2e.ts"));
+    assert.ok(!pairs.includes("no-browser-automation-import:scripts/perf/design-lock.spec.ts"));
+    assert.ok(pairs.includes("no-browser-automation-import:scripts/perf/visitor.spec.ts"));
+    assert.ok(pairs.includes("no-browser-automation-import:scripts/perf/other.spec.ts"));
     assert.ok(!pairs.includes("no-browser-automation-import:src/lib/print-engine-chromium.ts"));
     assert.ok(!pairs.includes("no-browser-automation-import:scripts/parent-journey/journey.mjs"));
     assert.ok(pairs.includes("no-browser-automation-import:scripts/parent-journey/other.mjs"));
@@ -547,10 +554,15 @@ test("wizard preserves spaces, backslashes and apostrophes for Node dotenv reade
 test("the pinned Matt Pocock and Tstack packs require explicit invocation for every skill", () => {
   const root = makeTempRepo(CLEAN_FILES);
   try {
-    for (const path of ["skills-lock.json", ".agents/skills"]) {
+    for (const path of ["skills-lock.json", ".agents/skills", ".claude/skills"]) {
       cpSync(new URL("../" + path, import.meta.url), join(root, path), { recursive: true });
     }
-    const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills");
+    const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills" || v.rule === "skill-pointers");
+    assert.deepEqual(violations(), []);
+    const pointer = join(root, ".claude/skills/full-send/SKILL.md");
+    rmSync(pointer);
+    assert.deepEqual(violations().map(v => v.file), [".claude/skills/full-send"]);
+    writeFileSync(pointer, pointerFor("full-send"));
     assert.deepEqual(violations(), []);
     const config = join(root, ".agents/skills/full-send/agents/openai.yaml");
     const original = readFileSync(config, "utf8");
@@ -578,14 +590,16 @@ test("policy-guard forbids third-party skill packs while allowing approved repo 
     "skills-lock.json": "{}\n",
     ".agents/skills/reference-extract/SKILL.md": "# ok\n",
     ".agents/skills/write-swift/SKILL.md": "# bad\n",
+    ".claude/skills/reference-extract/SKILL.md": pointerFor("reference-extract"),
     ".claude/skills/tdd/SKILL.md": "# bad\n",
+    ".claude/skills/write-swift/SKILL.md": pointerFor("write-swift"),
   });
   try {
     const res = checkRepo(root, { maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [], accentContrastCounts: {}, legacyMigrations: [] });
     assert.deepEqual(res.violations.map((v) => `${v.rule}:${v.file}`).sort(), [
       "no-third-party-skills:.agents/skills/write-swift",
-      "no-third-party-skills:.claude/skills/tdd",
       "no-third-party-skills:skills-lock.json",
+      "skill-pointers:.claude/skills/tdd",
     ]);
   } finally {
     rmSync(root, { recursive: true, force: true });

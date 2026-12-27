@@ -42,8 +42,7 @@ export { MAX_REFERENCE_PHOTO_BYTES } from "./import-photos";
 export const REFERENCE_RECORD_KINDS = ["page", "contents"] as const;
 export type ReferenceRecordKind = (typeof REFERENCE_RECORD_KINDS)[number];
 
-export const REFERENCE_TABLE = "bank_reference_images" as const;
-export const REFERENCE_BUCKET = "curriculum-reference" as const;
+export { REFERENCE_BUCKET, REFERENCE_TABLE } from "./storage-names";
 
 const RESERVED_RECORD_FILES = new Set(["status.json", "report.json"]);
 

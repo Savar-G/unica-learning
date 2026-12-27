@@ -2,7 +2,7 @@ import { cleanFirstName, type ChildNameError, type ChildNameResult } from "@/lib
 import { isUuid } from "@/lib/assessment-store";
 import { planManagementAccess } from "@/lib/parent-dashboard-access";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
-import { STALE_SECONDS } from "@/lib/workbook-job";
+import { STALE_SECONDS } from "@/lib/workbook-run-record";
 
 const BODY_MAX = 1024;
 

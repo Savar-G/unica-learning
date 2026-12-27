@@ -1,3 +1,4 @@
+import { teachingNotes } from "@/lib/maya-observation";
 import { withTimeLimit, type AiClient, type AiPart } from "@/lib/ai-client";
 import {
   drawOffers,
@@ -60,7 +61,7 @@ export interface MayaModel {
   readonly id: string;
   readonly promptVersion: string;
   readonly output?: 3;
-  propose(input: ModelInput, signal: AbortSignal, onText?: (soFar: string) => void, onCost?: (usd: number) => void): Promise<unknown>;
+  propose(input: ModelInput, signal: AbortSignal, onText?: (soFar: string) => void, onCost?: (usd: number, estimated?: true) => void): Promise<unknown>;
 }
 
 const TRANSCRIPT_TURNS = 12;
@@ -234,7 +235,7 @@ export function confirmNote(session: Session): string | null {
 }
 
 function turnNotes(session: Session): string[] {
-  const notes: string[] = [];
+  const notes = teachingNotes(session);
   const { acts } = nextActs(session);
   if (session.safety.flagged && !session.safety.guided) notes.push("Safety comes first: use the act \"safety\". Code says the safety words itself.");
   if (session.scopeDue) notes.push("The child asked for outside work: use the act \"redirect\". Code says the redirect itself.");
@@ -333,7 +334,7 @@ export function conversationalMayaModel(client: AiClient, options: { timeoutMs?:
     id: client.model,
     promptVersion: CONVERSATION_PROMPT_VERSION,
     output: 3,
-    propose: (input: unknown, signal: AbortSignal, onText?: (soFar: string) => void, onCost?: (usd: number) => void) =>
+    propose: (input: unknown, signal: AbortSignal, onText?: (soFar: string) => void, onCost?: (usd: number, estimated?: true) => void) =>
       withTimeLimit(timeoutMs, (limit) => {
         const both = AbortSignal.any([signal, limit]);
         const tutor = isTutorBrief(input);

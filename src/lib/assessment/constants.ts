@@ -70,3 +70,7 @@ export const REPORT_WORK_MAX = 3;
 export const RESPONSE_MAX = 80;
 
 export const QUESTION_TIME_CAP_MS = 60 * 60_000;
+
+export const ADAPTIVE_QUESTION_LIMIT = 72;
+
+export const UNKNOWN_WAIT_MS = 15_000;

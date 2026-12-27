@@ -1,6 +1,6 @@
 import { dayOf, familyWhen, formatInZone, localDateTime, type FamilyZone } from "@/lib/family-time";
 import type { Batch } from "@/lib/board";
-import { SAFETY_GUIDANCE } from "@/lib/maya";
+import { SAFETY_GUIDANCE } from "@/lib/maya/safety-guidance";
 import type { CallView, TranscriptLine } from "@/lib/maya-call";
 import type { WorkbookQuestionRef } from "@/lib/question-package";
 import { childSpendLine, type SpendState } from "@/lib/maya-spend";

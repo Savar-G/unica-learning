@@ -199,6 +199,24 @@ describe("one email per parent per week", () => {
 describe("R421W-1: delayed notes", () => {
   const completed = (n: CallNote, notePending = false, kind = "family") => ({ callId: n.callId, parentId: n.parentId, childId: n.childId, endedAt: n.callEndedAt, notePending, kind });
 
+  it("requires a matching parent and child among notes with the same call ID", () => {
+    const call = note({ endedAt: pdt(8, 16) });
+    const otherParent = { ...call, parentId: "p2" };
+    const sibling = { ...call, childId: sam.id };
+    const state = { parents: [priya], children: [leah, sam], calls: [completed(call)], notes: [otherParent, sibling], log: [] };
+    expect(dueWeeklyEmails(state, pdt(9, 7))).toEqual([]);
+    expect(dueWeeklyEmails({ ...state, notes: [otherParent, call, sibling] }, pdt(9, 7))).toHaveLength(1);
+  });
+
+  it("keeps the last eligible duplicate and breaks end-time ties by call ID", () => {
+    const a = note({ callId: "a", endedAt: pdt(8, 16) });
+    const b = note({ callId: "b", endedAt: pdt(8, 16) });
+    const calls = [completed(b), completed(a, true), completed(a), completed(a, true, "admin_test")];
+    const state = { parents: [priya], children: [leah], calls, notes: [a, b], log: [] };
+    expect(dueWeeklyEmails(state, pdt(9, 7)).map((d) => d.callIds)).toEqual([["a", "b"]]);
+    expect(dueWeeklyEmails({ ...state, calls: calls.toReversed() }, pdt(9, 7))).toEqual([]);
+  });
+
   it("does not claim ten notes for eleven calls, then sends once after the final note arrives", async () => {
     const notes = Array.from({ length: 10 }, (_, i) => note({ endedAt: pdt(2, i) }));
     const late = note({ endedAt: pdt(8, 18), sentences: ["The delayed note."] });
@@ -386,6 +404,24 @@ describe("the decision", () => {
 
 
 describe("shared family time for the weekly recap", () => {
+  it("keeps seasonal postal zones and browser zones distinct in the same run", async () => {
+    const parents = [
+      { ...priya, id: "p3", timeZone: "America/Chicago" },
+      { ...priya, id: "p2", postal: "P0V 1G0" },
+      { ...priya, id: "p1", timeZone: "America/Winnipeg" },
+    ];
+    const notes = parents.map((p) => note({ parentId: p.id, endedAt: pdt(8, 16) }));
+    const { store } = setup(notes, parents, parents.map((p) => ({ ...leah, parentId: p.id })));
+    const noon = Date.parse("2026-11-09T12:00:00Z");
+    const state = await store.load(noon);
+    expect(dueWeeklyEmails(state, noon).map((d) => d.parentId)).toEqual(["p1"]);
+    expect(dueWeeklyEmails(state, noon + 3_600_000).map((d) => [d.parentId, d.zone])).toEqual([
+      ["p1", "America/Winnipeg"],
+      ["p2", { zone: "America/Chicago", override: false }],
+      ["p3", "America/Chicago"],
+    ]);
+  });
+
   it.each([
     ["BC browser", "America/Vancouver", "V3S 1A1", "BC", "2026-11-09T14:00:00Z", "2026-11-09T07:00:00Z", "2026-11-16T07:00:00Z"],
     ["Alberta postal", null, "T2P 1J9", "BC", "2026-11-09T13:00:00Z", "2026-11-09T06:00:00Z", "2026-11-16T06:00:00Z"],

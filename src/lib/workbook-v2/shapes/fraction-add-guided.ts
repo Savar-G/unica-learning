@@ -102,7 +102,7 @@ function guidedShape(id: string, guide: Guide): Shape<Limits, Question> {
     count: limits => base(limits.result).count(addLimits(limits)),
     space(limits) {
       const space = base(limits.result).space!(addLimits(limits));
-      return { count: space.count, at: (index, seed) => item({ ...space.at(index, seed).question, guide }) };
+      return { count: space.count, seedIndependent: space.seedIndependent, at: (index, seed) => item({ ...space.at(index, seed).question, guide }) };
     },
     generate: (limits, seed) => item({ ...base(limits.result).generate(addLimits(limits), seed).question, guide }),
     contains(question, limits) {

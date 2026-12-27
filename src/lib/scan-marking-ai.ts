@@ -6,9 +6,12 @@ import { markingFailure } from "@/lib/scan-marking-failure";
 import models from "../../data/scan-marking-models.json";
 import evaluationModels from "../../data/scan-marking-evaluation-models.json";
 
+const terraRoute = { model: MARKING_MODEL, endpoint: "azure" };
+
 type MarkingEnv = Readonly<Record<string, string | undefined>>;
 function pinnedMarkingModel(env: MarkingEnv, route?: { model: string }) {
   const model = route?.model ?? (env.SCAN_MARKING_MODEL?.trim() || MARKING_MODEL);
+  if (model === terraRoute.model) return terraRoute;
   return [...models, ...(route ? evaluationModels : [])].find((m) => m.model === model) ?? null;
 }
 
@@ -26,6 +29,7 @@ function productionRoute(pinned: { model: string; endpoint: string }): OpenRoute
   }
   if (GOOGLE_ENDPOINTS.some((g) => pinned.endpoint === g || pinned.endpoint.startsWith(`${g}/`))) return null;
   return { only: [pinned.endpoint], order: [pinned.endpoint], allow_fallbacks: false, require_parameters: true,
+    ...(pinned.model === terraRoute.model ? { zdr: true, data_collection: "deny" } : {}),
     ignore: [`${pinned.endpoint}/flex`, `${pinned.endpoint}/priority`] };
 }
 

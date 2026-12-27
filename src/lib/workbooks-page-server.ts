@@ -40,8 +40,8 @@ export async function workbookDaysFor(parent: string, view: WorkbooksView, book:
   return view.homeScan?.bookId === book.id && !days.scansUnknown ? withHomeCount(days, view.homeScan) : days;
 }
 
-export async function bookChecking(parent: string, childId: string, bookId: string, days: BookDays | null, historyAvailable: boolean): Promise<number> {
-  const admin = days && historyAvailable ? adminClient() : null;
+export async function bookChecking(parent: string, childId: string, bookId: string, historyAvailable: boolean): Promise<number> {
+  const admin = historyAvailable ? adminClient() : null;
   if (!admin) return 0;
   try {
     const result = await readScanHistory(scanHistoryStore(admin, { parent }), { child: childId, workbook: bookId, status: "review", scannedOnly: true }, Date.now(), 100);

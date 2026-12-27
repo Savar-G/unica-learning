@@ -5,9 +5,10 @@ import { keyAlias, keyIdentity, type AiKeyAlias } from "@/lib/ai-usage-context";
 import { noteFenced } from "@/lib/ai-fenced";
 import { openRouterJsonOutput } from "@/lib/ai-openrouter-schema";
 import { observeAiCall } from "@/lib/ai-observe";
+import { neverRan, neverSent } from "@/lib/openrouter-resend";
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-export const AI_REQUEST_TIMEOUT_MS = 60_000;
+export const AI_REQUEST_TIMEOUT_MS = 120_000;
 const MAX_TOKENS = 16_000;
 
 const EPHEMERAL = { type: "ephemeral" } as const;
@@ -78,7 +79,6 @@ function usageOf(data: Completion): OpenRouterUsage | null {
 }
 
 const short = (s: unknown) => String(s ?? "").slice(0, 160);
-const retryableStatus = (status: number) => status === 408 || status === 429 || status >= 500;
 
 const ONE_FENCE = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*```$/i;
 
@@ -171,7 +171,8 @@ async function once(fetch: typeof globalThis.fetch, init: RequestInit, signal: A
   } catch (e) {
     if (signal.aborted) throw new Error("time is up");
     const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-    throw new Retryable(timedOut ? `OpenRouter did not answer in time (${timeout} ms)` : `OpenRouter could not be reached: ${short(e instanceof Error ? e.message : e)}`);
+    const error = timedOut ? `OpenRouter did not answer in time (${timeout} ms)` : `OpenRouter could not be reached: ${short(e instanceof Error ? e.message : e)}`;
+    throw neverSent(e) ? new Retryable(error) : new Error(error);
   }
   if (onText && res.ok && (res.headers.get("content-type") ?? "").includes("text/event-stream")) {
     try {
@@ -192,7 +193,7 @@ async function once(fetch: typeof globalThis.fetch, init: RequestInit, signal: A
   if (!res.ok) {
     try { onErrorAnswer?.(res.status, text, res.headers); } catch { }
     const error = `OpenRouter answered ${res.status}: ${short(data?.error?.message ?? text)}`;
-    throw retryableStatus(res.status) ? new Retryable(error) : new Error(error);
+    throw neverRan(res.status, data) ? new Retryable(error) : new Error(error);
   }
   if (!data) throw new Error("OpenRouter answered 200 with a body that is not JSON");
   const used = usageOf(data);

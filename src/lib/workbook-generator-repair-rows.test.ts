@@ -29,4 +29,4 @@ it("closes a practice page's rows by dropping once own-step repairs keep overflo
   expect(page.capacityChecked).toBe(true);
   expect(Object.values(page.itemContracts ?? {}).every(c => c !== null)).toBe(true);
   expect(seen.at(-1)).toMatchObject({ holes: 0, over: false });
-}, 60_000);
+});

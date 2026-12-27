@@ -1,3 +1,4 @@
+import { TeacherSummary } from "./teacher-summary";
 import type { CSSProperties, ReactNode } from "react";
 import { STRAND_DEVELOPING_PERCENT, STRAND_SECURE_PERCENT, gradeLabel, type Certainty as CertaintyValue } from "@/lib/assessment";
 import { CURRICULA } from "@/lib/signup";
@@ -52,6 +53,7 @@ import {
 } from "@/lib/report-view";
 import { ReportFirstPages, type FirstPagesView } from "@/components/report-first-pages";
 import type { ProgressPreview } from "@/lib/progress-preview";
+import { FactLine } from "@/components/fact-line";
 import "./report.css";
 
 const NO_NEXT: ReportNextContext = { src: "account", asked: false, start: { saved: null, joined: false, cancelled: false } };
@@ -62,7 +64,7 @@ export interface NewTestOffer {
   label: string;
 }
 
-export function ReportCard({ view, next = NO_NEXT, readOnly = false, nextSlot, newTest = null, actionBeside = false, firstPages = null, progress = null }: { view: ReportView; next?: ReportNextContext; readOnly?: boolean; nextSlot?: ReactNode; newTest?: NewTestOffer | null; actionBeside?: boolean; firstPages?: FirstPagesView | null; progress?: ProgressPreview | null }) {
+export function ReportCard({ view, sample = false, next = NO_NEXT, readOnly = false, nextSlot, newTest = null, actionBeside = false, firstPages = null, progress = null }: { view: ReportView; sample?: boolean; next?: ReportNextContext; readOnly?: boolean; nextSlot?: ReactNode; newTest?: NewTestOffer | null; actionBeside?: boolean; firstPages?: FirstPagesView | null; progress?: ProgressPreview | null }) {
   if (view.model.level.working === null) {
     return (
       <article className="rpt" aria-labelledby="rpt-title">
@@ -74,16 +76,17 @@ export function ReportCard({ view, next = NO_NEXT, readOnly = false, nextSlot, n
   return (
     <article className="rpt" aria-labelledby="rpt-title">
       <ReportHeader view={view} />
+      <TeacherSummary view={view} sample={sample} />
       <ReportOverall view={view} />
       <ReportContext view={view} newTest={newTest} />
       {(!readOnly || nextSlot) && <Row id="rpt-call" title="Results call"><BookCall call={resultsCall(view)} /></Row>}
       <ReportWhere view={view} />
       {bookOneView(view) ? <ReportBookOne view={view} /> : <ReportHelp view={view} />}
-      {firstPages && <ReportFirstPages name={view.childName} view={firstPages} offer={!readOnly && view.model.callToAction === "card" && !next.start.saved} />}
+      {firstPages && <ReportFirstPages name={view.childName} view={firstPages} offer={!readOnly && view.model.callToAction === "card" && !next.start.saved} planOffer={view.planOffer} />}
       <ReportProgress preview={progress} />
       {actionBeside ? null : nextSlot ? <Row id={NEXT_STEP_ANCHOR} title="Next step">{nextSlot}</Row> : readOnly ? <Row id={NEXT_STEP_ANCHOR} title="Next step"><p>{nextStep(view).title}</p></Row> : <ReportNextStep view={view} next={next} />}
       <div className="rpt-details-h" id={DETAILS_ID}>
-        <p className="eyebrow">The details</p>
+        <h2>The details</h2>
         <p>How we measured, and {view.childName}&apos;s own answers.</p>
       </div>
       <ReportAreas view={view} />
@@ -164,7 +167,6 @@ function ReportOverall({ view }: { view: ReportView }) {
   const summary = summaryText(view);
   return (
     <section className={`rpt-overall is-${view.model.howWeHelp}`} aria-labelledby="rpt-level">
-      <p className="eyebrow">Overall</p>
       <h2 id="rpt-level">{levelSentence(view)}</h2>
       {legacyVerdict(view) && <p className="rpt-verdict">{legacyVerdict(view)}</p>}
       <Certainty view={view} certainty={view.model.level.certainty} lead="How sure:" />
@@ -179,7 +181,6 @@ function ReportOverall({ view }: { view: ReportView }) {
 export function ReportLevelPreview({ view }: { view: ReportView }) {
   return (
     <section className={`rpt-overall rpt-level-preview is-${view.model.howWeHelp}`} aria-label="Sample report">
-      <p className="eyebrow">Sample report</p>
       <p className="rpt-level-preview-h">{levelSentence(view)}</p>
       {legacyVerdict(view) && <p className="rpt-verdict">{legacyVerdict(view)}</p>}
       <LevelScale view={view} />
@@ -187,10 +188,10 @@ export function ReportLevelPreview({ view }: { view: ReportView }) {
   );
 }
 
-function ReportContext({ view, newTest }: { view: ReportView; newTest: NewTestOffer | null }) {
+export function ReportContext({ view, newTest, warned = false }: { view: ReportView; newTest: NewTestOffer | null; warned?: boolean }) {
   const { fsa } = view.model;
   const comparison = comparisonView(view);
-  const reliability = reliabilityNote(view, newTest?.state);
+  const reliability = warned ? null : reliabilityNote(view, newTest?.state);
   if (!fsa && !comparison && !reliability) return null;
   return (
     <div className="rpt-context">
@@ -361,7 +362,7 @@ function ReportWhere({ view }: { view: ReportView }) {
   const notes = whereNotes(view);
   const group = (key: "secure" | "gaps" | "next", items: readonly { title: string; meta: string | null }[]) => items.length > 0 && (
     <div className={`is-${key}`}>
-      <p className="rpt-k">{notes[key].title} · {items.length}</p>
+      <p className="rpt-k"><FactLine items={[notes[key].title, items.length]} /></p>
       <p className="rpt-glance-d">{notes[key].note}</p>
       <ul>{items.map((t, i) => <li key={i}>{t.title}{t.meta && <span>{t.meta}</span>}</li>)}</ul>
     </div>
@@ -378,13 +379,12 @@ function ReportWhere({ view }: { view: ReportView }) {
   );
 }
 
-function ReportBookOne({ view }: { view: ReportView }) {
+export function ReportBookOne({ view }: { view: ReportView }) {
   const book = bookOneView(view);
   if (!book) return null;
   const part = (kind: string, label: string, p: { title: string; grade: string; items: string[]; why?: string | null }) => (
     <div className={`rpt-part is-${kind}`}>
-      <p className="rpt-k">{label}</p>
-      <h3>{p.title}</h3>
+      <h3>{label}: {p.title}</h3>
       <p className="rpt-part-g">{p.grade}</p>
       <ul>{p.items.map((item) => <li key={item}>{item}</li>)}</ul>
       {p.why && <p className="rpt-part-why">{p.why}</p>}
@@ -484,7 +484,7 @@ function ReportNumberFacts({ view }: { view: ReportView }) {
   );
 }
 
-function ReportWork({ view }: { view: ReportView }) {
+export function ReportWork({ view }: { view: ReportView }) {
   const work = view.model.work ?? [];
   if (work.length === 0) return null;
   const name = view.childName;
@@ -516,7 +516,7 @@ function ReportWork({ view }: { view: ReportView }) {
   );
 }
 
-function ReportHelp({ view }: { view: ReportView }) {
+export function ReportHelp({ view }: { view: ReportView }) {
   const help = howWeHelp(view);
   return (
     <Row id="rpt-help" title="How we help">

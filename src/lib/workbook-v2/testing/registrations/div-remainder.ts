@@ -72,11 +72,11 @@ export const divRemainderRegistration: ShapeRegistration = {
     { name: "the larger quotient", easier: q("4)32"), harder: q("4)36") },
   ],
   examples: [
-    ...example("one left", numbers(37, 4), 9, 1, "4 × 9 = 36, 4 × 10 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "37 - 36 = 1 | r1@0#2"),
-    ...example("nothing left", numbers(36, 4), 9, 0, "4 × 9 = 36, 4 × 10 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2"),
-    ...example("nothing left and one area", numbers(36, 4, 1), 9, 0, "4 × 9 = 36, 4 × 10 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2"),
+    ...example("one left", numbers(37, 4), 9, 1, "9 × 4 = 36, 10 × 4 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "37 - 36 = 1 | r1@0#2"),
+    ...example("nothing left", numbers(36, 4), 9, 0, "9 × 4 = 36, 10 × 4 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2"),
+    ...example("nothing left and one area", numbers(36, 4, 1), 9, 0, "9 × 4 = 36, 10 × 4 = 40 is too much, write 9 | q9@0 p3@1#1 p6@0#1", "36 - 36 = 0 | r0@0#2"),
     ...example("a dividend that is less than the divisor", numbers(3, 4), 0, 3, "3 is less than 4, write 0 | q0@0"),
-    ...example("a dividend of one digit", numbers(7, 3), 2, 1, "3 × 2 = 6, 3 × 3 = 9 is too much, write 2 | q2@0 p6@0#1", "7 - 6 = 1 | r1@0#2"),
+    ...example("a dividend of one digit", numbers(7, 3), 2, 1, "2 × 3 = 6, 3 × 3 = 9 is too much, write 2 | q2@0 p6@0#1", "7 - 6 = 1 | r1@0#2"),
   ],
   refusedLimits: [
     { name: "not an object", raw: [], problem: "the limits must be an object" },

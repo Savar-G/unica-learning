@@ -1,0 +1,37 @@
+.pat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.pat-wide { grid-column: 1 / -1; }
+.pd-shell .pat .pat-head { margin: 4px 0 12px; font: var(--parent-title-weight) 30px/1.2 var(--sans); letter-spacing: -0.02em; color: var(--ink); overflow-wrap: anywhere; }
+.pd-shell .pat .pat-body { font: 400 var(--parent-body-size)/1.6 var(--sans); color: var(--ink-2); }
+.pd-shell .pat .pat-body + .pat-body { margin-top: 8px; }
+.pat-body b { font-weight: var(--parent-item-weight); color: var(--ink); }
+.pat-go { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.pat-go .acct-start { display: grid; justify-items: start; gap: 10px; }
+.pat-go .acct-start .small, .pat-go .acct-done { display: block; max-width: none; text-align: left; font: 400 15px/1.6 var(--sans); color: var(--ink-2); }
+.pat-go .btn { margin: 0; }
+.pat-go .btn.ghost { background: var(--btn); border-color: var(--btn); color: #fff; }
+.pat-go .btn.ghost:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+.pat-go a.btn, .pat-go a.btn:hover { color: #fff; }
+.pd-shell .pat .pat-learn { margin-top: 12px; font-size: 14px; }
+.pat-learn a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-underline-offset: 3px; }
+
+.pd-shell .pat-steps { display: grid; margin: 0; padding: 0; list-style: none; }
+.pd-shell .pat-steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 16px; align-items: start; margin: 0; padding: 16px 0; border-top: 1px solid var(--line-soft); }
+.pd-shell .pat-steps li:first-child { padding-top: 4px; border-top: 0; }
+.pd-shell .pat-steps li:last-child { padding-bottom: 0; }
+.pat-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--soft); font: var(--parent-item-weight) 13px/1 var(--sans); color: var(--ink); }
+.pat-steps li > span:last-child { display: grid; gap: 4px; }
+.pat-steps b { font: var(--parent-item-weight) var(--parent-body-size)/1.35 var(--sans); color: var(--ink); }
+.pat-steps li > span:last-child > span { font: 400 14px/1.55 var(--sans); color: var(--ink-2); }
+
+.pat-sample { display: none; }
+
+@container (max-width: 879px) {
+  .pat-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 899px) {
+  .pat-grid { gap: 12px; }
+  .pd-shell .pat .pat-head { font-size: 22px; }
+  .pd-shell .pat .pat-sample { display: block; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+  .pat-go .acct-start { justify-items: stretch; }
+  .pat-go .btn { width: 100%; justify-content: center; min-height: 44px; }
+}

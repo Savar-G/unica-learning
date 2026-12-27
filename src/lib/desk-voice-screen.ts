@@ -1,4 +1,4 @@
-import { applyBatch, boardView, createScene } from "@/lib/board";
+import { applyBatch, boardView, createScene, type Scene } from "@/lib/board";
 import type { BoardSnapshot } from "@/lib/board-protocol";
 import { fitView, type PlayStep } from "@/lib/board-svg";
 import { formatInZone } from "@/lib/family-time";
@@ -82,15 +82,31 @@ export function roomErrorLine(code: string | null): string | null {
 export const afterCallLine = (call: { safetyMessage: string | null } | null): string =>
   call?.safetyMessage ?? "The call is over. Look at our board. Then write your answer on your paper.";
 
-export function boardOfSnapshot(snapshot: BoardSnapshot): { steps: PlayStep[]; viewBox: string } | null {
-  let scene = createScene();
-  const steps: PlayStep[] = [];
-  for (const event of snapshot.events) {
+type Drawing = { steps: PlayStep[]; viewBox: string };
+export type VoiceBoardReplay = { batchKeys: string[]; scene: Scene; board: Drawing };
+
+function drawBoard(events: BoardSnapshot["events"], base: VoiceBoardReplay | null) {
+  let scene = base?.scene ?? createScene();
+  const steps = base?.board.steps.slice() ?? [];
+  for (const event of events) {
     if (event.kind !== "batch") continue;
     const r = applyBatch(scene, { transactionId: event.batchId, commands: event.commands });
     if (!r.ok) return null;
     scene = r.scene;
     steps.push({ drawn: r.drawn, erased: r.erased, view: boardView(scene) });
   }
-  return { steps, viewBox: fitView(steps.flatMap((s) => s.drawn), 0.03) };
+  return { scene, board: { steps, viewBox: fitView(steps.flatMap((s) => s.drawn), 0.03) } };
+}
+
+export function boardOfSnapshot(snapshot: BoardSnapshot): Drawing | null {
+  return drawBoard(snapshot.events, null)?.board ?? null;
+}
+
+export function replayVoiceBoard(snapshot: BoardSnapshot, previous: VoiceBoardReplay | null): VoiceBoardReplay | null {
+  const batches = snapshot.events.filter((e) => e.kind === "batch");
+  const batchKeys = batches.map((e) => JSON.stringify([e.batchId, e.commands]));
+  const base = previous?.batchKeys.every((key, i) => key === batchKeys[i]) ? previous : null;
+  if (base && base.batchKeys.length === batches.length) return base;
+  const next = drawBoard(batches.slice(base?.batchKeys.length ?? 0), base);
+  return next && { ...next, batchKeys };
 }

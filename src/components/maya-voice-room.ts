@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Room as LkRoom } from "livekit-client";
+import { useMicMeter } from "@/components/mic-meter";
 import { createBoardReceiver, type BoardSnapshot } from "@/lib/board-protocol";
 import { BOARD_RPC, boardRpcHandler } from "@/lib/board-rpc";
 import { voiceDisconnectReason } from "@/lib/maya-voice-close-reason";
 import type { VoiceTicket } from "@/lib/maya-voice";
 import { newAttemptId, voiceStartTrace, type PrejoinDropReason, type PrejoinReason, type PrejoinStage, type VoiceStartDetail, type VoiceStartEvent, type VoiceTapLabel } from "@/lib/maya-voice-start-trace";
+import { oneAtATime, readNewLines, type NewLines } from "@/lib/maya-voice-lines";
 import { addHeard, childTranscription, clearHeard, heardFinals, heardSegment, heardText, TRANSCRIPTION_TOPIC, type HeardSegment } from "@/lib/maya-voice-hearing";
 
 export type MicState = "idle" | "asking" | "working" | "blocked" | "none" | "failed";
@@ -21,10 +23,18 @@ export const PREJOIN_LIFE_MS = 4.5 * 60_000;
 
 export const PREJOIN_WAIT_MS = 10_000;
 
+const READ_MS = 8_000;
+const READ_WHEN_TOLD_MS = 30_000;
+
 const MIC_OPTIONS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
 type LiveKit = typeof import("livekit-client");
-interface BuiltRoom { room: LkRoom; use(): void; readMaya(): void; watchJoin(): void; closed(): boolean }
+const loadLiveKit = (): Promise<LiveKit> => {
+  const loading = import("livekit-client");
+  loading.catch(() => {});
+  return loading;
+};
+interface BuiltRoom { room: LkRoom; use(): void; readMaya(micOn?: true): void; watchJoin(): void; closed(): boolean }
 interface Prepared {
   callId: string;
   attempt: string;
@@ -46,13 +56,20 @@ export function micError(e: unknown): MicState {
 
 export function useMicCheck() {
   const [state, setState] = useState<MicState>("idle");
-  const [level, setLevel] = useState(0);
+  const { attach, setLevel } = useMicMeter();
   const stop = useRef<(() => void) | null>(null);
   const generation = useRef(0);
 
-  const check = useCallback(async () => {
+  const release = useCallback(() => {
+    generation.current++;
     stop.current?.();
-    const mine = ++generation.current;
+    stop.current = null;
+  }, []);
+  useEffect(() => release, [release]);
+
+  const check = useCallback(async () => {
+    release();
+    const mine = generation.current;
     if (!navigator.mediaDevices?.getUserMedia) return setState("failed");
     setState("asking");
     try {
@@ -85,21 +102,16 @@ export function useMicCheck() {
     } catch (e) {
       if (mine === generation.current) setState(micError(e));
     }
-  }, []);
+  }, [release, setLevel]);
 
-  const release = useCallback(() => {
-    generation.current++;
-    stop.current?.();
-    stop.current = null;
-  }, []);
-  useEffect(() => release, [release]);
-  return { state, level, check, release };
+  return { state, meter: attach, check, release };
 }
 
 export interface MayaVoiceRoomOptions {
   callId: string;
   getTicket(): Promise<Pick<VoiceTicket, "url" | "token">>;
   onUpdate(): Promise<void>;
+  onLines?(more: NewLines, revision: number): boolean;
   onEnded(): Promise<void>;
   onBoard?(snapshot: BoardSnapshot, restored: boolean): void;
 }
@@ -118,6 +130,9 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   const room = useRef<LkRoom | null>(null);
   const latest = useRef(options);
   useEffect(() => { latest.current = options; });
+  const reading = useRef<(() => Promise<void>) | null>(null);
+  const read = useCallback(() => (reading.current ??= oneAtATime(() => latest.current.onUpdate()))(), []);
+  const told = useRef({ at: 0, on: false });
   const endNotification = useRef<{ room: LkRoom; notify(): Promise<void> } | null>(null);
   const agent = useRef<string | null>(null);
   const host = useRef<HTMLDivElement | null>(null);
@@ -208,12 +223,15 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
 
   useEffect(() => {
     if (phase !== "live") return;
-    const t = setInterval(() => void latest.current.onUpdate(), 8000);
+    const t = setInterval(() => {
+      if (told.current.on && Date.now() - told.current.at < READ_WHEN_TOLD_MS) return;
+      told.current.at = Date.now();
+      void read().catch(() => {});
+    }, READ_MS);
     return () => clearInterval(t);
-  }, [phase]);
+  }, [phase, read]);
 
   const build = useCallback(({ Room, RoomEvent, Track, ParticipantKind }: LiveKit, attempt: string): BuiltRoom => {
-    const onUpdate = () => latest.current.onUpdate();
     const onEnded = () => latest.current.onEnded();
     const r = new Room({ adaptiveStream: false, dynacast: false });
     let terminal = false;
@@ -229,6 +247,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       try { el.addEventListener("playing", () => { if (room.current === r) markOnce("remote_playback"); }, { once: true }); } catch {}
     };
     let newestSegment = -1;
+    let childHeard = false;
     let notification: Promise<void> | null = null;
     const refreshEnded = () => notification ??= Promise.resolve().then(onEnded);
     const isMaya = (p: { kind?: unknown } | undefined) => p?.kind === ParticipantKind.AGENT;
@@ -244,9 +263,10 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       liveSince.current = null;
       setError("disconnected");
       setPhase("failed");
-      void onUpdate();
+      void read().catch(() => {});
     };
-    const readMaya = () => {
+    const readMaya = (micOn?: true) => {
+      childHeard ||= micOn === true;
       if (room.current !== r || terminal) return;
       const candidates = [...r.remoteParticipants.values()].filter((p) => isMaya(p) && segmentOf(p) >= newestSegment);
       const p = candidates.sort((a, b) => segmentOf(b) - segmentOf(a) || Number(b.identity === agent.current) - Number(a.identity === agent.current))[0];
@@ -262,7 +282,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       setFakeSpeech(p.attributes["maya.speech"] === "fake");
       const s = p.attributes["lk.agent.state"];
       setMaya(s === "listening" || s === "thinking" || s === "speaking" ? s : null);
-      if (liveSince.current === null) {
+      if (childHeard && liveSince.current === null && segmentOf(p) >= 0) {
         liveSince.current = Date.now();
         markOnce("maya_live");
         setError(null);
@@ -309,15 +329,15 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       if (isMaya(p)) markOnce("agent_present");
       readMaya();
     });
-    r.on(RoomEvent.ParticipantDisconnected, readMaya);
-    r.on(RoomEvent.ParticipantAttributesChanged, readMaya);
+    r.on(RoomEvent.ParticipantDisconnected, () => readMaya());
+    r.on(RoomEvent.ParticipantAttributesChanged, () => readMaya());
     r.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
       if (room.current !== r || topic !== "maya.call" || !isMaya(participant) || !participant || participant.identity !== agent.current) return;
-      let update: { ended?: boolean; error?: string; segment?: number } = {};
+      let update: { ended?: boolean; error?: string; segment?: number; revision?: number; more?: unknown } = {};
       try {
         update = JSON.parse(new TextDecoder().decode(payload));
       } catch {}
-      if (segmentOf(participant) < 0 || update.segment !== segmentOf(participant)) { void onUpdate(); return; }
+      if (segmentOf(participant) < 0 || update.segment !== segmentOf(participant)) { void read().catch(() => {}); return; }
       if (update.error === "technical_issue") {
         setError("technical_issue");
         setPhase("failed");
@@ -332,7 +352,12 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
         refreshEnded();
       } else {
         const saved = heardFinals(heardLine.current);
-        void onUpdate().then(() => { if (room.current === r) setLine(clearHeard(heardLine.current, saved)); }, () => {});
+        const clear = () => { if (room.current === r) setLine(clearHeard(heardLine.current, saved)); };
+        const more = readNewLines(update.more);
+        if (more && typeof update.revision === "number" && latest.current.onLines?.(more, update.revision)) {
+          told.current = { at: Date.now(), on: true };
+          clear();
+        } else void read().then(clear, () => {});
       }
     });
     const roomMark = (event: VoiceStartEvent, detail?: VoiceStartDetail) => {
@@ -367,6 +392,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
         room.current = r;
         roomCall.current = callId;
         roomAttempt.current = attempt;
+        told.current = { at: 0, on: false };
         endNotification.current = { room: r, notify: refreshEnded };
         changed(true);
         for (const p of r.remoteParticipants.values()) {
@@ -392,7 +418,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
         }, MAYA_JOIN_MS);
       },
     };
-  }, [callId, setLine, dropPrepared, invalidate]);
+  }, [callId, setLine, dropPrepared, invalidate, read]);
 
   const prepare = useCallback(async () => {
     if ((room.current && roomCall.current === callId) || prepared.current) return;
@@ -406,12 +432,13 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     let step: "ticket" | "module" | "connect" = "ticket";
     try {
       mark(at, "ticket_begin");
+      const loading = loadLiveKit();
       const ticket = await latest.current.getTicket();
       mark(at, "ticket_end", { ok: true });
       if (dropped()) return settle(null);
       step = "module";
       mine.stage = "module";
-      const lk = await import("livekit-client");
+      const lk = await loading;
       mark(at, "module_ready");
       if (dropped()) return settle(null);
       const built = build(lk, at);
@@ -469,7 +496,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     await (audio ?? startAudio());
     if (!current()) { void b.room.disconnect(); return; }
     setPhase((c) => (c === "connecting" ? "waiting" : c));
-    b.readMaya();
+    b.readMaya(true);
     b.watchJoin();
   }, [mark]);
 
@@ -531,11 +558,12 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     let step: "ticket" | "connect" | "other" = "ticket";
     try {
       mark(attempt, "ticket_begin");
+      const loading = loadLiveKit();
       const ticket = await latest.current.getTicket();
       mark(attempt, "ticket_end", { ok: true });
       if (!current()) return;
       step = "other";
-      const lk = await import("livekit-client");
+      const lk = await loading;
       mark(attempt, "module_ready");
       if (!current()) return;
       const b = build(lk, attempt);

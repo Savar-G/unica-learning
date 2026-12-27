@@ -7,6 +7,7 @@ import { adminClient } from "@/lib/supabase-auth";
 import { scanJson } from "@/lib/scan-photo-server";
 import { RECOVERY_DB_LIMIT_MS, recoverScanMarking, scanMarkingServerReadiness } from "@/lib/scan-marking-server";
 import { sendDuePhotos } from "@/lib/scan-send";
+import { deliverMarksReady, marksReadyEmailOn } from "@/lib/marks-ready-server";
 
 const DUE_SENDS_PER_RUN = 100;
 
@@ -33,6 +34,7 @@ async function run(request: Request) {
     } catch {
       monitorProduct("scan.recovery_failed", { step: "recovery" });
     }
+    if (marksReadyEmailOn()) after(() => deliverMarksReady(() => startedAt + RECOVERY_DB_LIMIT_MS - Date.now()));
     return scanJson({ ...recovery, dueSent });
   } catch { return scanJson({ error: "unavailable" }, 503); }
 }

@@ -5,7 +5,7 @@ export {
   GENERATED_FORMATS, type GeneratedFormat, FIGURE_KINDS, type FigureKind, type AiValue, type AiOperation,
   type AiItem, type QuestionCheck, type BuiltQuestion,
 } from "./workbook-item-data";
-import { BC_SKILL_MAP } from "@/lib/assessment";
+import { BC_SKILL_MAP } from "@/lib/assessment/bc-skill-map";
 import type { StepReference } from "@/lib/workbook-print-contract";
 import { isNumberStory } from "@/lib/workbook-code-story";
 import { readNumbers } from "@/lib/number-words";

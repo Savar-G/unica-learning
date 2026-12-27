@@ -154,17 +154,31 @@ export function ruleConversationalModel(): MayaModel {
   return conversationalFake({ id: "fake", answer: (brief) => ruleReply(brief) });
 }
 
+function factValue(text: string | undefined): Record<string, unknown> | null {
+  const fraction = /^(\d+)\/(\d+)$/.exec(text ?? "");
+  if (fraction) return { type: "fraction", numerator: Number(fraction[1]), denominator: Number(fraction[2]) };
+  const value = Number(text);
+  return text !== undefined && text !== "" && Number.isFinite(value) ? { type: "number", value } : null;
+}
+
 function ruleReply(brief: TurnBrief): unknown {
   const text = brief.childTurn ?? "";
   const lower = text.toLowerCase();
   const answers: Record<string, unknown>[] = [];
   let rightFinal = false;
+  let equal: string | null = null;
+  let wrong = false;
   for (const fact of brief.facts) {
     const final = /^(.+?) is the right final answer\.$/.exec(fact);
     const step = /^(.+?) is right for the step "([^"]+)", and the child said it as their answer\.$/.exec(fact);
-    const value = Number((final ?? step)?.[1]);
-    if (final && Number.isFinite(value)) { answers.push({ value: { type: "number", value }, step: "result", problem: "target", verdict: "right" }); rightFinal = true; }
-    else if (step && Number.isFinite(value)) answers.push({ value: { type: "number", value }, step: step[2], problem: "target", verdict: "right" });
+    const same = /^(.+?) is the right amount for the whole question, but not in /.exec(fact);
+    const notRight = /^(.+?) is not right for the step "([^"]+)"\.$/.exec(fact);
+    const value = factValue((final ?? step ?? same ?? notRight)?.[1]);
+    if (!value) continue;
+    if (final) { answers.push({ value, step: "result", problem: "target", verdict: "right" }); rightFinal = true; }
+    else if (step) answers.push({ value, step: step[2], problem: "target", verdict: "right" });
+    else if (same) { answers.push({ value, step: "result", problem: "target", verdict: "wrong" }); equal = same[1]; }
+    else if (notRight) { answers.push({ value, step: notRight[2], problem: "target", verdict: "wrong" }); wrong = true; }
   }
   const reading = {
     answers,
@@ -188,10 +202,11 @@ function ruleReply(brief: TurnBrief): unknown {
   if (has("example_step") && (reading.start === "no_start" || !has("guide")) && example) {
     return reply((exampleStep ?? "").replace(/ Say first that it is a new, easier problem\.$/, ""), "example_step", { reading });
   }
+  if (equal && has("guide")) return reply(`You found the right amount: ${equal}. Now let's write it in simplest form. Can both numbers be divided by the same number?`, "guide", { level: 0, reading });
   if (has("guide")) {
     const want = reading.help === "more" ? brief.help.levelNow + 1 : 0;
     const pick = levels.find((l) => l.level >= want) ?? levels.at(-1);
-    const lead = brief.facts.some((f) => /not right|smaller digit|leaves out/.test(f)) ? "Not quite. " : "";
+    const lead = wrong || brief.facts.some((f) => /not right|smaller digit|leaves out/.test(f)) ? "Not quite. " : "";
     return reply(`${lead}${pick?.mayShow.split(" / ")[0] ?? "Let's look at the next step."}`, "guide", { level: pick?.level ?? 0, reading });
   }
   if (has("close")) return reply("Thanks for working with me. Bye for now.", "close", { reading });

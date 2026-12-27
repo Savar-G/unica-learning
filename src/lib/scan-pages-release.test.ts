@@ -36,6 +36,7 @@ const state = {
   photo: false, revokeOnDownload: false, effects: [] as string[], plans: [] as ReturnType<typeof planRow>[], kids: [] as { id: string; first_name: string }[], photoChild: child,
 };
 const db = createClient<Database>("https://scan-release.example.test", "synthetic-service-key", {
+  db: { retry: false },
   auth: { persistSession: false, autoRefreshToken: false },
   global: { fetch: async (input) => {
     const url = new URL(String(input));

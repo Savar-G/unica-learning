@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildBook, PART_OF_BOOK, planBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
+import { buildBook, PART_OF_BOOK, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
@@ -13,9 +13,10 @@ import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { goldenInput, SYNTHETIC_LEVELS } from "@/lib/workbook-v2/testing/golden-books";
 import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
 import { BUG_FIXTURES_DIR, createBugFixture, readBugFixture, runBugFixture, syntheticProblems, type BugFixtureRequest } from "./bug-fixture";
-import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { fontHashes, rendererVersion } from "./contract-writer";
-import { SMALL_PLAN } from "./publish.fixtures";
+import { SMALL_PLAN, STORY_BOOK_SNAPSHOT } from "./publish.fixtures";
+import { planStoredBook, STORED_BOOK } from "./replay";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
 import type { ReplayExpected } from "./replay";
 
 let folder = "";
@@ -46,7 +47,7 @@ const request = (outDir: string, change: Partial<BugFixtureRequest> = {}): BugFi
 });
 async function expectedOf(input: ReturnType<typeof invented>): Promise<ReplayExpected> {
   const renderer = fakeRenderer();
-  const built = await buildBook(input, renderer, PART_OF_BOOK);
+  const built = await buildBook(input, renderer, PART_OF_BOOK, SHAPES, STORED_BOOK);
   if (built.status !== "built") throw new Error(built.problems.join("\n"));
   return {
     inputHash: built.record.inputHash, engineVersion: ENGINE_VERSION, rendererVersion: rendererVersion(renderer.identity), fontHashes: fontHashes(renderer.identity),
@@ -105,7 +106,7 @@ describe("a bug fixture", () => {
   it("extracts word-problem flow text for both page-text and no-page-text expectations", async () => {
     const storySheet = SMALL_PLAN.find((s) => s.sheetId === "story-problems") ?? SMALL_PLAN[0];
     const storyInput = {
-      snapshot: FULL_BOOK_SNAPSHOT,
+      snapshot: STORY_BOOK_SNAPSHOT,
       book: {
         bookId: "fixture-story-book",
         childId: "fixture-story-child",
@@ -293,6 +294,6 @@ describe("a bug fixture of a file", () => {
     })).toMatch(/pageModelSha256s has 0 entries, and pageSha256s has 2/);
     expect(readBugFixture({ ...base, expect: { kind: "page-text", page: 0, text: "x", present: true } })).toMatch(/expectation must be/);
     expect(typeof readBugFixture({ ...base, expect: { kind: "builds" } })).toBe("object");
-    expect(planBook({ snapshot: base.input.snapshot, book: base.input.book }).ok).toBe(true);
+    expect(planStoredBook(base.input).ok).toBe(true);
   });
 });

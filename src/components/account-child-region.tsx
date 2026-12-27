@@ -6,7 +6,7 @@ import { RegionFields, regionChoice, regionFieldToFix, type RegionChoice } from 
 import { FormLock, useFormSave } from "@/components/form-save";
 import { cleanRegion, type Region } from "@/lib/assessment-v2-attempt/regions";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
-import { DESK_HOME } from "@/lib/desk";
+import { DESK_HOME } from "@/lib/desk-guard";
 import "./account-child-region.css";
 
 const email = <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>;

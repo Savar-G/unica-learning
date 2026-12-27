@@ -1,8 +1,9 @@
 import { formatInZone, PACIFIC_ZONE } from "@/lib/family-time";
 import "server-only";
+import { createHash } from "node:crypto";
 import { ADMIN_PATH } from "@/lib/admin-view";
 import { sendEmailOnce, type MailTransport, type SendLedger } from "@/lib/email-delivery";
-import type { AlertCall, AlertState, CallAlerts, FlagLevel } from "@/lib/maya-call";
+import type { AlertCall, AlertState, FlagLevel, OwedAlerts } from "@/lib/maya-call";
 
 export interface AlertKey {
   callId: string;
@@ -12,6 +13,7 @@ export interface AlertKey {
 
 export interface AlertLedger<H = unknown> extends SendLedger<AlertKey, H> {
   list(callId: string): Promise<AlertState[]>;
+  listOf(callIds: readonly string[]): Promise<(AlertState & { callId: string })[]>;
 }
 
 const FLAG_TEXT: Record<FlagLevel, { subject: string; body: string }> = {
@@ -51,20 +53,40 @@ export function safetyAlertEmail(call: AlertCall, origin: string): { subject: st
   };
 }
 
+// External (Resend, https://resend.com/docs/dashboard/emails/idempotency-keys): the same key and body within 24 hours sends one email. The hour is in the key because Resend does not say if a failed request uses its key up.
+const sendKey = (call: AlertCall, email: { subject: string; text: string }, now: number) =>
+  `maya-alert/${call.id}/${call.flag.level}/${Math.max(0, Math.floor((now - Date.parse(call.flag.at)) / 3_600_000))}/${createHash("sha256").update(`${email.subject}\n${email.text}`).digest("hex").slice(0, 16)}`;
+
+const MINUTE_MS = 60_000;
+const toMinute = (at: string) => new Date(Math.floor(Date.parse(at) / MINUTE_MS) * MINUTE_MS).toISOString();
+
 const noAddress: MailTransport = { send: async () => ({ status: "refused", error: "SIGNUP_NOTIFY_EMAIL is not set" }) };
 
-export function callAlerts({ ledger, to, origin, transport }: { ledger: AlertLedger; to: string | null; origin: string; transport?: MailTransport }): CallAlerts {
+export function callAlerts({ ledger, to, origin, transport, now = Date.now }: { ledger: AlertLedger; to: string | null; origin: string; transport?: MailTransport; now?: () => number }): OwedAlerts {
   return {
-    async send(call) {
+    async send(raised) {
+      const call: AlertCall = { ...raised, flag: { ...raised.flag, at: toMinute(raised.flag.at) } };
       const key: AlertKey = { callId: call.id, parentId: call.parentId, level: call.flag.level };
       try {
-        const outcome = await sendEmailOnce(ledger, key, { sender: { to: "savar" }, to: to ?? "", ...safetyAlertEmail(call, origin), log: { kind: "maya_safety_alert", parentId: call.parentId, childId: call.childId } }, { transport: to ? transport : noAddress });
+        const email = safetyAlertEmail(call, origin);
+        const outcome = await sendEmailOnce(ledger, key, { sender: { to: "savar" }, to: to ?? "", ...email, idempotencyKey: sendKey(call, email, now()), log: { kind: "maya_safety_alert", parentId: call.parentId, childId: call.childId } }, { transport: to ? transport : noAddress });
+        if (outcome.status === "busy") return (await ledger.list(call.id)).some((a) => a.level === call.flag.level && a.status === "sent");
         if (outcome.status === "sent") console.info("[maya alert] sent", call.id, call.flag.level);
-        else if (outcome.status !== "busy") console.error("[maya alert] not sent", call.id, call.flag.level, outcome.status, outcome.error);
+        else console.error("[maya alert] not sent", call.id, call.flag.level, outcome.status, outcome.error);
+        return outcome.status === "sent" || !to;
       } catch (e) {
         console.error("[maya alert] claim failed", call.id, call.flag.level, e instanceof Error ? e.message : String(e));
+        return false;
       }
     },
     list: (callId) => ledger.list(callId),
+    async unsent(calls) {
+      if (!calls.length) return [];
+      const rows = await ledger.listOf(calls.map((x) => x.id));
+      return calls.flatMap((call) => {
+        const row = rows.find((x) => x.callId === call.id && x.level === call.flag.level);
+        return row?.status === "sent" ? [] : [{ call, triedAt: row?.claimedAt ?? null }];
+      });
+    },
   };
 }

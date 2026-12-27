@@ -20,14 +20,15 @@ const attempt = { id, grade: 3, seed: 7, access_token_hash: hashAttemptToken("to
 const answer = (position: number) => ({ position, level_id: "L3", topic_id: "3-1", question_id: "q" + position, boxes: ["1"],
   right: true, time_ms: 1, away_ms: 0, away_count: 0, answered_at: now });
 
-function fixture(patch: Record<string, unknown> = {}, page: (from: number) => unknown = () => []) {
+function fixture(patch: Record<string, unknown> = {}, page: (before: number) => unknown = () => []) {
   const writes: string[] = [];
   const db = createClient<Database>("https://example.invalid", "test", {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: async (input, init) => {
       const url = new URL(String(input));
       if (init?.method !== "GET") { writes.push(url.pathname); return Response.json(false); }
-      return Response.json(url.pathname.endsWith("/assessment_v2_attempts") ? [{ ...attempt, ...patch }] : page(Number(url.searchParams.get("offset"))));
+      return Response.json(url.pathname.endsWith("/assessment_v2_attempts") ? [{ ...attempt, ...patch, assessment_v2_answers: page(Infinity) }]
+        : page(Number(url.searchParams.get("position")?.replace("lt.", ""))));
     } },
   });
   return { store: supabaseAssessmentV2Store(db), writes };
@@ -56,12 +57,12 @@ describe("placement checkpoints", () => {
 });
 
 describe("stored attempts", () => {
-  it("reads every page across the PostgREST boundary and accepts both historical ladder formats", async () => {
+  it.each([ANSWER_PAGE_ROWS, 300])("reads every answer when the server stops at %i rows and accepts both historical ladder formats", async cap => {
     const answers = Array.from({ length: ANSWER_PAGE_ROWS + 1 }, (_, i) => answer(i));
     const version = rules.version + "/levels-3-3";
     for (const patch of [{}, { rules_version: version, rules: { ...rules, version, liveLevels: { lower: 3, upper: 3 } } }]) {
-      const { store } = fixture(patch, from => answers.slice(from, from + ANSWER_PAGE_ROWS));
-      expect((await store.readAttempt(id))?.answers.at(-1)?.position).toBe(ANSWER_PAGE_ROWS);
+      const { store } = fixture(patch, before => answers.filter(row => row.position < before).slice(-cap).reverse());
+      expect((await store.readAttempt(id))?.answers.map(row => row.position)).toEqual(answers.map(row => row.position));
     }
   });
 
@@ -73,15 +74,21 @@ describe("stored attempts", () => {
     { ladder_versions: [null] }, { ladder_versions: [{ ...pin, version: 0 }] }, { ladder_versions: [pin, pin] },
     { ladder_versions: [{ ...pin, contentHash: "" }] }, { flags: { answerCount: 2 } },
     { rules: { ...rules, liveLevels: { lower: 3, upper: 4 } } },
-  ])("rejects a damaged placement record before reading answers %#", async patch => {
-    const page = vi.fn(() => []);
+  ])("rejects a damaged placement record before reading older answers %#", async patch => {
+    const page = vi.fn(() => [answer(1)]);
     await expect(fixture(patch, page).store.readAttempt(id)).rejects.toThrow(/assessment v2/);
-    expect(page).not.toHaveBeenCalled();
+    expect(page).toHaveBeenCalledTimes(1);
   });
 
   it.each([null, {}, [answer(1)], [answer(0), answer(0)], [{ ...answer(0), boxes: [3] }], [{ ...answer(0), away_ms: -1 }]]
     .map(rows => ({ rows })))("rejects damaged pages or answers %#", async ({ rows }) => {
     await expect(fixture({}, () => rows).store.readAttempt(id)).rejects.toThrow(/assessment v2/);
+  });
+
+  it("rejects a gap in the positions without asking for older answers", async () => {
+    const page = vi.fn((before: number) => [answer(5), answer(0)].filter(row => row.position < before));
+    await expect(fixture({}, page).store.readAttempt(id)).rejects.toThrow(/assessment v2/);
+    expect(page).toHaveBeenCalledTimes(1);
   });
 
   it("checks the level, topic and position before replaying a stored verdict", async () => {
@@ -97,9 +104,9 @@ describe("stored attempts", () => {
     }
   });
 
-  it("rejects a missing second page rather than replaying a prefix", async () => {
-    const rows = Array.from({ length: ANSWER_PAGE_ROWS }, (_, i) => answer(i));
-    await expect(fixture({}, from => from === 0 ? rows : null).store.readAttempt(id)).rejects.toThrow(/assessment v2/);
+  it.each([{ older: null }, { older: [] }])("rejects a missing older page rather than replaying part of the answers %#", async ({ older }) => {
+    const rows = Array.from({ length: ANSWER_PAGE_ROWS }, (_, i) => answer(ANSWER_PAGE_ROWS - i));
+    await expect(fixture({}, before => before === Infinity ? rows : older).store.readAttempt(id)).rejects.toThrow(/assessment v2/);
   });
 
   it("fails reads and saves without expiring a damaged attempt or writing progress", async ({ onTestFinished }) => {

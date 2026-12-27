@@ -17,7 +17,7 @@ function card(n: number, name: string, over: Partial<PlanCard> = {}): PlanCard {
   return {
     id: `card-${name}`, created_at: at, updated_at: at, parent_id: pid(n), child_id: `child-${name}`, report_id: null, plan: "one", price: 79.99,
     stripe_customer_id: `cus_${name}`, card_saved_at: at, planMonthly: 79.99, planFirstCharge: null, planPriceUnread: false, workbookEmails: [], workbookEmailsReadAt: now.getTime(),
-    planStarted: false, stuckPlanStart: null, planKind: null, firstWorkbook: { id: `wb-${name}`, delivered: false }, familyWindow: "new",
+    planStarted: false, stuckPlanStart: null, planKind: null, firstWorkbook: { id: `wb-${name}`, delivered: false }, familyOffer: { monthly: 79.99, window: "new" },
     parent: { id: pid(n), name: `Family ${name}`, email: `${name}@example.invalid` } as PlanCard["parent"],
     child: { id: `child-${name}`, parent_id: pid(n), first_name: name } as PlanCard["child"], ...over,
   };
@@ -68,7 +68,7 @@ it("counts real families only, with test families tagged while shown", () => {
 
 it("names the child of a book on hold and links to it", () => {
   const html = render(false);
-  expect(html).toContain("Waiting · Book 2");
+  expect(html).toContain("Waiting, Book 2");
   expect(html).toContain("Open child and workbook 1");
   expect(html).toContain("book 2 is on hold until the family scans");
 });

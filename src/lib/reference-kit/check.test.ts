@@ -1042,7 +1042,7 @@ describe("checkAndMarkPage", () => {
     const start = snapshotFiles(work);
     expect(() => check(work, repo)).toThrow(/not a plain folder/);
     expect(snapshotFiles(work)).toEqual(start);
-  }, 90_000);
+  });
 
   it("is not checked when the command stops at any write, and stays as before when nothing changed", () => {
     const REF = "sample:M:3a";

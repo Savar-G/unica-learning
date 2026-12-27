@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { failedTests, focusedTests, planFor, runChanged } from "./change-plan.mjs";
+import { changedWords, failedTests, focusedTests, planFor, runChanged } from "./change-plan.mjs";
 
 async function selected(files) {
   const runs = [];
@@ -75,35 +75,34 @@ test("local app and voice tests default to two workers and GitHub keeps its own 
 
 test("large diffs prioritize changed tests and sibling tests, and tooling runs with bounded concurrency", async () => {
   const related = Array.from({ length: 100 }, (_, i) => `src/lib/case-${i}.test.ts`);
-  const chosen = focusedTests(["src/lib/case-98.ts", "src/lib/case-99.test.ts"], related);
-  assert.equal(chosen.length, 12);
+  const timings = Object.fromEntries(related.map(file => [file, 1000]));
+  const chosen = focusedTests(["src/lib/case-98.ts", "src/lib/case-99.test.ts"], related, { failed: new Set(), timings });
+  assert.equal(chosen.length, 22);
   assert.deepEqual(chosen.slice(0, 2), related.slice(-2).reverse());
   assert.deepEqual(await selected(["scripts/change-plan.mjs", "scripts/change-plan.test.mjs"]), [
     ["--test", "--test-concurrency=2", "scripts/change-plan.test.mjs"],
   ]);
 });
 
-test("a broad edit puts recent failures and direct imports ahead of cheap indirect tests", () => {
-  const cheap = Array.from({ length: 15 }, (_, i) => "src/lib/cheap-" + i + ".test.ts");
+test("a broad edit runs recent failures, then the tests that mention what changed, within thirty seconds", () => {
+  const cheap = Array.from({ length: 200 }, (_, i) => "src/lib/cheap-" + i + ".test.ts");
   const failed = "src/lib/yesterday.test.ts";
-  const direct = "src/app/results/summary.test.ts";
-  const dynamic = "src/lib/other/retry.test.ts";
-  const related = [...cheap, failed, direct, dynamic];
-  const chosen = focusedTests(["src/lib/work/index.ts"], related, {
+  const oldWords = "src/app/account/page.test.ts";
+  const slow = "src/lib/book.test.ts";
+  const chosen = focusedTests(["src/components/account.tsx"], [...cheap, slow, oldWords, failed], {
     failed: new Set([failed, "src/lib/unrelated.test.ts"]),
-    timings: { [cheap[14]]: 1, [direct]: 4, [dynamic]: 10, [failed]: 9000 },
-    read: file => file === direct ? "import { plan } from '@/lib/work'" :
-      file === dynamic ? "await import('../work/index.js')" : "",
+    timings: { ...Object.fromEntries(cheap.map(file => [file, 20])), [oldWords]: 1500, [failed]: 9000, [slow]: 80_000 },
+    diff: "--- a/src/components/account.tsx\n+++ b/src/components/account.tsx\n-const NOTE = \"The retake opens tomorrow\";\n+const NOTE = \"The retake is ready\";",
+    read: file => file === oldWords || file === slow ? "expect(html).toContain('The retake opens tomorrow')" : "expect(sum(1, 2)).toBe(3)",
   });
-  assert.deepEqual(chosen.slice(0, 4), [failed, direct, dynamic, cheap[14]]);
-  assert.equal(chosen.length, 12);
+  assert.deepEqual(chosen.slice(0, 2), [failed, oldWords]);
+  assert.ok(!chosen.includes(slow));
+  assert.ok(chosen.length > 40 && chosen.length < 70, String(chosen.length));
 });
 
-test("the cap holds even if more than twelve tests are edited", () => {
-  const files = Array.from({ length: 15 }, (_, i) => "src/lib/edit-" + i + ".test.ts");
-  const chosen = focusedTests(files, files, { failed: new Set([files[9]]), timings: {} });
-  assert.equal(chosen.length, 12);
-  assert.equal(chosen[0], files[9]);
+test("words removed by a change weigh more than words added", () => {
+  const words = changedWords("--- a/old.ts\n+++ b/new.ts\n-  opened tomorrow\n+  opened today\n   untouched");
+  assert.deepEqual([...words], [["opened", 3], ["tomorrow", 3], ["today", 1]]);
 });
 
 test("last failures are optional, localized to this Vitest cache and normalized for Windows", async t => {

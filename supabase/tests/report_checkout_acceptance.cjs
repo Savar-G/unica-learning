@@ -625,7 +625,7 @@ async function run() {
   await db.query("create database first_book");
   const firstBook = await connect("first_book");
   await installFirstBook(firstBook, migration);
-  await runDatabaseTests({ checkout: db, firstBook, migration, checkoutRace: { other, contend } });
+  await runDatabaseTests({ checkout: db, firstBook, connect, migration, checkoutRace: { other, contend } });
 }
 
 let cleanupPromise;

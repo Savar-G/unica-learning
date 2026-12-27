@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
 import { scanSession, scanJson } from "@/lib/scan-photo-server";
 
 export async function POST(request: Request, { params }: RouteContext<"/api/account/scans/[id]/release">) {

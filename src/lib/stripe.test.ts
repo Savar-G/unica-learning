@@ -1,14 +1,17 @@
 import Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
+import { cardTerms } from "@/lib/family-plan-words";
+import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
+import { planAgreementMarkdown } from "@/lib/plan-agreement";
 import { keepSavedPlan, reportCardCustomer, reportCardCheckout, type ReportCardSetup } from "@/lib/stripe";
 
 vi.mock("server-only", () => ({}));
 
 const setup: ReportCardSetup = {
   ref: "card-ref", name: "Test Parent", email: "parent@example.com", plan: "one", subject: "Math",
-  grade: 3, price: 79.99, curriculum: "bc", postal: null, origin: "https://unica.test",
+  grade: 3, price: 79.99, currency: "CAD", curriculum: "bc", postal: null, origin: "https://unica.test",
   parentId: "parent", childId: "child", assessmentId: "assessment", reportId: "report", v2AttemptId: null,
-  customerId: "cus_shipping", cancelPath: "/account/reports/report",
+  customerId: "cus_shipping", cancelPath: "/account/reports/report", offer: { monthly: 79.99, window: "none" },
 };
 
 describe("shipping at card setup", () => {
@@ -31,8 +34,52 @@ describe("shipping at card setup", () => {
     expect(checkout?.get("customer")).toBe("cus_shipping");
     expect(checkout?.get("custom_text[shipping_address][message]")).toContain("ship your workbook");
     expect(checkout?.get("mode")).toBe("setup");
-    expect(checkout?.get("custom_text[submit][message]")).toContain("Your family gets one free month. It starts when your first workbook arrives.");
+    expect(checkout?.get("custom_text[submit][message]")).toBe(`${cardTerms(setup.offer)}\n\n${planAgreementMarkdown("start", setup.origin, MAYA_NOTICE_VERSION)}`);
     expect(requests.some((r) => /\/(subscriptions|payment_intents)$/.test(r.url))).toBe(false);
+  });
+});
+
+describe("a family in the United States", () => {
+  it("opens the card page in US dollars, for a US address, with the US price", async () => {
+    let checkout = new URLSearchParams();
+    const client = new Stripe("sk_test_us", {
+      httpClient: Stripe.createFetchHttpClient(async (url, init) => {
+        if (String(url).endsWith("/checkout/sessions")) checkout = new URLSearchParams(String(init?.body));
+        return Response.json({ id: "cs_test_us", url: "https://checkout.stripe.com/test-us" });
+      }),
+    });
+    const offer = { monthly: 55.99, currency: "USD", window: "none" } as const;
+    await reportCardCheckout(client, "cus_shipping", { ...setup, currency: "USD", price: 55.99, offer });
+
+    expect(checkout.get("currency")).toBe("usd");
+    expect(checkout.get("shipping_address_collection[allowed_countries][0]")).toBe("US");
+    expect(checkout.has("shipping_address_collection[allowed_countries][1]")).toBe(false);
+    expect(checkout.get("custom_text[shipping_address][message]")).toContain("within the United States");
+    expect(checkout.get("custom_text[submit][message]")).toContain("at most USD 55.99");
+    expect([...checkout.values()].join(" ")).not.toContain("CAD");
+    expect(checkout.get("metadata[currency]")).toBe("USD");
+    expect(checkout.get("setup_intent_data[description]")).toContain("USD 55.99/month");
+  });
+});
+
+describe("a second child's card", () => {
+  it("notes the price the parent was offered, and keeps the standard price for the plan checks", async () => {
+    const notes: URLSearchParams[] = [];
+    const client = new Stripe("sk_test_sibling", {
+      httpClient: Stripe.createFetchHttpClient(async (_url, init) => {
+        notes.push(new URLSearchParams(String(init?.body)));
+        return Response.json({ id: "cus_shipping", url: "https://checkout.stripe.com/x" });
+      }),
+    });
+    const sibling = { ...setup, currency: "USD", price: 55.99, offer: { monthly: 39.99, currency: "USD", window: "ended" } } as const;
+    await reportCardCustomer(client, sibling);
+    await reportCardCheckout(client, "cus_shipping", sibling);
+    const note = "Math, Grade 3, up to USD 39.99/month, cancel anytime from the first workbook";
+    expect(notes[0].get("description")?.toLowerCase()).toBe(note.toLowerCase());
+    expect(notes[1].get("setup_intent_data[description]")?.toLowerCase()).toBe(note.toLowerCase());
+    expect(notes[1].get("metadata[price]")).toBe("55.99");
+    await keepSavedPlan(client, "cus_shipping", { plan: "one", price: "55.99", monthly_price: "39.99", currency: "USD", subject: "Math", grade: "3" });
+    expect(notes[2].get("description")?.toLowerCase()).toBe(note.toLowerCase());
   });
 });
 

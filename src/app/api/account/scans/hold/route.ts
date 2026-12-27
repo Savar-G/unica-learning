@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/workbook-content";
+import { isUuid } from "@/lib/uuid";
 import { scanSession, scanJson } from "@/lib/scan-photo-server";
 import { HOLD_SECONDS, MAX_HOLD_SECONDS } from "@/lib/scan-send";
 

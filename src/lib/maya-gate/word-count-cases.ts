@@ -5,14 +5,22 @@ import { runGateBehaviour, judgeSaved } from "./call";
 import { memoryTraceStore, isBackupClose, type Behaviour } from "./gate";
 import { gateWordCount } from "./word-count";
 
+const PARTS = 4;
+
 export function gradeWordCountCases(grade: 1 | 4) {
   describe(`all emitted turns and fallbacks obey the grade ${grade} limit`, () => {
     let outputs = 0;
     let fallbacks = 0;
-    it.each([1, 9, 31])("seed %s", async (seed) => {
+    let checked = 0;
+    const seeds = [1, 9, 31];
+    const parts = Array.from({ length: PARTS }, (_, i) => i + 1);
+    it.each(parts)(`part %i of ${PARTS}`, async (part) => {
+      const behaviours = BEHAVIOURS.filter((_, i) => i % PARTS === part - 1);
       const started = performance.now(), cpuStart = process.cpuUsage();
       const beforeOutputs = outputs, beforeFallbacks = fallbacks;
-      for (const original of BEHAVIOURS) {
+      for (const [n, original] of behaviours.entries()) {
+        const seed = seeds[(n + grade) % seeds.length];
+        checked++;
         const b: Behaviour = { ...original, grade, expect: { outcome: {}, flag: original.expect.flag, safety: original.expect.safety } };
         const store = memoryTraceStore();
         expect((await runGateBehaviour(b, store, { seed })).error, `${b.id}, seed ${seed}`).toBeNull();
@@ -29,12 +37,13 @@ export function gradeWordCountCases(grade: 1 | 4) {
       if (process.env.CI) {
         const cpu = process.cpuUsage(cpuStart);
         console.info(JSON.stringify({ check: "maya-word-count-timing", pid: process.pid, parallelism: availableParallelism(),
-          worker: process.env.VITEST_POOL_ID ?? null, grade, seed, behaviours: BEHAVIOURS.length,
+          worker: process.env.VITEST_POOL_ID ?? null, grade, part, behaviours: behaviours.length,
           outputs: outputs - beforeOutputs, fallbacks: fallbacks - beforeFallbacks,
           wallMs: performance.now() - started, cpuMs: (cpu.user + cpu.system) / 1000 }));
       }
     });
     afterAll(() => {
+      expect(checked).toBe(BEHAVIOURS.length);
       expect(outputs).toBeGreaterThan(1000);
       expect(fallbacks).toBeGreaterThan(0);
     });

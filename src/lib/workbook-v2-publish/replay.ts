@@ -1,6 +1,7 @@
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BookCheckOptions, type BuildInput } from "@/lib/workbook-v2/build/build-book";
 import { REPEAT_APPROVAL_MISMATCH, validRepeatApproval } from "./approved-request";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
+import { WORKBOOK_CONTENT_RULES } from "@/lib/workbook-v2/checks/content-rules";
 import { TEMPLATES } from "@/lib/workbook-v2/layout/templates";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
@@ -46,8 +47,12 @@ function readChecks(raw: unknown): BookCheckOptions | undefined | string {
 
 export const STORED_BOOK = { sealedProofSides: true } as const;
 
-export const planStoredBook = (saved: Pick<BuildInput, "snapshot" | "book">) =>
-  planBook({ snapshot: saved.snapshot, book: saved.book }, SHAPES, TEMPLATES, STORED_BOOK);
+export const storedBookOptions = (saved: Pick<SavedInput, "approval">) => ({
+  ...STORED_BOOK, approvedEarlierSheetRepeats: saved.approval?.repeatApproval?.occurrences,
+});
+
+export const planStoredBook = (saved: Pick<BuildInput, "snapshot" | "book"> & Pick<SavedInput, "approval">) =>
+  planBook({ snapshot: saved.snapshot, book: saved.book }, SHAPES, TEMPLATES, storedBookOptions(saved));
 
 export function readSavedInput(raw: unknown): SavedInput | string {
   if (!isPlainObject(raw) || raw.format !== 1 || !isPlainObject(raw.book) || raw.snapshot === undefined) return "the saved input is not a v2 book input of format 1";
@@ -60,8 +65,12 @@ export function readSavedInput(raw: unknown): SavedInput | string {
   return { ...(raw as unknown as SavedInput), ...(checks ? { checks } : {}) };
 }
 
-export function checksOf(saved: Pick<SavedInput, "checks" | "approval">, checks = saved.checks ?? PART_OF_BOOK): BookCheckOptions {
-  return saved.approval?.repeatApproval ? { ...checks, earlierSheetRepeats: saved.approval.repeatApproval.occurrences } : checks;
+export function checksOf(saved: Pick<SavedInput, "checks" | "approval"> & Pick<BuildInput, "book">,
+  checks = saved.checks ?? PART_OF_BOOK): BookCheckOptions {
+  return saved.approval?.repeatApproval ? {
+    ...checks, earlierSheetRepeats: saved.approval.repeatApproval.occurrences,
+    ...(isPlainObject(saved.book) && saved.book.contentRules === WORKBOOK_CONTENT_RULES && { strictEarlierSheetRepeats: true as const }),
+  } : checks;
 }
 
 const isNonEmptyString = (v: unknown): v is string => typeof v === "string" && v !== "";
@@ -138,7 +147,7 @@ export async function replayBook(raw: unknown, rawExpected: ReplayExpected, rend
   if (causes.length > 0) return differ(firstOf(causes), causes.map((c) => c.message));
 
   const started = clock();
-  const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, checksOf(saved), SHAPES, STORED_BOOK);
+  const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, checksOf(saved), SHAPES, storedBookOptions(saved));
   if (built.status === "failed") return differ({ kind: "build", message: "the book does not build again" }, ["the book does not build again:", ...built.problems]);
   const buildMs = Math.round(clock() - started);
   const pdfSha256 = sha256(built.pdf);

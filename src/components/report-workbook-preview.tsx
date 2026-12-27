@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState } from "react";
+import { FactLine } from "@/components/fact-line";
 
 export interface WorkbookPreviewView {
   label: string;
@@ -26,7 +27,7 @@ export function ReportWorkbookPreview({ view }: { view: WorkbookPreviewView }) {
       </header>
       <figure>
         {open && <Image src={page.href} alt={page.title} width={900} height={1165} unoptimized />}
-        <figcaption aria-live="polite">{page.caption} · {page.title}</figcaption>
+        <figcaption aria-live="polite"><FactLine items={[page.caption, page.title]} /></figcaption>
       </figure>
       <nav aria-label={view.label}>
         <button type="button" disabled={index === 0} onClick={() => setIndex(index - 1)}>{view.previous}</button>

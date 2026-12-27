@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { childPlanAccess } from "@/lib/plan-access";
-import { markingAccess } from "@/lib/scan-marking-server";
+import { markingAccess } from "@/lib/scan-marking-access";
 import { parentExplanationStore } from "@/lib/parent-problem-explanation-store";
 import { explanationAiClient } from "@/lib/parent-problem-explanation-ai";
 import { explainParentProblem, type ExplanationRef } from "@/lib/parent-problem-explanation";

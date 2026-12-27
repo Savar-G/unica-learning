@@ -237,7 +237,6 @@ async function repeatedAnswer(input: Deps, stored: StoredAttemptV2, fields: { qu
   const alreadyAnswered = () => refuse("already_answered", "This question is already answered.");
   const last = stored.answers.at(-1);
   if (last?.questionId !== fields.questionId) return alreadyAnswered();
-  if (stored.attempt.status !== "in_progress" && stored.attempt.status !== "completed") return alreadyAnswered();
   const read = await pinnedLadder(input.bankStore, stored);
   const closed = closedView(stored);
   if (isError(read)) {

@@ -47,7 +47,9 @@ export function commandsOf(ink: Ink, height: number): string[] {
     ];
   }
   const roles = ink.kind === "flow" ? ink.tokens.flatMap((t) => t.pieces.map(() => t.role ?? ink.role)) : [ink.role];
+  const signs = ink.kind === "flow" ? ink.tokens.flatMap((t) => t.pieces.map(() => t.notation?.kind === "sign")) : [];
   return linesOf(ink).map(({ text, start, size }, i) => {
+    if (signs[i]) return mathGlyphOf(text, start.x, start.y, size, height, grey);
     const codes = [...text].map((c) => hex(c.charCodeAt(0))).join("");
     const role = TYPE_ROLES[roles[i] ?? ink.role];
     return `/Span<</MCID 0>>BDC\n${at(start.x, height - start.y)}/c0 cs ${TEXT_INKS[role.ink] / 255} scn\nBT 0 Tr/${fontName(role.font, text.length, size)} ${size} Tf 1 0 0 -1 0 0 Tm[<${codes}>]TJ\nET\nQ\nEMC`;
@@ -61,6 +63,8 @@ export const pdfPageOf = (page: PageModel): FakePage =>
 
 const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n9 beginbfchar\n${["2013", "2018", "2019", "201c", "201d", "2190", "2192", "2460", "2461"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
 const MATH_CMAP = `${CMAP}\n4 beginbfchar\n<221a> <221a>\n<2212> <2212>\n<2082> <2082>\n<ff12> <ff12>\nendbfchar`;
+const MINUS = 0x2212;
+const MINUS_CMAP = `${CMAP}\n1 beginbfchar\n<2212> <2212>\nendbfchar`;
 
 const SHOWN = /\/(f\d+x\d+x[\d.]+) [\d.]+ Tf[^[]*\[<([0-9a-f]+)>\]TJ/g;
 function codesOf(pages: readonly FakePage[]): Map<string, Set<number>> {
@@ -90,7 +94,7 @@ export function pdfFile(pages: readonly FakePage[], { colours = 1, catalog = "",
     stream("").replace("<<", `<</N ${colours}`),
     ...[...fonts].flatMap(([name, { base, width }], i) => [
       `<</Type/Font/Subtype/Type0/BaseFont/ABCDEF+${base}/Encoding/Identity-H/DescendantFonts[<</Type/Font/DW 0/W[0 65535 ${width + widthError}]${descriptor(name, base)}>>]/ToUnicode ${7 + 2 * i} 0 R>>`,
-      stream(base === MATH_FONT ? MATH_CMAP : CMAP),
+      stream(base === MATH_FONT ? MATH_CMAP : codes.get(name)?.has(MINUS) ? MINUS_CMAP : CMAP),
     ]),
     ...pages.flatMap(({ w, h, commands, more = "" }, i) => [`<</Type/Page/Resources 3 0 R/MediaBox[0 0 ${w} ${h}]/Parent 2 0 R/Contents ${first + 2 * i + 1} 0 R${more}>>`, drawing(commands.join("\n"))]),
     ...programs.map((name) => {

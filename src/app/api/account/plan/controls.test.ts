@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const f=vi.hoisted(()=>({parent:vi.fn(),access:vi.fn(),preview:vi.fn(),confirm:vi.fn(),restart:vi.fn(),context:vi.fn()}));
 vi.mock("server-only",()=>({}));
-vi.mock("@/lib/supabase-auth",()=>({sessionClient:async()=>({}),parentId:f.parent}));
+vi.mock("@/lib/supabase-auth",()=>({sessionClient:async()=>({}),parentId:f.parent,adminClient:()=>null}));
 vi.mock("@/lib/parent-dashboard-access",()=>({parentDashboardAccess:f.access,planManagementAccess:f.access}));
 vi.mock("@/lib/plan-controls-server",()=>({livePauses:()=>({store:{context:f.context}}),restartFamilyPlan:f.restart}));
 vi.mock("@/lib/plan-pause",async(original)=>({...await original<typeof import("@/lib/plan-pause")>(),previewPause:f.preview,confirmPause:f.confirm}));
@@ -34,7 +34,7 @@ it("confirms only the signed-in parent's card and opaque token",async()=>{
  await pause(request({card,action:"confirm",weeks:2,token,customer:"foreign",parent:"foreign"}));expect(f.confirm.mock.calls[0].slice(0,4)).toEqual(["parent",card,2,token]);
 });
 it("restarts with server terms and leaves a pending operation visible",async()=>{
- await restart(request({card,action:"confirm",token,price:0,trial_days:30}));expect(f.restart).toHaveBeenCalledWith("parent",card,token);
+ await restart(request({card,action:"confirm",token,price:0,trial_days:30}));expect(f.restart).toHaveBeenCalledWith("parent",card,token,undefined);
  f.restart.mockResolvedValue({ok:false,error:"unconfirmed"});expect((await restart(request({card,action:"confirm",token}))).status).toBe(409);
  f.confirm.mockResolvedValue({ok:false,error:"pending"});expect((await pause(request({card,action:"confirm",weeks:2,token}))).status).toBe(409);
 });
@@ -55,4 +55,14 @@ it("answers a refused restart as a 409 and tells staff, with no family in the no
   expect(response.status).toBe(409);expect(await response.json()).toEqual({ok:false,error:"placed_lower"});
   expect(seen).toEqual([{code:"billing.lower_placement_hold",attributes:{reason:"restart_refused",cardId:card}}]);
  }finally{setProductObserver(null);}
+});
+it("passes on only the ID of the notice the restart screen showed, never a version or a time from the browser",async()=>{
+ const notice="22222222-2222-4222-8222-222222222222";
+ f.restart.mockResolvedValue({ok:true,state:"preview",price:79.99,token,notice:{id:notice,version:"v"}});
+ expect(await (await restart(request({card,action:"preview",notice}))).json()).toMatchObject({state:"preview",notice:{id:notice,version:"v"}});
+ expect(f.restart).toHaveBeenLastCalledWith("parent",card);
+ await restart(request({card,action:"confirm",token,notice,version:"v9",shownAt:"2020-01-01",at:"2020-01-01",pressedAt:"2020-01-01"}));expect(f.restart).toHaveBeenLastCalledWith("parent",card,token,{notice,at:expect.any(Date)});
+ expect(Math.abs(f.restart.mock.lastCall![3].at.getTime()-Date.now())).toBeLessThan(5_000);
+ for(const bad of ["v",{id:notice},7]){await restart(request({card,action:"confirm",token,notice:bad}));expect(f.restart).toHaveBeenLastCalledWith("parent",card,token,undefined);}
+ f.restart.mockResolvedValue({ok:false,error:"not_agreed"});expect((await restart(request({card,action:"confirm",token,notice}))).status).toBe(409);
 });

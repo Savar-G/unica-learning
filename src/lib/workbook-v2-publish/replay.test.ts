@@ -7,7 +7,7 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { lateStartQueue } from "@/lib/workbook-v2/testing/late-start";
-import { FULL_BOOK_SNAPSHOT } from "./full-book";
+import { LEGACY_FULL_BOOK_SNAPSHOT } from "./full-book";
 import { publishV2Book } from "./job";
 import { CHILD, memory, deps, lateRequest, request } from "./publish.fixtures";
 import { bookInput } from "./input";
@@ -34,14 +34,14 @@ describe("replay", () => {
   });
 
   it("pins the child-scoped repeat input and its under-box layout, images and PDF", async () => {
-    const first = request({ snapshot: FULL_BOOK_SNAPSHOT });
+    const first = request({ snapshot: LEGACY_FULL_BOOK_SNAPSHOT });
     const tokens = first.sheets.flatMap((_, i) => [`legacy-front-${i}`, `legacy-back-${i}`]);
-    const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) });
+    const prior = planBook({ snapshot: first.snapshot, book: bookInput(first, "legacy-first", tokens) }, SHAPES, undefined, STORED_BOOK);
     if (!prior.ok) throw new Error(prior.problems.join("\n"));
     const second = request({ snapshot: first.snapshot, sheets: first.sheets.map((s) => ({ ...s, attempt: 2, reason: "repeat" })) });
     const history = { childId: CHILD, ...historyFromBooks([{ record: { bookId: "legacy-first" }, items: prior.items }]) };
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
-    const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
+    const result = await buildBook(saved, fakeRenderer(), wholeBook(4), SHAPES, STORED_BOOK);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("a459cf8fecff479bdac9666a645585ccaa19807a8150376863a58c625b31cea4");

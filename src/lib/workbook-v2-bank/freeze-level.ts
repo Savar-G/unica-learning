@@ -1,3 +1,4 @@
+import { issuedPageLayout } from "@/lib/workbook-v2-publish/page-layout";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
@@ -24,7 +25,7 @@ const SNAPSHOT_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export interface FreezeLevelOptions extends FreezeTestLevelOptions {
   renderer: Renderer;
-  checks?: Omit<FreezeOptions, "requireFullLevel">;
+  checks?: Omit<FreezeOptions, "requireFullLevel" | "pageLayout">;
 }
 
 export interface FreezeTestLevelOptions {
@@ -114,7 +115,7 @@ async function frozenNameOf(store: BankStore, snapshots: readonly SnapshotMeta[]
 type Refusal = Extract<FreezeLevelResult, { ok: false }>;
 const refuse = (problems: string[], test?: TopicTest[]): Refusal => ({ ok: false, problems, ...(test ? { test } : {}) });
 
-interface Checked { person: string; rows: LevelRows & { version: string }; version: number; name: string; coded: Rec; others: FrozenLevel[]; report: TestReport }
+interface Checked { person: string; rows: LevelRows & { version: string }; version: number; name: string; levelName: string; coded: Rec; others: FrozenLevel[]; report: TestReport }
 
 async function checkFreeze(store: BankStore, levelId: string, options: FreezeTestLevelOptions, beforeDraft: (rows: LevelRows) => Promise<string[]>): Promise<{ ok: true; checked: Checked } | Refusal> {
   const { frozenBy, testedElsewhere, expectedVersion, expectedCopy, expectedName } = options;
@@ -158,7 +159,7 @@ async function checkFreeze(store: BankStore, levelId: string, options: FreezeTes
   if (broken.length > 0) return refuse(broken, report.topics);
   const taken = takenCodes(coded, others.levels);
   if (taken.length > 0) return refuse([`bank level ${levelId}: ${taken.join(" ")}`], report.topics);
-  return { ok: true, checked: { person, rows: { ...rows, version: rows.version }, version, name, coded, others: others.levels, report } };
+  return { ok: true, checked: { person, rows: { ...rows, version: rows.version }, version, name, levelName, coded, others: others.levels, report } };
 }
 
 async function writeChecked(store: BankStore, levelId: string, checked: Checked, scope: SnapshotScope, snapshot: Rec, hash: string, onWrite?: (contentHash: string) => void):
@@ -190,7 +191,7 @@ export async function freezeLevel(store: BankStore, levelId: string, options: Fr
   });
   if (!result.ok) return result;
   const { checked } = result;
-  const frozen = await freezeBank(withTestedFlags(checked.coded, checked.report), renderer, { ...checks, requireFullLevel: true });
+  const frozen = await freezeBank(withTestedFlags(checked.coded, checked.report), renderer, { ...checks, requireFullLevel: true, pageLayout: issuedPageLayout(checked.levelName) });
   if (!frozen.ok) return frozen;
   const written = await writeChecked(store, levelId, checked, "full", frozen.snapshot, frozen.hash, onWrite);
   if (!written.ok) return written;

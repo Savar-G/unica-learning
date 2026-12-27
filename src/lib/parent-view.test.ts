@@ -118,7 +118,7 @@ describe("what a parent reads", () => {
   });
   it("gives the exact fields of a child, and nothing for a panel with no data", async () => {
     expect(await readChild(parent(), "child-1", NOW)).toEqual({
-      id: "child-1", firstName: "Leah", schoolGrade: 3, reportIds: [], finishedTests: [], stage: "no_test", opensOn: "start_test", tabs: ["assessment", "account"], readOnly: false, currentWorkbook: null,
+      id: "child-1", firstName: "Leah", schoolGrade: 3, region: "BC", reportIds: [], finishedTests: [], stage: "no_test", opensOn: "start_test", tabs: ["assessment", "account"], readOnly: false, currentWorkbook: null,
     });
   });
   it("gives no children to a parent with none", async () => {
@@ -157,7 +157,7 @@ describe("what a parent reads", () => {
     });
     const [listed] = await listChildren(reader, NOW);
     expect(listed.stage).toBe("active");
-    expect(Object.keys(listed).sort()).toEqual(["currentWorkbook", "finishedTests", "firstName", "id", "opensOn", "readOnly", "reportIds", "schoolGrade", "stage", "tabs"]);
+    expect(Object.keys(listed).sort()).toEqual(["currentWorkbook", "finishedTests", "firstName", "id", "opensOn", "readOnly", "region", "reportIds", "schoolGrade", "stage", "tabs"]);
     expect(JSON.stringify(listed)).not.toContain(SECRET);
     expect(JSON.stringify(await readChild(reader, "child-1", NOW))).not.toContain(SECRET);
   });
@@ -365,9 +365,24 @@ describe("the Home (#560, #1003)", () => {
     expect(unnamed?.workbook?.levelLabel).toBeUndefined();
   });
 
+  it("gives the Home the Workbooks tab's dates for the next workbook, and leaves only that out when the pause read fails", async () => {
+    const reader = parent({ children: [leah, omar], ...delivered, workbooks: [{ ...delivered.workbooks[0], shippedAt: "2026-10-30T22:00:00Z" }], pages, switches });
+    reader.pauseWeeks = async () => 1;
+    const home = await readOverview(reader, "child-1", NOW);
+    expect(home?.next).toEqual((await readWorkbooks(reader, "child-1", NOW))?.next);
+    expect(home?.next?.kind).toBe("range");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    reader.pauseWeeks = async () => { throw new Error("rpc down"); };
+    const failed = await readOverview(reader, "child-1", NOW);
+    expect(failed?.next).toBeNull();
+    expect(failed?.workbook?.number).toBe(1);
+    expect(log).toHaveBeenCalledWith("[parent-view] next workbook read failed", "rpc down");
+    log.mockRestore();
+  });
+
   it("before any book is delivered: no week and no card; the mailed book is on its way", async () => {
     const view = await read({ deliveries: [] });
-    expect(view).toEqual({ child: expect.objectContaining({ id: "child-1", stage: "first_book_coming" }), resultPreparing: false, resultLate: false, week: null, workbook: null, onTheWay: 1, scanPrompt: null, skills: expect.anything(), weekLine: null, highlights: [], summaryMonth: null });
+    expect(view).toEqual({ child: expect.objectContaining({ id: "child-1", stage: "first_book_coming" }), resultPreparing: false, resultLate: false, week: null, workbook: null, onTheWay: 1, scanPrompt: null, skills: expect.anything(), weekLine: null, highlights: [], summaryMonth: null, masteredThisWeek: 0, next: { kind: "none" } });
     expect((await read({ deliveries: [], workbooks: [] }))?.onTheWay).toBeNull();
   });
 
@@ -440,7 +455,7 @@ describe("the Home (#560, #1003)", () => {
     });
     it("a book delivered on a weekend starts on Day 1, named by the Monday it starts on, never Friday", async () => {
       const view = await read({ deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-11-07T20:00:00Z" }] }, Date.parse("2026-11-07T21:00:00Z"));
-      expect(view?.workbook).toMatchObject({ doneDays: 0, today: { day: 1, label: "Day 1 · Monday" } });
+      expect(view?.workbook).toMatchObject({ doneDays: 0, today: { day: 1, label: "Day 1, Monday" } });
       expect(circles(view)).toEqual(["Mon:open", "Tue:open", "Wed:open", "Thu:open", "Fri:open"]);
     });
     describe("after the book's last day, or once the plan ended", () => {
@@ -482,6 +497,21 @@ describe("the Home (#560, #1003)", () => {
         expect(view?.workbook).toMatchObject({ doneDays: 0, today: null });
         expect(view?.week?.some((d) => d.state === "today" || d.state === "today_done")).toBe(false);
       });
+    });
+    it("starts the other Home reads while the marks are still loading", async () => {
+      const { parent: family, reads } = memoryParentViewReaders({ children: [leah, omar], ...delivered, workbooks: [{ ...delivered.workbooks[0], shippedAt: "2026-10-28T20:00:00Z" }], pages, switches });
+      const reader = family("parent-1");
+      const pauseWeeks = vi.fn(async () => 0);
+      let finishMarks = () => {};
+      const marks = new Promise<null>((done) => { finishMarks = () => done(null); });
+      const view = readOverview({ ...reader, pauseWeeks, overviewProgress: () => marks }, "child-1", NOW);
+      await vi.waitFor(() => expect(reads).toMatchObject({ pages: 1, planTopics: 1, questions: 1, skillTests: 1, history: 1, mistakes: 1 }));
+      expect(pauseWeeks).toHaveBeenCalledTimes(1);
+      finishMarks();
+      expect((await view)?.skills).toBeNull();
+    });
+    it("a failed page read fails the whole overview", async () => {
+      await expect(read({ fail: ["pages"] })).rejects.toThrow("pages read failed");
     });
     it("reads the delivery day in the family's time zone", async () => {
       const view = await read({ deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-11-03T02:00:00Z" }] });
@@ -867,7 +897,7 @@ describe("the Home (#560, #1003)", () => {
 
   it("holds only the named fields: no percent right, no wrong-answer count, no level or area bar, no raw record", async () => {
     const view = await read({ scans: scans("d1a"), switches: { progress: true, maya: false, scanPages: true }, tests: [test("t")], reports: [report("t")], skillTests: [{ ...own, assessmentId: "t", standard: "3.1", correct: 4, total: 4, at: "2026-10-30T18:00:00Z", secret: "RAW" } as never] });
-    expect(Object.keys(view!).sort()).toEqual(["child", "highlights", "onTheWay", "resultLate", "resultPreparing", "scanPrompt", "skills", "summaryMonth", "week", "weekLine", "workbook"]);
+    expect(Object.keys(view!).sort()).toEqual(["child", "highlights", "masteredThisWeek", "next", "onTheWay", "resultLate", "resultPreparing", "scanPrompt", "skills", "summaryMonth", "week", "weekLine", "workbook"]);
     expect(Object.keys(view!.workbook!).sort()).toEqual(["doneDays", "number", "today", "totalDays"]);
     expect(JSON.stringify(view)).not.toMatch(/RAW|percentRight|wrong|"level"|"areas"/);
   });
@@ -1086,6 +1116,47 @@ describe("the Progress tab (#561, #1004)", () => {
       const readers = memoryParentViewReaders({ children: [leah], ...withTest, ...marked, switches: { progress: false, maya: false, scanPages: false } });
       await readProgress(readers.parent("parent-1"), "child-1", NOW);
       expect(readers.reads.skillTests).toBe(0);
+      expect(readers.reads.results).toBe(0);
+    });
+  });
+
+  describe("the working level for topic bars", () => {
+    const latest = test("latest", { completedAt: NOW - HOUR, unreliable: true });
+    const tests = [latest, finished, open("open"), test("sibling", { childId: "child-3", completedAt: NOW })];
+    it("uses the latest completed test for this child even when unreliable, without replaying it", async () => {
+      const reader = parent({
+        ...card, ...marked, tests, reports: [report("t1"), report("latest"), report("sibling", own.parentId, "child-3")],
+        results: [{ ...result, assessmentId: "latest", unreliable: true }],
+      });
+      const workingLevel = vi.spyOn(reader, "workingLevel");
+      const fullResult = vi.spyOn(reader, "testResult");
+      const view = await readProgress(reader, own.childId, NOW);
+      expect(workingLevel).toHaveBeenCalledExactlyOnceWith(latest);
+      expect(fullResult).not.toHaveBeenCalled();
+      expect(view?.progress?.topics).toEqual((await read({ ...withTest, ...marked }))?.progress?.topics);
+      expect(view?.progress?.topics.length).toBeGreaterThan(0);
+      expect(view?.progress?.startedOn).toBe("Oct 30");
+    });
+    it.each([
+      { reason: "missing", reports: [] },
+      { reason: "another parent's", reports: [report("latest", "parent-2")] },
+      { reason: "a sibling's", reports: [report("latest", own.parentId, "child-3")] },
+    ])("does not fall back to an older level when the latest report is $reason", async ({ reports }) => {
+      const readers = memoryParentViewReaders({ children: [leah], ...withTest, ...marked, tests, reports: [report("t1"), ...reports] });
+      const view = await readProgress(readers.parent(own.parentId), own.childId, NOW);
+      expect(view?.progress?.topics).toEqual([]);
+      expect(readers.reads.results).toBe(0);
+    });
+    it("skips the level when the child has sheet progress", async () => {
+      const readers = memoryParentViewReaders({ children: [leah], ...withTest, ...marked });
+      const sheetProgress = async () => ({ level: "Level 3", mastered: 1, pages: [], notices: [] });
+      const view = await readProgress({ ...readers.parent(own.parentId), sheetProgress }, own.childId, NOW);
+      expect(view?.sheets?.mastered).toBe(1);
+      expect(readers.reads.results).toBe(0);
+    });
+    it("keeps a missing level distinct from a failed read", async () => {
+      expect((await read({ ...withTest, ...marked, results: [{ ...result, level: { ...level, working: null } }] }))?.progress?.topics).toEqual([]);
+      await expect(read({ ...withTest, ...marked, fail: ["results"] })).rejects.toThrow("results read failed");
     });
   });
 
@@ -1094,6 +1165,7 @@ describe("the Progress tab (#561, #1004)", () => {
       const readers = memoryParentViewReaders({ children: [leah], ...withTest, skillTests: [tally("3.1", 2, 2)] });
       expect(await readProgress(readers.parent("parent-1"), "child-1", NOW)).toEqual({ child: expect.objectContaining({ id: "child-1" }), progress: null, unavailable: false });
       expect(readers.reads.skillTests + readers.reads.history).toBe(0);
+      expect(readers.reads.results).toBe(0);
     });
     it("zero marks is the empty state, not the can't-load one", async () => {
       expect(await read({ ...withTest })).toMatchObject({ progress: null, unavailable: false });
@@ -1189,7 +1261,7 @@ describe("the Progress tab (#561, #1004)", () => {
       const raw = { ...tally("3.1", 2, 2), secret: "RAW-PROFILE", ai: "AI-GUESS" };
       const view = await read({ ...withTest, ...marked, skillTests: [raw] });
       expect(Object.keys(view!).sort()).toEqual(["child", "progress", "unavailable"]);
-      expect(Object.keys(view!.progress!).sort()).toEqual(["bookDaysDone", "monthName", "startedOn", "summary", "topics", "weekDaysDone", "workbookNumber"]);
+      expect(Object.keys(view!.progress!).sort()).toEqual(["bookDaysDone", "monthName", "skills", "startedOn", "summary", "topics", "weekDaysDone", "workbookNumber"]);
       const text = JSON.stringify(view!.progress);
       for (const bad of ["RAW-PROFILE", "AI-GUESS", '"correct"', '"total"', '"evidenceAt"', '"reason"']) expect(text).not.toContain(bad);
     });

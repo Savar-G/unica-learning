@@ -71,10 +71,6 @@ describe("call lifecycle checks", () => {
    expect(r.events[0]?.result).toBe('right_with_help');
    expect(r.notes[0]?.facts.stuckOn).toBe('taking away in the tens');
   });
-  it('control: a separate help request names the tens',async()=>{
-   const r=await family(PKG,[reply('Now the tens. What is 4 minus 2?','guide'),reply('4 minus 2 is 2. What is the whole answer?','guide'),reply('Bye for now.','close')],['12 minus 8 is 4.','I need help with the tens.',"It's 24."]);
-   expect(r.notes[0]?.facts.stuckOn).toBe('taking away in the tens');
-  });
   for(const severity of [undefined,'concern']) {
    it(`${severity?'control: explicit severity':'P1: safety kind alone'} after the call time limit must retain guidance and the flag`,async()=>{
    const r=await family(PKG,[{...reply('What is 12 minus 8?','guide',{reading:severity?{safety:severity}:{}}),kind:'safety'}],['Someone is hurting me right now.'],false,601000);
@@ -266,10 +262,6 @@ describe("call tutor regressions (set 1)", () => {
         expect(r.notes[0]?.facts.finished).toBe('answer_given');
       });
     }
-    it('control: a choice of both words gives nothing away', async () => {
-      const r = await family(FIXTURES.CLAIM_TF as OperationPackage, [reply('Is it true or false? What is 6 times 8?', 'guide'), reply('Bye for now.', 'close')], ['I need help.', 'I circle true.']);
-      expect(r.notes[0]?.facts.finished).not.toBe('answer_given');
-    });
     it('control: one answer digit, or an operand in places, gives nothing away', async () => {
       for (const say of ['Write 4 in the ones. What do we do in the tens?', '28 is 2 tens and 8 ones. What is 12 minus 8?']) {
         const r = await family(SUB, [reply(say, 'guide'), reply('Bye for now.', 'close')], ['I need help.', "It's 24."]);

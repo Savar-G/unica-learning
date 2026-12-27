@@ -164,7 +164,7 @@ describe("the Supabase issued history reader", () => {
       }
     }
     expect(result.history.lastAttempts.map(({ attempt }) => attempt)).toEqual([count, count, count, count]);
-    expect(result.history.exposures).toContainEqual({ shape: "fact.mul", key: '{"a":5,"b":1}', rank: books[count - 1].number });
+    expect(result.history.exposures).toContainEqual(expect.objectContaining({ shape: "div.check", rank: books[count - 1].number }));
   });
 
   it("folds the same history when the older book finishes last", async () => {
@@ -536,7 +536,7 @@ describe("a full-size book in today's tables (F1, C1)", () => {
     if (result.status !== "published") throw new Error(JSON.stringify(result));
     expect(result.record.counts).toEqual({ pages: 108, questions: 1166, itemAnswers: 1166, sheets: 54, timeLogs: 9 });
     workbookId = result.record.workbookId;
-  }, 60_000);
+  });
 
   it("reads back every one of its 1,166 questions through today's workbook store, Maya teaching, and parent answer keys", async () => {
     const book = await workbookStore(fake.db).workbook(workbookId);

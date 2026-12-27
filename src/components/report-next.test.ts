@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { ReportNextView } from "@/components/report-next";
 import type { WaitlistResult } from "@/lib/next-step";
 import { waitlistAnswer } from "@/components/report-next-request";
 vi.mock("server-only", () => ({}));
@@ -18,4 +21,14 @@ it.each([
   ["a refused join", 409, { ok: false, error: "invalid" }],
 ] as const)("treats %s as an error the parent can retry", (_case, status, body) => {
   expect(waitlistAnswer(status, body as unknown as WaitlistResult | null)).toBeNull();
+});
+
+it.each(["later", "choose", "unknown", "error", "saved"] as const)("never says that nothing was charged or will be charged today: %s", (card) => {
+  for (const cancelled of [true, false]) {
+    const html = renderToStaticMarkup(createElement(ReportNextView, {
+      reportId: "r", step: { kind: "card", title: "Title", text: "Text", plans: [{ plan: "one", label: "Choose", price: 79.99 }] }, childName: "Asha", province: "BC", src: "report", asked: false,
+      start: { cancelled, saved: false }, card, wait: "ask", busy: null, announce: "", choose() {}, join() {}, checkAgain() {},
+    } as unknown as Parameters<typeof ReportNextView>[0]));
+    expect(html).not.toMatch(/not been charged|nothing was charged|charged today/i);
+  }
 });

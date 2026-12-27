@@ -94,6 +94,32 @@ describe("a voice call", () => {
     expect((await s.calls.view(view.id))!.transcript.map((l) => l.text).join(" ")).not.toContain("Let me see.");
   });
 
+  it("opens from the row the worker already read, and reads it again only when it has changed since", async () => {
+    const s = setup();
+    const view = await newVoiceCall(s);
+    const seen = (await s.store.get(view.id))!;
+    const get = vi.spyOn(s.store, "get");
+    const first = await s.calls.openVoice(view.id, PROVIDERS, Promise.resolve("Leah"), undefined, seen);
+    expect(first.ok).toBe(true);
+    expect(get).not.toHaveBeenCalled();
+    const second = await s.calls.openVoice(view.id, PROVIDERS, "Leah", undefined, seen);
+    expect(second.ok).toBe(true);
+    expect(get).toHaveBeenCalledTimes(1);
+    if (!first.ok || !second.ok) return;
+    await second.call.start();
+    await first.call.start();
+    expect([first.call.lost, second.call.lost]).toEqual([true, false]);
+  });
+
+  it("does not open a call that ended after the worker read it", async () => {
+    const s = setup();
+    const view = await newVoiceCall(s);
+    const seen = (await s.store.get(view.id))!;
+    await (await open(s, view.id)).end({ reason: "child_stopped" });
+    expect(await s.calls.openVoice(view.id, PROVIDERS, "Leah", undefined, seen)).toEqual({ ok: false, error: "ended" });
+    expect((await s.store.get(view.id))!.status).toBe("ended");
+  });
+
   it("#589: a solved child's reply that crosses the closing time keeps its priority, though it ends as solved", async () => {
     const s = setup();
     const rule = ruleMayaModel();

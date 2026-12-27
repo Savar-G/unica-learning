@@ -106,6 +106,7 @@ export const draftPrefix = (testId: string) => `${DRAFT_ROOT}${testId}:`;
 const round = (n: number) => Math.round(n * 10_000) / 10_000;
 
 const draftStroke = (s: Stroke): Stroke => ({ erase: s.erase, w: round(s.w), pts: s.pts.map(([x, y]) => [round(x), round(y)]) });
+const draftTimes = (times: number[] | null, timeOrigin: number) => times?.map((t) => t + timeOrigin) ?? null;
 
 export function encodeDraft(board: Pick<BoardState, "strokes" | "text"> & Partial<Pick<BoardState, "log" | "shownAt">>, timeOrigin = 0): string {
   return JSON.stringify({
@@ -115,10 +116,38 @@ export function encodeDraft(board: Pick<BoardState, "strokes" | "text"> & Partia
       v: 2,
       shownAt: (board.shownAt ?? 0) + timeOrigin,
       log: board.log.map((e) => e.kind === "stroke"
-        ? { kind: e.kind, stroke: draftStroke(e.stroke), times: e.times?.map((t) => t + timeOrigin) ?? null }
+        ? { kind: e.kind, stroke: draftStroke(e.stroke), times: draftTimes(e.times, timeOrigin) }
         : { kind: e.kind, at: e.at + timeOrigin }),
     } : {}),
   });
+}
+
+export function createQuestionDraftEncoder() {
+  const completedStrokes = new WeakMap<Stroke, string>();
+  const completedEvents = new WeakMap<BoardEvent, { timeOrigin: number; json: string }>();
+
+  function strokeJSON(stroke: Stroke) {
+    const saved = completedStrokes.get(stroke);
+    if (saved !== undefined) return saved;
+    const json = JSON.stringify(draftStroke(stroke));
+    completedStrokes.set(stroke, json);
+    return json;
+  }
+
+  return (board: BoardState, timeOrigin = 0) => {
+    const strokes = board.strokes.map(strokeJSON).join(",");
+    const log = board.log.map((event) => {
+      const saved = completedEvents.get(event);
+      if (saved && saved.timeOrigin === timeOrigin) return saved.json;
+      const json = event.kind === "stroke"
+        ? `{"kind":"stroke","stroke":${strokeJSON(event.stroke)},"times":${JSON.stringify(draftTimes(event.times, timeOrigin))}}`
+        : JSON.stringify({ kind: event.kind, at: event.at + timeOrigin });
+      completedEvents.set(event, { timeOrigin, json });
+      return json;
+    }).join(",");
+    const shownAt = JSON.stringify((board.shownAt ?? 0) + timeOrigin);
+    return `{"strokes":[${strokes}],"text":${JSON.stringify(board.text)},"v":2,"shownAt":${shownAt},"log":[${log}]}`;
+  };
 }
 
 const isPoint = (p: unknown): p is [number, number] =>

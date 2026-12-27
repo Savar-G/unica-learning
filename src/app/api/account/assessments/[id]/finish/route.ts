@@ -21,6 +21,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/account/ass
 
   const result = await finishTest(attemptStore(admin), parent, id, await helpAnswer(request), Date.now());
   if (!result.ok) return refusalResponse(result);
+  if (result.finished === "already" && result.completedAt !== null && Date.now() - result.completedAt < maxDuration * 1000) return Response.json({ ok: true } satisfies FinishResult);
   const origin = linkOrigin(request);
   const assessmentId = result.id;
   after(() => runReportJob(assessmentId, origin, result.finished === "already" ? { mayEmail: () => reportEmailAllowed(assessmentId) } : {}));

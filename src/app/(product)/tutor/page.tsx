@@ -33,6 +33,20 @@ async function loadDesk(db: Awaited<ReturnType<typeof sessionClient>>, options: 
   return deskView(workbookStore(db), options, workbookDeliveryStore(db), Date.now());
 }
 
+async function loadChild(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, childId: string) {
+  const [{ data: child }, { data: family }, region] = await Promise.all([
+    db.from("children").select("id, first_name, grade, province").eq("id", childId).maybeSingle(),
+    db.from("parents").select("postal, time_zone").maybeSingle(),
+    loadFamilyRegion(db, parent),
+  ]);
+  const timeZone = familyZone({ timeZone: family?.time_zone, postal: family?.postal, ...region });
+  const noticeDue = child ? await mayaNoticeDue(parent, child.grade, child.id) : false;
+  const [chat, voice] = child && !noticeDue
+    ? await Promise.all([deskChat(db, parent, child, timeZone), deskVoice(db, parent, child, timeZone)])
+    : [{ usage: null, note: null, planClosed: false }, null];
+  return { child, timeZone, noticeDue, chat, voice };
+}
+
 export default async function DeskPage({ searchParams }: PageProps<"/tutor">) {
   const db = await sessionClient();
   const parent = await parentId(db);
@@ -41,23 +55,16 @@ export default async function DeskPage({ searchParams }: PageProps<"/tutor">) {
   if (!lock || lock.parentId !== parent) redirect("/account");
 
   const { w, p, q, pick, from } = await searchParams;
-  const [{ data: child }, { data: family }, view, region] = await Promise.all([
-    db.from("children").select("id, first_name, grade, province").eq("id", lock.childId).maybeSingle(),
-    db.from("parents").select("postal, time_zone").maybeSingle(),
+  const [{ child, timeZone, noticeDue, chat, voice }, view] = await Promise.all([
+    loadChild(db, parent, lock.childId),
     loadDesk(db, {
       parentId: parent, childId: lock.childId, workbookId: typeof w === "string" ? w : undefined, page: whole(p), question: whole(q),
     }).catch((error: unknown): DeskView | null => {
       console.error("[desk] workbook load failed", error instanceof Error ? error.message : error);
       return null;
     }),
-    loadFamilyRegion(db, parent),
   ]);
   const name = child?.first_name ?? null;
-  const timeZone = familyZone({ timeZone: family?.time_zone, postal: family?.postal, ...region });
-
-  const noticeDue = child ? await mayaNoticeDue(parent, child.grade, child.id) : false;
-  const chat = child && !noticeDue ? await deskChat(db, parent, child, timeZone) : { usage: null, note: null, planClosed: false };
-  const voice = child && !noticeDue ? await deskVoice(db, parent, child, timeZone) : null;
 
   if (!child || !view || view.status !== "ready") {
     return (

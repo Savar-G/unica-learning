@@ -1,6 +1,6 @@
 # Stock photo credits
 
-All photos: Unsplash (https://unsplash.com/license), free to use. No Pexels used.
+Photos are from Unsplash (https://unsplash.com/license), except four from Pexels (https://www.pexels.com/license/), listed at the end. The paid Unsplash+ photos under "Excluded" must not be used.
 
 | file | source page URL | photographer | licence | description | dimensions |
 |---|---|---|---|---|---|

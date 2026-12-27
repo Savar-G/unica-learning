@@ -36,8 +36,8 @@ const nextConfig: NextConfig = {
     ];
   },
   skipTrailingSlashRedirect: true,
-  // External (Next.js / Vercel): next build runs a redundant tsc pass that triggers Vercel Elastic Build Machine, so Vercel sets NEXT_BUILD_SKIP_TYPECHECK=1 while CI runs tsgo.
-  typescript: { ignoreBuildErrors: process.env.NEXT_BUILD_SKIP_TYPECHECK === "1" },
+  // External (Next.js / TypeScript): the tsc pass inside next build exceeds Node's default 4 GB heap on this app, so npm run typecheck (tsgo) checks types in CI, check:fast and the blog job.
+  typescript: { ignoreBuildErrors: true },
   // External (Turbopack / @sparticuz/chromium): file tracing misses @sparticuz/chromium binaries, and Turbopack evaluates outputFileTracingIncludes keys as globs where unescaped [id] acts as a character class.
   outputFileTracingIncludes: Object.fromEntries([...new Set([...CHROMIUM_ROUTES, ...WORKBOOK_V2_ROUTES])].map((route) => [
     route.replace(/[[\]]/g, "\\$&"),

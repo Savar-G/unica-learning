@@ -34,8 +34,9 @@ function setup({ delivery = true, test = true, revokeBeforeAdmission = false, pr
           break;
         }
         case "child_plan_states": {
-          const kind = url.searchParams.get("parent_id") === `eq.${id(20)}` && ++planReads < closePlanAt ? plan : "paused";
-          data = kind ? [{ kind, next_charge_at: null, ends_at: null, monthly_cents: 1000, ending_free: false }] : [];
+          const asked = url.searchParams.get("parent_id") ?? `eq.${id(20)}`;
+          const kind = asked === `eq.${id(20)}` && ++planReads < closePlanAt ? plan : "paused";
+          data = kind ? [{ child_id: id(2), parent_id: asked.slice(3), kind, next_charge_at: null, ends_at: null, monthly_cents: 1000, ending_free: false }] : [];
           break;
         }
         case "test_accounts":
@@ -176,15 +177,15 @@ describe("scan maintenance server release and integration", () => {
     expect(f.calls.some(c => c.name === "claim_workbook_scan_reminder")).toBe(false);
     expect(f.deliveries).toEqual([]);
   });
-  it("pages past five closed plans and reaches the next admitted book", async () => {
+  it("reads past five closed plans in one page and reaches the next admitted book", async () => {
     const f = setup({ families: true, clockPending: true, skipped: 5 });
     await f.run();
     const pages = f.calls.filter(c => c.name === "list_workbook_scan_recovery_books" && c.body.p_kind === "unseeded");
-    expect(pages.map(c => c.body.p_after)).toEqual([null, id(5)]);
+    expect(pages.map(c => [c.body.p_limit, c.body.p_after])).toEqual([[100, null]]);
     expect(f.calls.some(c => c.name === "record_workbook_scan_delivery_calendar")).toBe(true);
   });
-  it("rechecks a real plan after selection before the reconciliation write", async () => {
-    const f = setup({ families: true, clockPending: true, closePlanAt: 3 });
+  it.each([2, 3])("rechecks a real plan after selection before the reconciliation write (closed at read %i)", async closePlanAt => {
+    const f = setup({ families: true, clockPending: true, closePlanAt });
     await f.run();
     expect(f.calls.some(c => c.name === "reconcile_workbook_scan_progress" || c.name === "record_workbook_scan_delivery_calendar")).toBe(false);
   });

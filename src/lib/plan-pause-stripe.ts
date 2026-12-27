@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import type { PauseOperation, PausePlan, PauseProvider } from "@/lib/plan-pause";
 import { CARD_READ, CARD_WRITE, customerSubscriptions, refusedByStripe } from "@/lib/stripe-subscriptions";
 import { planNotOver } from "@/lib/card-reconcile";
+import { isPlanCurrency } from "@/lib/site";
 
 const id = (value: string | { id: string } | null) => typeof value === "string" ? value : value?.id ?? null;
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -11,7 +12,7 @@ function supported(s: Stripe.Subscription): PausePlan | null {
   const item = s.items.data[0];
   if (s.cancel_at_period_end || s.cancel_at || s.schedule || s.pause_collection || s.collection_method !== "charge_automatically" || s.items.data.length !== 1
     || item?.price.recurring?.interval !== "month" || item.price.recurring.interval_count !== 1 || item.price.recurring.usage_type !== "licensed"
-    || item.quantity !== 1 || item.price.currency !== "cad") return null;
+    || item.quantity !== 1 || !isPlanCurrency(item.price.currency.toUpperCase())) return null;
   if (s.status === "trialing" && s.trial_end && s.metadata.trial_start_reason === "workbook_delivered") return { id: s.id, kind: "trial", chargeAt: iso(s.trial_end) };
   if (s.status === "active" && s.billing_mode?.type === "flexible" && item.current_period_end) return { id: s.id, kind: "paid", chargeAt: iso(item.current_period_end) };
   return null;

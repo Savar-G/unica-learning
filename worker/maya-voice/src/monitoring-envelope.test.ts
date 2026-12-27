@@ -31,7 +31,7 @@ it.each(["production", "preview"])("excludes all ambient scope attributes from a
     Sentry.withScope(scope => {
       scope.setAttribute("child.words", "PRIVATE_CURRENT");
       scope.setAttribute("sentry.environment", "PRIVATE_ENVIRONMENT");
-      monitorProduct("maya.started", { callId: "11111111-1111-4111-8111-111111111111", transcript: "PRIVATE_EVENT" });
+      monitorProduct("contact.received", { callId: "11111111-1111-4111-8111-111111111111", transcript: "PRIVATE_EVENT" });
     });
   });
   await worker.flush();
@@ -39,7 +39,7 @@ it.each(["production", "preview"])("excludes all ambient scope attributes from a
   for (const envelope of capture.envelopes) for (const item of envelope[1]) {
     if (item[0].type === "log") logs.push(...(item[1] as { items: typeof logs }).items);
   }
-  expect(logs).toHaveLength(1); expect(logs[0].body).toBe("maya.started");
+  expect(logs).toHaveLength(1); expect(logs[0].body).toBe("contact.received");
   expect(logs[0].attributes["sentry.environment"].value).toBe(environment);
   expect(logs[0].attributes["sentry.release"].value).toBe("test-release");
   expect(logs[0].attributes.callId.value).toBe("11111111-1111-4111-8111-111111111111");

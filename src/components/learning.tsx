@@ -153,7 +153,7 @@ export function LearningStep({ childId, name, start, place, editInterests = fals
       <p className="lrn-lead">We use your answers to build {name}&apos;s next book. {place === "report" ? "This step is optional, and you can change the answers later from your account." : "You can change them at any time."}</p>
 
       <div className="lrn-group" role="group" aria-labelledby={`lrn-child-${childId}`}>
-        <p className="eyebrow" id={`lrn-child-${childId}`}>About {name}</p>
+        <h4 id={`lrn-child-${childId}`}>About {name}</h4>
         <p className="lrn-together">If {name} is nearby, answer these together.</p>
 
         <fieldset className="lrn-q">
@@ -192,7 +192,7 @@ export function LearningStep({ childId, name, start, place, editInterests = fals
       </div>
 
       <div className="lrn-group" role="group" aria-labelledby={`lrn-you-${childId}`}>
-        <p className="eyebrow" id={`lrn-you-${childId}`}>Your time</p>
+        <h4 id={`lrn-you-${childId}`}>Your time</h4>
         <OneChoice name={`lrn-time-${childId}`} legend="How much time each week?" hint="For math practice at home." options={WEEKLY_TIMES} value={form.weeklyTime}
           onChange={(weeklyTime) => setForm((f) => ({ ...f, weeklyTime }))} />
       </div>

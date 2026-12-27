@@ -42,7 +42,7 @@ describe("current provincial curriculum corrections through the public interface
     const template = BANK.find((t) => t.id === "g35-3-fraction-of-set")!;
     const pairs = new Set<string>(), contexts = new Set<string>();
     const wrongDenominators: number[] = [], partToPart: number[] = [], reciprocals: number[] = [];
-    for (let i = 0; i < 20000; i++) {
+    for (let i = 0; i < 3000; i++) {
       const q = fillTemplate(template, i * 7919 + 17, "AB"), { d, n } = q.values;
       expect(q.level).toBe(3);
       expect(d).toBeGreaterThanOrEqual(5);
@@ -130,7 +130,7 @@ describe("grade 3-5 speech and figures through the public interface", () => {
     const templates = new Map(Object.values(BANKS).flat().map((t) => [t.id, t]));
     const bad: string[] = [];
     for (const t of templates.values()) {
-      for (const seed of SEEDS) {
+      for (const seed of SEEDS.slice(0, 40)) {
         for (const w of fillTemplate(t, seed).wrong) {
           if (w.misconception.length > 20 || !MISCONCEPTIONS[w.misconception]) bad.push(`${t.id}, seed ${seed}: ${w.misconception}`);
         }

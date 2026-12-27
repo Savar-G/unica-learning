@@ -23,7 +23,7 @@ const tables = (limits: DivFactLimits): DivisionQuestion[][] => limits.divisors.
 
 export const divFact: Shape<DivFactLimits, DivisionQuestion> = {
   id: "div.fact",
-  version: 1,
+  version: 2,
   answerKind: "whole-number",
   readLimits: (raw) => readDivisionLimits<DivFactLimits>(
     readLimitFields(raw, { quotient: QUOTIENTS }, { order: ["mixed", "up", "down"], form: FORMS }, { divisors: DIVISORS }),
@@ -38,7 +38,7 @@ export const divFact: Shape<DivFactLimits, DivisionQuestion> = {
   solveAgain: (rows) => solveDivision(rows, ({ dividend, divisor, quotient, parts }) => parts === 1 && within(divisor, DIVISORS) && within(quotient, QUOTIENTS) && dividend <= 100),
   steps(q) {
     const quotient = quotientOf(q);
-    return [`${q.divisor} × ${quotient} = ${q.dividend}`, `${q.dividend} ÷ ${q.divisor} = ${quotient}`, String(quotient)].map((text) => ({ text, marks: [] }));
+    return [`${quotient} × ${q.divisor} = ${q.dividend}`, `${q.dividend} ÷ ${q.divisor} = ${quotient}`, String(quotient)].map((text) => ({ text, marks: [] }));
   },
   face: (q) => faceOf(q, 0),
   identity,

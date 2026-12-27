@@ -11,6 +11,7 @@ import { checkPdf } from "./pdf";
 import { checkPlaces } from "./place-value";
 import { checkPositions } from "./positions";
 import { renderingProblems } from "./rendering";
+import { referenceFactGutterProblem } from "./reference-fact-gutter";
 import { placeTexts } from "./texts";
 
 const PAGES_A_FOLD = 4;
@@ -60,6 +61,8 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
   }
   for (const page of pages) {
     for (const problem of checkPage(page, items)) tell("page-rule", named(problem, page), withoutPage(problem));
+    const gutter = page.sourceLayout ? referenceFactGutterProblem(page) : undefined;
+    if (gutter) tell("page-rule", pagePlace(page), gutter);
     const own = { texts: placed.texts.filter((t) => t.page === page), flows: [], maths: [], problems: [] };
     for (const problem of checkPlaces([page], items, own)) {
       const number = /^Page \d+: question (\d+) /.exec(problem)?.[1];

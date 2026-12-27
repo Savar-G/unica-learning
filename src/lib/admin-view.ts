@@ -1,4 +1,5 @@
 import { ATTEMPT_STATUSES, UNKNOWN_RESPONSE } from "@/lib/assessment";
+import { when } from "@/lib/admin-when";
 import { partsInZone, PACIFIC_ZONE } from "@/lib/family-time";
 import {
   BANKS,
@@ -26,27 +27,13 @@ import type { AssessmentStatus } from "@/lib/test-api";
 import type { AnswerChange, AnswerEvents } from "@/lib/answer-events";
 import type { TestDevice } from "@/lib/test-context";
 
-export const ADMIN_PATH = "/admin";
-export const ADMIN_TESTS_PATH = `${ADMIN_PATH}/tests`;
-export const adminTestPath = (id: string) => `${ADMIN_PATH}/assessments/${id}`;
-export const adminParentPath = (id: string) => `${ADMIN_PATH}/parents/${id}`;
-export const adminWorkbookPath = (id: string) => `${ADMIN_PATH}/workbooks/${id}`;
-export const ADMIN_WORKBOOKS_PATH = `${ADMIN_PATH}/workbooks`;
-export const ADMIN_CURRICULUM_PATH = `${ADMIN_PATH}/curriculum`;
-export const adminWorkbookRunPath = (id: string) => `${ADMIN_PATH}/workbooks/runs/${id}`;
-export const workbookPdfPath = (id: string) => `/api/admin/workbooks/${id}/pdf`;
-export const workbookCoverPath = (id: string) => `/api/admin/workbooks/${id}/cover`;
-export const draftPdfPath = (runId: string) => `/api/admin/workbooks/runs/${runId}/pdf`;
-export const adminProfilePath = (id: string) => `${adminTestPath(id)}/profile`;
-export const adminChildProfilePath = (childId: string) => `${ADMIN_PATH}/children/${childId}/profile`;
-export const adminReportPath = (id: string) => `${ADMIN_PATH}/reports/${id}`;
-export const adminEmailPath = (id: string, demo = false) => `${ADMIN_PATH}/emails/${encodeURIComponent(id)}${demo ? "?demo=1" : ""}`;
+export * from "@/lib/admin-paths";
 
 export const STATUSES: readonly AssessmentStatus[] = ATTEMPT_STATUSES;
 export const STATUS_TEXT: Record<AssessmentStatus, string> = { in_progress: "In progress", completed: "Completed", expired: "Expired" };
 
 export const levelText = (level: number | null) => (level === null ? "Retake" : level === 0 ? "K" : String(level));
-export { GRADES };
+export { GRADES, when };
 export const PROVINCES = Object.keys(CURRICULA) as Province[];
 
 export interface AdminFilters {
@@ -318,21 +305,6 @@ export function contextFacts(c: TestContextRecord): [string, string][] {
     ["Screen (CSS pixels)", d ? `${d.screenWidth} × ${d.screenHeight}` : "-"],
     ["Browser", d ? DEVICE_WORDS[d.browser] : "-"],
   ];
-}
-
-const PACIFIC: Intl.DateTimeFormatOptions = {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-};
-
-export function when(iso: string | null): string {
-  if (!iso) return "-";
-  const part = partsInZone(iso, PACIFIC_ZONE, PACIFIC);
-  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 
 const PACIFIC_SECONDS: Intl.DateTimeFormatOptions = {

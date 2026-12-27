@@ -1,3 +1,4 @@
+import { memoryAvailable } from "@/lib/maya-memory-settings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -13,7 +14,7 @@ import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts } from "@/components/admin-records";
 import { ChildHead, LearnsCard, WorkbookList } from "@/components/admin-child-page";
 import { SectionHead } from "@/components/admin-family-page";
-import { ChildRunsTable, WorkerLine } from "@/components/admin-workbook-runs";
+import { ChildRunsTable, WorkerLine } from "@/components/admin-run-status";
 import { adminClient } from "@/lib/supabase-auth";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import { AdminFirstPages } from "@/components/admin-first-pages";
@@ -82,6 +83,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     lead={<>{gradeAndPlace(c.grade, c.province)}. Family: <Link href={adminParentPath(c.parent_id)}>{family.parent.name}</Link>.</>}
     actions={<>
       <Link className="btn ghost adm-btn" href={adminParentPath(c.parent_id)} prefetch={false}>Open the family</Link>
+      {memoryAvailable(process.env.MAYA_MEMORY) && c.grade >= 3 && <Link className="btn ghost adm-btn" href={`/admin/children/${c.id}/teaching`} prefetch={false}>Maya’s teaching</Link>}
       <Link className="btn ghost adm-btn" href={adminChildProfilePath(c.id)} prefetch={false}>Open the profile</Link>
     </>}>
     <PlacedLowerNote lower={lower} />

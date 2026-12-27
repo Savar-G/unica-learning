@@ -21,7 +21,7 @@ function run(agreement: "none" | "yes" | "fail") {
     if (table === "maya_notice_acceptances") {
       if (agreement === "fail") return Response.json({ message: "down" }, { status: 500 });
       expect(url.searchParams.get("notice_version")).toBe(`eq.${MAYA_NOTICE_VERSION}`);
-      return Response.json(agreement === "yes" ? [{ parent_id: PARENT, notice_version: MAYA_NOTICE_VERSION, accepted_by: PARENT, accepted_at: "2026-11-05T12:00:00+00:00" }] : []);
+      return Response.json(agreement === "yes" ? [{ parent_id: PARENT, notice_version: MAYA_NOTICE_VERSION, basis: "agreed", accepted_by: PARENT, accepted_at: "2026-11-05T12:00:00+00:00" }] : []);
     }
     if (init?.method && init.method !== "GET" && init.method !== "HEAD") throw new Error(`Unexpected write to ${table}`);
     return Response.json([]);

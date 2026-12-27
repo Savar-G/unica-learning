@@ -1,9 +1,12 @@
 import { freezeContract, quickRenderer, type Rec, recs, freshTag, levelOf, writeOf, flaggedWriteOf, namedLevel, untestedTen } from "./freeze-contract.fixtures";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { freezeLevel } from "./freeze-level";
 import { approveAll, fullLevelDraft, QUICK_FREEZE, TEST_ROWS, withOwnPrompts } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import type { BankStore } from "./types";
+
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 
 freezeContract((makeStore) => {
   it("freezes Calc 1 and Calc 2 above Level 12, with codes such as Calc 1-20 and links down the ladder, and refuses links up it", async () => {

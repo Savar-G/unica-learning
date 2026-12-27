@@ -165,7 +165,7 @@ it("completes the row after an exchanged task fails the other page's fit check",
   expect(repaired).toBe(true);
   expect(result.status, result.status === "refused" ? result.reason : "").toBe("stored");
   if (result.status === "stored") expect(pagePlan(draft(result.draft.pages.find(p => p.number === 24)!))?.incomplete).toEqual([]);
-}, 90_000);
+});
 
 it("prints operation choices and answer instructions for checked Mixed set templates", () => {
   const p = page([question("4.4-add-within-10000", 5, 1, "story", "mixed-set"), question("4.4-subtract-within-10000", 5, 2, "story", "mixed-set")]);

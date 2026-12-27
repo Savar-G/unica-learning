@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { effectiveMarkingEvents, effectiveSkillMarks, type EffectiveMark } from "@/lib/scan-marking";
 import {
   BC_SKILL_MAP,
@@ -21,7 +22,7 @@ import {
   type StrandStatus,
 } from "@/lib/assessment";
 import { withTimeLimit, type AiClient } from "@/lib/ai-client";
-import { CHILD_PROFILE_AI_MS, writeChildProfileFindings, type FindingDrop, type QuestionReader } from "@/lib/child-profile-ai";
+import { CHILD_PROFILE_AI_MS, readChildProfileAiFacts, writeChildProfileFindings, type FindingDrop, type QuestionReader } from "@/lib/child-profile-ai";
 import { SpendRefused } from "@/lib/maya-spend-ai";
 import { learningEvents, type EventSource, type LearningEvent, type LearningEventStore } from "@/lib/learning-events";
 import type { Interest, LearningGoal, LearningStyle, MathFeeling, WeeklyTime } from "@/lib/learning-style";
@@ -71,7 +72,7 @@ export interface ChildLearnerProfile {
   preferences: { styles: LearningStyle[]; interests: Interest[] };
   parent: { feeling: MathFeeling | null; goal: LearningGoal | null; weeklyTime: WeeklyTime | null };
   events: { counted: number; inAssessmentProfile: number; lastAt: string | null };
-  ai: { model: string; findings: ChildProfileFinding[] } | null;
+  ai: { model: string; findings: ChildProfileFinding[]; askedOf?: string } | null;
 }
 
 export interface BaseAssessment {
@@ -314,20 +315,29 @@ async function addFindings(
   earlier: ChildLearnerProfile["ai"],
 ): Promise<WithFindings> {
   const factsOnly = (findings: FindingsOutcome): WithFindings => ({ built: true, revision: stored.revision, profile: built.profile, findings });
-  try {
-    return await withTimeLimit(aiMs, async (signal): Promise<WithFindings> => {
-      const { findings, dropped } = await writeChildProfileFindings(ai, questions, built.profile, read, signal);
-      if (findings.length === 0) return factsOnly({ outcome: "none", dropped });
-      const profile: ChildLearnerProfile = { ...built.profile, ai: { model: ai.model, findings } };
-      const saved = await profiles.save({ ...built, profile }, stored, signal);
-      if (saved === "changed" || "refused" in saved) return factsOnly({ outcome: "late", dropped });
-      return { built: true, revision: saved.revision, profile, findings: { outcome: "stored", kept: findings.length, dropped } };
-    });
-  } catch (e) {
-    if (!(e instanceof SpendRefused)) return factsOnly({ outcome: "failed", problem: problemOf(e) });
+  const keepEarlier = async (): Promise<WithFindings | null> => {
     const profile: ChildLearnerProfile = { ...built.profile, ai: earlier };
     const saved = await profiles.save({ ...built, profile }, stored);
-    if (saved === "changed" || "refused" in saved) return factsOnly({ outcome: "failed", problem: problemOf(e) });
-    return { built: true, revision: saved.revision, profile, findings: { outcome: "kept" } };
+    return saved === "changed" || "refused" in saved ? null : { built: true, revision: saved.revision, profile, findings: { outcome: "kept" } };
+  };
+  let compared = false;
+  try {
+    return await withTimeLimit(aiMs, async (signal): Promise<WithFindings> => {
+      const facts = await readChildProfileAiFacts(questions, built.profile, read);
+      signal.throwIfAborted();
+      const askedOf = createHash("sha256").update(JSON.stringify(facts)).digest("hex");
+      compared = true;
+      if (earlier?.model === ai.model && earlier.askedOf === askedOf) return await keepEarlier() ?? factsOnly({ outcome: "late", dropped: [] });
+      const { findings, dropped } = await writeChildProfileFindings(ai, facts, signal);
+      const profile: ChildLearnerProfile = { ...built.profile, ai: { model: ai.model, findings, askedOf } };
+      const saved = await profiles.save({ ...built, profile }, stored, signal);
+      if (saved === "changed" || "refused" in saved) return factsOnly({ outcome: "late", dropped });
+      return { built: true, revision: saved.revision, profile, findings: findings.length ? { outcome: "stored", kept: findings.length, dropped } : { outcome: "none", dropped } };
+    });
+  } catch (e) {
+    const failed: FindingsOutcome = { outcome: "failed", problem: problemOf(e) };
+    if (e instanceof SpendRefused) return await keepEarlier() ?? factsOnly(failed);
+    const kept = compared || !earlier ? null : await keepEarlier().catch(() => null);
+    return kept ? { ...kept, findings: failed } : factsOnly(failed);
   }
 }

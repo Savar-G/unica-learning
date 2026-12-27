@@ -1,7 +1,10 @@
 import { freezeContract, quickRenderer, flaggedWriteOf, withTestRows, namedLevel, moveLevel, editLevel, untestedTen } from "./freeze-contract.fixtures";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { freezeLevel } from "./freeze-level";
 import { QUICK_FREEZE, withOwnPrompts } from "./freeze.fixtures";
+
+vi.mock("@/lib/workbook-v2/checks/images", async (original) =>
+  (await import("@/lib/workbook-v2/testing/skip-image-checks")).skipImageChecks(original));
 
 freezeContract((makeStore) => {
   it("refuses to freeze a level again when a frozen level above builds on a topic it would leave untested, and the write refuses it too", async () => {

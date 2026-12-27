@@ -69,7 +69,7 @@ export async function runWorkbookJobWith(admin: SupabaseClient<Database>, runId:
       pageGates: fake ? null : decisionPageGateChecker(env, { feature: "workbook_gate", parentId: usage.parentId, childId: usage.childId, source: { kind: "workbook_run", id: runId } }),
       ...(live?.solve ? { solveCost: live.solve.cost } : {}),
       template,
-      fit: (parentId, signal) => renderFitCheck({ template, engine: { print: (job) => engine.print({ ...job, signal }) }, parentId, fullness: true }),
+      fit: (parentId, signal) => renderFitCheck({ template, engine, parentId, fullness: true, signal }),
       engine,
       newId: randomUUID,
       qrToken,

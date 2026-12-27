@@ -29,7 +29,7 @@ async function setup() {
   const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.split("/").pop()!;
     reads.push(table);
-    if (table === "maya_notice_acceptances") return Response.json(notice ? [{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }] : []);
+    if (table === "maya_notice_acceptances") return Response.json(notice ? [{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, basis: "agreed", accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }] : []);
     if (table === "maya_chat_messages") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
     if (table === "workbook_pages") return Response.json(pageExists && [f.ids.workbook, OTHER].some(id => url.searchParams.get("workbook_id") === `eq.${id}`) && url.searchParams.get("page_number") === "eq.4" ? { id: "page-four" } : null);
     if (table === "recover_maya_chat_message") {
@@ -44,6 +44,13 @@ async function setup() {
       const revision = f.store.rows()[0].revision;
       return Response.json(input.p_revision === revision ? { status: "accepted", revision, text: input.p_text, fates: input.p_fates } : { status: "conflict", admitted: false });
     }
+    const eq = (key: string) => url.searchParams.get(key)?.replace(/^eq\./, "");
+    if (table === "workbooks") {
+      const book = f.v2Books.get(eq("id") ?? "");
+      return Response.json(book ? { parent_id: book.parentId, child_id: book.childId, generator: book.generator, printed_revision: book.printedRevision } : null);
+    }
+    if (table === "workbook_item_answers") return Response.json(f.v2Rows.filter(r => r.parent_id === eq("parent_id") && r.child_id === eq("child_id") &&
+      r.workbook_id === eq("workbook_id") && r.printed_revision === eq("printed_revision") && String(r.page_number) === eq("page_number") && String(r.question_number) === eq("question_number")));
     throw Error(`Unexpected database access: ${table}`);
   } } });
   const ctx = { db, parent: f.ids.parent, child: f.ids.child, name: "Iris", grade: 4, zone: "America/Vancouver" as const };
@@ -83,6 +90,7 @@ describe("#677 family chat workbook selection through runChat", () => {
   it("resolves a typed reference, confirms the stored question, and teaches only after that opening", async () => {
     const f = await setup();
     const fullBook = vi.spyOn(f.books, "workbook"), question = vi.spyOn(f.books, "question");
+    const shelf = vi.spyOn(f.books, "childWorkbooks"), shipment = vi.spyOn(f.books, "shipment");
     const r = await f.start();
     expect(r.error).toBeUndefined();
     expect(r.chat?.transcript.filter(t => t.speaker === "maya").map(t => t.text)).toEqual(["Hi, I'm Maya, an AI helper. Let's do page 4, number 3: 27 + 39."]);
@@ -90,6 +98,9 @@ describe("#677 family chat workbook selection through runChat", () => {
     expect(f.store.rows()[0].question).toEqual({ source: "workbook", workbookId: f.ids.workbook, page: 4, question: 3 });
     expect(question).toHaveBeenCalledTimes(1);
     expect(fullBook).not.toHaveBeenCalled();
+    expect(shelf).not.toHaveBeenCalled();
+    expect(shipment).toHaveBeenCalledTimes(3);
+    expect(shipment).toHaveBeenCalledWith({ workbookId: f.ids.workbook, parentId: f.ids.parent, childId: f.ids.child });
   });
 
   it.each(["guessed book", "sibling", "other family", "draft", "approved", "printed", "missing page", "invalid reference", "competing references", "notice"])("refuses %s before reading a question package", async reason => {
@@ -150,6 +161,14 @@ describe("#677 family chat workbook selection through runChat", () => {
     expect(f.store.rows()[0]).toEqual(before);
   });
 
+  it("does not start a chat if the final shipment check fails after selection", async () => {
+    const f = await setup();
+    const read = f.books.shipment;
+    vi.spyOn(f.books, "shipment").mockImplementationOnce(read).mockImplementationOnce(read).mockRejectedValueOnce(Error("shipment unavailable"));
+    await expect(f.start()).rejects.toThrow("shipment unavailable");
+    expect(f.store.rows()).toEqual([]);
+  });
+
   it("keeps a call ID on its original question and refuses a stale turn or another desk", async () => {
     const f = await setup();
     const started = await f.start();
@@ -177,6 +196,7 @@ it.each(["no pending", "shipped pending", "withdrawn pending"])("opens a new shi
    pages:[{number:4,type:"practice",dayLabel:"Tuesday",qrToken:"new-synthetic-token",image:{path:`${f.ids.parent}/${OTHER}/page-4.png`,width:600,height:780},
      questions:[{number:3,box:{x:0,y:0,width:100,height:100},package:{...source.package,id:OTHER+":4:3",ref:{source:"workbook",workbookId:OTHER,page:4,question:3}}}]}]});
  expect(write.status,JSON.stringify(write)).toBe("written"); f.books.setStatus(OTHER,"shipped");
+ f.v2Books.set(OTHER, { parentId: f.ids.parent, childId: f.ids.child, generator: "v1", printedRevision: null });
  if (mode === "withdrawn pending") f.books.setStatus(f.ids.workbook,"printed");
  if (mode !== "no pending") f.recover();
  const r=await runChat(f.ctx,{type:"start",id:"77777777-7777-4777-8777-777777777777",question:{source:"workbook",workbookId:OTHER,page:4,question:3}});

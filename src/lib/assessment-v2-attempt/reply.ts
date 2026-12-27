@@ -51,7 +51,6 @@ export function isPreview(v: unknown): v is V2PreviewInput {
   return isCount(v.answeredCount) && isCount(v.minutes) && v.minutes > 0 && bool(v.reportOnly) && isResult(v.result)
     && (v.regionLabel === null || isText(v.regionLabel)) && (v.schoolGrade === undefined || isText(v.schoolGrade))
     && (v.higherLevelsComing === undefined || bool(v.higherLevelsComing))
-    && (v.questionLimit === undefined || (isCount(v.questionLimit) && v.questionLimit > 0))
     && (timeZone === undefined || normalizeTimeZone(timeZone) !== null
       || (record(timeZone) && timeZone.override === false && normalizeTimeZone(timeZone.zone) !== null))
     && (liveLevels === undefined || (record(liveLevels) && isCount(liveLevels.lower) && isCount(liveLevels.upper) && liveLevels.lower <= liveLevels.upper))

@@ -4,7 +4,7 @@ import { notesPath } from "@/lib/parent-maya-notes";
 import { safeNext } from "@/lib/sign-in-link";
 import { reportPath } from "@/lib/report-view";
 import type { ChildView } from "@/lib/parent-view";
-import { activeTab, addressChild, lastChildCookie, overviewDesk, phoneNav, pickChild, progressPath, signInPath, tabLinks, workbooksPath, type TabLink } from "@/lib/parent-shell";
+import { activeTab, addressChild, childDetail, lastChildCookie, navGroups, overviewDesk, phoneLabel, phoneNav, pickChild, progressPath, signInPath, tabLinks, workbooksPath, type NavTab, type TabLink } from "@/lib/parent-shell";
 import { vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -37,6 +37,7 @@ describe("the last child viewed", () => {
     expect(addressChild("/account/workbooks/omar", null, [leah, omar])).toBe("omar");
     expect(addressChild("/account/report/r1", null, [leah, omar])).toBe("leah");
     expect(addressChild("/account/report/unknown", null, [leah, omar])).toBeNull();
+    expect(addressChild("/account/report/attempt-1", null, [leah, child("omar", { attemptIds: ["attempt-1"] })])).toBe("omar");
     expect(addressChild("/account/plan", "omar", [leah, omar])).toBeNull();
   });
   it("keeps the remembered child only as an id, for the account pages", () => {
@@ -52,9 +53,10 @@ describe("the last child viewed", () => {
 describe("tabs by stage", () => {
   it("links each pre-trial tab to a page that exists", () => {
     const links = tabLinks(leah);
-    expect(tabsOf(links)).toEqual(["assessment", "account"]);
+    expect(tabsOf(links)).toEqual(["assessment", "plan", "settings"]);
     expect(links[0].href).toBe(reportPath("r2"));
-    expect(links[1].href).toBe("/account/settings");
+    expect(links[1].href).toBe("/account/plan");
+    expect(links[2].href).toBe("/account/settings");
   });
   it("sends Assessment to the child's own home before the first report", () => {
     expect(tabLinks(omar)[0].href).toBe("/account?child=omar");
@@ -62,7 +64,8 @@ describe("tabs by stage", () => {
   it("links every tab the stage and its switches give", () => {
     const all: ChildTab[] = ["overview", "progress", "workbooks", "scan_pages", "maya", "assessment", "account"];
     const links = tabLinks(child("leah", { tabs: all }));
-    expect(tabsOf(links)).toEqual(all);
+    expect(tabsOf(links)).toEqual(["overview", "workbooks", "scan_pages", "progress", "maya", "assessment", "plan", "settings"]);
+    expect(links.map((l) => l.label)).toEqual(["Home", "Workbooks", "Scan pages", "Progress", "Maya notes", "Assessment", "Plan and billing", "Settings"]);
     expect(links.find((l) => l.tab === "maya")?.href).toBe(notesPath("leah"));
     expect(links.find((l) => l.tab === "scan_pages")?.href).toBe("/account/scan");
     expect(links.find((l) => l.tab === "overview")?.href).toBe("/account?child=leah");
@@ -85,11 +88,22 @@ describe("tabs by stage", () => {
   it("gives no Workbooks tab before the stage has one", () => {
     expect(tabsOf(tabLinks(leah))).not.toContain("workbooks");
   });
-  it("gives a family with no children only Account", () => {
-    expect(tabsOf(tabLinks(null))).toEqual(["account"]);
+  it("gives a family with no children only Plan and billing and Settings", () => {
+    expect(tabsOf(tabLinks(null))).toEqual(["plan", "settings"]);
   });
   it("names no tab Companion calls", () => {
-    expect(tabLinks(child("leah", { tabs: ["maya"] }))[0].label).toBe("Maya");
+    expect(tabLinks(child("leah", { tabs: ["maya"] }))[0].label).toBe("Maya notes");
+  });
+  it("groups the sidebar into Home, the child's learning and the family's pages", () => {
+    const groups = navGroups(tabLinks(child("leah", { tabs: ["overview", "workbooks", "maya", "assessment", "account"] })));
+    expect(groups.home?.tab).toBe("overview");
+    expect(tabsOf(groups.learning)).toEqual(["workbooks", "maya", "assessment"]);
+    expect(tabsOf(groups.family)).toEqual(["plan", "settings"]);
+    expect(navGroups(tabLinks(leah)).home).toBeNull();
+  });
+  it("names the child's grade, with the region when there is one", () => {
+    expect(childDetail({ schoolGrade: 3, region: "BC" })).toBe("Grade 3, BC");
+    expect(childDetail({ schoolGrade: 3 })).toBe("Grade 3");
   });
 });
 
@@ -98,7 +112,7 @@ describe("the current tab", () => {
   const pre = tabLinks(omar);
   it.each([
     ["/account", "overview"], ["/account/scan", "scan_pages"], ["/account/notes/leah", "maya"], ["/account/notes/leah/call", "maya"],
-    ["/account/report/r1", "assessment"], ["/account/settings", "account"], ["/account/plan", "account"], ["/account/pin", "account"], ["/account/password", "account"], ["/account/learning/leah", "overview"],
+    ["/account/report/r1", "assessment"], ["/account/settings", "settings"], ["/account/plan", "plan"], ["/account/pin", "settings"], ["/account/password", "settings"], ["/account/referrals", "plan"], ["/account/learning/leah", "overview"],
     ["/account/workbooks/leah", "workbooks"],
   ] as const)("%s is %s", (path, tab) => {
     expect(activeTab(path, full)).toBe(tab);
@@ -113,24 +127,26 @@ describe("the current tab", () => {
   });
 });
 
-describe("the phone layout (set 2, option A)", () => {
-  const links = (...tabs: ChildTab[]): TabLink[] => tabs.map((tab) => ({ tab, label: tab, href: `/${tab}` }));
-  it("has only a top bar when a child has only Assessment and Account", () => {
-    expect(phoneNav(links("assessment", "account"))).toEqual({ kind: "top", links: links("assessment", "account") });
-    expect(phoneNav(links("account")).kind).toBe("top");
+describe("the phone layout (frame P13)", () => {
+  const links = (...tabs: NavTab[]): TabLink[] => tabs.map((tab) => ({ tab, label: tab, href: `/${tab}` }));
+  it("has only top links when a child has none of the bar's tabs", () => {
+    expect(phoneNav(links("assessment", "plan", "settings"))).toEqual({ kind: "top", links: links("assessment", "plan", "settings") });
+    expect(phoneNav(links("plan", "settings")).kind).toBe("top");
   });
-  it("has the decided bar and a More sheet when every tab is there", () => {
-    const nav = phoneNav(links("overview", "progress", "workbooks", "scan_pages", "maya", "assessment", "account"));
+  it("puts Home, Workbooks, Scan and Progress in the bar and the rest in More", () => {
+    const nav = phoneNav(links("overview", "workbooks", "scan_pages", "progress", "maya", "assessment", "plan", "settings"));
     expect(nav.kind).toBe("bar");
     if (nav.kind !== "bar") return;
-    expect(tabsOf(nav.bar)).toEqual(["overview", "progress", "scan_pages", "workbooks"]);
-    expect(tabsOf(nav.more)).toEqual(["maya", "assessment", "account"]);
+    expect(tabsOf(nav.bar)).toEqual(["overview", "workbooks", "scan_pages", "progress"]);
+    expect(tabsOf(nav.more)).toEqual(["maya", "assessment", "plan", "settings"]);
   });
-  it("has no More with five tabs or fewer", () => {
-    for (const tabs of [["overview", "assessment", "account"], ["overview", "scan_pages", "maya", "assessment", "account"]] as ChildTab[][]) {
-      const nav = phoneNav(links(...tabs));
-      expect(nav).toEqual({ kind: "bar", bar: links(...tabs), more: [] });
-    }
+  it("keeps a bar tab the stage does not give out of the bar", () => {
+    const nav = phoneNav(links("overview", "workbooks", "assessment", "plan", "settings"));
+    expect(nav).toEqual({ kind: "bar", bar: links("overview", "workbooks"), more: links("assessment", "plan", "settings") });
+  });
+  it("shortens Scan pages to Scan in the bar", () => {
+    expect(phoneLabel({ tab: "scan_pages", label: "Scan pages", href: "/account/scan" })).toBe("Scan");
+    expect(phoneLabel({ tab: "workbooks", label: "Workbooks", href: "/w" })).toBe("Workbooks");
   });
 });
 

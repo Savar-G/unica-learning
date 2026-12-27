@@ -66,31 +66,34 @@ const EVIDENCE: Record<SkillStateReason, SkillEvidence> = {
   no_evidence: "none",
 };
 
-const newestFirst = (a: SkillTestResult, b: SkillTestResult) => Date.parse(b.at) - Date.parse(a.at) || b.total - a.total || a.correct - b.correct;
+type CountedTest = Pick<SkillTestResult, "correct" | "total"> & { at: number };
 
-function testResultOf(results: readonly SkillTestResult[]): SkillTestResult | null {
-  const newest = results.filter((r) => r.total > 0).sort(newestFirst);
+const newestFirst = (a: CountedTest, b: CountedTest) => b.at - a.at || b.total - a.total || a.correct - b.correct;
+
+function testResultOf(results: readonly CountedTest[]): CountedTest | null {
+  const newest = results.toSorted(newestFirst);
   return newest.find((r) => strandCertainty(r.correct, r.total) === "clear") ?? newest[0] ?? null;
 }
 
-const allRight = (r: SkillTestResult): boolean => r.total >= TEST_MASTERY_MIN_ANSWERS && r.correct === r.total;
+const allRight = (r: CountedTest): boolean => r.total >= TEST_MASTERY_MIN_ANSWERS && r.correct === r.total;
 
 type Mastery =
   | { kind: "mastered"; reason: "secure_on_test" | "held_on_review"; at: number }
   | { kind: "failed"; evidence: "test" | "pages"; at: number }
   | null;
 
-function evidenceTimes(tests: readonly SkillTestResult[], marks: readonly SkillMark[]): number[] {
-  return [...new Set([...tests.filter((t) => t.total > 0), ...marks].map((e) => Date.parse(e.at)))].sort((a, b) => a - b);
-}
-
-function masteryOf(tests: readonly SkillTestResult[], marks: readonly SkillMark[]): Mastery {
+function masteryOf(tests: readonly CountedTest[], marks: readonly SkillMark[]): Mastery {
+  if (!tests.length && !marks.length) return null;
+  const testsAt = Map.groupBy(tests, (t) => t.at);
+  const marksAt = Map.groupBy(marks, (m) => Date.parse(m.at));
+  const times = new Set([...testsAt.keys(), ...marksAt.keys()]);
   let result: Mastery = null;
   let right = 0;
   let total = 0;
-  for (const time of evidenceTimes(tests, marks)) {
-    const groupTests = tests.filter((t) => t.total > 0 && Date.parse(t.at) === time);
-    const groupMarks = marks.filter((m) => Date.parse(m.at) === time);
+  for (const time of [...times].sort((a, b) => a - b)) {
+    if (Number.isNaN(time)) continue;
+    const groupTests = testsAt.get(time) ?? [];
+    const groupMarks = marksAt.get(time) ?? [];
     const wrongTest = groupTests.some((t) => t.correct < t.total);
     const wrongMark = groupMarks.some((m) => !m.right);
     const mastered = result?.kind === "mastered";
@@ -106,8 +109,8 @@ function masteryOf(tests: readonly SkillTestResult[], marks: readonly SkillMark[
 
 type Verdict = Omit<StandardSkillState, "standard">;
 
-function stateOf(grade: number, schoolGrade: Grade, tests: readonly SkillTestResult[], inWorkbook: boolean, marks: readonly SkillMark[]): Verdict {
-  const verdict = (state: SkillState, reason: SkillStateReason, at: string | number | null = null): Verdict => ({
+function stateOf(grade: number, schoolGrade: Grade, tests: readonly CountedTest[], inWorkbook: boolean, marks: readonly SkillMark[]): Verdict {
+  const verdict = (state: SkillState, reason: SkillStateReason, at: number | null = null): Verdict => ({
     state, reason, evidence: EVIDENCE[reason], evidenceAt: at === null ? null : new Date(at).toISOString(),
   });
   const mastery = masteryOf(tests, marks);
@@ -128,9 +131,11 @@ function stateOf(grade: number, schoolGrade: Grade, tests: readonly SkillTestRes
 
 export function skillStates({ schoolGrade, tests, workbookStandards, marks }: SkillStateInput): StandardSkillState[] {
   const inWorkbook = new Set(workbookStandards);
-  const counted = tests.filter((t) => !t.unreliable);
+  const testsByStandard = Map.groupBy(tests.filter((t) => !t.unreliable && t.total > 0), (t) => t.standard);
+  const marksByStandard = Map.groupBy(marks, (m) => m.standard);
   return BC_SKILL_MAP.standards.map(({ code, grade }) => {
-    return { standard: code, ...stateOf(grade, schoolGrade, counted.filter((t) => t.standard === code), inWorkbook.has(code), marks.filter((m) => m.standard === code)) };
+    const counted = testsByStandard.get(code)?.map(({ correct, total, at }) => ({ correct, total, at: Date.parse(at) })) ?? [];
+    return { standard: code, ...stateOf(grade, schoolGrade, counted, inWorkbook.has(code), marksByStandard.get(code) ?? []) };
   });
 }
 

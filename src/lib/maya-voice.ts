@@ -259,6 +259,11 @@ export function providerId(p: SpeechToTextConfig | VoiceConfig): string {
   return "voice" in p ? `inference/${p.model}/${p.voice}` : `inference/${p.model}`;
 }
 
+export type VoiceEngine = "live" | "classic";
+export function voiceEngine(env: Readonly<Record<string, string | undefined>>, voice: VoiceConfig): VoiceEngine {
+  return value(env, "MAYA_VOICE_ENGINE").toLowerCase() === "classic" || voice.provider !== "inference" ? "classic" : "live";
+}
+
 export function asksWordTimings(v: VoiceConfig): boolean {
   return v.provider === "inworld" || (v.provider === "inference" && Object.keys(v.modelOptions).length > 0);
 }
@@ -298,14 +303,7 @@ const NUMBER_QUESTION = /\b(?:what(?! part\b)|how many|how much|which number|wor
 const NUMBER_REQUEST = /\b(?:try|work out|find|solve|add|subtract|multiply|divide)\b/i;
 
 export function asksForNumber(say: string, state: Session["state"]): boolean {
-  return NUMBER_STATES.includes(state) && lastAsksForNumber(say);
-}
-
-export function openingAsksForNumber(say: string): boolean {
-  return lastAsksForNumber(say);
-}
-
-function lastAsksForNumber(say: string): boolean {
+  if (!NUMBER_STATES.includes(state)) return false;
   const last = say.trim().split(/(?<=[.?!])\s+/).filter(Boolean).at(-1) ?? "";
   return (last.endsWith("?") ? NUMBER_QUESTION : NUMBER_REQUEST).test(last);
 }
@@ -419,8 +417,10 @@ export function connectedSeconds(events: readonly ConnectionEvent[], endAt: numb
   return Math.round(total / 1000);
 }
 
+const HELLO_RETRY_MS = 1_000;
+
 export function nextTickAt(
-  session: Pick<Session, "outcome" | "startedAt" | "expect" | "waitingSince" | "silence" | "state" | "limits">,
+  session: Pick<Session, "outcome" | "startedAt" | "expect" | "waitingSince" | "silence" | "state" | "limits" | "helloDue">,
   at: { speechEndedAt: number | null; lastTickAt: number | null },
 ): number | null {
   if (session.outcome || session.startedAt === null) return null;
@@ -428,7 +428,8 @@ export function nextTickAt(
   const times: number[] = [session.startedAt + limits.closingAtMs, session.startedAt + limits.endAtMs];
   if (session.expect === "child" && session.waitingSince !== null) {
     const quietFrom = Math.max(session.waitingSince, at.speechEndedAt ?? 0);
-    if (session.silence === "none") times.push(quietFrom + (session.state === "WAIT_WRITE" ? PAUSES.writeCheckMs : PAUSES.thinkCheckMs));
+    if (session.helloDue) times.push(Math.max(quietFrom + PAUSES.firstWordsMs, (at.lastTickAt ?? 0) + HELLO_RETRY_MS));
+    else if (session.silence === "none") times.push(quietFrom + (session.state === "WAIT_WRITE" ? PAUSES.writeCheckMs : PAUSES.thinkCheckMs));
     else if (session.silence === "checked") times.push(quietFrom + PAUSES.noResponseMs);
   }
   const ahead = times.filter((t) => at.lastTickAt === null || t > at.lastTickAt);

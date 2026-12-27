@@ -7,8 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+const offerless = vi.hoisted(() => new Set<string>());
 vi.mock("@/lib/family-plan-offer-server", () => ({
-  loadFamilyPlanOffer: async (_parent: string, child: string) => ({ monthly: child === "child-unknown" ? 59.99 : 79.99, window: child === "child-unknown" ? "open" : "new" }),
+  loadFamilyPlanOffer: async (_parent: string, child: string) => offerless.has(child) ? null : child === "child-unknown"
+    ? { monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" } : { monthly: 79.99, window: "none" },
 }));
 import { listNextSteps, getParent } from "@/lib/admin-store";
 import { CardsTable } from "@/components/admin-records";
@@ -17,7 +19,7 @@ const parent = "11111111-1111-4111-8111-111111111111";
 const time = "2026-11-08T20:00:00Z";
 let clientId = 0;
 beforeEach(() => vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-08T21:00:00Z")));
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { offerless.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 type Evidence = { failPrices?: boolean; failPrice?: "plan_starts" | "child_plan_states"; cents?: { starts?: Record<string, number>; states?: Record<string, number> }; failRead?: string; emailStatus?: string; emailKind?: string; planKind?: string; missingPlan?: boolean; wrongParent?: boolean; noReceipt?: string[]; noBook?: string[] };
 const bookOf = (cardIndex: number) => `00000000-0000-4000-8000-${String(cardIndex + 1).padStart(12, "0")}`;
 function admin(starts: { card_setup_id: string; state: string; generation: number; started_at: string }[], evidence: Evidence = {}) {
@@ -122,7 +124,7 @@ for (const page of ["next steps", "parent detail"]) {
   });
   it.each(["plan_starts", "plan_emails", "workbook_emails", "child_plan_states"])(`${page} shows a Stripe check and no start after a failed %s read`, async (failRead) => {
     const html = cardHtml(await readCards(page, { failRead }), "new");
-    expect(html).toContain("Check the plan in Stripe before starting a free month.");
+    expect(html).toContain("Check the plan in Stripe before you start one.");
     expect(html).not.toContain("Workbook delivered: start plan");
     expect(html).not.toContain("Plan started.");
     if (failRead === "workbook_emails" || failRead === "plan_emails") {
@@ -134,7 +136,7 @@ for (const page of ["next steps", "parent detail"]) {
     for (const id of ["unknown"]) {
       const html = cardHtml(await readCards(page), id);
       expect(html).toContain("Workbook delivered: start plan");
-      expect(html).not.toContain("Check the plan in Stripe before starting a free month.");
+      expect(html).not.toContain("Check the plan in Stripe before you start one.");
     }
     const missing = cardHtml(await readCards(page, { missingPlan: true }), "legacy-state");
     expect(missing).toContain("Workbook delivered: start plan");
@@ -158,7 +160,7 @@ for (const page of ["next steps", "parent detail"]) {
   });
   it.each([{ planKind: "unknown" }, { wrongParent: true }])(`${page} shows a Stripe check when the plan evidence is unknown: %j`, async (evidence) => {
     const html = cardHtml(await readCards(page, evidence), "legacy-state");
-    expect(html).toContain("Check the plan in Stripe before starting a free month.");
+    expect(html).toContain("Check the plan in Stripe before you start one.");
     expect(html).not.toContain("Workbook delivered: start plan");
   });
 }
@@ -197,7 +199,7 @@ it.each(["restart", "stuck"])("closing %s offers an initial free month only when
   } finally { await act(async () => root.unmount()); }
 });
 
-it.each([["new", false], ["unknown", true]] as const)("the %s card's start confirm names an existing free window only for a family that has one", async (cardId, sibling) => {
+it.each([["new", false], ["unknown", true]] as const)("the %s card's start confirm says what Stripe will charge that family", async (cardId, sibling) => {
   const cards = (await readCards("next steps")).filter((c) => c.id === cardId);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const ask = vi.fn(() => false);
@@ -209,8 +211,8 @@ it.each([["new", false], ["unknown", true]] as const)("the %s card's start confi
     const start = [...container.querySelectorAll("button")].find((b) => b.textContent === "Workbook delivered: start plan");
     await act(async () => start!.click());
     const text = String((ask.mock.calls[0] as unknown[])[0]);
-    if (sibling) expect(text).toContain("The family's existing free window applies.");
-    else expect(text).not.toContain("existing free window");
+    if (sibling) expect(text).toContain("CAD 59.99 on December 10, 2026");
+    else expect(text).toContain("Stripe charges up to CAD 79.99 to the saved card now.");
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -223,6 +225,12 @@ it.each(["next steps", "parent detail"])("%s keeps the saved price, with no ceil
     expect(html).not.toContain("up to CAD");
     expect(html).not.toContain("price not read");
   }
+});
+
+it.each(["next steps", "parent detail"])("%s shows a waiting second child's own price before and after delivery, and a ceiling when it cannot be read", async (page) => {
+  for (const evidence of [{}, { noReceipt: ["unknown"] }]) expect(cardHtml(await readCards(page, evidence), "unknown")).toContain("<td>CAD 59.99</td>");
+  offerless.add("child-unknown");
+  expect(cardHtml(await readCards(page), "unknown")).toContain("up to CAD 79.99 (price not read)");
 });
 
 it.each(["next steps", "parent detail"])("%s labels the ceiling when both price reads fail and start evidence succeeds", async (page) => {

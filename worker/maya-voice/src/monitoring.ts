@@ -2,7 +2,10 @@ import * as Sentry from "@sentry/node";
 import type { LogEnvelope } from "@sentry/core";
 import { DATA_COLLECTION, SENTRY_DSN } from "@/lib/sentry-options";
 import { PRODUCT_EVENTS, monitorProduct, productEvent, setProductObserver, type ProductCode, type ProductEvent } from "@/lib/product-monitoring";
-import { productDelivery } from "@/lib/product-monitoring-delivery";
+import { problemRecorder } from "@/lib/problem-record";
+import { PRODUCT_ALERT_TIMEOUT_MS, productDelivery } from "@/lib/product-monitoring-delivery";
+import type { Database } from "@/lib/database";
+import { createClient } from "@supabase/supabase-js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 const DIAGNOSTICS = new Set(["monitoring.record_failed", "monitoring.configuration_failed", "monitoring.schedule_failed", "monitoring.delivery_failed"]);
@@ -77,7 +80,13 @@ export function registerVoiceMonitoring(env: Env = process.env, request: typeof 
   const issue = (code: string, attributes: ProductEvent["attributes"]) => {
     Sentry.captureMessage(code, { level: "error", extra: attributes });
   };
+  const url = env.SUPABASE_URL?.trim(), key = env.SUPABASE_SECRET_KEY?.trim();
+  const problems = url && key ? problemRecorder(() => createClient<Database>(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false }, db: { retry: false },
+    global: { fetch: (input, init) => request(input, { ...init, signal: AbortSignal.timeout(PRODUCT_ALERT_TIMEOUT_MS) }) },
+  })) : undefined;
   setProductObserver(productDelivery({
+    problems,
     env: { VERCEL_ENV: env.MAYA_VOICE_MONITORING, SLACK_PRODUCT_ALERTS_WEBHOOK_URL: env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL },
     fetch: request,
     log: event => Sentry.logger.info(event.code, { ...event.attributes, [EVENT_ATTRIBUTES]: JSON.stringify(event.attributes) }),

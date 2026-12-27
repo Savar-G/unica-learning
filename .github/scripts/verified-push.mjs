@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 const oid = value => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const positive = value => Number.isSafeInteger(value) && value > 0;
 
-export async function verifiedRun({ repo, sha, base, tree, get }) {
+export async function verifiedRun({ repo, sha, base, merged, tree, get }) {
   if (![sha, base, tree].every(oid)) return null;
   const pulls = await get("commits/" + sha + "/pulls");
   const matches = pulls.filter(p => p.merge_commit_sha === sha && p.merged_at && positive(p.number)
@@ -13,7 +13,7 @@ export async function verifiedRun({ repo, sha, base, tree, get }) {
   if (matches.length !== 1) return null;
   const [pr] = matches;
   const head = pr.head.sha;
-  if (!oid(head)) return null;
+  if (!oid(head) || (merged && merged !== head)) return null;
   const { workflow_runs: runs } = await get("actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + head);
   const candidates = runs.filter(r => r.path === ".github/workflows/ci.yml" && r.event === "pull_request"
     && r.head_sha === head && r.head_repository?.full_name === repo);
@@ -36,7 +36,8 @@ export async function checkPush(env, readGit = git, request = fetch) {
     || !token || !repo || !oid(sha) || !oid(base)) return null;
   try {
     const [commit, parents, tree] = readGit("show", "-s", "--format=%H%n%P%n%T", "HEAD").split("\n");
-    if (sha !== commit || parents !== base) return null;
+    const [first, merged, ...others] = parents.split(" ");
+    if (sha !== commit || first !== base || others.length) return null;
     const signal = AbortSignal.timeout(10000);
     const get = async path => {
       const response = await request("https://api.github.com/repos/" + repo + "/" + path, {
@@ -45,7 +46,7 @@ export async function checkPush(env, readGit = git, request = fetch) {
       if (!response.ok) throw Error("GitHub metadata unavailable");
       return response.json();
     };
-    return await verifiedRun({ repo, sha, base, tree, get });
+    return await verifiedRun({ repo, sha, base, merged, tree, get });
   } catch {
     console.warn("Could not verify the previous run. Running the full suite.");
     return null;

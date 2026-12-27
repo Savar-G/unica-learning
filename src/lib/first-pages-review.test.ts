@@ -103,7 +103,7 @@ describe("review regressions", () => {
   it("finds an unsent set after the oldest sets already received their email", async () => {
     const sets = Array.from({ length: 4 }, (_, i) => ({
       id: `fp-${i}`, assessment_id: `test-${i}`, parent_id: "parent", child_id: "child", status: "ready", kept_by: null,
-      decision: null, ready_at: String(i), result: { files: { pdf: { path: `parent/wb-${i}/first.pdf` } } },
+      decision: null, ready_at: String(i), pdf_path: `parent/wb-${i}/first.pdf`,
     }));
     const admin = {
       from(table: string) {
@@ -146,7 +146,7 @@ describe("review regressions", () => {
   it("finds an eligible set behind older sets whose family saved a card", async () => {
     const sets = Array.from({ length: 4 }, (_, i) => ({
       id: `fp-${i}`, assessment_id: `test-${i}`, parent_id: `parent-${i}`, child_id: "child", status: "ready", kept_by: null,
-      decision: null, ready_at: String(i), result: { files: { pdf: { path: `parent/wb-${i}/first.pdf` } } },
+      decision: null, ready_at: String(i), pdf_path: `parent/wb-${i}/first.pdf`,
     }));
     const admin = {
       from(table: string) {

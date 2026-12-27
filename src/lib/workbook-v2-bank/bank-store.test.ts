@@ -238,6 +238,30 @@ runBankStoreContract("memory", memoryBankStore);
 runBankStoreContract("Supabase (fake PostgREST)", () => supabaseBankStore(fakeBankSupabase().db));
 
 describe("the Supabase bank store over PostgREST", () => {
+  it("pages placement levels in position and id order, including unfrozen drafts, and refuses a truncated read", async () => {
+    const fake = fakeBankSupabase();
+    const { levels } = fake.memory.tables;
+    const row = { config: {}, basis: null, default_region: null, display_name: "3", position: 3, status: "draft" } as const;
+    const ids = Array.from({ length: BANK_PAGE_ROWS + 1 }, (_, i) => `level-${String(i).padStart(4, "0")}`);
+    for (const id of ids.toReversed()) levels.set(id, { row: { ...row, id }, version: "v1" });
+    levels.set("z-first", { row: { ...row, id: "z-first", position: 2, status: "live" }, version: "v1" });
+    levels.set("retired", { row: { ...row, id: "retired", status: "retired" }, version: "v1" });
+    levels.set("outside", { row: { ...row, id: "outside", display_name: "Calc 1" }, version: "v1" });
+    const bank = supabaseBankStore(fake.db);
+    const read = () => bank.readPlacementLevels?.(["3"]);
+    fake.onRequest = (call) => {
+      if (call === "GET /rest/v1/bank_levels?1000") levels.delete(ids[0]);
+    };
+    await expect(read()).rejects.toThrow("bank read levels: incomplete row read");
+    fake.onRequest = undefined;
+    levels.set(ids[0], { row: { ...row, id: ids[0] }, version: "v1" });
+    fake.calls.length = 0;
+    const rows = await read();
+    expect(rows?.map(({ level }) => level.id)).toEqual(["z-first", ...ids]);
+    expect(rows?.every(({ snapshot }) => snapshot === null)).toBe(true);
+    expect(fake.calls).toEqual(["GET /rest/v1/bank_levels?0", "GET /rest/v1/bank_levels?1000"]);
+  });
+
   it("reads in pages of 1,000 rows and sends one write", async () => {
     const fake = fakeBankSupabase();
     const store = supabaseBankStore(fake.db);

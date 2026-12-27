@@ -1,5 +1,6 @@
 export const SCAN_MANUAL_REVIEW_COPY = {
   offer: "Page {page}: We couldn't line up the photo. You can send it to our team.",
+  orSend: "Can't get a better photo?",
   send: "Send it to our team",
   placed: "Our team placed your photo on page {page}.",
   received: "We received your photo of page {page}. Our team will check it.",

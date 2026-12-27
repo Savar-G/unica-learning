@@ -1,0 +1,47 @@
+.comparison {
+  margin: 1.5em 0 0;
+}
+
+.comparison figcaption {
+  margin-bottom: 0.75em;
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+.comparison dl {
+  display: grid;
+  margin: 0;
+  border-radius: 4px;
+  background: var(--card);
+}
+
+.comparison dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75em 1em;
+}
+
+.comparison dl > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.comparison dt {
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+.comparison dd {
+  margin: 0;
+  font-size: clamp(20px, 3vw, 26px);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+
+@media (min-width: 700px) {
+  .comparison dl { grid-template-columns: repeat(3, 1fr); }
+  .comparison dl > div { display: block; padding: 1em 1.25em; }
+  .comparison dl > div + div { border-top: 0; border-left: 1px solid var(--line); }
+}

@@ -12,10 +12,10 @@ import { memoryLearnerProfileStore } from "@/lib/learner-profile-memory";
 import { profileAiClient } from "@/lib/learner-profile-ai";
 import { memoryReportReaders, type MemoryReportTables } from "@/lib/report-loading-memory";
 import { fakePrintEngine } from "@/lib/print-engine-fake";
-import { curriculumFor } from "@/lib/workbook-curriculum";
+import { curriculumFor, curriculumVersion } from "@/lib/workbook-curriculum";
 import { memoryDraftStore } from "@/lib/workbook-draft-memory";
 import { memoryRunStore, memoryWorkbookJobSource } from "@/lib/workbook-job-memory";
-import { runWorkbookJob, startWorkbookRun, type ChildInputs, type WorkbookJobDeps } from "@/lib/workbook-job";
+import { makeRunFrame, runWorkbookJob, startWorkbookRun, type ChildInputs, type WorkbookJobDeps } from "@/lib/workbook-job";
 import { planNextWorkbook } from "@/lib/workbook-placement";
 import { keySolver } from "@/lib/workbook-solve-check";
 import { memoryWorkbookFiles } from "@/lib/workbook-store-memory";
@@ -259,6 +259,22 @@ describe("P2 profile at plan time", () => {
     expect(s.learner.rows()[0].profile).not.toHaveProperty("ai");
   });
 
+  it("keeps the build of paid learner AI, and never saves it over a newer build", async () => {
+    const s = setup();
+    const ai = profileAiClient({ NODE_ENV: "development", AI_REVIEW_FAKE: "sure" })!;
+    await rebuildWorkbookLearnerProfile(TEST, { reader: s.reader, store: s.learner.store, ai });
+    const paid = s.learner.rows()[0].profile;
+    expect(await rebuildWorkbookLearnerProfile(TEST, { reader: s.reader, store: s.learner.store, ai })).toHaveProperty("ai");
+    expect(s.learner.rows()[0].profile).toEqual(paid);
+    const store = { ...s.learner.store, async stored(id: string) {
+      const read = await s.learner.store.stored(id);
+      await s.learner.store.save({ assessmentId: TEST, parentId: PARENT, childId: CHILD, profile: { ...s.facts, level: null } as never });
+      return read;
+    } };
+    expect(await rebuildWorkbookLearnerProfile(TEST, { reader: s.reader, store, ai })).not.toHaveProperty("ai");
+    expect(s.learner.rows()[0].profile).toMatchObject({ level: null });
+  });
+
   it.each(["learner null", "learner error", "learner stale", "child save", "profile read", "wrong test"])("fails with a plain reason and no frame or draft: %s", async (kind) => {
     const s = setup();
     if (kind === "learner null") s.seams.rebuildLearner = async () => null;
@@ -497,4 +513,29 @@ it("drops findings with call links or no links only from the filtered view", asy
   const filtered = await prepareChildProfileForWorkbook(CHILD, s.seams);
   expect(filtered.ok && filtered.profile?.profile.ai?.findings).toEqual([markingOnly]);
   expect((await readChildProfile(s.profiles, CHILD))?.profile.ai?.findings).toEqual([mixed, empty, markingOnly]);
+});
+
+it("puts a due Maya check in an existing later-book slot without changing placement, test evidence or book one", async () => {
+  const s = setup({ test: false });
+  const child = { parentId: PARENT, name: "Leah", grade: 4 as const, province: "BC", profile: null, workbooks: [] };
+  const frame = (number: number) => makeRunFrame({ childId: CHILD, parentId: PARENT, workbookId: TEST, number },
+    { ...s.deps, ai: s.ai, solver: keySolver() }, child.name, number === 1 ? child : { ...child, workbooks: [{ number: 1, levels: [11] }] });
+  const target = { unit: "2.4", skill: "2.4-subtract-within-100", step: 1 };
+  const review = { ...target, at: 0, days: 7, curriculum: { key: "bc", version: curriculumVersion("bc")! } };
+  const ordinary = await frame(2);
+  const due = vi.fn(async () => [review, review, { ...review, step: 99 }, { ...review, step: 2, curriculum: { key: "bc", version: "old" } }]);
+  s.deps.source.dueReviews = due;
+  await frame(1);
+  expect(due).not.toHaveBeenCalled();
+  const planned = await frame(2);
+  expect(due).toHaveBeenCalledWith(PARENT, CHILD);
+  expect(planned.planning!.input.reviews).toEqual([{ skill: target.skill, step: 1, interval: 0, due: 1 }]);
+  expect(planned.planning!.input.passed).toEqual(ordinary.planning!.input.passed);
+  expect(planned.planning!.input.level).toEqual(ordinary.planning!.input.level);
+  expect(planned.plan.days.flatMap(d => d.pages.flatMap(p => p.parts.flatMap(s => s.reviews ?? []))))
+    .toContainEqual({ skill: target.skill, step: 1, interval: 0 });
+  expect(planned.plan.days.map(d => d.pages.length)).toEqual(ordinary.plan.days.map(d => d.pages.length));
+  expect(planned.countsCallEvents).toBe(false);
+  s.deps.source.dueReviews = async () => { throw Error("offline"); };
+  expect((await frame(2)).plan).toEqual(ordinary.plan);
 });

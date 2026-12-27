@@ -73,7 +73,7 @@ describe("POST /api/admin/bank-check", () => {
     expect(level.capacity).toHaveLength(3);
     const sheet = await (await POST(post({ action: "check", levelId: LEVEL, copyVersion: await copyVersion(), sheets: [SHEET] }))).json();
     expect(sheet).toMatchObject({ ok: true, problems: [], drawnSheets: 1, capacity: [{ sheet: SHEET }] });
-  }, 60_000);
+  });
 
   it("fails a step when the level changed after the check read it, so one check never mixes two versions", async () => {
     const read = await copyVersion();

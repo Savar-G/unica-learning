@@ -9,14 +9,13 @@ function Mark() {
 
 const Hi = ({ children }: { children: ReactNode }) => <span className="dk-hi">{children}</span>;
 
-function Slide({ tag, n, eyebrow, title, children }: { tag: string; n: number; eyebrow?: string; title?: ReactNode; children: ReactNode }) {
+function Slide({ tag, n, title, children }: { tag: string; n: number; title?: ReactNode; children: ReactNode }) {
   return (
     <section className="dk-slide">
       <header className="dk-top"><Mark /><span className="dk-tag"><i />{tag}</span></header>
-      {eyebrow && <p className="dk-eyebrow">{eyebrow}</p>}
       {title && <h2 className="dk-title">{title}</h2>}
       <div className="dk-body">{children}</div>
-      <footer className="dk-foot"><span>{BRAND}</span><span>{String(n).padStart(2, "0")}</span></footer>
+      <footer className="dk-foot"><span>{BRAND}</span><span>{n}</span></footer>
     </section>
   );
 }
@@ -30,17 +29,17 @@ const HOW_TEST = [
   ["Facts checked separately", "A short round checks quick recall on its own, so it never changes their level."],
 ];
 
-const HOW_PICTURES = ["/deck/workbook-cover.jpg", "/deck/practice-page.jpg", "/deck/help-board.jpg", null];
+const HOW_PICTURES = ["/deck/leah-workbook-cover.jpg", "/deck/leah-workbook-page.jpg", "/deck/help-board.jpg", null];
 
 function WhereSlide({ c, n }: { c: DeckChild; n: number }) {
   return (
-    <Slide tag={c.name} n={n} eyebrow="Where they start" title={<>{c.name} starts with <Hi>{c.book?.grade ?? c.working}</Hi></>}>
+    <Slide tag={c.name} n={n} title={<>{c.name} starts with <Hi>{c.book?.grade ?? c.working}</Hi></>}>
       <ol className="dk-ladder" aria-label="Grades in workbook 1">
         {c.ladder.map((s) => <li key={`${s.state}-${s.label}`} className={`is-${s.state}`}><b>{s.label}</b><span>{s.state === "goal" ? "Goal" : "Workbook 1"}</span></li>)}
       </ol>
       <div className="dk-where">
         <div className="dk-card">
-          <p className="dk-k">By area · share right</p>
+          <p className="dk-k">Share right in each area</p>
           {c.areas.map((a) => (
             <div className="dk-area" key={a.name}>
               <span className="dk-area-n">{a.name}</span>
@@ -61,7 +60,7 @@ function WhereSlide({ c, n }: { c: DeckChild; n: number }) {
 
 function AnswersSlide({ c, n }: { c: DeckChild; n: number }) {
   return (
-    <Slide tag={`${c.name}'s test`} n={n} eyebrow="From the test" title={<>What {c.name}&apos;s answers <Hi>showed us</Hi></>}>
+    <Slide tag={`${c.name}'s test`} n={n} title={<>What {c.name}&apos;s answers <Hi>showed us</Hi></>}>
       <div className="dk-answers" data-count={c.answers.length}>
         {c.answers.map((a) => (
           <article className="dk-card dk-answer" key={a.label + a.question}>
@@ -83,7 +82,7 @@ function AnswersSlide({ c, n }: { c: DeckChild; n: number }) {
 function InsideSlide({ c, n }: { c: DeckChild; n: number }) {
   const book = c.book!;
   return (
-    <Slide tag={`${c.name}'s workbook 1`} n={n} eyebrow="What's inside" title={<>{c.name}&apos;s first book: <Hi>{book.title}</Hi></>}>
+    <Slide tag={`${c.name}'s workbook 1`} n={n} title={<>{c.name}&apos;s first book: <Hi>{book.title}</Hi></>}>
       <div className="dk-card dk-rows">
         {book.rows.map((r, i) => (
           <div className="dk-row" key={r.kind + r.title}>
@@ -94,7 +93,7 @@ function InsideSlide({ c, n }: { c: DeckChild; n: number }) {
         ))}
       </div>
       <div className="dk-card dk-mix">
-        <p className="dk-k">What the book is made of · up to {book.questions} questions · {book.days}</p>
+        <p className="dk-k">What the book is made of: up to {book.questions} questions, {book.days}</p>
         <div className="dk-mix-bar" role="img" aria-label={book.rows.map((r) => `${r.title} ${r.share}%`).join(", ")}>
           {book.rows.map((r, i) => <i key={r.kind + r.title} className={`t${i}`} style={{ flexGrow: r.share }} />)}
         </div>
@@ -112,9 +111,8 @@ function WorkbookSlide({ c, n, placeholder }: { c: DeckChild; n: number; placeho
     <Slide tag="Workbook 1" n={n}>
       <div className="dk-covers">
         <div className="dk-covers-t">
-          <p className="dk-eyebrow">Next step</p>
           <h2 className="dk-title">{c.name}&apos;s<br /><Hi>Workbook 1</Hi></h2>
-          <p className="dk-lead">{book.grade} · {book.days}.</p>
+          <p className="dk-lead">{book.grade}, {book.days}.</p>
           <div className="dk-book-box">
             <p className="dk-k">Made from {c.name}&apos;s assessment</p>
             <p className="dk-why">{book.why ?? `Built from ${c.name}'s own answers.`}</p>
@@ -126,7 +124,7 @@ function WorkbookSlide({ c, n, placeholder }: { c: DeckChild; n: number; placeho
             ? c.pages.map((src, i) => <img key={src} src={src} alt={`Sample page ${i + 1} of ${c.name}'s workbook 1`} />)
             : placeholder
               ? ["Cover", "An early day", "Later in the book"].map((t) => <div className="dk-page-empty" key={t}><b>{t}</b><span>Sample page from {c.name}&apos;s book</span></div>)
-              : <article className="dk-book"><header><Mark /><small>Workbook 1</small></header><p className="dk-book-for">Made for {c.name} · {book.grade}</p><h3><Hi>{book.title}</Hi></h3></article>}
+              : <article className="dk-book"><header><Mark /><small>Workbook 1</small></header><p className="dk-book-for">Made for {c.name}, {book.grade}</p><h3><Hi>{book.title}</Hi></h3></article>}
         </div>
       </div>
     </Slide>
@@ -136,7 +134,7 @@ function WorkbookSlide({ c, n, placeholder }: { c: DeckChild; n: number; placeho
 function PathSlide({ c, n }: { c: DeckChild; n: number }) {
   const book = c.book!;
   return (
-    <Slide tag={c.name} n={n} eyebrow="After workbook 1" title={<>Where {c.name} <Hi>goes from here</Hi></>}>
+    <Slide tag={c.name} n={n} title={<>Where {c.name} <Hi>goes from here</Hi></>}>
       <ol className="dk-path">{book.path.map((s, i) => <li className="dk-card" key={s.title}><i>{i + 1}</i><b>{s.title}</b><p>{s.text}</p></li>)}</ol>
       <p className="dk-band"><b>Our approach</b><span>{book.footnote}</span></p>
     </Slide>
@@ -165,9 +163,9 @@ export function ResultsDeckView({ deck }: { deck: ResultsDeck }) {
     <div className="dk">
       <section className="dk-slide dk-cover">
         <header className="dk-top"><Mark /><span className="dk-tag"><i />Results call</span></header>
-        <p className="dk-eyebrow">For {deck.parentName} · {deck.month}</p>
         <h1>{names}&apos;s<br /><Hi>math results</Hi></h1>
         <p className="dk-lead">Where {kids.length > 1 ? "each of them is" : `${names} is`} solid, what we&apos;d fill in first, and how the workbooks move {kids.length > 1 ? "them" : names} forward.</p>
+        <p className="dk-for">For {deck.parentName}, {deck.month}</p>
         <footer className="dk-foot"><span>unicalearning.com</span><span>BC curriculum</span></footer>
       </section>
 
@@ -175,7 +173,7 @@ export function ResultsDeckView({ deck }: { deck: ResultsDeck }) {
         <div className="dk-goals">
           {kids.map((c) => (
             <div className="dk-card" key={c.name}>
-              <p className="dk-k">{c.name} · {c.schoolGrade}</p>
+              <p className="dk-k">{c.name}, {c.schoolGrade}</p>
               <h3 contentEditable suppressContentEditableWarning data-ph="Type the goal" />
               <p className="dk-goal-t" contentEditable suppressContentEditableWarning data-ph="Add what the parent said when booking" />
             </div>
@@ -183,8 +181,8 @@ export function ResultsDeckView({ deck }: { deck: ResultsDeck }) {
         </div>
       </Slide>
 
-      <Slide tag="How the test works" n={3} eyebrow="More than a score" title={<>How we found <Hi>{kids.length > 1 ? "their level" : `${names}'s level`}</Hi></>}>
-        <div className="dk-how">{HOW_TEST.map(([t, d], i) => <div className="dk-card" key={t}><p className="dk-num">{String(i + 1).padStart(2, "0")}</p><b>{t}</b><p>{d}</p></div>)}</div>
+      <Slide tag="How the test works" n={3} title={<>How we found <Hi>{kids.length > 1 ? "their level" : `${names}'s level`}</Hi></>}>
+        <div className="dk-how">{HOW_TEST.map(([t, d]) => <div className="dk-card" key={t}><b>{t}</b><p>{d}</p></div>)}</div>
         <div className="dk-stats">
           {kids.map((c) => <div key={c.name}><span>{c.name}</span><b>{c.stats}</b></div>)}
           <div><span>Rushed answers</span><b>{rushed ? `${rushed} left out of the score` : "None"}</b></div>
@@ -221,7 +219,7 @@ export function ResultsDeckView({ deck }: { deck: ResultsDeck }) {
         </div>
       </Slide>
 
-      <Slide tag="Getting started" n={slideNumbers.gettingStarted} eyebrow="If it comes up" title={<>How to <Hi>get started</Hi></>}>
+      <Slide tag="Getting started" n={slideNumbers.gettingStarted} title={<>How to <Hi>get started</Hi></>}>
         <div className="dk-start">
           <div className="dk-card"><p className="dk-k">Set up once</p><ol className="dk-num-list">
             <li><b>Sign in</b><span>Go to unicalearning.com/account on your phone or computer.</span></li>

@@ -66,12 +66,6 @@ export interface BookOneRun {
   assessmentId: string | null;
 }
 
-export function frameAssessmentId(frame: unknown): string | null {
-  const id = (frame as { planning?: { placement?: { profile?: { assessment?: { assessmentId?: unknown } | null } | null } } } | null)
-    ?.planning?.placement?.profile?.assessment?.assessmentId;
-  return typeof id === "string" ? id : null;
-}
-
 export function bookOneDraft(runs: BookOneRun[], assessmentId: string): string | null {
   return runs.find((r) => r.draftNumber === 1 && r.assessmentId === assessmentId)?.draftId ?? null;
 }
@@ -144,7 +138,7 @@ function childOf({ view: v, pages = [] }: DeckInput): DeckChild {
   const { working, grade } = v.model.level;
   if (working === null) return {
     name, schoolGrade: gradeName(grade), working: "Retake",
-    stats: `${v.questions} questions · ${v.minutes} min`,
+    stats: `${v.questions} questions, ${v.minutes} min`,
     rushed: v.model.leftOut ?? 0,
     ladder: [], areas: [], strong: [], fill: [], answers: [],
     levelNote: "Please retake the test.", book: null, chat: false, pages: [],
@@ -169,13 +163,13 @@ function childOf({ view: v, pages = [] }: DeckInput): DeckChild {
     name,
     schoolGrade: gradeName(grade),
     working: gradeName(working),
-    stats: `${v.questions} questions · ${v.minutes} min`,
+    stats: `${v.questions} questions, ${v.minutes} min`,
     rushed: v.model.leftOut ?? 0,
     ladder: [{ label: shortGrade(start), state: "book" }, { label: shortGrade(goal), state: "goal" }],
     areas,
     strong: (strengthsView(v) ?? []).slice(0, LIST_SHOWN).map((t) => t.title),
     fill: missed.filter((t) => !book || (t.cover !== null && t.cover !== "In a later book")).slice(0, LIST_SHOWN).map((t) => `${t.title} (${t.count})`),
-    answers: answers.map((s) => ({ label: `${s.grade} · ${s.title}`, question: s.question, answer: s.answer, rightAnswer: s.rightAnswer, cause: s.cause })),
+    answers: answers.map((s) => ({ label: `${s.grade}: ${s.title}`, question: s.question, answer: s.answer, rightAnswer: s.rightAnswer, cause: s.cause })),
     levelNote: book ? bookLevelNote(name, working, start) : workingLevelNote(v),
     book,
     chat: grade >= 3,

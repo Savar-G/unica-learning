@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { familyPlanWords } from "@/lib/family-plan-words";
+import { firstPaymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
 import { START_PLAN_TODAY } from "@/lib/first-pages-words";
-import { NEXT_STEP_ANCHOR } from "@/lib/report-view";
+import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
+import { FactLine } from "@/components/fact-line";
 
 export interface FirstPagesView {
   pages: { number: number; kind: "cover" | "lesson" | "practice"; url: string; width: number; height: number }[];
@@ -16,7 +17,7 @@ const captions = (name: string) => [
   { title: "More practice", text: "With one to fix" },
 ];
 
-export function ReportFirstPages({ name, view, offer }: { name: string; view: FirstPagesView; offer: boolean }) {
+export function ReportFirstPages({ name, view, offer, planOffer = null }: { name: string; view: FirstPagesView; offer: boolean; planOffer?: FamilyPlanOffer | null }) {
   const [open, setOpen] = useState<number | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -55,7 +56,7 @@ export function ReportFirstPages({ name, view, offer }: { name: string; view: Fi
           {offer && (
             <div className="rpt-fp-cta">
               <a className="btn" href={`#${NEXT_STEP_ANCHOR}`}>{START_PLAN_TODAY}</a>
-              <p>{familyPlanWords.freeMonth}</p>
+              <p>{firstPaymentWords(planOffer)}</p>
             </div>
           )}
         </div>
@@ -65,7 +66,7 @@ export function ReportFirstPages({ name, view, offer }: { name: string; view: Fi
           {page && (
             <div className="rpt-fp-dialog-in">
               <div className="rpt-fp-dialog-bar">
-                <p><b>{caps[open!].title}</b> · Page {open! + 1} of {view.pages.length}</p>
+                <p><FactLine items={[<b key="title">{caps[open!].title}</b>, `Page ${open! + 1} of ${view.pages.length}`]} /></p>
                 <div>
                   <button type="button" className="ghost" onClick={() => setOpen((open! + view.pages.length - 1) % view.pages.length)} aria-label="Previous page">←</button>
                   <button type="button" className="ghost" onClick={() => setOpen((open! + 1) % view.pages.length)} aria-label="Next page">→</button>

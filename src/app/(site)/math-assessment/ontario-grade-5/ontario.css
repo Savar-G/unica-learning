@@ -1,0 +1,7 @@
+.hundred-grid { display: grid; align-items: center; gap: var(--s5); }
+.hundred-grid svg { width: min(100%, 190px); justify-self: center; }
+.hundred-grid figcaption p { margin: var(--s3) 0 0; }
+.hundred-grid summary { cursor: pointer; padding-block: var(--s3); text-decoration: underline; text-underline-offset: 4px; }
+@media (min-width: 660px) {
+  .hundred-grid { grid-template-columns: 1fr 2fr; }
+}
