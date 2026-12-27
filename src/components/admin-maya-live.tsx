@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Empty, SectionHead, Tiles, type Tile } from "@/components/admin-blocks";
 import { ADMIN_PATH } from "@/lib/admin-paths";
-import { callsToRead, LIVE_GOALS, liveSummary, type LiveCallTrace, type LiveEventKind, type LiveSummary, type LiveView } from "@/lib/maya-live-report";
+import { callsToRead, freshTries, LIVE_GOALS, liveSummary, type FreshCall, type FreshTries, type LiveEventKind, type LiveSummary, type LiveView } from "@/lib/maya-live-report";
 
 const KIND_TEXT: Record<LiveEventKind, string> = {
   reply: "Answered", stop: "Stopped when cut off", heard: "Got the child's words", unheard: "Did not catch the child's words", check_in: "Checked in after a long quiet", wrong_math: "Said wrong math, then was told to correct it",
@@ -25,11 +25,24 @@ function speedTiles(s: LiveSummary): Tile[] {
   ];
 }
 
-export function LiveOverview({ calls, capped, days }: { calls: readonly (LiveCallTrace & { id: string })[]; capped: boolean; days: number }) {
+function FreshNote({ fresh: f }: { fresh: FreshTries }) {
+  const left = [f.again && `${count(f.again, "call")} about a question from an earlier call`, f.unhelped && `${count(f.unhelped, "offer")} with no recorded help before`].filter(Boolean).join(", ");
+  if (!f.helped && !left) return null;
+  return (
+    <p className="adm-note">
+      After help, children got the workbook answer in {count(f.helped, "call")}. Maya offered the easier question in {f.offered} and did not in {f.helped - f.offered}.
+      {f.offered > 0 && ` Of those offers: ${f.right} right alone, ${f.wrong} wrong alone, ${f.assisted} with help or more talk before a clear answer, ${f.unclear} with an unclear or changed answer, ${f.silent} with no reply noted.`}
+      {left && ` Left out: ${left}.`}
+    </p>
+  );
+}
+
+export function LiveOverview({ calls, capped, days }: { calls: readonly (FreshCall & { id: string })[]; capped: boolean; days: number }) {
   const s = liveSummary(calls);
   const read = callsToRead(calls);
   const per100 = s.sentences ? Math.round((s.counts.repeat / s.sentences) * 100) : 0;
-  const tried = s.counts.fresh_right + s.counts.fresh_wrong;
+  const fresh = freshTries(calls);
+  const tried = fresh.right + fresh.wrong;
   return (
     <section aria-labelledby="mc-live">
       <SectionHead id="mc-live" title="How spoken calls are going" line={`Real families, last ${days} days.${capped ? " Counted from the newest calls only." : ""}`} />
@@ -37,9 +50,10 @@ export function LiveOverview({ calls, capped, days }: { calls: readonly (LiveCal
         <Tiles label="Speed and math" tiles={speedTiles(s)} />
         <Tiles label="Teaching" tiles={[
           { key: "solved", label: "Questions solved", value: share(s.solved, s.calls), sub: `${s.solved} of ${s.calls} calls. ${s.independent} without help.` },
-          { key: "fresh", label: "New question right", value: tried ? share(s.counts.fresh_right, tried) : "-", sub: `First try, alone: ${tried} of ${s.counts.fresh_offered} offered` },
+          { key: "fresh", label: "Easier question right, after help", value: tried ? `${fresh.right} of ${tried}` : "-", sub: `${tried ? "Clear first tries alone" : "No clear first try alone yet"}, in the same call. This does not show lasting learning.` },
           { key: "repeat", label: "Repeated lines", value: `${per100}%`, sub: `Goal: under ${LIVE_GOALS.repeatsPer100}%. Children said they were stuck ${count(s.counts.stuck, "time")}.`, tone: over(per100, LIVE_GOALS.repeatsPer100) },
         ]} />
+        <FreshNote fresh={fresh} />
         <Tiles label="Problems" tiles={[
           { key: "unheard", label: "Words not caught", value: String(s.counts.unheard), sub: "Times Maya asked a child to say it again" },
           { key: "technical", label: "Calls that broke", value: String(s.technical), sub: `${count(s.counts.model_error, "voice error")}. A child came back ${count(s.counts.rejoined, "time")}.`, tone: s.technical ? "bad" : null },

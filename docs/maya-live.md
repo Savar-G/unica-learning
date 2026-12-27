@@ -44,6 +44,7 @@ To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and r
 Our database keeps the call as text, with a report of timed events in `trace.live`. A child's weekly time stops at the hang-up, though the worker still listens for late words. No audio is saved. LiveKit recording and session insights stay off, and the voice kit's logs leave out spoken words.
 
 - **Admin, Maya calls:** 30 days of speed, math, teaching and problem numbers, how late the child's words reach the safety check, and the calls to read first.
+  - "Easier question right, after help" counts clear first tries alone, right or wrong, in calls where the child got the workbook answer after recorded help. The line under it shows how many of those calls had an offer, and what happened to offers without such a try. A call about a question the same child had in an earlier spoken call is left out, because the easier question is the same one. So are offers with no recorded help before. The try comes minutes after the help, on an easier question, so it does not show lasting learning. For that, open the child's teaching page in admin.
 - **Admin, one call:** speed, each moment worth reading, the text and the board replay.
 - **Sentry:** `maya.live_report` with numbers only, plus `maya.wrong_math` and voice service failures.
 
