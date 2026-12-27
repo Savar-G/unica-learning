@@ -29,7 +29,7 @@ import { earlyRest } from "./early-speech";
 import { FakeTTS } from "./fake-providers";
 import { makeProviders } from "./providers";
 import { CallTelemetry, setTelemetry, telemetry, type Emitted } from "./telemetry";
-import { TURN_PARTS, type VoiceTurnSample } from "./turn-timing";
+import { TURN_PARTS, voiceTurnReport, type VoiceTurnSample } from "./turn-timing";
 
 initializeLogger({ pretty: false, level: "silent" });
 
@@ -909,7 +909,7 @@ describe("the prepare signal (V2b)", () => {
       expect(c.said().slice(h.before)).toEqual(live);
       expect(JSON.stringify(c.receiver.snapshot())).toBe(board);
       expect(c.call.session.done).toEqual(h.progress);
-      expect(c.samples[0]).toMatchObject({ outcome: "answered", interimEqualsFinal: false, prepares: 1 });
+      expect(c.samples[0]).toMatchObject({ outcome: "answered", interimEqualsFinal: false, prepares: 1, interimHint: "discarded" });
       expect(h.decisions()).toMatchObject([{ status: "discarded", reason: "not_plain", leadMs: 800, turnId: c.samples[0].turnId }]);
       speech.send(stt.SpeechEventType.START_OF_SPEECH);
       speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, "Fifty.");
@@ -943,7 +943,28 @@ describe("the prepare signal (V2b)", () => {
       expect(c.said().slice(h.before)).toEqual(live);
       expect(JSON.stringify(c.receiver.snapshot())).toBe(board);
       expect(h.decisions()).toHaveLength(1);
+      expect(c.samples.map((s) => [s.outcome, s.interimHint])).toEqual([["interrupted", "used"], ["answered", null]]);
+      expect(telemetry().interimHints).toEqual({ prepared: 1, used: 1, discarded: 0 });
       expect(JSON.stringify((await saved(h)).trace)).not.toContain(HINT);
+    });
+
+    it("puts the wait under used only on the turn that took the hint and was answered", async () => {
+      const h = await hinted();
+      const { c, speech } = h;
+      c.clock.move(300);
+      speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, "Fifty.");
+      speech.send(stt.SpeechEventType.END_OF_SPEECH);
+      await waitFor(() => h.decisions().length === 1, "the taken hint");
+      c.clock.move(700);
+      h.finishHint();
+      await waitFor(() => c.samples.length === 1 && c.session.agentState === "listening", "the hint's answer");
+      expect(c.said().slice(h.before).join(" ")).toBe(HINT);
+      const [s] = c.samples;
+      expect(s).toMatchObject({ outcome: "answered", interimHint: "used", turnId: h.decisions()[0].turnId });
+      expect(s.waitMs).toBeGreaterThanOrEqual(700);
+      expect(voiceTurnReport(c.samples).waitByInterimHint).toEqual({ used: { count: 1, p50Ms: s.waitMs, p95Ms: s.waitMs }, discarded: { count: 0, p50Ms: null, p95Ms: null } });
+      await saved(h);
+      expect(telemetry().interimHints).toEqual({ prepared: 1, used: 1, discarded: 0 });
     });
   });
 });

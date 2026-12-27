@@ -139,6 +139,7 @@ export class CallTelemetry {
   private handleHistoryLost = false;
   private hintsSince: string[] = [];
   private unboundPrepared: string[] = [];
+  private readonly interim = { prepared: 0, used: 0, discarded: 0 };
 
   constructor(private readonly options: { callId?: string | null; scopeId?: string; now?: () => number; sink?: (event: Emitted) => void } = {}) {
     this.scopeId = options.scopeId && /^[\w-]{1,80}$/.test(options.scopeId) ? options.scopeId : randomUUID();
@@ -182,6 +183,7 @@ export class CallTelemetry {
 
   hintAccepted(prepareId: string, at = this.now()) {
     this.hintsSince.push(prepareId);
+    this.interim.prepared++;
     this.emit({ ev: "prepare_hint", prepareId, at });
   }
 
@@ -343,6 +345,7 @@ export class CallTelemetry {
     const matched = handleId ? this.requestOfHandle(handleId) : { binding: "none" as const, requestId: null };
     const binding: DecisionBinding = matched.binding;
     const d: DecisionRecord = { id: this.id("d"), kind: r.kind as PrepareRecord["kind"], status: r.status as PrepareRecord["status"], leadMs: r.leadMs, reason, handleId, usd, estimated: r.estimated === true ? true : null, turnId, requestId: matched.requestId, binding };
+    if (d.kind === "interim") this.interim[d.status]++;
     this.decisions.set(d.id, d);
     bounded(this.decisions, LIMITS.decisions);
     if (turnId) {
@@ -353,6 +356,16 @@ export class CallTelemetry {
     }
     this.emit({ ev: "preparation_decision", decisionId: d.id, kind: d.kind, status: d.status, leadMs: d.leadMs, reason: d.reason, handleId: d.handleId, usd: d.usd, estimated: d.estimated, turnId: d.turnId, requestId: d.requestId, binding: d.binding, at: this.now() });
     return d.id;
+  }
+
+  get interimHints() { return { ...this.interim }; }
+
+  interimHint(turnId: string | null | undefined): PrepareRecord["status"] | null {
+    const turn = turnId ? this.turns.get(turnId) : undefined;
+    const held = (turn?.decisionIds ?? []).map(id => this.decisions.get(id)).filter((d): d is DecisionRecord => !!d);
+    if (held.length !== turn?.decisionCount || held.some(d => d.kind === "expected" && d.status === "used")) return null;
+    const interim = held.filter(d => d.kind === "interim");
+    return interim.find(d => d.status === "used")?.status ?? interim[0]?.status ?? null;
   }
 
   private requestMark(record: RequestRecord, name: RequestMark) {

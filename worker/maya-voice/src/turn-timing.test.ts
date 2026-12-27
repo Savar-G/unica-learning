@@ -1,6 +1,6 @@
 import { normalizeLanguage, voice, type stt } from "@livekit/agents";
 import { describe, expect, it } from "vitest";
-import { finalMark, heardMarks, TurnClock } from "./turn-timing";
+import { finalMark, heardMarks, TurnClock, voiceTurnReport, type VoiceTurnSample } from "./turn-timing";
 
 const EN = normalizeLanguage("en");
 const final = (words: [string, number, number][], turnEnd: number): stt.SpeechData => ({
@@ -74,5 +74,32 @@ describe("the wait of a turn the speech-to-text held", () => {
   it("has no hold of its own with no detector", () => {
     const clock = new TurnClock(() => 0, 5100, 5200, heardMarks({ finalAt: 5100, wordEndAt: 1000, detectorEndAt: null }, null, (at) => at));
     expect(clock.sample("interrupted")).toMatchObject({ sttWaitMs: 4100, sttHoldMs: null });
+  });
+});
+
+describe("the wait by what happened to the interim hint", () => {
+  function turn(interimHint: VoiceTurnSample["interimHint"], waitMs: number, modelMs = 400, outcome: "answered" | "interrupted" = "answered"): VoiceTurnSample {
+    let now = 100;
+    const clock = new TurnClock(() => now, 0, 100, { speechEndAt: 0, source: "stt_words", finalAt: 50 });
+    now += modelMs;
+    clock.ready({ modelMs, repairMs: 0, reviewMs: 0 });
+    clock.held();
+    clock.staged();
+    now = waitMs;
+    clock.sound();
+    return { ...clock.sample(outcome), interimHint };
+  }
+
+  it("groups only answered turns with a known decision, and leaves the older numbers alone", () => {
+    const unlinked = turn(undefined, 9_000);
+    const samples = [turn("used", 700, 0), turn("used", 900), turn("discarded", 1_500), turn("discarded", 600, 0), turn("used", 800, 400, "interrupted"), turn("discarded", 800, 400, "interrupted"), turn(null, 8_000), unlinked];
+    const report = voiceTurnReport(samples);
+    expect(report.waitByInterimHint).toEqual({ used: { count: 2, p50Ms: 700, p95Ms: 900 }, discarded: { count: 1, p50Ms: 1_500, p95Ms: 1_500 } });
+    expect(report).toMatchObject({ turns: 8, answered: 6, interrupted: 2, prepared: 0, wait: { count: 6, p50Ms: 900, p95Ms: 9_000 } });
+    expect({ ...voiceTurnReport(samples.map((s) => ({ ...s, interimHint: null }))), waitByInterimHint: report.waitByInterimHint }).toEqual(report);
+  });
+
+  it("gives no wait, not a zero, when nothing was linked", () => {
+    expect(voiceTurnReport([turn(null, 900)]).waitByInterimHint).toEqual({ used: { count: 0, p50Ms: null, p95Ms: null }, discarded: { count: 0, p50Ms: null, p95Ms: null } });
   });
 });
