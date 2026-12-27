@@ -878,7 +878,7 @@ describe("the prepare signal (V2b)", () => {
       await v.send(VADEventType.END_OF_SPEECH, 400, false, 250);
       expect(asked).toEqual(["fifty"]);
       expect(hintDrawings).toBe(1);
-      return { c, speech, v, asked, before, progress, finishHint: () => release(), decisions: () => events.filter((e) => e.ev === "preparation_decision" && e.kind === "interim") };
+      return { c, speech, v, asked, before, progress, finishHint: () => release(), decisions: () => events.filter((e) => e.ev === "preparation_decision").filter((e) => e.kind === "interim") };
     }
     const saved = async (h: Awaited<ReturnType<typeof hinted>>) => {
       await h.c.call.settled();
