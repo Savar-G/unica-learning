@@ -76,15 +76,15 @@ describe("a child who gives the result of one step", () => {
     { work: "2 ones is too small to take 8: trade 1 ten for 10 ones, so 2 ones become 12; 12 − 8 = 4; write 4 in the ones", result: 4 },
     { work: "1 ten was traded away, so 5 tens are now 4; 4 − 2 = 2; write 2 in the tens", result: 2 },
   ];
-  const gave = (line: string, over = steps, asked = "What's next?") => gaveStep({ talk: ["Child: 12 minus 8 is 4", `Maya: ${asked}`, `Child: ${line}`], steps: over, easier: { question: "42 - 7 = ?", answer: 35, steps: [] } });
+  const gave = (line: string, over = steps, asked = "What's next?") => gaveStep({ talk: ["Child: 12 minus 8 is 4", `Maya: ${asked}`, `Child: ${line}`], steps: over, easier: { question: "42 - 7 = ?", answer: 35, steps: [] }, answer: 24 });
 
   it.each(["Two", "2", "It's two.", "Um, two tens", "I think it's 2"])("names the step for: %s", (line) => {
-    expect(gave(line)).toBe(`the child said 2, and that is the result of this step: ${steps[1].work}`);
+    expect(gave(line)).toContain(`the child said 2, and that is the result of this step: ${steps[1].work}`);
   });
   it.each(["Three", "10", "5", "4 minus 2 is 2", "2 or 3?", "It's not 2", "I don't know"])("adds nothing for: %s", (line) => {
     expect(gave(line)).toBeNull();
   });
-  const FITS = "so it is right for what she asked";
+  const FITS = "is right for what she asked";
   it.each(["What's left in the tens after that trade?", "What are the tens now after that trade?", "Now the tens. What do you get?", "What happens to the tens?"])("says that the tens result fits a loose question about the tens: %s", (asked) => {
     expect(gave("Two", steps, asked)).toContain(FITS);
     expect(gave("Three", steps, asked)).toBeNull();
@@ -95,6 +95,37 @@ describe("a child who gives the result of one step", () => {
   });
   it("does not say that the ones result fits a question about the tens", () => {
     expect(gave("Four", steps, "What about the tens?")).not.toContain(FITS);
+  });
+  it("still finds the child's number and her question after a filler line of hers", () => {
+    const talk = ["Maya: What are the tens now after that trade?", "Child: Two", "Maya: Checking that quickly."];
+    expect(gaveStep({ talk, steps, easier: null, answer: 24 })).toContain(FITS);
+    expect(gaveAnswer({ talk: ["Maya: What's next?", "Child: 24", "Maya: Let me look."], answer: 24 })).toContain("the whole workbook question");
+    for (const line of ["What about the ones?", "Twelve minus eight is four."]) expect(gaveStep({ talk: [...talk, `Maya: ${line}`], steps, easier: null, answer: 24 }), line).toBeNull();
+  });
+  it("names both steps when one number is the ones digit and the tens result", () => {
+    const sum = [
+      { work: "7 + 9 = 16; trade 10 ones for 1 ten: write 6 and carry 1 to the tens", result: 6 },
+      { work: "1 + 2 + 3 = 6; write 6 in the tens", result: 6 },
+    ];
+    expect(gave("Six", sum)).toBe(`the child said 6, and that is the result of this step: ${sum[1].work}. It is also the digit to write in this step: ${sum[0].work}. So the child's 6 can be either one: saying that it goes in the ones is true, and saying that it goes in the tens is true. But it is not what that sum comes to: 7 + 9 = 16, not 6`);
+    expect(gave("Six", sum.slice(0, 1))).toBeNull();
+  });
+  it("knows that a number can also be the tens left after a trade", () => {
+    expect(gave("Four", steps, "What happens to the tens?")).toContain(`It is also how many tens are left right after the trade, before taking away: ${steps[1].work}`);
+    expect(gave("Two", steps, "What happens to the tens?")).not.toContain("right after the trade");
+  });
+  it("says that a two-digit result in the tens counts tens", () => {
+    const times = [{ work: "7 × 6 = 42; write 2 in the ones and carry 4", result: 2 }, { work: "7 × 4 + 4 = 32; write 2 in the tens and carry 3", result: 2 }];
+    expect(gave("Thirty two", times)).toContain('It counts tens, so "32 tens" and "32 for the tens" are true, and 2 is only the digit to write');
+    expect(gave("Forty two", times)).not.toContain("It counts");
+  });
+  it("knows when the child's own steps make the whole answer", () => {
+    const after = (first: string, line: string, over: LiveCheck["steps"], answer: number) => gaveStep({ talk: [`Child: ${first}`, "Maya: What's next?", `Child: ${line}`], steps: over, easier: null, answer });
+    const times = [{ work: "7 × 6 = 42; write 2 in the ones and carry 4", result: 2 }, { work: "7 × 4 + 4 = 32; write 2 in the tens and carry 3", result: 2 }, { work: "write the carried 3 in the hundreds", result: 3 }];
+    expect(after("Twelve minus eight is four", "Two", steps, 24)).toContain("saying that they got 24 is true");
+    expect(after("Six times seven is forty two", "Thirty two", times, 322)).toContain("saying that they got 322 is true");
+    expect(after("Twelve minus eight is five", "Two", steps, 24)).not.toContain("saying that they got");
+    expect(after("I trade a ten", "Four", steps, 24)).not.toContain("saying that they got");
   });
   it("reads only whole results", () => {
     const work = (text: string) => [{ work: text, result: 2 }];
