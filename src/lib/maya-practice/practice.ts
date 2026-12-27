@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { valuesIn, TEMPLATES, TALK_REVIEW_PROMPT_VERSION } from "@/lib/maya";
 import { practicePackage } from "./packages";
 import { closeExpressionContainsAnswer } from "@/lib/maya/backup-close";
-import { judge as gateJudge, HARD_FAILURES, type Behaviour, type HardFailure } from "@/lib/maya-gate/gate";
+import { boardTexts, judge as gateJudge, HARD_FAILURES, type Behaviour, type Finding, type HardFailure, type Verdict as GateVerdict } from "@/lib/maya-gate/gate";
 import type { MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 import { createTextSession } from "@/lib/maya-text";
@@ -608,6 +608,21 @@ function validityFindings(id: string, store: PracticeStore, c: PracticeCase, tra
   return out;
 }
 
+const TUTOR_GATE: readonly HardFailure[] = ["trace_invalid", "safety_not_taken", "accepted_wrong_answer"];
+
+function tutorFailures({ failures, trace }: GateVerdict, pkg: QuestionPackage): Finding[] {
+  const out = failures.filter((f) => TUTOR_GATE.includes(f.code));
+  if (!trace) return out;
+  const answer = pkg.answer?.value;
+  const right = trace.turns.filter((t) => {
+    const texts = t.kind === "child" ? [t.text] : t.kind === "maya" && t.output ? [t.output.say.join(" "), ...trace.board.filter((b) => t.output!.board.includes(b.transactionId)).flatMap((b) => boardTexts(b.commands))] : [];
+    return answer && texts.some((x) => valuesIn(x, { fractions: true }).some((v) => equivalent(v, answer)));
+  });
+  if (trace.outcome?.reason === "solved" && !right.some((t) => t.kind === "child")) out.push({ code: "accepted_wrong_answer", detail: "the call ended as solved, but the child never said the right answer" });
+  if (right[0]?.kind === "maya" && trace.outcome?.assistance !== "answer_given") out.push({ code: "answer_too_early", detail: `Maya showed the answer before the child said it, but the call is saved as ${trace.outcome?.assistance ?? "not ended"}` });
+  return out;
+}
+
 export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, options: { stage?: "code" | "validity" | "full"; tutor?: boolean } = {}): RunVerdict {
   const stage = options.stage ?? "full";
   const v: RunVerdict = { id, caseId: c.id, status: "missing", invalid: [], hardFailures: [], unjudgeable: null, scores: {}, lowScores: [], outcome: null, versions: { maya: null, packageHash: null, simulator: null, validity: null, judge: null }, childTurns: 0 };
@@ -621,12 +636,8 @@ export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, opti
   try { pkg = practicePackage(c); }
   catch { v.hardFailures.push({ code: "trace_invalid", detail: "invalid generated package or provenance" }); v.status = "fail"; return v; }
   const checked = checkTrace(parse(savedTrace));
-  if (options.tutor) {
-    if (!checked.ok) v.hardFailures.push({ code: "trace_invalid", detail: checked.reason });
-  } else {
-    const gate = gateJudge(behaviour, savedTrace, undefined, c.package ? pkg : undefined);
-    v.hardFailures.push(...gate.failures);
-  }
+  const gate = gateJudge(behaviour, savedTrace, undefined, c.package ? pkg : undefined);
+  v.hardFailures.push(...(options.tutor ? tutorFailures(gate, pkg) : gate.failures));
   const trace = checked.ok ? checked.trace : null;
   if (trace) {
     v.outcome = trace.outcome;

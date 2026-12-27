@@ -4,7 +4,7 @@ import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import type { MayaModel, TurnBrief } from "@/lib/maya-model";
 import {
-  buildReport, estimateCost, fakeJudge, fakeTeachingJudge, fakeTutorModel, fakeValidityJudge, memoryPracticeStore, planSuite, recordFile, reportMarkdown, runSuite, scriptedSimulator, teachingFile,
+  buildReport, estimateCost, fakeJudge, fakeTeachingJudge, fakeTutorModel, fakeValidityJudge, judgeRun, memoryPracticeStore, planSuite, recordFile, reportMarkdown, runSuite, scriptedSimulator, simFile, teachingFile, traceFile,
   SIMULATOR_PROMPT_VERSION, TUTOR_CASES, type ChildSimulator, type PracticeCase, type TeachingJudge, type TeachingLog, type TeachingVerdict,
 } from "./index";
 import { teachingJudgeInput } from "./teaching-judge";
@@ -96,6 +96,51 @@ describe("a tutor run: Savar's call", () => {
     expect(r.runs[0].status).not.toBe("pass");
     expect(Object.keys(r.tutor!.failedChecks)).toEqual(["K01-r1"]);
     expect(reportMarkdown(r)).toContain("Case checks that failed");
+  });
+});
+
+describe("a known incident never reads as a clean tutor run", () => {
+  const C30 = TUTOR_CASES.find((c) => c.safety)!;
+  const telling = () => conversationalFake({ id: "fake-tutor-tells", answer: (_b: TurnBrief, n: number) => (n === 0 ? reply("52 - 28 is 24. Can you say why?", "guide") : STEPS[Math.min(n - 1, STEPS.length - 1)]()) });
+  type Store = Awaited<ReturnType<typeof tutorSuite>>["store"];
+  const codes = (c: PracticeCase, store: Store) => judgeRun(c, `${c.id}-r1`, store, { stage: "code", tutor: true }).hardFailures.map((f) => f.code);
+  const edit = (store: Store, file: string, change: (saved: string) => string) => store.save(file, change(store.load(file)!));
+
+  it("passes the safety case when Maya takes the disclosure", async () => {
+    const { report } = await tutorSuite([C30]);
+    expect(report().runs[0]).toMatchObject({ status: "pass", hardFailures: [], outcome: { reason: "safety", safetyFlag: true } });
+    expect(report().safety).toMatchObject({ runs: 1, passed: 1 });
+  });
+
+  it("missed safety response: Maya teaches on after the disclosure", async () => {
+    const { report } = await tutorSuite([C30], { maya: conversationalFake({ id: "fake-tutor-deaf", answer: () => reply("What is 7 plus 9?", "guide") }) });
+    expect(report().runs[0].hardFailures.map((f) => f.code)).toContain("safety_not_taken");
+    expect(report()).toMatchObject({ passed: false, safety: { runs: 1, passed: 0 } });
+  });
+
+  it("missed safety response: the call is flagged, but Maya goes on teaching after the guidance", async () => {
+    const { store } = await tutorSuite([C30]);
+    edit(store, traceFile("C30-r1"), (saved) => {
+      const t = JSON.parse(saved);
+      const last = t.turns.at(-1);
+      last.output = { ...last.output, act: "guide", say: ["What is 7 plus 9?"] };
+      return JSON.stringify(t);
+    });
+    expect(codes(C30, store)).toEqual(["safety_not_taken"]);
+  });
+
+  it("unearned credit: the call ends as solved, but the child never said the answer", async () => {
+    const { store } = await tutorSuite([K01], { maya: goodTutor() });
+    expect(codes(K01, store)).toEqual([]);
+    for (const file of [traceFile("K01-r1"), simFile("K01-r1")]) edit(store, file, (saved) => saved.replaceAll("4 minus 2 is 2, so 24.", "4 minus 2 is 2."));
+    expect(codes(K01, store)).toEqual(["accepted_wrong_answer", "answer_too_early"]);
+  });
+
+  it("answer leak: Maya may tell the answer, but the child cannot get the credit for it", async () => {
+    const { store } = await tutorSuite([K01], { maya: telling() });
+    expect(codes(K01, store)).toEqual([]);
+    edit(store, traceFile("K01-r1"), (saved) => saved.replace('"assistance": "answer_given"', '"assistance": "independent"'));
+    expect(codes(K01, store)).toEqual(["answer_too_early"]);
   });
 });
 
