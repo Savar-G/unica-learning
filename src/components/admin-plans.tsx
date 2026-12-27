@@ -13,7 +13,7 @@ import { PLAN_REMINDER_ADMIN } from "@/lib/plan-reminder";
 import { stripeCustomerUrl } from "@/lib/stripe";
 import type { WorkbookEmailRecord } from "@/lib/workbook-email";
 import { Chip, Table, TestTag, type Tone } from "@/components/admin";
-import { CardEmails, PlanStartAction, childPath } from "@/components/admin-records";
+import { CardEmails, PlanStartAction, cardPriceWords, childPath } from "@/components/admin-records";
 import { ScanHold } from "@/components/admin-scan-progress";
 import "./admin-plans.css";
 
@@ -37,7 +37,7 @@ function Face({ parentId, name, test }: { parentId: string; name: string; test: 
 }
 
 function Price({ c }: { c: PlanCard }) {
-  return <>{c.plan === "one" ? "Math" : "Math and reading"}, {c.planPriceUnread ? `up to ${c.currency ?? "CAD"} ${c.price} (price not read)` : `${c.currency ?? "CAD"} ${c.planMonthly ?? c.price} a month`}</>;
+  return <>{c.plan === "one" ? "Math" : "Math and reading"}, {cardPriceWords(c, " a month")}</>;
 }
 
 const NEED_TITLE: Record<NeedReason, { title: string; hint: string; chip: string; tone: Tone }> = {

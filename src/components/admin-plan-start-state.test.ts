@@ -7,8 +7,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+const offerless = vi.hoisted(() => new Set<string>());
 vi.mock("@/lib/family-plan-offer-server", () => ({
-  loadFamilyPlanOffer: async (_parent: string, child: string) => child === "child-unknown"
+  loadFamilyPlanOffer: async (_parent: string, child: string) => offerless.has(child) ? null : child === "child-unknown"
     ? { monthly: 59.99, window: "open", endsAt: "2026-12-10T18:00:00Z", endsOn: "December 10, 2026" } : { monthly: 79.99, window: "none" },
 }));
 import { listNextSteps, getParent } from "@/lib/admin-store";
@@ -18,7 +19,7 @@ const parent = "11111111-1111-4111-8111-111111111111";
 const time = "2026-11-08T20:00:00Z";
 let clientId = 0;
 beforeEach(() => vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-08T21:00:00Z")));
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { offerless.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 type Evidence = { failPrices?: boolean; failPrice?: "plan_starts" | "child_plan_states"; cents?: { starts?: Record<string, number>; states?: Record<string, number> }; failRead?: string; emailStatus?: string; emailKind?: string; planKind?: string; missingPlan?: boolean; wrongParent?: boolean; noReceipt?: string[]; noBook?: string[] };
 const bookOf = (cardIndex: number) => `00000000-0000-4000-8000-${String(cardIndex + 1).padStart(12, "0")}`;
 function admin(starts: { card_setup_id: string; state: string; generation: number; started_at: string }[], evidence: Evidence = {}) {
@@ -224,6 +225,12 @@ it.each(["next steps", "parent detail"])("%s keeps the saved price, with no ceil
     expect(html).not.toContain("up to CAD");
     expect(html).not.toContain("price not read");
   }
+});
+
+it.each(["next steps", "parent detail"])("%s shows a waiting second child's own price before and after delivery, and a ceiling when it cannot be read", async (page) => {
+  for (const evidence of [{}, { noReceipt: ["unknown"] }]) expect(cardHtml(await readCards(page, evidence), "unknown")).toContain("<td>CAD 59.99</td>");
+  offerless.add("child-unknown");
+  expect(cardHtml(await readCards(page), "unknown")).toContain("up to CAD 79.99 (price not read)");
 });
 
 it.each(["next steps", "parent detail"])("%s labels the ceiling when both price reads fail and start evidence succeeds", async (page) => {

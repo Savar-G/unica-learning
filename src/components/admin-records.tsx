@@ -26,11 +26,17 @@ export function EmailTable({ emails }: { emails: EmailRow[] }) {
 
 type People = { parent?: ParentRow | null; child?: ChildRow | null };
 
+export function cardPriceWords(c: CardSetupRow, per = ""): string {
+  if (c.planPriceUnread || c.planMonthly == null && c.familyOffer === null) return `up to ${c.currency ?? "CAD"} ${c.price} (price not read)`;
+  if (c.planMonthly == null && c.familyOffer) return `${c.familyOffer.currency ?? "CAD"} ${c.familyOffer.monthly}${per}`;
+  return `${c.currency ?? "CAD"} ${c.planMonthly ?? c.price}${per}`;
+}
+
 export function CardsTable({ cards, isTest }: { cards: (CardSetupRow & People)[]; isTest?: (parentId: string) => boolean }) {
   return <Table label="Cards" head={["Updated (Pacific)", "Family", "Child", "Plan", "Monthly price", "Card saved (Pacific)", "Stripe", "Report", "Plan start", "Workbook emails"]} empty="No card setups.">
     {cards.map((c) => {
       const stripe = c.stripe_customer_id ? stripeCustomerUrl(c.stripe_customer_id) : null;
-      return <tr key={c.id}><td className="adm-nowrap">{when(c.updated_at)}</td><td><Link href={adminParentPath(c.parent_id)}>{c.parent?.name ?? "Family"}</Link><TestTag test={isTest?.(c.parent_id)} /></td><td><Link href={childPath(c.child_id)}>{c.child?.first_name ?? "Child"}</Link></td><td>{c.plan === "one" ? "Math" : "Math and reading"}</td><td>{c.planPriceUnread ? `up to ${c.currency ?? "CAD"} ${c.price} (price not read)` : `${c.currency ?? "CAD"} ${c.planMonthly ?? c.price}`}{c.planFirstCharge && <p className="adm-note">First payment due {when(c.planFirstCharge)}</p>}</td><td>{c.card_saved_at ? when(c.card_saved_at) : <Chip tone="warn">Not saved</Chip>}</td><td>{stripe ? <a href={stripe} target="_blank" rel="noopener noreferrer">Open in Stripe</a> : "-"}</td><td>{c.report_id ? <Link href={adminReportPath(c.report_id)}>Report</Link> : "-"}</td><td>
+      return <tr key={c.id}><td className="adm-nowrap">{when(c.updated_at)}</td><td><Link href={adminParentPath(c.parent_id)}>{c.parent?.name ?? "Family"}</Link><TestTag test={isTest?.(c.parent_id)} /></td><td><Link href={childPath(c.child_id)}>{c.child?.first_name ?? "Child"}</Link></td><td>{c.plan === "one" ? "Math" : "Math and reading"}</td><td>{cardPriceWords(c)}{c.planFirstCharge && <p className="adm-note">First payment due {when(c.planFirstCharge)}</p>}</td><td>{c.card_saved_at ? when(c.card_saved_at) : <Chip tone="warn">Not saved</Chip>}</td><td>{stripe ? <a href={stripe} target="_blank" rel="noopener noreferrer">Open in Stripe</a> : "-"}</td><td>{c.report_id ? <Link href={adminReportPath(c.report_id)}>Report</Link> : "-"}</td><td>
         <PlanStartNote card={c} />
         <PlanStartAction card={c} />
       </td><td><CardEmails card={c} /></td></tr>;
