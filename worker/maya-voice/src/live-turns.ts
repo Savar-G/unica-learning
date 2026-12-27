@@ -93,7 +93,7 @@ export class LiveTurns {
   private late: Piece[] = [];
   private dropped = false;
   private lastMark = Infinity;
-  constructor(private readonly events: LiveTurnEvents, private readonly now: () => number, private readonly queued: () => number | undefined = () => undefined) {}
+  constructor(private readonly events: LiveTurnEvents, private readonly now: () => number, private readonly queued: () => number | undefined = () => undefined, private readonly unjudged: () => boolean = () => false) {}
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
@@ -321,7 +321,7 @@ export class LiveTurns {
 
   private waits({ parts }: Line) {
     const queued = this.queued(), now = this.now(), { mark } = parts.at(-1)!;
-    if (queued === undefined || now >= Math.min(mark + MOST_QUEUED_MS, ...this.ready.filter(isAfter).map((x) => x.by))) return false;
+    if (queued === undefined || now >= Math.min(mark + MOST_QUEUED_MS, ...(this.unjudged() ? [] : this.ready.filter(isAfter).map((x) => x.by)))) return false;
     const next = [...this.ready.filter(isLine).flatMap((x) => x.parts), ...this.parts, ...this.late].find((x) => x.mark > mark);
     return now - queued < Math.max(mark + HEARD_TO_MS, next ? next.mark + HEARD_FROM_MS : this.mayaAt + HELD_MS);
   }

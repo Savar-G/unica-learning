@@ -771,7 +771,7 @@ describe("what Maya is said to have said when her speech is stopped", () => {
     expect(c.lines().includes("Actually, seven plus nine is sixteen.")).toBe(asks === 1);
   });
 
-  it.each([[500, "Seven plus nine …"], [3000, "Seven plus nine is fifteen."]])("holds an ordinary finished line until the sound before it has played, with the safety answer after %i ms", async (ms, kept) => {
+  it.each<[LiveReading["safety"], number, string]>([["concern", 500, "Seven plus nine …"], ["concern", 3000, "Seven plus nine …"], [null, 3000, "Seven plus nine is fifteen."]])("holds an ordinary finished line until the sound before it has played, with the safety answer %s after %i ms", async (safety, ms, kept) => {
     let answer: (reading: LiveReading) => void = () => {};
     let reads = 0;
     const alerts: string[] = [];
@@ -784,11 +784,50 @@ describe("what Maya is said to have said when her speech is stopped", () => {
     expect(c.lines()).toEqual([]);
     expect(c.row().live?.text.live).toMatchObject({ held: [{ text: "Seven plus nine is fifteen." }], unchecked: ["I stay with my uncle."], uncheckedSaid: [{ steps: [{ text: "I stay with my uncle." }] }] });
     await c.clock.advance(ms);
-    answer({ ...CALM, safety: "concern" });
+    expect(c.lines()).toEqual([]);
+    answer({ ...CALM, safety });
+    await c.clock.advance(100);
+    expect(alerts).toEqual(safety ? ["safety_concern"] : []);
+    expect(c.said("fixed")).toEqual(safety ? [SAFETY_GUIDANCE.concern] : []);
+    expect(c.lines()).toEqual([kept, "Child: I stay with my uncle.", ...(safety ? [SAFETY_GUIDANCE.concern] : [])]);
+  });
+
+  it.each([["and the talk goes on", null], ["unless a new worry comes", "My uncle hits me."]])("answers a worry that is cleared at once only after the line and its notes, %s", async (_name, next) => {
+    let check: () => void = () => {};
+    const checked = new Promise<void>((resolve) => { check = resolve; });
+    const c = await playing({ read: async ({ child }) => ({ ...CALM, safety: /uncle/.test(child) ? "concern" : null }), review: async (input) => { await checked; return /fifteen/.test(input.sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : right(input); } });
+    await c.says([...SUM, " Now", " we", " add."], 2100);
+    const now = c.clock.timers.now(), from = c.did.length;
+    c.run.heard("In the story the ball hits me. I got 66.", "a", now - 100, now);
+    check();
     await settle();
-    expect(alerts).toEqual(["safety_concern"]);
-    expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
-    expect(c.lines()).toEqual([kept, "Child: I stay with my uncle.", SAFETY_GUIDANCE.concern]);
+    expect(c.lines()).not.toContain("Child: In the story the ball hits me. I got 66.");
+    expect(c.did.slice(from)).toEqual([["hush", "true"]]);
+    if (next) c.run.heard(next, "b", now, now + 100);
+    await c.clock.advance(1000);
+    expect(c.lines()).toContain("Child: In the story the ball hits me. I got 66.");
+    expect(c.did.slice(from).map(([kind]) => kind)).toEqual(next ? ["hush", "fixed"] : ["hush", "think", "hush", "reply"]);
+    if (!next) expect(c.said("reply").at(-1)).toMatch(/7 \+ 9 is 16\..*Answer the last thing the child said/);
+  });
+
+  it.each<[string, string[], (c: Awaited<ReturnType<typeof playing>>, flag: () => void) => unknown]>([
+    ["a safety stop", [SAFETY_GUIDANCE.concern], (_c, flag) => flag()],
+    ["a drop", [], (c) => c.run.childLeft("dropped")],
+    ["a hang-up", [], (c) => void c.run.hangUp()],
+  ])("sends no note and draws nothing for a held answer after %s, and saves it", async (_name, after, stop) => {
+    let answer: (reading: LiveReading) => void = () => {};
+    const c = await playing({ boardMs: () => 20, read: () => new Promise((resolve) => { answer = resolve; }) });
+    await c.says(["Seven plus", " nine is sixteen", " and now", " the", " tens."], 900);
+    const now = c.clock.timers.now(), before = drawn(c);
+    c.run.heard("I got 66.", "a", now - 100, now);
+    await c.clock.advance(500);
+    expect(c.lines()).toEqual([]);
+    await stop(c, () => answer({ ...CALM, safety: "concern" }));
+    await c.clock.advance(after.length ? 2000 : 20_000);
+    expect(c.lines().slice(-1 - after.length)).toEqual(["Child: I got 66.", ...after]);
+    expect(JSON.stringify(c.row())).toContain("I got 66.");
+    expect(c.said("think")).toEqual([]);
+    expect(drawn(c)).toBe(before);
   });
 
   it.each([["the wait ends", (c: Awaited<ReturnType<typeof playing>>) => c.clock.advance(2600)], ["the child drops off", (c: Awaited<ReturnType<typeof playing>>) => c.run.childLeft("dropped")], ["the call ends", (c: Awaited<ReturnType<typeof playing>>) => c.ended(c.run.hangUp())]])("keeps two held lines, their order and what the check found when %s", async (_name, end) => {
