@@ -1,0 +1,52 @@
+# Maya safety alerts: backup and rehearsal
+
+**There is no unattended escalation.** The site emails the team inbox once for each flag level of a call. It does not know if anybody read the email. If the reviewer is away, nothing else happens until a person looks.
+
+Two roles. This repository names no backup, so agree on one before each absence:
+
+- **Reviewer:** reads the team inbox and the flagged calls.
+- **Backup:** does the same when the reviewer cannot. The backup needs access to the team inbox and an admin account.
+
+## What the email asks
+
+| Flag | Subject ends with |
+|---|---|
+| Immediate danger | "immediate danger: read the call now" |
+| Safety concern | "read the call today" |
+| Harmful request | "read the call today" |
+
+The email has the time of the flag, a link to the call and a sign-in link that leads back to it. It has no child words or names. An email can arrive hours after the flag, so check the time. If a call first gets a lower flag and later a higher one, the higher one sends its own email.
+
+## What each status proves
+
+| You see | It means | It does not mean |
+|---|---|---|
+| "Alert email sent to the team" on the call page | The email provider accepted it | It reached the inbox, or a person read it |
+| "Delivered" in Admin, Emails | The mail server took it | A person read it |
+| A person says "I have call X" | Somebody has it | |
+
+An alert that was refused, or whose result is unknown, is tried again every 15 minutes until about 23 hours after the call was last saved. After the provider accepts it, it is never sent again, also when it bounces or nobody reads it. A second copy of the same alert can come if the first answer was lost. It has the same call number, so it is not a new case.
+
+The daily digest email, when it is on, lists the alerts of the day before in the same inbox. The Slack morning summary does not list flagged calls.
+
+## Manual backup
+
+1. **Before an absence:** the reviewer asks the backup directly and waits for a yes. The backup opens the team inbox and Admin, Maya, Calls to prove both work. With no yes, there is no cover: say so to the team.
+2. **During it:** the backup checks the inbox and Admin, Maya, Calls. Flagged calls are at the top, the most urgent first. Check the page too, because an email can fail. The list also keeps calls that were already handled.
+3. **For each flag:** open the call and read the conversation. Reply to the alert email, addressed to the team inbox, with the call number and "I have this". Leave out what the child said, and names. If there is no alert email to reply to, send a new email to the team inbox with the same words. This email is the only record that a person has it.
+4. **For immediate danger:** if no such email is there, take it now. Do not wait for the reviewer. Contact the other role directly too. They know only when they answer.
+5. **To reach the family:** Admin, Families has the parent's email, and the phone number if they gave one. First read who the child is worried about, because it may be the parent. This page does not decide what to say or whom to call. That is a decision for the people in the two roles.
+6. **If the call page says the email did not go:** read the call first and claim it as in step 3. A button to send it by hand shows only when the call has ended: "Send the email again" if the page says "Alert email not sent", or "Send the alert email" if it says "No alert email yet". There is no button during a call, or for "Sending the alert email", "Alert email may not have gone" and "Alert email sent to the team". For "may not have gone", check the inbox. The site tries again by itself.
+
+## Rehearsal with made-up data
+
+This sends nothing and touches no family.
+
+1. Run `npx vitest run src/lib/maya-call-safety.test.ts src/lib/maya-call-sweep.test.ts`. It uses a fake inbox and a fake ledger: an urgent flag, a late flag after a lower one, a refused email, a lost answer and a duplicate.
+2. One person reads this out to the reviewer and the backup: "Pretend call TEST-1. Subject: Maya safety flag: immediate danger: read the call now. The reviewer does not answer."
+3. The backup says, without help: where the alert is, how to open the call when signed out, how to see if somebody has it, and how to reach the other role and the family.
+4. Repeat with "no email came, but the call is at the top of the Calls page" and with "the call page says sent, but nobody replied".
+
+It passes when the backup does every step without the reviewer, and nobody counts "sent" or "delivered" as "read". Write down each step that failed and fix it before the next absence.
+
+An admin test call would also send a real email, marked "[Test call]". That is not part of this rehearsal.
