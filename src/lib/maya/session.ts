@@ -2708,12 +2708,18 @@ function claimText(text: string): string {
     .replace(/\bthe carried\b/gi, "the carryover").replace(/\bkeep\b/gi, "carry").replace(/\bkept\b/gi, "carried");
 }
 
-const DIFFERENCE = /(\d+)\s*(?:minus|-|−|take away)\s*(?:the\s+)?(\d+)\s*(?:is|are|equals?|makes?|=|gives?|leaves?|and\s+(?:i\s+)?(?:got|get))\s*$/;
-function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], before: string): boolean {
-  const said = target.kind === "subtract-column" ? DIFFERENCE.exec(before) : null;
+const UNIT = `(?:\\s+(?:${OWN_PLACES}|ten|one))?`;
+const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|one|ten)${UNIT}\\s*(?:minus|-|−|take away|subtract)\\s*(?:the\\s+)?(\\d+|one|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*\\d+`, "g");
+function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sentence: string, at: number, written: boolean): boolean {
+  if (target.kind !== "subtract-column") return false;
+  const said = [...sentence.matchAll(DIFFERENCE)].findLast((m) => m.index <= at);
   if (!said) return false;
-  const same = (st: WorkedStep) => st.kind === "subtract-column" && leakOperands(st).join(",") === `${Number(said[1])},${Number(said[2])}`;
-  return !same(target) && steps.some(same);
+  const operands = [said[1], said[2]].map((x) => Number(MATH_LITERALS[x] ?? x)).join(",");
+  const same = (st: WorkedStep) => st.kind === "subtract-column" && leakOperands(st).join(",") === operands;
+  if (same(target) || !steps.some(same)) return false;
+  const end = said.index + said[0].length;
+  const tail = sentence.slice(end, at);
+  return at < end || ((written || tail.endsWith("so ")) && !new RegExp(`\\b(?:${target.place}|next|other)\\b`).test(tail + sentence.slice(at + 1).split(/[\d.,;]/)[0]));
 }
 
 function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sentence: string): boolean {
@@ -2731,8 +2737,8 @@ function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sen
     const sum = sums.find((x) => at >= x.from && at < x.to);
     if (sum && (at !== sum.at || (target.kind === "add-column" ? !sameOperands(target, sum.operands) : steps.some((st) => st.id !== target.id && sameOperands(st, sum.operands))))) continue;
     const before = sentence.slice(0, at);
-    if (otherDifference(target, steps, before)) continue;
     const written = /\b(?:wrote|write|writes|put|puts)\s+(?:down\s+)?(?:the\s+|a\s+|just\s+)?$/.test(before);
+    if (otherDifference(target, steps, sentence, at, written)) continue;
     if (written && !placedIn && !("write" in target && target.write === n && !("total" in target && target.total === n))) {
       const lastTotal = [...before.matchAll(/\d+/g)].map((x) => Number(x[0])).at(-1);
       const shared = steps.some((st) => st.id !== target.id && (("write" in st && st.write === n) || ("total" in st && st.total === n)));
@@ -3976,7 +3982,11 @@ function askedStance(s: Session): "right" | "wrong" | null {
   if (!committed || !read.sure || read.final?.type !== "number" || sentenceCount(text) !== 1 || valuesIn(text, readOptionsIn(s)).length !== 1 || wholeTurn(text) === null) return null;
   const maya = s.turns.findLast(t => t.speaker === "maya");
   if (!maya || mentionsExample(maya.text)) return null;
-  const value = askedStepOf(s)?.value ?? askedStep(s.package, s.turns, read.final.value)?.value;
+  const step = askedStepOf(s);
+  const part = step ? null : askedStep(s.package, s.turns, read.final.value);
+  const value = step?.value ?? part?.value;
+  const asked = step?.step ?? stepFacts(s.package).find((st) => part?.asks.startsWith(`the ${st.place} `))?.id;
+  if (read.final.value === value && saysOtherColumn(s, asked, value)) return null;
   return value === undefined ? null : read.final.value === value || rightForQuestion(s.package, read.final) ? "right" : "wrong";
 }
 
@@ -4494,10 +4504,18 @@ interface TurnCredit { progress: boolean; stance: "right" | "wrong" | "none"; ch
 
 const NO_LONGER_SOLVED: Pick<Session, "solved" | "lastResult" | "wrote" | "writeAsked" | "paper"> = { solved: null, lastResult: "wrong", wrote: false, writeAsked: false, paper: "unknown" };
 
+function saysOtherColumn(s: Session, step: string | undefined, n: number): boolean {
+  const target = workSteps(s.package!).find((st) => st.id === step);
+  if (target?.kind !== "subtract-column") return false;
+  const said = boundNumbers(s.package!, s.turn!.text).filter((b) => b.value === n);
+  if (said.length > 0 && said.every((b) => b.place !== null && b.place !== target.place)) return true;
+  const text = digitWords(s.turn!.text.toLowerCase().replace(/[’‘]/g, "'")).replace(/\b(?:one|ten)\b/g, (w) => MATH_LITERALS[w]);
+  return !ownOccurrence(s.package!, target, n, text);
+}
+
 function saysNextStep(s: Session, n: number): boolean {
   const next = stepFacts(s.package!).find((st) => !s.done.includes(st.id));
-  const target = workSteps(s.package!).find((st) => st.id === next?.id);
-  return next?.result === n && (!target || ownOccurrence(s.package!, target, n, digitWords(s.turn!.text.toLowerCase())));
+  return next?.result === n && !saysOtherColumn(s, next.id, n);
 }
 
 function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {

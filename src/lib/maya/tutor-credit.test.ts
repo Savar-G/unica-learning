@@ -82,37 +82,80 @@ describe("the voice stream's yes to a word answer (part C)", () => {
 });
 
 describe("a late repeat of a done column's sum is not credit for the next column", () => {
-  const same = structuredClone(SUBTRACT) as OperationPackage;
-  same.operation = { kind: "subtract", operands: [96, 52] };
-  same.steps = workedSteps(same.operation);
-  same.answer = { ...same.answer, value: { type: "number", value: 44 } };
-  same.text = "96 − 52 = ?";
-  const ONES = "Yes, 6 minus 2 is 4, so write 4 in the ones. What is 9 tens minus 5 tens?";
-  const TENS = "Yes, 9 tens minus 5 tens is 4 tens, so write 4 in the tens. What is the whole answer?";
-
-  async function next(child: string) {
+  async function next(top: number, bottom: number, child: string) {
+    const pkg = structuredClone(SUBTRACT) as OperationPackage;
+    pkg.operation = { kind: "subtract", operands: [top, bottom] };
+    pkg.steps = workedSteps(pkg.operation);
+    pkg.answer = { ...pkg.answer, value: { type: "number", value: top - bottom } };
+    pkg.text = `${top} − ${bottom} = ?`;
+    const trade = top % 10 < bottom % 10 ? 1 : 0;
+    const [a, b] = [(top % 10) + 10 * trade, bottom % 10];
+    const [c, d] = [Math.floor(top / 10) - trade, Math.floor(bottom / 10)];
+    const units = (n: number) => `${n} ${n === 1 ? "ten" : "tens"}`;
+    const tens = `${units(c)} minus ${units(d)}`;
     const verdicts: unknown[] = [];
-    const { s } = session(same, (brief, n) => {
+    const says = [
+      `${trade ? "We trade 1 ten for 10 ones. " : ""}What is ${a} minus ${b}?`,
+      `Yes, ${a} minus ${b} is ${a - b}, so write ${a - b} in the ones. What is ${tens}?`,
+      `Yes, ${tens} is ${units(c - d)}, so write ${c - d} in the tens. What is the whole answer?`,
+    ];
+    const { s } = session(pkg, (brief, n) => {
       verdicts.push((brief as unknown as { childAnswer: { verdict: string } | null }).childAnswer?.verdict);
-      return reply(n === 0 ? ONES : TENS, "guide");
+      return reply(says[n], "guide");
     });
+    const shown = (out: { board: { transactionId: string }[] }) => s.boardFates(out.board.map((x) => ({ batchId: x.transactionId, fate: "shown" as const })));
     await s.start();
-    const first = await s.child("6 minus 2 is 4.");
+    shown(await s.child("I don't know how to start."));
+    shown(await s.child(`${a} minus ${b} is ${a - b}.`));
     expect(s.session.done).toEqual(["ones"]);
-    s.boardFates(first.board.map((b) => ({ batchId: b.transactionId, fate: "shown" as const })));
     const out = await s.child(child);
-    const digits = out.board.flatMap((b) => b.commands).filter((c) => (c as { op?: string }).op === "put");
-    return { done: s.session.done, childFirst: s.session.tutor?.childFirst, verdict: verdicts[1], digits };
+    const digits = out.board.flatMap((x) => x.commands).filter((x) => (x as { op?: string }).op === "put");
+    return { done: s.session.done, childFirst: s.session.tutor?.childFirst, verdict: verdicts[2], digits };
   }
 
-  it.each(["9 minus 5 is 4.", "4", "4 tens"])("control: %s is the tens, and its digit draws", async (child) => {
-    const r = await next(child);
+  it.each([
+    [96, 52, "9 minus 5 is 4."],
+    [96, 52, "4"],
+    [96, 52, "4 tens"],
+    [96, 52, "9 minus 5 is 4, so I wrote 4"],
+    [98, 54, "8 minus 4 is 4 and 9 minus 5 is 4."],
+    [98, 54, "8 minus 4 is 4, so I wrote 4 in the tens."],
+    [98, 54, "8 minus 4 is 4, then in the tens I wrote 4."],
+    [95, 51, "nine minus five is four"],
+    [95, 51, "The ones is 4 and the tens is 4."],
+    [90, 46, "eight minus four is four"],
+  ])("control: on %i - %i, %s is the tens, and its digit draws", async (top, bottom, child) => {
+    const r = await next(top, bottom, child);
     expect(r).toMatchObject({ done: ["ones", "tens"], verdict: "right" });
     expect(r.digits).toMatchObject([{ value: "4", target: { column: "tens" } }]);
   });
 
-  it.each(["6 minus 2 is 4.", "six take away two is four", "I did 6 minus 2 and got 4", "I got 4 in the ones."])("%s again credits nothing and draws no tens digit", async (child) => {
-    const r = await next(child);
-    expect(r).toEqual({ done: ["ones"], childFirst: ["ones"], verdict: "unknown", digits: [] });
+  it.each(["four minus three is one", "I did four minus three and got one."])("control: a tens result said as a word still draws: %s", async (child) => {
+    expect((await next(47, 34, child)).digits).toMatchObject([{ value: "1", target: { column: "tens" } }]);
+  });
+
+  it.each([
+    [96, 52, "6 minus 2 is 4."],
+    [96, 52, "six take away two is four"],
+    [96, 52, "I did 6 minus 2 and got 4"],
+    [96, 52, "6 minus 2, that's 4."],
+    [96, 52, "6 minus 2 is 4, so I wrote 4"],
+    [96, 52, "6 minus 2 is 4. I wrote down 4."],
+    [96, 52, "6 minus 2 is 4, so 4."],
+    [96, 52, "I got 4 in the ones."],
+    [96, 52, "The ones is 4."],
+    [96, 52, "For the ones, I got 4."],
+    [96, 52, "I did 6 ones minus 2 ones and got 4."],
+    [98, 54, "8 minus 4 is 4"],
+    [98, 54, "eight minus four is four"],
+    [98, 54, "8 minus 4 is 4, so I wrote 4 in the ones."],
+    [95, 51, "five minus one is four"],
+    [95, 51, "I did five minus one and got four."],
+    [90, 46, "ten minus six is four"],
+    [54, 43, "four minus three is one"],
+  ])("on %i - %i, %s again credits nothing and draws no tens digit", async (top, bottom, child) => {
+    const r = await next(top, bottom, child);
+    expect(r).toMatchObject({ done: ["ones"], verdict: "unknown", digits: [] });
+    expect(r.childFirst ?? []).not.toContain("tens");
   });
 });
