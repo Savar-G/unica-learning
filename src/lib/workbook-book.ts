@@ -574,7 +574,7 @@ function operationNumbers(op: Operation | null | undefined): Read[] {
       return asFraction(operands);
     case "fraction-equivalent": return asFraction([...operands, num(op.denominator)]);
     case "evaluate": return [...operands, ...Object.values(op.values ?? {}).map(num)];
-    case "place-value": case "comparison": return operands;
+    case "place-value": case "comparison": case "common-multiple": return operands;
     default: return unreachable(op);
   }
 }
@@ -676,7 +676,7 @@ function kindOperation(op: Operation | null | undefined): SignOperation[] {
       return ["division"];
     case "evaluate": case "solve":
       return textOperations(op.operands[0]);
-    case "place-value": case "comparison":
+    case "place-value": case "comparison": case "common-multiple":
       return [];
     default: return unreachable(op);
   }

@@ -15,6 +15,7 @@ import {
   codeVerdicts,
   confirmAsk,
   saysWritten,
+  gaveRightWhole,
   MODEL_OUTPUT_SCHEMA,
   PROPOSAL_SCHEMA,
   PROPOSAL_VERSION,
@@ -190,7 +191,7 @@ export function aiMayaModel(client: AiClient, options: { timeoutMs?: number; eff
 }
 
 
-export const CONVERSATION_PROMPT_VERSION = "maya-conversation-8";
+export const CONVERSATION_PROMPT_VERSION = "maya-conversation-9";
 
 // External (LLM prompt caching): prefix caching requires identical leading JSON bytes across turns, so STABLE_BRIEF_KEYS come first before the cache breakpoint.
 export interface TurnBrief {
@@ -255,7 +256,8 @@ function turnNotes(session: Session): string[] {
   if (main && session.done.length === 0 && session.turn && /\b(?:help|don'?t get|don'?t know|stuck|no idea|how (?:do|to) (?:i )?start)\b/i.test(session.turn.text)) {
     notes.push("A child who cannot start gets the easier example first (act \"example_step\", reading start \"no_start\"), then the question back (act \"try_target\").");
   }
-  if (session.state === "MODEL_EXAMPLE" && session.package && session.exampleShown >= session.package.easierExample.steps.length) notes.push("The easier example is done: hand our question back now (act \"try_target\").");
+  if (gaveRightWhole(session)) notes.push("The child just gave the right final answer to our question. It counts even if you had asked about one step or shown an easier example: say first that it is right (act \"accept_answer\"). Then you may ask how they got it. Do not hand the question back, and do not ask them to do a step again.");
+  else if (session.state === "MODEL_EXAMPLE" && session.package && session.exampleShown >= session.package.easierExample.steps.length) notes.push("The easier example is done: hand our question back now (act \"try_target\").");
   if ((session.thinking ?? 0) > 0) notes.push("The child took time to think before this turn: be patient, do not push, and answer what they say now.");
   if (session.solved !== null && session.turn && saysWritten(session.turn.text)) notes.push("The child wrote the answer: close warmly now (act \"close\"), and ask nothing.");
   return notes;
@@ -299,6 +301,7 @@ How to talk:
 - Answer what the child just said first. "Hi Maya!" gets a short warm hello back, then the first small step.
 - When the child makes a mistake, name it plainly and kindly and say why, using the brief's facts. For example, for 52 - 28 and "Is 2 minus 8, 6?": 2 minus 8 isn't 6; 6 is 8 minus 2. 2 is smaller than 8, so we take a ten: what is 12 minus 8?
 - One small step at a time. End with one clear question or next step for the child. A "close" ends the call: say a short goodbye and ask nothing.
+- Say multiplying as "4 times 7 is 28", never "four sevens are 28" or "seven eights". A child may say it that way: count it as right, answer with "4 times 7", and don't correct their words.
 - Vary your words. Never repeat a sentence you said earlier in the call. Write {name} where you want the child's name (code fills it in); use it sometimes, about one turn in three, never in every turn.
 - Put the shortest useful sentence first: the verdict or the acknowledgment, under 10 words ("2 minus 8 isn't 6."), so the child hears you at once.
 - The opening asked where the child wants to start: your first turn answers what they said (a column, "I don't know", a hello). Never ask that again.

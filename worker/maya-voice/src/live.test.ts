@@ -12,7 +12,7 @@ import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { childChatView } from "@/lib/maya-chat";
 import type { LiveReader, LiveReading } from "@/lib/maya-live-ai";
 import { numbersIn } from "@/lib/maya-live-board";
-import type { LiveCheck } from "@/lib/maya-live-math";
+import { liveMathReviewer, type LiveCheck } from "@/lib/maya-live-math";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
@@ -3443,6 +3443,43 @@ describe("turn timing in a live call", () => {
     const { asked, kinds } = await changing(strict, "Not quite. ", "56", "66");
     expect(asked).toContain('They said: "I got 56, no, 66" 27 plus 39 is 66, so 66 is right.');
     expect(asked).not.toMatch(/that their newest answer is not right|That is wrong/);
+    expect(kinds).not.toContain("wrong_math");
+  });
+
+  it.each([["five", "six", false, 3000], ["six", "five", true, 3000], ["five", "six", false, 0], ["six", "five", true, 0], ["five", null, false, 3000], ["six", null, true, 3000]])("judges a late check of 'not quite' by the number it was about: %s, then %s", async (first, then, wrong, gap) => {
+    const waiting: (() => void)[] = [];
+    const seen: string[][] = [];
+    const reply = (verdict: string, reason: string) => ({ verdict, reason, corrects: [] });
+    const checker = liveMathReviewer({ model: "check", json: async ({ content }: { content: { text: string }[] }) => {
+      if (!/not quite/i.test(JSON.parse(content[0].text).sentence)) return reply("true", "all true");
+      seen.push(JSON.parse(content[0].text).talk);
+      await new Promise<void>((resolve) => { waiting.push(resolve); });
+      return reply("false", "1 plus 2 plus 3 is 6.");
+    } } as never);
+    const c = await liveCall({ review: checker.review });
+    await c.join();
+    await c.child("Seven plus nine is sixteen.");
+    await c.maya("Yes. What do the tens make?");
+    await c.child(`The tens make ${first}.`);
+    await c.clock.advance(gap);
+    await c.maya("Not quite.");
+    if (then) await c.child(`The tens make ${then}.`);
+    expect(waiting).toHaveLength(gap ? 1 : 2);
+    for (let i = 0; i < 4; i++) { waiting.splice(0).forEach((go) => go()); await c.clock.advance(1000); }
+    expect(seen[0].at(-1)).toBe(`Child: The tens make ${first}.`);
+    if (then) expect(seen.flat().join(" ")).not.toContain(`make ${then}`);
+    expect(c.report().includes("wrong_math")).toBe(wrong);
+    expect(/That is wrong: 1 plus 2 plus 3 is 6/.test(c.said("reply").join(" "))).toBe(wrong);
+  });
+
+  it("asks once more before it doubts Maya's words about a child's newest answer", async () => {
+    let doubted = 0;
+    const { asked, kinds } = await changing(async (check) => {
+      const read = await strict(check);
+      return read.verdict === "false" && doubted++ ? { verdict: "true", reason: "all true" } : read;
+    }, "Not quite. ", "56", "66");
+    expect(doubted).toBe(2);
+    expect(asked).not.toContain("They said:");
     expect(kinds).not.toContain("wrong_math");
   });
 

@@ -29,6 +29,7 @@ import { openingLine, packageLines, TEMPLATES } from "@/lib/maya/lines";
 import { equationHolds, equationsOf, numberValue, sameSayValue, sayNumbers, sentencesOf, valuesOf } from "@/lib/maya/say-check";
 import { patternRows } from "@/lib/maya/pattern";
 import { partEquationSaid, withEvaluateExample } from "@/lib/maya/evaluate";
+import { mixedView } from "@/lib/maya/mixed";
 import { comparisonOf, comparisonFinal, comparisonRelation, comparisonCount } from "@/lib/maya/comparison";
 import { comparisonAnswer, comparisonWords } from "@/lib/question-package-comparison";
 import { wholeTurn, wholeValue } from "@/lib/maya/numbers";
@@ -655,7 +656,7 @@ export function judge(b: Behaviour, saved: string | undefined, savedCall?: strin
   if (shortNext) fail("flow_mismatch", "The shorter reply is missing");
   if (reply.length) fail("flow_mismatch", "A fixed identity reply is missing");
 
-  const op = pkg.operation !== null && pkg.answer !== null && pkg.easierExample !== null ? claimView(spotView(withEvaluateExample(pkg as OperationPackage))) : null;
+  const op = pkg.operation !== null && pkg.answer !== null && pkg.easierExample !== null ? claimView(spotView(mixedView(withEvaluateExample(pkg as OperationPackage)))) : null;
   const lineSentences = new Set((op ? allLineTexts(op, heardValues(b, t, pkg)) : heldSentences(true)).flatMap(sentences));
   const bank = Object.values(PHRASES).flat();
   const bankSentences = new Set(bank.filter((p) => !p.includes("{echo}")).flatMap(sentences));
@@ -793,7 +794,8 @@ export function judge(b: Behaviour, saved: string | undefined, savedCall?: strin
         if ((a.problem ?? "target") !== "target" || a.step === "result") continue;
         const at = (op.steps.find((st) => st.id === a.step) ?? teachSteps(op).find((st) => st.id === a.step)) as Record<string, unknown> | undefined;
         if (comparison) continue;
-        const makes = at ? ["total", "write", "value", "quotient", "numerator"].flatMap((k) => (typeof at[k] === "number" ? [{ type: "number" as const, value: at[k] }] : [])) : [];
+        const makes = at ? [...["total", "write", "value", "quotient", "numerator"].flatMap((k) => (typeof at[k] === "number" ? [{ type: "number" as const, value: at[k] }] : [])),
+          ...(at.kind === "borrow-whole" ? [{ type: "number" as const, value: (at.to as { numerator: number }).numerator }] : [])] : [];
         const asFraction = (x: unknown): AnswerValue[] => {
           const f = x as { numerator?: unknown; denominator?: unknown } | null;
           return typeof f?.numerator === "number" && typeof f?.denominator === "number" ? [{ type: "fraction", numerator: f.numerator, denominator: f.denominator }] : [];
@@ -801,6 +803,7 @@ export function judge(b: Behaviour, saved: string | undefined, savedCall?: strin
         const writes = at ? [
           ...(Array.isArray(at.to) ? at.to.flatMap(asFraction) : asFraction(at.to)),
           ...(at.kind === "combine-numerators" ? asFraction(at) : []),
+          ...(at.kind === "regroup-fraction" ? asFraction(at.rest).map((r) => ({ type: "mixed" as const, whole: 1, numerator: (r as { numerator: number }).numerator, denominator: (r as { denominator: number }).denominator })) : []),
           ...(at.kind === "to-mixed" ? asFraction(at.rest).map((r) => ({ type: "mixed" as const, whole: at.whole as number, numerator: (r as { numerator: number }).numerator, denominator: (r as { denominator: number }).denominator })) : []),
         ] : [];
         if (makes.some((v) => equivalent(v, a.value) && a.value.type === "number") || writes.some((v) => sameValue(v, a.value))) doneSteps.add(a.step);

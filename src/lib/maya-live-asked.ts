@@ -1,3 +1,4 @@
+import { otherRemainder } from "@/lib/maya/remainder-answer";
 import { bareAnswer, endClaim, plainAnswer, sumOf } from "@/lib/maya-live-answer";
 import { numbersIn } from "@/lib/maya-live-board";
 import { step, type Session } from "@/lib/maya";
@@ -91,6 +92,8 @@ export function knownValues(pkg: OperationPackage): Set<number> {
   const steps = (JSON.stringify(stepFacts(pkg)).match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => Number(x.replace(/,/g, "")));
   return new Set([...numbersIn(pkg.text), ...steps]);
 }
+
+export const changesParts = (pkg: OperationPackage, heard: string): boolean => otherRemainder(pkg, plainAnswer(heard));
 
 export function statesWhole(text: string, question: string): boolean {
   const [said, asked] = [sumOf(text), sumOf(question.replace(/[?□_]+\s*$/, "0"))];

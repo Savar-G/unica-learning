@@ -122,7 +122,8 @@ export class SpokenMath {
     const wrong = [newest, earlier].find((x) => x.verdict === "false");
     if (wrong && alone?.verdict === "false") return { result: alone, unclear: null };
     if (order) return { result: unsure("the child may have answered before she had finished asking", (wrong ?? newest).reason), unclear: null };
-    return { result: unsure("the child changed their answer as she spoke", (wrong ?? newest).reason), unclear: newest.verdict === "false" ? newest.reason : null };
+    const again = newest.verdict === "false" && this.jobs.has(job) ? await ask(main, 1) : null;
+    return { result: unsure("the child changed their answer as she spoke", (wrong ?? newest).reason), unclear: again?.verdict === "false" ? newest.reason : null };
   }
 
   again(jobs: readonly Job[]) {

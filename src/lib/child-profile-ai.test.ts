@@ -9,6 +9,7 @@ import { memoryChildProfiles } from "@/lib/child-profile-memory";
 import { learningEvents, type LearningEvent, type NewLearningEvent } from "@/lib/learning-events";
 import { hasOperation, type QuestionPackage } from "@/lib/question-package";
 import { assessmentQuestionPackage } from "@/lib/question-package-assessment";
+import { upgradedFractionPackage } from "@/lib/workbook-v2-publish/fraction-copy";
 
 const PARENT = "00000000-0000-4000-8000-0000000000a1";
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
@@ -268,6 +269,21 @@ describe("what the AI reads", () => {
     expect(events[1]).toMatchObject({ child_answer: null, mistake: "Uses the wrong operation" });
     expect(events[2]).toMatchObject({ child_answer: "99", mistake: null });
     expect(events[3]).toMatchObject({ question: null, stuck_at: null, child_answer: null, mistake: null });
+  });
+
+  it("names the stuck step of a mixed-number question the way Maya taught it", async () => {
+    const mixed = (whole: number, numerator: number, denominator: number) => ({ type: "mixed" as const, whole, numerator, denominator });
+    const reader: QuestionReader = async (refs) => refs.flatMap((ref) => upgradedFractionPackage({
+      id: "v2:composed-synthetic/1/back/1", ref, templateId: null, textSource: "code", text: "5 1⁄14 − 2 9⁄14 = □",
+      item: { format: "write-number", scorable: false, parentChecked: false, regions: [{ id: "answer", kind: "box", label: null, answer: mixed(2, 3, 7) }], checks: [], error: null },
+      answer: null, operation: null, steps: [], skill: { standard: "3.5", skills: [] }, level: 5, difficulty: 2, wrongAnswers: [], easierExample: null,
+    } as QuestionPackage) ?? []);
+    const f = family();
+    await f.add(call({ result: "wrong", stuckStep: "borrow" }));
+    const ai = fakeAiClient({ answer: () => ({ findings: [] }) });
+    await rebuildChildProfile(CHILD, { ...f, ai, questions: reader });
+    const content = ai.requests[0].content[0].type === "text" ? ai.requests[0].content[0].text : "";
+    expect(JSON.parse(content).events[0].stuck_at).toContain("15/14");
   });
 
   it("checks a long stored string quickly and sends none of it (review R355-3)", async () => {

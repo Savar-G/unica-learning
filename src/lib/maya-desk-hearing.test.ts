@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { memorySpendSeam } from "@/lib/maya-spend-seam";
 import { workedSteps, type OperationPackage } from "@/lib/question-package";
@@ -29,7 +30,7 @@ async function desk(say: string, stream: boolean, passing = false, prepared = fa
       : reply(say, "confirm", { reading: { unclear: true, mathClaim: true } }),
     ...(stream ? { stream: { chunk: 5 } } : {}),
   });
-  const session = createTextSession({ callId: "desk-hearing", package: pkg, model, clock: () => now += 500, random: 3, reviewer,
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "desk-hearing", package: pkg, model, clock: () => now += 500, random: 3, reviewer,
     ...(prepared ? { spend, prepareExpected: false } : {}),
     modelRepair: false, ...(stream ? { onSayPart: (text: string) => parts.push(text) } : {}) });
   await session.start();

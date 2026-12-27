@@ -19,6 +19,7 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { voiceProviders } from "@/lib/maya-voice";
 import { ACK_LIMIT_MS, ACK_PHRASES } from "@/lib/maya-voice-ack";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { spokenMath } from "@/lib/maya-voice-spoken";
 import type { QuestionPackage } from "@/lib/question-package";
 import { VoiceCallRun, voiceSession, type PreparingCall, type Timers } from "./agent";
@@ -190,6 +191,7 @@ async function voiceCall(options: { model: MayaModel; ackLimitMs?: number; speec
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
     seed: () => 42,
     ...(options.note ? { note: options.note } : {}),
+    mathReviewer: () => fakeMathReviewer(),
     ...(options.reviewer ? { reviewer: () => options.reviewer! } : {}),
   };
   const calls = mayaCalls(seams);

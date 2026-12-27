@@ -1,3 +1,5 @@
+import { spokenLcm } from "./maya/spoken-question";
+
 const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
   "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
@@ -9,7 +11,8 @@ function words(digits: string): string {
   return n % 10 ? `${TENS[Math.floor(n / 10)]} ${ONES[n % 10]}` : TENS[Math.floor(n / 10)];
 }
 
-const DENOMINATORS = ["", "", "half", "third", "quarter", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
+const DENOMINATORS = ["", "", "half", "third", "quarter", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth",
+  "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth"];
 
 function fraction(numerator: string, denominator: string): string {
   const d = Number(denominator);
@@ -162,13 +165,14 @@ export function spokenWords(text: string): string[] {
   }
 }
 
-export function spokenMath(text: string): string {
+export function spokenMath(printed: string): string {
   try {
+    const text = spokenLcm(printed);
     const said = spokenWords(text);
     let n = 0;
     return text.replace(/\S+/g, (word) => said[n++] ?? word);
   } catch {
-    return text;
+    return printed;
   }
 }
 

@@ -5,8 +5,9 @@ import { claimKind } from "./claim";
 import { multiplyKind } from "./multiply";
 import { placeValueKind } from "./place-value";
 import { evaluateKind } from "./evaluate";
+import { multiplesKind } from "./multiples";
 
-export const TUTOR_KINDS: readonly TutorKind[] = [columnKind, claimKind, multiplyKind, placeValueKind, evaluateKind];
+export const TUTOR_KINDS: readonly TutorKind[] = [columnKind, claimKind, multiplyKind, placeValueKind, evaluateKind, multiplesKind];
 
 const testKinds: TutorKind[] = [];
 
