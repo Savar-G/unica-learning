@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import vm from "node:vm";
+import { judge, snippet } from "./maya-audio-check.mjs";
+
+const start = () => ({
+  at: 0,
+  routeChanges: 0,
+  stats: {
+    "media-source": { track: 1, totalAudioEnergy: 1, totalSamplesDuration: 10 },
+    "outbound-rtp": { track: 2, packetsSent: 500 },
+    "remote-inbound-rtp": { track: 3, packetsLost: 4, roundTripTimeMeasurements: 10 },
+    "inbound-rtp": { track: 4, packetsReceived: 500, concealedSamples: 100, silentConcealedSamples: 100, totalSamplesReceived: 480_000, jitterBufferDelay: 24_000, jitterBufferEmittedCount: 480_000 },
+    "media-playout": { track: 5, totalPlayoutDelay: 9600, totalSamplesCount: 480_000, synthesizedSamplesDuration: 0, totalSamplesDuration: 10 },
+  },
+});
+
+const FIVE_GOOD_SECONDS = {
+  "media-source": { totalAudioEnergy: 0.05, totalSamplesDuration: 5 },
+  "outbound-rtp": { packetsSent: 250 },
+  "remote-inbound-rtp": { packetsLost: 0, roundTripTimeMeasurements: 5 },
+  "inbound-rtp": { packetsReceived: 250, concealedSamples: 0, silentConcealedSamples: 0, totalSamplesReceived: 240_000, jitterBufferDelay: 14_400, jitterBufferEmittedCount: 240_000 },
+  "media-playout": { totalPlayoutDelay: 4800, totalSamplesCount: 240_000, synthesizedSamplesDuration: 0, totalSamplesDuration: 5 },
+};
+
+function after(changes = {}) {
+  const next = start();
+  next.at = 5000;
+  for (const [type, good] of Object.entries(FIVE_GOOD_SECONDS)) {
+    for (const [name, added] of Object.entries({ ...good, ...changes[type] })) next.stats[type][name] += added;
+  }
+  return next;
+}
+
+const states = (next, talker = "me", before = start()) => Object.fromEntries(Object.entries(judge(before, next, talker)).map(([name, line]) => [name, line.state]));
+const GOOD = { microphone: "ok", sending: "ok", receiving: "ok", playback: "ok" };
+
+test("each fault shows on its own line and leaves the others alone", () => {
+  assert.deepEqual(states(after()), GOOD);
+  const faults = [
+    [{ "media-source": { totalAudioEnergy: 0 } }, { microphone: "dropped" }],
+    [{ "media-source": { totalSamplesDuration: 1 } }, { microphone: "dropped" }],
+    [{ "remote-inbound-rtp": { packetsLost: 25 } }, { sending: "choppy" }],
+    [{ "outbound-rtp": { packetsSent: 0 } }, { sending: "stopped" }],
+    [{ "inbound-rtp": { concealedSamples: 24_000 } }, { receiving: "choppy" }],
+    [{ "inbound-rtp": { jitterBufferDelay: 72_000 } }, { playback: "delayed" }],
+    [{ "media-playout": { totalPlayoutDelay: 60_000 } }, { playback: "delayed" }],
+    [{ "media-playout": { synthesizedSamplesDuration: 0.5 } }, { playback: "gaps" }],
+  ];
+  for (const [change, expected] of faults) assert.deepEqual(states(after(change)), { ...GOOD, ...expected });
+});
+
+test("soft speech is not a dropped microphone, and silence counts only while the operator talks", () => {
+  assert.equal(states(after({ "media-source": { totalAudioEnergy: 5 * 0.003 ** 2 } })).microphone, "soft");
+  const silent = after({ "media-source": { totalAudioEnergy: 0 } });
+  assert.equal(states(silent, "maya").microphone, "unknown");
+  assert.equal(states(after({ "media-source": { totalSamplesDuration: 0, totalAudioEnergy: 0 } }), "maya").microphone, "dropped");
+});
+
+test("Maya's natural silence is not a choppy line, and too little sound is unknown", () => {
+  const pause = after({ "inbound-rtp": { concealedSamples: 100_000, silentConcealedSamples: 100_000 } });
+  assert.equal(states(pause).receiving, "ok");
+  const quiet = states(after({ "inbound-rtp": { packetsReceived: 12 }, "outbound-rtp": { packetsSent: 12 } }));
+  assert.deepEqual(quiet, { microphone: "ok", sending: "unknown", receiving: "unknown", playback: "unknown" });
+});
+
+test("a missing number is unknown, never zero", () => {
+  const lines = { "media-source": ["microphone"], "outbound-rtp": ["sending"], "remote-inbound-rtp": ["sending"], "inbound-rtp": ["receiving", "playback"], "media-playout": ["playback"] };
+  for (const [type, affected] of Object.entries(lines)) {
+    const [before, next] = [start(), after()];
+    delete before.stats[type];
+    delete next.stats[type];
+    const expected = { ...GOOD, ...Object.fromEntries(affected.map((name) => [name, "unknown"])) };
+    for (const pair of [[next, start()], [after(), before], [next, before]]) assert.deepEqual(states(pair[0], "me", pair[1]), expected);
+  }
+  for (const [type, fields] of Object.entries(FIVE_GOOD_SECONDS)) for (const name of Object.keys(fields)) {
+    const next = after();
+    delete next.stats[type][name];
+    const found = states(next);
+    assert.ok(lines[type].some((line) => found[line] === "unknown"), `${type} ${name}`);
+  }
+  const late = after({ "inbound-rtp": { jitterBufferDelay: 96_000 } });
+  delete late.stats["media-playout"];
+  assert.equal(states(late).playback, "delayed");
+  assert.equal(states(after({ "remote-inbound-rtp": { roundTripTimeMeasurements: 0 } })).sending, "unknown");
+});
+
+test("a restarted track or a changed device is unknown, but a corrected loss count is not a restart", () => {
+  const replaced = after();
+  replaced.stats["media-source"].track = 9;
+  assert.deepEqual(states(replaced), { ...GOOD, microphone: "unknown" });
+  const restarted = after();
+  restarted.stats["inbound-rtp"].packetsReceived = 60;
+  assert.deepEqual(states(restarted), { ...GOOD, receiving: "unknown", playback: "unknown" });
+  assert.deepEqual(states({ ...after(), routeChanges: 1 }), { ...GOOD, microphone: "unknown", playback: "unknown" });
+  assert.deepEqual(states(after({ "remote-inbound-rtp": { packetsLost: -2 } })), GOOD);
+});
+
+test("the pasted check runs with no console, network or storage and shows no private details", async () => {
+  let now = 0;
+  let deviceChange;
+  class FakeLine {
+    connectionState = "connected";
+    setLocalDescription(value) { return value; }
+    async getStats() {
+      const stats = Object.entries(FIVE_GOOD_SECONDS).map(([type, good]) => {
+        const grown = Object.fromEntries(Object.entries(good).map(([name, added]) => [name, start().stats[type][name] + added * now / 5000]));
+        return { type, kind: "audio", id: `PRIVATE-${type}`, trackIdentifier: "PRIVATE-track", ssrc: 987654321, ...grown };
+      });
+      stats.push({ type: "remote-candidate", id: "PRIVATE-candidate", address: "192.0.2.7" });
+      return new Map(stats.map((stat) => [stat.id, stat]));
+    }
+  }
+  const page = vm.createContext({
+    RTCPeerConnection: FakeLine,
+    navigator: { mediaDevices: { addEventListener: (_name, listener) => { deviceChange = listener; } } },
+    performance: { now: () => now },
+    setTimeout: (done, ms) => { now += ms; if (now === 10_000) deviceChange(); done(); },
+  }, { codeGeneration: { strings: false, wasm: false } });
+  const run = (code) => vm.runInContext(code, page);
+  assert.match(run(snippet), /^Ready/);
+  assert.match(run(snippet), /^Already on/);
+  assert.match(await run('audioCheck("bluetooth", "me")'), /^No call found/);
+  assert.match(await run('audioCheck("My headset", "me")'), /^Use audioCheck/);
+  assert.equal(new FakeLine().setLocalDescription("same"), "same");
+  const text = await run('audioCheck("bluetooth", "me")');
+  assert.equal(text.match(/microphone: ok/g).length, 3);
+  assert.equal(text.match(/microphone: unknown \(a device was added or removed\)/g).length, 1);
+  assert.equal(text.match(/sending: ok/g).length, 4);
+  assert.doesNotMatch(text, /PRIVATE|987654321|192\.0/);
+});
