@@ -16,6 +16,8 @@ import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import type { MayaModel, TurnBrief } from "@/lib/maya-model";
 import { reply, ruleConversationalModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { callSpend, createSpendLedger, spendConfig } from "@/lib/maya-spend";
+import { memorySpendStore } from "@/lib/maya-spend-memory";
 import { voiceProviders } from "@/lib/maya-voice";
 import { ACK_LIMIT_MS, ACK_PHRASES } from "@/lib/maya-voice-ack";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
@@ -173,7 +175,7 @@ class ProbeStream extends stt.SpeechStream {
   }
 }
 
-async function voiceCall(options: { model: MayaModel; ackLimitMs?: number; speech?: ProbeSTT; numberContinueMs?: number; dropSilentPeakDbfs?: number; heardVad?: VAD; childName?: string | null; note?: CallSeams["note"]; reviewer?: ReturnType<typeof fakeTalkReviewer> }) {
+async function voiceCall(options: { model: MayaModel; ackLimitMs?: number; speech?: ProbeSTT; numberContinueMs?: number; dropSilentPeakDbfs?: number; heardVad?: VAD; childName?: string | null; note?: CallSeams["note"]; reviewer?: ReturnType<typeof fakeTalkReviewer>; spend?: boolean }) {
   const clock = handClock();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
@@ -192,6 +194,7 @@ async function voiceCall(options: { model: MayaModel; ackLimitMs?: number; speec
     seed: () => 42,
     ...(options.note ? { note: options.note } : {}),
     mathReviewer: () => fakeMathReviewer(),
+    ...(options.spend ? { spend: callSpend(createSpendLedger({ store: memorySpendStore({ clock: () => Date.now() }), config: spendConfig({}), clock: () => Date.now(), zone: async () => "America/Vancouver" }), { clock: () => Date.now(), newId: () => `00000000-0000-4000-9000-${String(++n).padStart(12, "0")}` }) } : {}),
     ...(options.reviewer ? { reviewer: () => options.reviewer! } : {}),
   };
   const calls = mayaCalls(seams);
@@ -838,6 +841,110 @@ describe("the prepare signal (V2b)", () => {
     speech.send(stt.SpeechEventType.END_OF_SPEECH);
     await waitFor(() => c.samples.length === 1, "the sample");
     expect(c.samples[0]).toMatchObject({ prepares: 1 });
+  });
+
+  describe("a child who goes on after a hint was prepared", () => {
+    const HINT = "Fifty is close. What is 7 plus 9?";
+    const LIVE = "Let's look at the ones. What can you do there?";
+
+    async function hinted() {
+      const events: Emitted[] = [];
+      setTelemetry(new CallTelemetry({ callId: "c1", scopeId: "job", sink: (e) => events.push(e) }));
+      const speech = new ProbeSTT();
+      const v = fakeVad();
+      const rule = ruleConversationalModel();
+      const asked: string[] = [];
+      let release = () => {};
+      let hintDrawings = 0;
+      const model: MayaModel = { ...rule, propose: async (input, signal, onText, onCost) => {
+        const brief = input as unknown as TurnBrief;
+        if (!/^fifty/i.test(brief.childTurn ?? "")) return rule.propose(input, signal, onText, onCost);
+        asked.push(brief.childTurn!);
+        if (brief.childTurn !== "fifty") return reply(LIVE, "guide", { step: "ones", level: 0 });
+        const draw = (brief.draw.guide ?? []).slice(0, 1).map((o) => ({ offer: o.id, place: "main" }));
+        hintDrawings = draw.length;
+        const late = reply(HINT, "guide", { step: "ones", level: 0, draw });
+        await new Promise<void>((resolve) => { release = resolve; });
+        onText?.(JSON.stringify(late));
+        onCost?.(0.002);
+        return late;
+      } };
+      const c = await voiceCall({ model, speech, heardVad: v.vad, reviewer: fakeTalkReviewer(), spend: true });
+      const before = c.said().length;
+      const progress = structuredClone(c.call.session.done);
+      await speak(c, speech, v);
+      speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "fifty");
+      await pause();
+      await v.send(VADEventType.END_OF_SPEECH, 400, false, 250);
+      expect(asked).toEqual(["fifty"]);
+      expect(hintDrawings).toBe(1);
+      return { c, speech, v, asked, before, progress, finishHint: () => release(), decisions: () => events.filter((e) => e.ev === "preparation_decision" && e.kind === "interim") };
+    }
+    const saved = async (h: Awaited<ReturnType<typeof hinted>>) => {
+      await h.c.call.settled();
+      await h.c.run.finish({ detail: "test over" });
+      return h.c.store.rows()[0];
+    };
+
+    it.each([
+      ["corrects the number", "fifty actually sixty six", "Fifty... actually, sixty-six."],
+      ["changes direction", "fifty wait can we do the tens", "Fifty... wait, can we do the tens?"],
+    ])("throws the hint away when the child %s, and neither its late reply nor a later final uses it", async (_name, interim, final) => {
+      const h = await hinted();
+      const { c, speech, v } = h;
+      c.clock.move(300);
+      await speak(c, speech, v);
+      speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, interim);
+      await v.send(VADEventType.END_OF_SPEECH, 900, false, 250);
+      c.clock.move(500);
+      speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, final);
+      speech.send(stt.SpeechEventType.END_OF_SPEECH);
+      await waitFor(() => c.samples.length === 1 && c.session.agentState === "listening", "the live answer");
+      const live = c.said().slice(h.before);
+      const board = JSON.stringify(c.receiver.snapshot());
+      h.finishHint();
+      await pause();
+      expect(h.asked).toEqual(["fifty", final]);
+      expect(live.join(" ")).toBe(LIVE);
+      expect(c.said().slice(h.before)).toEqual(live);
+      expect(JSON.stringify(c.receiver.snapshot())).toBe(board);
+      expect(c.call.session.done).toEqual(h.progress);
+      expect(c.samples[0]).toMatchObject({ outcome: "answered", interimEqualsFinal: false, prepares: 1 });
+      expect(h.decisions()).toMatchObject([{ status: "discarded", reason: "not_plain", leadMs: 800, turnId: c.samples[0].turnId }]);
+      speech.send(stt.SpeechEventType.START_OF_SPEECH);
+      speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, "Fifty.");
+      speech.send(stt.SpeechEventType.END_OF_SPEECH);
+      await waitFor(() => c.samples.length === 2, "the next turn");
+      expect(h.asked).toEqual(["fifty", final, "Fifty."]);
+      expect(c.said().join(" ")).not.toContain("Fifty is close");
+      const row = await saved(h);
+      expect(JSON.stringify(row.trace)).not.toContain(HINT);
+      expect(row.trace?.preparations?.filter((p) => p.kind === "interim")).toMatchObject([{ status: "discarded", leadMs: 800, usd: 0.002 }]);
+    });
+
+    it("stops a hint already taken for the first words when the child goes on", async () => {
+      const h = await hinted();
+      const { c, speech, v } = h;
+      speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, "Fifty.");
+      speech.send(stt.SpeechEventType.END_OF_SPEECH);
+      await waitFor(() => h.decisions().length === 1, "the taken hint");
+      expect(h.decisions()).toMatchObject([{ status: "used" }]);
+      await speak(c, speech, v);
+      speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "actually sixty six");
+      speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, "Actually, sixty-six.");
+      speech.send(stt.SpeechEventType.END_OF_SPEECH);
+      await waitFor(() => c.samples.some((s) => s.outcome === "answered") && c.session.agentState === "listening", "the live answer");
+      const live = c.said().slice(h.before);
+      const board = JSON.stringify(c.receiver.snapshot());
+      h.finishHint();
+      await pause();
+      expect(live.length).toBeGreaterThan(0);
+      expect(live.join(" ")).not.toContain("Fifty is close");
+      expect(c.said().slice(h.before)).toEqual(live);
+      expect(JSON.stringify(c.receiver.snapshot())).toBe(board);
+      expect(h.decisions()).toHaveLength(1);
+      expect(JSON.stringify((await saved(h)).trace)).not.toContain(HINT);
+    });
   });
 });
 
