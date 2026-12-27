@@ -3446,6 +3446,17 @@ describe("turn timing in a live call", () => {
     expect(kinds).not.toContain("wrong_math");
   });
 
+  it("asks once more before it doubts Maya's words about a child's newest answer", async () => {
+    let doubted = 0;
+    const { asked, kinds } = await changing(async (check) => {
+      const read = await strict(check);
+      return read.verdict === "false" && doubted++ ? { verdict: "true", reason: "all true" } : read;
+    }, "Not quite. ", "56", "66");
+    expect(doubted).toBe(2);
+    expect(asked).not.toContain("They said:");
+    expect(kinds).not.toContain("wrong_math");
+  });
+
   it.each([["56", "66"], ["66", "56"]])("still corrects a wrong sum when one check of it fails and the child changed from %s to %s", async (first, second) => {
     let failed = 0;
     const { asked, kinds } = await changing(async (check) => {
