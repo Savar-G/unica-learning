@@ -17,7 +17,7 @@ function options() {
 
 const { values, positionals } = options();
 const hours = Number(values.hours);
-if (!Number.isFinite(hours) || hours <= 0 || hours > 720) fail("--hours must be a number from 0 to 720.");
+if (!Number.isFinite(hours) || hours <= 0 || hours > 720) fail("--hours must be more than 0 and at most 720.");
 if (!["production", "preview"].includes(values.environment)) fail("--environment must be production or preview.");
 if (positionals.length !== 1) fail("give one JSON file of maya.live_report rows.");
 

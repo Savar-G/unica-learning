@@ -26,6 +26,7 @@ export interface IncidentReport { from: string; to: string; environment: string;
 
 interface Reading { at: number; release: string; numbers: Record<string, string | number> }
 
+const textOrder = (a: string, b: string) => Number(a > b) - Number(a < b);
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString());
 
 function reading(row: unknown, environment: string): Reading | null {
@@ -72,7 +73,7 @@ export function incidentRows(text: string): unknown[] | null {
 
 export function incidentReport(rows: readonly unknown[], { now, hours = 24, environment = "production" }: { now: number; hours?: number; environment?: "production" | "preview" }): IncidentReport {
   const from = now - hours * 3_600_000;
-  const inTime = (a: Reading, b: Reading) => a.at - b.at || (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
+  const inTime = (a: Reading, b: Reading) => a.at - b.at || textOrder(JSON.stringify(a), JSON.stringify(b));
   const usable = rows.flatMap((row) => {
     const read = reading(row, environment);
     return read?.numbers.callId && read.at >= from && read.at <= now ? [read] : [];
@@ -94,7 +95,7 @@ export function incidentText(report: IncidentReport): string {
     `${report.calls} calls read, ${report.skipped} rows skipped. Last call: ${report.lastCall ?? "none"}.`,
     ...report.signals.flatMap((s) => [
       `${s.label}: ${STATE_TEXT[s.state]}. ${s.over} of ${s.calls} calls ${s.goal}.${s.since ? ` Began ${s.since}, last seen ${s.lastOver}.` : ""}`,
-      ...(s.over ? Object.entries(s.releases).map(([release, n]) => `  release ${release}: ${n.over} of ${n.calls}`) : []),
+      ...Object.entries(s.releases).map(([release, n]) => `  release ${release}: ${n.over} of ${n.calls}`),
     ]),
     "What to do next: docs/maya-incidents.md",
   ].join("\n");

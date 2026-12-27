@@ -22,7 +22,11 @@ A file that cannot be read also gives exit code 2.
 
 ## 2. Confirm it
 
-1. **Calls:** open `/admin/maya` and read the calls listed first. The check cannot tell families apart, so make sure the calls are not all from one home or from test accounts.
+1. **Calls:** the check cannot tell families apart, so make sure the calls are not all from one home or from test families. Do not pick from the top of `/admin/maya`: that list puts safety calls first and can hide test families.
+   - In your file, find the rows from "Began" to "last seen" that are over the limit for that signal.
+   - Open `/admin/maya/<callId>` for each one.
+   - To see if it is a test family, choose "Open the profile", then "Open" with the child's name. A test family has a "test" tag there. "Family call" on the call page does not rule out a test family.
+   - Keep call IDs, names and what was said out of the incident report. Write only counts, times and releases.
 2. **Stage:** find the part that is failing.
 
 | Signal | Limit for one call | Look at |
@@ -32,7 +36,7 @@ A file that cannot be read also gives exit code 2.
 | Voice errors and retries | Any voice service error | The voice service: LiveKit and the model behind it |
 | Late words | Slowest 5% take over 3 s | Speech to text, or too many calls at once. The safety check waits for these words. |
 
-3. **Release:** compare the releases in the result. If only the new one has trouble, suspect that release. If all have it, suspect the voice service. "Unknown" means that the worker had no commit in `MAYA_MONITORING_RELEASE`, or that the website closed the call.
+3. **Release:** compare the releases in the result. Each signal lists every release it measured, even a healthy one: `0 of 6` means 6 calls, none over the limit. If only the new one has trouble, suspect that release. If all have it, suspect the voice service. "Unknown" means that the worker had no commit in `MAYA_MONITORING_RELEASE`, or that the website closed the call.
 4. **Environment:** the check reads production. Add `--environment preview` for preview.
 
 ## 3. Who does what
@@ -52,4 +56,9 @@ Take the smallest step that fits. Calls that have started keep their engine.
 
 ## 5. Check that it worked
 
-After step 1, export again and run the check until it says "recovered". After step 2 or 3 it cannot say so, because classic calls and closed calls send no `maya.live_report`. Read the new calls in `/admin/maya` instead.
+After step 1, do both checks:
+
+1. **The trouble ended:** export the calls from before the trouble began until now, so that the file has the bad calls and the new ones. Set `--hours` to reach back that far (720 at most). Look for "recovered". Without the bad calls, the check cannot say "recovered".
+2. **The fix is healthy:** make a second file with only the calls that started after the fix, and run the check again. Each signal needs at least 5 calls on the good release, with at most 1 over the limit. Read the release counts: "no sustained trouble" alone is not enough, because it can still mean 2 bad calls in 5.
+
+After step 2 or 3 the check cannot tell you, because classic calls and closed calls send no `maya.live_report`. In `/admin/maya`, find the calls that started after the change by their time, not by their place in the list.

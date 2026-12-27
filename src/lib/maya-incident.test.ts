@@ -49,6 +49,13 @@ describe("healthy and recovering calls", () => {
     expect(incidentExit(report)).toBe(0);
   });
 
+  it("shows which releases the healthy calls came from", () => {
+    const rows = rowsOf("...........", {}, (i) => ({ "sentry.release": i < 6 ? OLD : NEW, wordsP95Ms: undefined }));
+    const lines = incidentText(read(rows)).split("\n");
+    expect(lines.filter((line) => line === `  release ${OLD}: 0 of 6`)).toHaveLength(3);
+    expect(lines.filter((line) => line === `  release ${NEW}: 0 of 5`)).toHaveLength(3);
+  });
+
   it("does not call a number at its goal slow", () => {
     expect(signal(rowsOf("xxxxxx", { replyMedianMs: 800 }), "slow_answers").state).toBe("steady");
   });
