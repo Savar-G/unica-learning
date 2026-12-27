@@ -282,7 +282,7 @@ describe("statements code can prove false", () => {
   it("lets Maya ask about a step the child has not taken, but not claim it", () => {
     const did = { said: valuesOf("3/4 1/4"), neverAdded: true, neverSubtracted: true };
     for (const say of ["If you added the tops, what would happen?", "What would happen if you took 1 away from 3?", "What if you got 5/8 here?"]) expect(falseDeed(say, did), say).toBeNull();
-    for (const say of ["When you added the tops, what did you get?", "You added the tops, right?", "You took 1 away from 3. What if you tried again?", "You got 5/8."]) expect(falseDeed(say, did), say).not.toBeNull();
+    for (const say of ["When you added the tops, what did you get?", "You added the tops, right?", "You took 1 away from 3. What if you tried again?", "You got 5/8.", "If you look, you added the tops.", "If you like, you got 5/8."]) expect(falseDeed(say, did), say).not.toBeNull();
   });
   it("refuses work the child has not started", () => {
     const did = { said: [], neverAdded: false, neverSubtracted: false, nothingYet: true };
