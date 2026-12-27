@@ -50,7 +50,7 @@ function addCost(money: Money, rows: readonly CostRow[], needs: CostRow["what"])
 }
 
 function matches(row: CostInput["evidence"][number], call?: CostedCall): boolean {
-  return !!call && call.childId === row.childId && call.channel === row.channel && isDeepStrictEqual(call.pkg, row.pkg) &&
+  return !!call && call.childId === row.childId && call.channel === row.channel && isDeepStrictEqual(call.pkg, row.pkg) && call.outcome?.reason !== "content_issue" &&
     Date.parse(call.startedAt ?? "") <= row.at && (row.result !== "independent" || call.outcome?.assistance === "independent");
 }
 

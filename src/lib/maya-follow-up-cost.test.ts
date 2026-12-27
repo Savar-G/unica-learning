@@ -67,10 +67,12 @@ describe("the cost of a follow-up solved alone", () => {
     ["has a call that never started", (x) => { x.calls[1].startedAt = null; }, { unknown: 1 }],
     ["comes before its call", (x) => { x.evidence[1].at = "2026-01-01T12:00:00Z"; }, { unknown: 1 }],
     ["has a call that recorded help", (x) => { x.calls[1].outcome = ended("solved"); }, { unknown: 1 }],
+    ["has a call that ended on a question problem", (x) => { x.calls[1].outcome = ended("content_issue", "independent"); }, { unknown: 1 }],
     ["has no check on the first try", (x) => { delete (x.evidence[1].turns[0] as Partial<Row["turns"][number]>).check; }, { right: 1 }],
     ["follows a lesson with a call of another child", (x) => { x.calls[0].childId = "child-3"; }, { left: 1 }],
     ["follows a lesson with a call about another question", (x) => { x.calls[0].question = "82 - 28"; }, { left: 1 }],
     ["follows a lesson with a call that never started", (x) => { x.calls[0].startedAt = null; }, { left: 1 }],
+    ["follows a lesson with a call that ended on a question problem", (x) => { x.calls[0].outcome = ended("content_issue"); }, { left: 1 }],
   ])("gives no credit, then or later, when the follow-up %s", (_, spoil, next) => {
     const input = example();
     const nobody = { alone: 0, right: 0, missed: 0, unknown: 0, none: 1, left: 0 };
@@ -79,6 +81,13 @@ describe("the cost of a follow-up solved alone", () => {
     input.evidence.push(lesson("call-9", 9, "72 - 28", { childId: "child-1", ...alone }));
     spoil(input);
     expect(lessonsOf(input)).toEqual({ ...nobody, ...next });
+  });
+
+  it("keeps the spend of a call that ended on a question problem, and still credits one the child ended", () => {
+    const after = (reason: string) => run({ calls: [base().calls[0], call("b", 3, "62 - 28", { outcome: ended(reason, "independent") })] }).groups[0];
+    const { ai, review } = run().groups[0];
+    expect(after("content_issue")).toMatchObject({ next: { alone: 0, unknown: 1 }, ai, review, perAloneMicros: null });
+    expect(after("child_stopped")).toMatchObject({ next: { alone: 1 }, ai, review });
   });
 
   it("stops when two copies of a lesson disagree, in either order, or its time cannot be read", () => {
