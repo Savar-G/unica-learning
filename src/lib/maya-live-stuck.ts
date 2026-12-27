@@ -40,7 +40,7 @@ export function stuckSteps(pkg: OperationPackage) {
   let last: { lines: number; value: unknown } | null = null;
   return {
     clear() { misses.clear(); last = null; },
-    missed({ heard, talk, done, wrong, lone, struggling }: Miss): string | null {
+    missed({ heard, talk, done, wrong, lone, struggling }: Miss): string[] {
       const lines = talk.flatMap((t) => (t.kind === "maya" ? t.output?.say ?? [] : []));
       const ask = lines.findLast((x) => x.includes("?")) ?? "";
       const [asked, inAsk] = [askedStep(pkg, ask), numbersIn(ask)];
@@ -53,18 +53,18 @@ export function stuckSteps(pkg: OperationPackage) {
       const sinceMaya = childLines(talk, talk.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.length) + 1);
       const offStep = lone !== null && asked?.step === step && lone !== asked.value && !(lone < 10 && asked.value >= 10) && bareAnswer(heard) && sinceMaya.every(onlyChat);
       const value = wrong ?? (offStep ? lone : null);
-      if (value === null && (!struggling || NOT_A_TRY.test(plain(heard)))) return null;
+      if (value === null && (!struggling || NOT_A_TRY.test(plain(heard)))) return [];
       const since = lines.slice(last?.lines ?? 0);
       const helped = since.some((x) => !neutralTalk(pkg.text, x) && !ONLY_JUDGES.test(plain(x)));
-      if (last && !helped && !(since.length && value !== null && value !== last.value)) return null;
+      if (last && !helped && !(since.length && value !== null && value !== last.value)) return [];
       last = { lines: lines.length, value: value ?? last?.value ?? null };
 
       const on = wrong === null ? step : "whole";
       const count = (misses.get(on) ?? 0) + 1;
       misses.set(on, count);
-      if (count < 2) return null;
+      if (count < 2) return [];
       const fits = step === "ones" && (on === "whole" || asksSum(pkg.text, ask) || inAsk.every((n) => n < 20)) && !lines.some((x) => TEN_SHOWN.test(x)) && ![...childLines(talk), heard].some((x) => OWN_WAY.test(x));
-      return ten && count === 2 && fits ? `${STILL_STUCK} For the ones, you could ${ten}. If they have their own way that works, stay with it. Don't say the answer to the whole question.` : STILL_STUCK;
+      return [ten && count === 2 && fits ? `${STILL_STUCK} For the ones, you could ${ten}. If they have their own way that works, stay with it. Don't say the answer to the whole question.` : STILL_STUCK];
     },
   };
 }

@@ -398,10 +398,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       stuck.clear();
       const left = stepFacts(pkg).filter((s) => !session.done.includes(s.id)).map((s) => s.id);
       if (left.length) notes.push(`They have shown: ${session.done.join(", ")}. Still to do: ${left.join(", ")}.`);
-    } else if (!session.solved && !guess && !unsure && !(held && way)) {
-      const note = stuck.missed({ heard, talk, done: session.done, wrong: answer?.verdict === "wrong" ? answer.value : null, lone: held && allHeard ? miss : null, struggling });
-      if (note) notes.push(note);
-    }
+    } else if (!session.solved && !guess && !unsure && !(held && way)) notes.push(...stuck.missed({ heard, talk, done: session.done, wrong: answer?.verdict === "wrong" ? answer.value : null, lone: held && allHeard ? miss : null, struggling }));
     return { notes, board: drawn, leaving };
   };
 
