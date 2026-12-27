@@ -7,7 +7,7 @@ A voice call runs on one of two engines. The worker picks the engine when the ca
 | `live` (default) | Questions Maya can tutor, when `MAYA_TTS=inference` | GPT-Live listens and speaks. Checks run while she talks. |
 | `classic` | All other questions, and every call when `MAYA_VOICE_ENGINE=classic` | Speech to text, a checked reply, then text to speech. |
 
-To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and restart it. A call that began on the live engine stays on it while `MAYA_TTS=inference`. [Practise a release or a rollback](maya-release-rehearsal.md) first.
+To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and restart it. A call that has started keeps its engine. If it began on the live engine and `MAYA_TTS` is no longer `inference`, the next worker ends it and flags any words nobody checked. [Practise a release or a rollback](maya-release-rehearsal.md) first.
 
 ## What checks a live call
 

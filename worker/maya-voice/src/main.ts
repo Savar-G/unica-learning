@@ -9,10 +9,10 @@ import { DisconnectReason, RoomEvent, RpcError, type RemoteParticipant } from "@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { callSeams } from "@/lib/maya-call-seams";
-import { mayaCalls } from "@/lib/maya-call";
+import { mayaCalls, type CallRecord } from "@/lib/maya-call";
 import { KEEP_TRYING_MS } from "@/lib/maya-call-keep";
 import { mayaCallStore } from "@/lib/maya-call-store";
-import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, turnSilences, VOICE_AGENT_NAME, voiceEngine, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
+import { asksWordTimings, callKeyterms, callOfRoom, childIdentity, engineBegun, turnSilences, VOICE_AGENT_NAME, voiceEngine, voiceProviders, type TurnSilence, type VoiceCallFacts } from "@/lib/maya-voice";
 import { VoiceCallRun, voiceSession, type CallUpdate } from "./agent";
 import { CallTelemetry, markedFetch, telemetry, setTelemetry } from "./telemetry";
 import { presenceOf, waitForChild } from "./child-wait";
@@ -94,11 +94,17 @@ export default defineAgent({
     const marks: Record<string, number> = {};
     const mark = (name: string) => { marks[name] = Date.now() - childAt; };
     const calls = mayaCalls(callSeams(db));
-    const canTalkLive = voiceEngine(process.env, providers.voice, !!record.live?.text.live) === "live" && !!record.live && liveReady(record.live.text.session);
+    const open = (seen: CallRecord) => {
+      const engine = engineBegun(seen) ?? (seen.live && liveReady(seen.live.text.session) ? voiceEngine(process.env, providers.voice) : "classic");
+      return engine === "live"
+        ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, seen)
+        : calls.openVoice(callId, providers.ids, childName, undefined, seen);
+    };
     const [opened] = await Promise.all([
-      canTalkLive
-        ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, record)
-        : calls.openVoice(callId, providers.ids, childName, undefined, record),
+      open(record).then(async (first) => {
+        const now = !first.ok && first.error === "other_engine" ? await store.get(callId) : null;
+        return now ? open(now) : first;
+      }),
       ctx.connect(),
     ]);
     if (!opened.ok) {

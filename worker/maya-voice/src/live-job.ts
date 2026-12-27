@@ -33,7 +33,16 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   cancelled(): Promise<boolean>;
   practice?: LiveService;
 }): Promise<void> {
-  if (!call.live || providers.voice.provider !== "inference") throw new Error("the live voice is not set up");
+  if (!call.live) throw new Error("the live voice is not set up");
+  if (providers.voice.provider !== "inference") {
+    const detail = "the live voice is not set up";
+    log(detail, call.id);
+    monitorProduct("maya.voice_provider_failed", { callId: call.id, mode: "voice" });
+    await call.end({ detail });
+    await call.kept?.();
+    await Promise.all([flushAiUsage(), monitoring.flush()]);
+    return ctx.shutdown(detail);
+  }
   keepWordsOutOfLogs();
   const { apiKey, apiSecret } = providers.voice;
   const service = practice ?? livekitService({ apiKey, apiSecret });

@@ -98,11 +98,12 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 ## Project documentation
 
 - [Project rules for coding agents](AGENTS.md)
-- [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts): [how live calls work, how to go back to the old ones, and how to practise one](docs/maya-live.md), and [how to release or roll back without breaking a lesson](docs/maya-release-rehearsal.md)
+- [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts): [how live calls work, how to go back to the old ones, and how to practise one](docs/maya-live.md)
 - [Parent dashboard](src/lib/parent-dashboard-server.ts)
 - [Maya safety alerts: manual backup and rehearsal](docs/maya-safety-alerts.md)
 - [Report checkout launch steps](docs/report-checkout-cutover.md)
 - [Design decisions](.design/decisions.md)
+- [Release or roll back Maya's voice worker without breaking a lesson](docs/maya-release-rehearsal.md)
 
 ## License and assets
 

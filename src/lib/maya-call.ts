@@ -26,7 +26,7 @@ import { packageHash, spokenRedactor, type MayaTrace } from "@/lib/maya-trace";
 import type { SpokenLine } from "@/lib/maya-voice-lines";
 import { type QuestionPackage, type QuestionRef } from "@/lib/question-package";
 import { teachingPackage } from "@/lib/maya-teaching";
-import { connectedSeconds, VOICE_CALL_STALE_MS, type ConnectionEvent, type ConnectionKind } from "@/lib/maya-voice";
+import { connectedSeconds, engineBegun, VOICE_CALL_STALE_MS, type ConnectionEvent, type ConnectionKind } from "@/lib/maya-voice";
 import { spendCloseOf, SPEND_CLOSE, type CallSpend, type SpendCall, type SpendState, type VoiceMeter } from "@/lib/maya-spend";
 import type { CallBudget, Handle } from "@/lib/maya-spend-block";
 import { SpendRefused } from "@/lib/maya-spend-ai";
@@ -337,7 +337,7 @@ export interface VoiceCall {
   spendSettled(): Promise<void>;
 }
 
-export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" | "not_live" };
+export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" | "not_live" | "other_engine" };
 
 export interface TextSay { part(sentence: string, index: number, board?: Batch[]): void }
 
@@ -894,6 +894,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       if (!found) return { ok: false, error: "not_found" };
       if (found.mode !== "voice") return { ok: false, error: "not_voice" };
       if (found.status !== "live" || !found.live) return { ok: false, error: "ended" };
+      if ((engineBegun(found) ?? (liveWith ? "live" : "classic")) !== (liveWith ? "live" : "classic")) return { ok: false, error: "other_engine" };
       let refusals = 0;
       let lastRefusal: Exclude<SpendState, "open"> = "week_used";
       const voiceSpend: SpendCall = { ...spendCall(found), budgetKey: seams.newId() };
