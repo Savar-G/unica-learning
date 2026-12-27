@@ -59,3 +59,7 @@ This runs five spoken calls through LiveKit, two at a time, with a computer voic
 To use the free OpenAI API credits that come with a ChatGPT plan, set `MAYA_PRACTICE_OPENAI_KEY` and pass `--openai` in place of `--credits-checked`. GPT-Live and the checks then go straight to OpenAI (`worker/maya-voice/src/openai-practice.ts`). The room and the fixed safety sentence still use LiveKit, so the `LIVEKIT_*` keys are needed too. When the OpenAI credits are used up, the run stops before the first call. Pass both flags to practise on LiveKit credits instead when that happens. If the credits run out during a call, that call fails.
 
 **Never send a real child's call this way.** OpenAI does not allow data of children under 13 on an account without zero data retention, and this account keeps data for up to 30 days. A test checks that the worker families reach does not contain this code. Calls on LiveKit can sound or time slightly differently, so do the last practice run before a release with `--credits-checked`.
+
+## Check how a voice says numbers
+
+`npm run voice:listen -- probe --dir <empty folder> --candidates cartesia` makes an extra listening check of 8 made-up sentences with decimals, dollars, times and two steps. Listeners write down what they hear without seeing the words, and the `operator` folder says how to mark it. It makes 16 paid voice requests for each candidate; add `--fake` to try it for free. It is separate from the main listening test (`make`). Neither one covers the live voice, GPT-Live.
