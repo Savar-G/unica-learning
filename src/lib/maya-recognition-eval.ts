@@ -78,6 +78,7 @@ export interface RecognitionResults {
 const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const amount = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
 const setting = (v: unknown) => typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "");
+const withWords = (finals: ClipResult["finals"]) => finals.filter((f) => f.alternatives[0].text.trim());
 
 function inputProblems(input: RecognitionInput): string[] {
   const problems: string[] = [];
@@ -110,7 +111,7 @@ function resultProblems(input: RecognitionInput, raw: unknown, name: string): st
       && f.alternatives.length > 0 && f.alternatives.every((h: unknown) => record(h) && typeof h.text === "string" && amount(h.confidence) && Number(h.confidence ?? 0) <= 1));
     if (!readable || !amount(clip.costUsd) || (clip.error !== undefined && typeof clip.error !== "string")) problems.push(`${name}: ${id} is not readable.`);
     else {
-      const times = (finals as ClipResult["finals"]).flatMap((f) => f.atMs ?? []);
+      const times = withWords(finals as ClipResult["finals"]).flatMap((f) => f.atMs ?? []);
       if (times.some((t, i) => i > 0 && t <= times[i - 1])) problems.push(`${name}: ${id} has finals out of order or at the same time.`);
     }
   }
@@ -167,12 +168,10 @@ export function compareRecognition(input: RecognitionInput, first: unknown, seco
   const keys = KEY.filter((k) => heard.every((h) => h.has(k.id)));
   const wrong = keys.filter((k) => k.meant !== null && !same(k.meant, k.right));
   const endOf = new Map(input.clips.map((c) => [c.id, c.speechEndMs]));
-  const timed = keys.filter((k) => heard.every((h) => {
-    const { finals } = h.get(k.id)!;
-    return finals.length > 0 && finals.every((f) => f.atMs !== undefined);
-  }));
-  const lastAfterEnd = (i: number, id: string) => heard[i].get(id)!.finals.at(-1)!.atMs! - endOf.get(id)!;
-  const waited = timed.filter((k) => heard.every((_, i) => lastAfterEnd(i, k.id) >= 0));
+  const worded = heard.map((h) => new Map(keys.map((k) => [k.id, withWords(h.get(k.id)!.finals)])));
+  const timed = keys.filter((k) => worded.every((w) => w.get(k.id)!.length > 0 && w.get(k.id)!.every((f) => f.atMs !== undefined)));
+  const lastAfterEnd = (i: number, id: string) => worded[i].get(id)!.at(-1)!.atMs! - endOf.get(id)!;
+  const waited = timed.filter((k) => worded.every((_, i) => lastAfterEnd(i, k.id) >= 0));
 
   const arm = (i: 0 | 1): ArmScore => {
     const clips = keys.map((k) => heard[i].get(k.id)!);
@@ -186,7 +185,7 @@ export function compareRecognition(input: RecognitionInput, first: unknown, seco
       outcomes,
       wrongKept: wrong.filter((k) => outcomes["as meant"].includes(k.id)).length,
       timed: timed.length,
-      earlyFragment: timed.filter((k) => lastAfterEnd(i, k.id) >= 0 && heard[i].get(k.id)!.finals.some((f) => f.atMs! < endOf.get(k.id)!)).map((k) => k.id),
+      earlyFragment: timed.filter((k) => lastAfterEnd(i, k.id) >= 0 && worded[i].get(k.id)!.some((f) => f.atMs! < endOf.get(k.id)!)).map((k) => k.id),
       lastFinalEarly: timed.filter((k) => lastAfterEnd(i, k.id) < 0).map((k) => k.id),
       delayMs: { clips: waited.length, ...spread(waited.map((k) => lastAfterEnd(i, k.id))) },
       costUsd: clips.length && costs.length === clips.length ? costs.reduce((a, b) => a + b, 0) : null,

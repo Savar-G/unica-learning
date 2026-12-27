@@ -122,6 +122,17 @@ describe("the comparison", () => {
     expect(report).toContain("do not prove that a turn was cut off");
   });
 
+  it.each([
+    ["a blank final after speech", [["Fifty six.", 900], [" ", 1500]], { timed: 21, lastFinalEarly: ["c14"], delayMs: { clips: 20 } }],
+    ["a blank final before speech ended", [["", 500], ["Fifty six.", 1400]], { timed: 21, earlyFragment: [], delayMs: { clips: 21 } }],
+    ["a blank final with no time or the same time", [["", undefined], ["Fifty six.", 1400], ["", 1400]], { timed: 21, delayMs: { clips: 21 } }],
+    ["a final with words but no time", [["Fifty six.", undefined], ["", 1500]], { timed: 20, lastFinalEarly: [], delayMs: { clips: 20 } }],
+    ["only blank finals", [["", 500], [" ", 1500]], { timed: 20, earlyFragment: [], lastFinalEarly: [], outcomes: { "no words": ["c14"] } }],
+  ] as [string, [string, number | undefined][], object][])("times only finals with words: %s", (_, heard, expected) => {
+    const finals = heard.map(([text, atMs]) => ({ atMs, alternatives: [{ text }] }));
+    expect(compared(run(FLUX, [clip("c14", undefined, { finals })]), run(ASSEMBLY)).arms[0]).toMatchObject(expected);
+  });
+
   it("totals cost only when every compared clip reports it, and says when timing is absent", () => {
     const bare = run(ASSEMBLY, [clip("c01", undefined, { costUsd: undefined, finals: [{ alternatives: [{ text: "It's sixty." }] }] })]);
     const c = compared(run(FLUX), bare);
