@@ -6,6 +6,7 @@ import { asksSum } from "@/lib/maya/neutral-talk";
 import { stepFacts } from "@/lib/maya/tutor";
 import { spotId } from "@/lib/maya-live-math";
 import { endOf, HEARD_AFTER_MS, hearing, type Said, type TalkMarks } from "@/lib/maya-live-talk";
+import type { LiveEvent } from "@/lib/maya-live-report";
 import type { TraceTurn } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
 
@@ -50,6 +51,15 @@ export function givesHelp(question: string, text: string, child: readonly string
   return !(onlyWaits(text) || ASKS_IDEA.test(plain(text)) || (asksSum(question, text) && onlyTheSum(text)));
 }
 export const childLines = (turns: readonly TraceTurn[], since = 0) => turns.slice(Math.max(0, since)).flatMap((t) => (t.kind === "child" ? [t.text] : []));
+
+const FROM_MAYA = /\byou (?:just )?(?:told|showed|helped|gave|said)\b/i;
+export function triedBeforeHelp(events: readonly LiveEvent[], turns: readonly TraceTurn[], known: ReadonlySet<number>, taught: boolean): boolean {
+  const at = events.findLast((e) => e.kind === "fresh_wrong")?.at ?? Infinity;
+  const offered = events.findLast((e) => e.kind === "fresh_offered")?.at ?? 0;
+  const lines = turns.flatMap((t) => (t.kind === "child" && t.at >= offered ? [{ later: t.at > at, text: t.text, said: numbersIn(t.text.replace(/\bone\b/gi, "")) }] : []));
+  const first = lines.flatMap((x) => (x.later ? [] : x.said));
+  return lines.some((x) => x.later && ((taught && FROM_MAYA.test(x.text)) || x.said.some((n) => !known.has(n) && !first.includes(n))));
+}
 
 const WAITS = new RegExp(`^${LEAD}(?:take your time|(?:there's )?no (?:rush|hurry)|i'm (?:listening|here)|how did you (?:get|do|work out|figure out|find) (?:that|it)(?: out)?|(?:can you )?tell me how you (?:got|did) (?:that|it)|i(?: didn't|'m sorry,? i didn't) (?:hear|catch) (?:you|that)|(?:can you )?say (?:that|it) again(?: for me)?)[?.!]*$`, "i");
 export const onlyWaits = (text: string) => WAITS.test(plain(text));

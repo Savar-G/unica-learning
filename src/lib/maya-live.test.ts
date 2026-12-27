@@ -432,7 +432,7 @@ describe("the live lesson", () => {
     const { live, fresh } = await offered();
     const { notes } = live.hear(said);
     expect(fresh()).toEqual(kinds);
-    if (!kinds.length) expect(notes).toEqual([expect.stringMatching(/is 23\. Check what they said|asking if it is 23/)]);
+    if (!kinds.length) expect(notes).toEqual([expect.stringMatching(/is 23\. Check what they said|asking if it is 23|not clear which number/)]);
   });
 
   it("does not credit a fresh answer that came after one that was not clear", async () => {

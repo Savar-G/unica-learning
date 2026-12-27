@@ -18,6 +18,7 @@ const [HAS_FIX, HAS_MOVE, HAS_ASK, HAS_LEAD] = [FIX, MOVES, ASKS, LEAD].map(alon
 const NO_THEN_NUMBER = new RegExp(`(?:^|${BREAK})no+\\s*$`);
 const EITHER = new RegExp(`^${BREAK}*or(?: (?:maybe|is it|it's))?\\s*$`);
 const SUM_FIRST = new RegExp(`^(?:${FILL}${BREAK}+)*((${NUMBER_MARK}) (plus|and|minus|times|divided by) (${NUMBER_MARK}) (?:is|makes|equals) )(?=#)`);
+const LAST_TWO = new RegExp(`(${NUMBER_MARK})${BREAK}*or(?:${BREAK}+(?:maybe|perhaps|is it|it's|even))*${BREAK}+(${NUMBER_MARK})[^#]*$`);
 const CUT_OFF = /(?:…|\.\.+|-|—|\b(?:um+|uh+|er+|hmm+)[\s.,]*)$/i;
 const LEFT_OPEN = /^,? (?:point|or|and)[\s.,…]*$/;
 
@@ -40,10 +41,10 @@ export function settle(text: string, isStep: (n: number) => boolean): Settled {
   if (!PLAIN_GAP.test(first)) return null;
   const two = values.length === 2 && PLAIN_GAP.test(tail);
   if (two && EITHER.test(between[0])) return { hold: "unclear" };
-  if (asked || between.some((x) => !PLAIN_GAP.test(x))) return null;
+  if ((asked && !sum) || between.some((x) => !PLAIN_GAP.test(x))) return null;
   if (two && between[0] === " " && values.every((n) => n < 10)) return { hold: "unclear" };
   const moves = between.map((gap, i) => (HAS_MOVE.test(gap) ? (NO_THEN_NUMBER.test(gap) ? "unsure" : "moved") : opensWith(values[i], values[i + 1]) && gap.trim() ? "moved" : "none"));
-  if (moves.includes("none")) return two && !HAS_FIX.test(tail) && !values.some((n) => n < 10 || isStep(n)) ? { hold: "unclear" } : null;
+  if (moves.includes("none")) return two && !values.some((n) => n < 10 || isStep(n)) ? { hold: "unclear" } : null;
   const done = !!sum && sumIs(valueOf(sum[2]), sum[3], valueOf(sum[4]), last);
   if (LEFT_OPEN.test(tail)) return { hold: "unfinished" };
   if (!PLAIN_GAP.test(tail)) return null;
@@ -51,20 +52,27 @@ export function settle(text: string, isStep: (n: number) => boolean): Settled {
   if (!done && wholeTens(last) && CUT_OFF.test(text.trim())) return { hold: "unfinished" };
   if (moves.at(-1) === "unsure") return { hold: "unclear" };
   if (!moves.length) return null;
-  if (sum) return { answer: `${sum[1].replaceAll("#", "")}${last}.` };
   const own = between.at(-1)!;
-  if (HAS_ASK.test(own) || (HAS_ASK.test(first) && !HAS_LEAD.test(own))) return { answer: `Is it ${last}?` };
+  if (asked || HAS_ASK.test(own) || (HAS_ASK.test(first) && !HAS_LEAD.test(own))) return { answer: `Is it ${last}?` };
+  if (sum) return { answer: `${sum[1].replaceAll("#", "")}${last}.` };
   return { answer: `${/\banswer\b/.test(line) ? "The answer is" : "It's"} ${last}.` };
 }
 
+function eitherOf(text: string, answer: number, own: (n: number) => boolean): Settled {
+  const pair = LAST_TWO.exec(marked(text.replaceAll("?", ",")))?.slice(1).map(valueOf);
+  return pair && pair[0] !== pair[1] && (pair.includes(answer) || pair.every(own)) ? { hold: "unclear" } : null;
+}
+
 interface Sum { question: string; answer: unknown; known: ReadonlySet<number> }
-export function settledLine(raw: string, workbook: Sum, fresh: Sum, onFresh: boolean): { heard: string; hold: Hold | null } {
+export function settledLine(raw: string, workbook: Sum, fresh: Sum, onFresh: boolean): { heard: string; hold: Hold | null; reopens: boolean } {
   const text = asSaid(raw);
   const { answer } = onFresh ? fresh : workbook;
   const goesBack = onFresh && workbook.answer !== answer && numbersIn(text).some((n) => n === workbook.answer);
   const isStep = (n: number) => [workbook, fresh].some((x) => n !== x.answer && (x.known.has(n) || onTheWay(x.question, n) !== null));
-  const found = typeof answer !== "number" || isUnsure(raw) || goesBack ? null : settle(text, isStep);
-  return { heard: found && "answer" in found ? found.answer : text, hold: found && "hold" in found ? found.hold : null };
+  const own = (n: number) => n === answer || (!isStep(n) && !(n < 10 && Number(answer) >= 10));
+  const found = typeof answer !== "number" || isUnsure(raw) || goesBack ? null : eitherOf(text, answer, own) ?? settle(text, isStep);
+  const hold = found && "hold" in found ? found.hold : null;
+  return { heard: found && "answer" in found ? found.answer : text, hold, reopens: hold !== null && hold !== "unfinished" && numbersIn(text).some(own) };
 }
 
 const NO_VERDICT = "Don't say if any number they said is right or wrong, and don't say a number yourself.";

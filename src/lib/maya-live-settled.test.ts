@@ -68,6 +68,13 @@ describe("a child who corrects their own number in one breath", () => {
     expect(settle("Is it 56, no, it's 66", () => false)).toEqual({ answer: "It's 66." });
   });
 
+  it.each([["27 plus 39 is 56, no, is it 66", 66, add], ["27 plus 39 is 56, no, is it 66?", 66, add], ["27 plus 39 is 56, no, 66?", 66, add], ["18 plus 5 is 22, no, is it 23", 23, fresh]] as const)("keeps a question about a whole sum a question: %s", async (line, n, start) => {
+    const live = await start();
+    const before = events(live);
+    expect(live.hear(line).notes).toEqual([expect.stringContaining(`asking if it is ${n}, or guessing`)]);
+    expect(events(live)).toEqual(before);
+  });
+
   it.each([["33, no wait, 23", "fresh_right"], ["23, no wait, 33", "fresh_wrong"]])("counts once for the fresh question: %s", async (line, kind) => {
     const live = await fresh();
     live.hear(line);
@@ -82,11 +89,11 @@ describe("a child who corrects their own number in one breath", () => {
 });
 
 describe("a number that is not settled yet", () => {
-  it.each(["24, no", "24... wait, no", "24, no, that can't be right", "24 or 34", "34 or 24?", "24 or", "34 no 24", "34 24", "34, 24", "two four", "three four", "24 point", "24, no, thirty...", "Eighty...", "The answer is eighty-", "Eighty, um", "a hundred and"])("is neither right nor wrong, and Maya gives nothing away: %s", async (line) => {
+  it.each(["24, no", "24... wait, no", "24, no, that can't be right", "24 or 34", "34 or 24?", "24 or", "34 no 24", "34 24", "34, 24", "two four", "three four", "24 point", "24, no, thirty...", "Eighty...", "The answer is eighty-", "Eighty, um", "a hundred and", "34, 24, no", "24, 34, wait", "Maybe 34 or 24", "I don't know, 34 or 24?", "Is it 34? Or 24?"])("is neither right nor wrong, and Maya gives nothing away: %s", async (line) => {
     const live = await take();
     const { notes } = live.hear(line);
     expect(live.session.solved).toBeNull();
-    expect(events(live)).toEqual([]);
+    expect(events(live).filter((kind) => kind !== "stuck")).toEqual([]);
     expect(notes).toEqual([expect.stringMatching(NO_VERDICT)]);
     expect(notes[0]).not.toMatch(/\d/);
     live.say("Take your time.");
@@ -95,13 +102,34 @@ describe("a number that is not settled yet", () => {
     expect(live.session.solved).toBe("child");
   });
 
-  it.each(["24, no wait", "34 or 24"])("opens a solved question again without a verdict: %s", async (line) => {
+  it.each(["24, no wait", "34 or 24", "24, scratch that", "24, never mind", "34, 24", "34, 24, no"])("opens a solved question again without a verdict: %s", async (line) => {
     const live = await take();
     live.hear("24");
     live.say("Yes, 24.");
     live.replied();
     expect(live.hear(line).notes).toEqual([expect.stringMatching(NO_VERDICT)]);
     expect(live.session.solved).toBeNull();
+  });
+
+  it.each(["16, scratch that", "7 plus 9 is 16, never mind", "Fifty, 66"])("keeps a solved question solved when only a step is taken back: %s", async (line) => {
+    const live = await add();
+    live.hear("66");
+    live.say("Yes, 66.");
+    live.replied();
+    live.hear(line);
+    expect(live.session.solved).toBe("child");
+  });
+
+  it.each(["23, no", "23, no wait", "23, scratch that", "33, 23", "Maybe 22 or 23", "I don't know, 22 or 23?"])("takes back the fresh credit after Maya replied, and gives no answer away: %s", async (line) => {
+    const live = await fresh();
+    live.hear("23");
+    live.say("Yes, 23.");
+    live.replied();
+    const { notes } = live.hear(line);
+    expect(events(live).slice(2)).toEqual([]);
+    expect(live.report.fresh?.right).toBe(false);
+    expect(notes).toEqual([expect.stringMatching(NO_VERDICT)]);
+    expect(notes[0]).not.toMatch(/\d/);
   });
 
   it.each(["I don't know, 56 or 66", "Is it 66? No, it's 56", "66, no, 56?", "Not 66, 56"])("does not tell Maya that 66 is right when the child has not settled on it: %s", async (line) => {
@@ -119,6 +147,8 @@ describe("a number that is not settled yet", () => {
     const wrong = await fresh();
     wrong.hear("Thirty...");
     expect(events(wrong).slice(2)).toEqual([]);
+    wrong.hear("three");
+    expect(events(wrong).slice(2)).toEqual(["fresh_wrong"]);
   });
 
   it.each([["33, no wait"], ["22 or 23"], ["Thirty..."]])("gives no independent credit for the fresh question after %s and a word from Maya", async (line) => {
@@ -128,6 +158,22 @@ describe("a number that is not settled yet", () => {
     live.replied();
     live.hear("23");
     expect(events(live).slice(2)).toEqual([]);
+  });
+});
+
+describe("a wrong fresh answer when the reader hears that someone helped", () => {
+  it.each<[string, string[], string[]]>([
+    ["on that answer", ["33"], []],
+    ["after Maya asked how", ["33", "Maya: Not quite. How did you get 33?", "My dad told me that one"], []],
+    ["on a later answer", ["33", "Maya: Move 2 from the 5 to the 18.", "My dad says it's 23"], ["fresh_wrong"]],
+    ["from Maya, who taught after it", ["33", "Maya: Move 2 from the 5 to the 18.", "Oh, you showed me"], ["fresh_wrong"]],
+  ])("counts the first try only when the help came later: %s", async (_, lines, want) => {
+    const live = await fresh();
+    for (const line of lines) if (line.startsWith("Maya: ")) { live.say(line.slice(6)); live.replied(); } else live.hear(line);
+    live.helped();
+    expect(events(live).slice(2)).toEqual(want);
+    expect(live.report.fresh).toMatchObject({ helped: true, tried: true });
+    expect(live.session.assistance).toContain("hint");
   });
 });
 
