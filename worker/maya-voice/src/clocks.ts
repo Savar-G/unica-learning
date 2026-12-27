@@ -11,6 +11,13 @@ export class Clocks {
     this.held.set(name, this.timers.set(ms, () => { this.held.delete(name); run(); }));
   }
 
+  every(name: string, ms: number, run: () => void, wanted: () => boolean) {
+    this.start(name, ms, () => {
+      if (!wanted()) return;
+      try { run(); } finally { if (wanted()) this.every(name, ms, run, wanted); }
+    });
+  }
+
   stop(name: string) {
     const handle = this.held.get(name);
     if (handle !== undefined) this.timers.clear(handle);

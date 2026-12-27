@@ -168,7 +168,7 @@ export class LiveCallRun {
     })());
     renew();
     if (!this.clocks.has("meter")) await this.charge();
-    if (!this.finishing) this.beat();
+    if (!this.finishing) this.clocks.every("tick", TICK_MS, () => this.tick(), () => !this.finishing);
   }
 
   async reserve(): Promise<boolean> {
@@ -201,13 +201,6 @@ export class LiveCallRun {
     const paid = await this.money.once();
     this.words.readOwed();
     if (paid) this.math.readOwed();
-  }
-
-  private beat() {
-    this.clocks.start("tick", TICK_MS, () => {
-      if (this.finishing) return;
-      try { this.tick(); } finally { if (!this.finishing) this.beat(); }
-    });
   }
 
   modelReady() {
