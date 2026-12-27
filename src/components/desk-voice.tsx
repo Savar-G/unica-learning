@@ -21,6 +21,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const PREMADE_LIFE_MS = 60_000;
 const CANCEL_WAIT_MS = 5000;
+const END_READS_MS = 10_000;
 
 type VoiceQuestion = { source: "workbook"; workbookId: string; page: number; question: number };
 type VoiceRequest =
@@ -70,15 +71,34 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const opened = useRef("");
   const questionKey = `${at.book}:${at.page}:${at.question}`;
 
+  const keep = useCallback((next: DeskVoiceCall | null | undefined) => {
+    const prev = held.current;
+    if (next && next.id === live.current.id && !(prev && (prev.ended || prev.revision > next.revision))) setCall(next);
+  }, [setCall]);
+
   const read = useCallback(async () => {
     const id = live.current.id;
     if (!id) return;
     const r = await post({ type: "read", id });
     if (!r || live.current.id !== id) return;
     if (r.usage) setUsage(r.usage);
-    const next = r.call, prev = held.current;
-    if (next && next.id === id && !(prev && (prev.ended || prev.revision > next.revision))) setCall(next);
-  }, [setCall]);
+    keep(r.call);
+  }, [keep]);
+
+  const follow = async (id: string) => {
+    const reads = async () => {
+      for (const ms of [300, 1200, 3000]) {
+        await wait(ms);
+        if (live.current.id !== id) return;
+        await read();
+      }
+    };
+    await Promise.race([reads(), wait(END_READS_MS)]);
+  };
+
+  const settle = (r: DeskVoiceReply | null) => {
+    if (r?.usage && r.call?.ended && !live.current.id) setUsage(r.usage);
+  };
 
   const onLines = (more: NewLines, revision: number): boolean => {
     const prev = held.current;
@@ -101,12 +121,9 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     },
     onUpdate: read,
     onLines,
-    async onEnded() {
-      for (const ms of [300, 1200, 3000]) {
-        await wait(ms);
-        await read();
-      }
-      if (live.current.hungUp) setFlow((f) => (f === "call" ? "after" : f));
+    async onEnded(id) {
+      await follow(id);
+      if (live.current.id === id && live.current.hungUp) setFlow((f) => (f === "call" ? "after" : f));
     },
     onBoard(snapshot: BoardSnapshot, restored: boolean) {
       if (!callId || callId !== live.current.id) return;
@@ -175,7 +192,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
       try { voiceStartTrace().mark(id, null, "call_start_end", { ok: !!a?.ticket }); } catch {}
       return a;
     });
-    if (r?.error !== "busy" || r.call) return r;
+    if ((r?.error !== "busy" && r?.error !== "voice_week_used") || r.call) return r;
     let freed = false;
     for (const other of [...loose.current]) {
       if (other === id) continue;
@@ -351,14 +368,27 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     void room.connect();
   };
 
-  const stop = () => {
+  const stop = async () => {
     const id = callId;
-    live.current.hungUp = true;
+    setHungUp(true);
     void room.hangUp();
-    void post({ type: "cancel", id }).then((r) => { if (r?.usage) setUsage(r.usage); });
-    live.current.id = "";
-    forget();
-    setFlow("idle");
+    if (!held.current?.started) {
+      const answer = cancel(id);
+      if (flow === "call") {
+        const r = await Promise.race([answer, wait(CANCEL_WAIT_MS).then(() => null)]);
+        if (live.current.id !== id) return;
+        keep(r?.call);
+      }
+      if (!held.current?.started) {
+        if (base) setUsage(base);
+        forget();
+        setFlow("idle");
+        void answer.then(settle);
+        return;
+      }
+    }
+    setFlow("after");
+    void follow(id);
   };
 
   const done = () => {
@@ -366,7 +396,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     if (base) setUsage({ ...base, usedSeconds: base.usedSeconds + room.seconds, leftSeconds: leftWhileLive(base, room.seconds) });
     forget();
     setFlow("idle");
-    if (id) void post({ type: "read", id }).then((r) => { if (r?.usage && r.call?.ended) setUsage(r.usage); });
+    if (id) void post({ type: "read", id }).then(settle);
   };
 
   const counting = base !== null && (flow === "starting" || flow === "call" || flow === "after");
@@ -457,11 +487,9 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
         </div>
       </>}
 
-      {screen === "starting" && <p className="desk-event" role="status">Starting the call…</p>}
-      {screen === "connecting" && <p className="desk-event" role="status">Connecting…</p>}
-      {screen === "joining" && <>
-        <p className="desk-event" role="status">Maya is joining…</p>
-        <button type="button" className="desk-chat-end" onClick={state.stop}>Stop the call</button>
+      {(screen === "starting" || screen === "connecting" || screen === "joining") && <>
+        <p className="desk-event" role="status">{screen === "starting" ? "Starting the call…" : screen === "connecting" ? "Connecting…" : "Maya is joining…"}</p>
+        <button type="button" className="desk-chat-end" onClick={() => void state.stop()}>Stop the call</button>
       </>}
 
       {screen === "live" && <>
@@ -485,7 +513,7 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
       {screen === "retry" && <>
         {error && <p className="desk-error" role="alert">{error}</p>}
         <button type="button" className="desk-call" onClick={state.tryAgain}><Icon name="phone" />Try again</button>
-        {call && !call.started && <button type="button" className="desk-chat-end" onClick={state.stop}>Stop the call</button>}
+        <button type="button" className="desk-chat-end" onClick={() => void state.stop()}>Stop the call</button>
       </>}
 
       {screen === "after" && <>

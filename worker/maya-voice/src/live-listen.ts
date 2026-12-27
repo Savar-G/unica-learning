@@ -15,7 +15,11 @@ export const wholeSentence = (text: string | null) => /[.!?][”"']?$/.test(text
 export const GOODBYE = /\b(?:bye|goodbye|see you|take care)\b/i;
 
 const STALL = /^(?:(?:sure|yes|yeah|thanks|great|nice|well|so|hmm)[,.!]? )?(?:let me|let's|i'll|i will|just|give me|hold on|one|hang on)\b[^?]*\b(?:check|see|look|think|work (?:it|that) out|second|sec|moment|minute|hold on|hang on)\b[^?]*$/i;
-export const stalls = (sentence: string) => sentence.split(/\s+/).length <= 9 && !/\d/.test(sentence) && STALL.test(sentence.replace(/[’]/g, "'"));
+const GIVES_TIME = /^(?:(?:sure|yes|yeah|thanks|great|nice|well|so|hmm)[,.!]? )?(?:let me know|just (?:take|think|look|say|tell)|let's take (?:a|some) (?:\w+ )?(?:time|sec|second|moment|minute)|(?:i'll|i will|let me) (?:just )?(?:wait|stay|hold on|hang on|be (?:right )?(?:here|quiet)|let you (?!know))|(?:i'll|i will|let me|let's) (?:just )?give you (?:(?!in\b)\w+ ){0,3}(?:time|secs?|seconds?|moments?|minutes?))\b/i;
+export const stalls = (sentence: string) => {
+  const line = sentence.replace(/[’]/g, "'");
+  return sentence.split(/\s+/).length <= 9 && !/\d/.test(sentence) && STALL.test(line) && !GIVES_TIME.test(line);
+};
 
 const RETRY_MS = 8_000;
 const RETRY_GAP_MS = 60_000;
