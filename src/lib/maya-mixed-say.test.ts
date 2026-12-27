@@ -53,6 +53,30 @@ async function turn(pkg: OperationPackage, child: string, say: string, options: 
   return { said, after: session.session, parts: parts.join(" "), asked: math.requests.at(-1) as MathReviewInput | undefined };
 }
 
+describe("a right mixed answer said in a sentence", () => {
+  const PLAIN = question("fraction-add", M(2, 3, 17), F(5, 17));
+  const WAYS = ["I got", "It's", "So it's", "That's", "The answer is", "My answer is"];
+  const accept = async (pkg: OperationPackage, child: string) => (await turn(pkg, child, "That is right.", { act: "accept_answer" })).after;
+
+  it.each(WAYS)("is accepted after \"%s\", with and without a whole to carry", async (lead) => {
+    for (const [pkg, value] of [[CARRY, "16 and 9/17"], [CARRY, "16 9/17"], [BORROW, "2 and 3/7"], [PLAIN, "2 and 8/17"], [PLAIN, "2 8/17"]] as const) {
+      expect((await accept(pkg, `${lead} ${value}.`)).solved, `${lead} ${value}`).toBe("child");
+    }
+  });
+
+  it("does not accept another number, or the right one after a different answer", async () => {
+    for (const child of ["The answer is 2.", "I got 3 and 8/17.", "The answer is 3 and 8/17.", "The answer is 3. I got 2 and 8/17.", "The answer is 5 and 8/17, 2 and 8/17."]) {
+      expect((await accept(PLAIN, child)).solved, child).toBeNull();
+    }
+  });
+
+  it("asks for simplest form when the amount is right but not simplified", async () => {
+    const after = await accept(BORROW, "The answer is 2 and 6/14.");
+    expect(after.solved).toBeNull();
+    expect(after.equalForm).toEqual(M(2, 6, 14));
+  });
+});
+
 describe("a step that comes to the same number as the final answer", () => {
   const WHOLE = question("fraction-add", M(3, 2, 9), M(5, 7, 9));
   const RIGHT = "The child just gave the right final answer";
