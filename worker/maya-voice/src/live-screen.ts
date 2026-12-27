@@ -62,9 +62,11 @@ export class Drawings {
       this.on = on;
       while (this.on && this.held.length && !this.host.over()) {
         const next = this.held.shift()!;
+        board.redraws(next.batches.map((b) => b.transactionId));
         await this.draw(board, next.batches).catch(() => {
           this.on = false;
-          if (!next.again) this.held.unshift({ ...next, again: true });
+          if (next.again) board.redraws([]);
+          else this.held.unshift({ ...next, again: true });
           monitorProduct("maya.recovery_failed", { callId: this.host.callId, mode: "voice", step: "stream" });
         });
       }
@@ -89,6 +91,7 @@ export class Drawings {
     const scope = this.scope = board.capture(id);
     const { refused } = await staging;
     if (refused.length) this.host.refused(refused.map((x) => x.batchId));
-    if (scope) await board.show(scope);
+    if (!scope || !board.owns(scope)) throw new Error("the board was connected again before this was drawn");
+    await board.show(scope);
   }
 }

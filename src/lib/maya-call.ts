@@ -316,7 +316,7 @@ export interface VoiceCall {
   readonly boardSnapshot: BoardSnapshot;
   readonly acknowledged: readonly string[];
   acknowledge(id: string): Promise<boolean>;
-  observeBoard(snapshot: BoardSnapshot): Promise<void>;
+  observeBoard(snapshot: BoardSnapshot, redrawing?: readonly string[]): Promise<void>;
   boardRefused?(batchIds: readonly string[]): void;
   start(options?: { quiet?: boolean }): Promise<VoiceTurn>;
   prepare(input: { text: string; reason: "interim" }): boolean;
@@ -1218,9 +1218,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           await queue;
           return saved;
         },
-        async observeBoard(snapshot) {
+        async observeBoard(snapshot, redrawing = []) {
           const copy = structuredClone(snapshot);
-          if (!inactive() && !session.ended) session.boardFates(snapshotFates(copy).slice(-32));
+          if (!inactive() && !session.ended) session.boardFates(snapshotFates(copy).filter((f) => f.fate !== "cancelled" || !redrawing.includes(f.batchId)).slice(-32));
           later(async () => {
             if (lost || record.status === "ended") return;
             const boardHistory = voiceBoardHistory(copy, record.live?.text.session.startedAt ?? seams.clock(), seams.clock(), record.boardHistory);
