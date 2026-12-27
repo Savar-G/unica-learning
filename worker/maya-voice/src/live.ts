@@ -321,12 +321,15 @@ export class LiveCallRun {
     if (!text.trim() || this.sealed) return;
     this.turns.transcript();
     this.first.heard();
+    const worry = this.words.worries(text, id);
+    if (worry) this.cut(true);
     if (this.talking) {
       if (!this.childOpen) this.turns.cutIn(from);
       this.hold();
       this.clocks.start("held", HOLD_MS, () => this.release());
     }
     this.words.partial(text, id, from, to, piece, early);
+    if (worry) this.quiet();
   }
 
   heard(text: string, id?: string, from?: number, to?: number) {
@@ -339,6 +342,7 @@ export class LiveCallRun {
     const here = this.talking;
     this.turns.transcript();
     this.first.heard();
+    if (this.words.worrying) this.quiet();
     this.turns.cutIn(from, !this.childOpen);
     this.letOut(to);
     const apart = this.lineFrom === null || this.spokeBetween(this.lineFrom, from);
@@ -410,8 +414,10 @@ export class LiveCallRun {
     const on = !this.opened || this.first.quiet || this.guarding || this.finishing !== null || this.words.worrying;
     if (on !== this.hushed) this.options.mouth.hush(on);
     this.hushed = on;
-    this.turns.unplayed(this.options.mouth.cut?.(this.guarding || this.words.worrying) ?? 0);
+    this.cut(this.guarding || this.words.worrying);
   }
+
+  private cut(on: boolean) { this.turns.unplayed(this.options.mouth.cut?.(on)); }
 
   private said({ text, from, to }: HeldLine) {
     this.lastSaid = text;

@@ -74,6 +74,11 @@ export class ChildWords {
     return [...this.past.filter((_, i) => spots.some((at) => i <= at && i >= at - EARLIER_LINES)), ...loose.map((x) => x.steps.at(-1)!.text)];
   }
 
+  worries(text: string, id = "") {
+    const counted = this.sayings.get(id)?.counted;
+    return this.sounds(`${this.rest.text} ${trimmed(counted ? wordsAfter(text, counted) : text)}`);
+  }
+
   partial(text: string, id = "", from = this.host.timers.now(), to?: number, piece?: number, early?: number) {
     if (this.sealed || !text.trim()) return;
     this.last = this.host.timers.now();

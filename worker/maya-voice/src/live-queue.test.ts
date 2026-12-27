@@ -245,23 +245,62 @@ describe("what reaches the child's speaker around a safety signal", () => {
 });
 
 describe("what the call report says of speech that was stopped", () => {
-  it("knows how much of the last speech never played", async () => {
+  const room = () => {
     let now = 1000;
     const queue = new LiveQueue(() => now);
-    expect(queue.stop()).toBe(0);
-    queue.resume();
-    const frames = [frameOf(RISKY), frameOf(RISKY), frameOf(RISKY)];
-    for (const frame of frames) { queue.add(frame); now += PIECE_MS; }
-    const reader = queue.sending((async function* () { yield* frames; })()).getReader();
-    now = 1500;
-    await reader.read();
-    expect(queue.stop()).toBe(500 + ROOM_MS);
-    queue.resume();
-    queue.add(frames[1]);
-    now = 2000;
-    await reader.read();
-    now = 5000;
-    expect(queue.stop()).toBe(3500 - PIECE_MS);
+    const sent: AudioFrame[] = [];
+    const reader = queue.sending((async function* () { while (sent.length) yield sent.shift()!; })()).getReader();
+    const come = (count = 1) => { for (let i = 0; i < count; i++) { const frame = frameOf(RISKY); queue.add(frame); sent.push(frame); } };
+    return { queue, come, take: () => reader.read(), pass: (ms: number) => { now += ms; }, now: () => now };
+  };
+
+  it.each([[50, 0], [0, 0], [-40, 40], [-100, 100]])("undoes only sound that has not played when each piece was played as it came, stopped %i ms after the last one", async (after, unplayed) => {
+    const r = room();
+    const turns = new LiveTurns({ began: () => {}, sentence: () => {}, replyEnd: () => {}, replied: () => {}, stopped: () => {}, unheard: () => {} }, r.now);
+    for (let i = 0; i < 3; i++) { turns.maya(samples(RISKY)); r.come(); await r.take(); r.pass(i < 2 ? PIECE_MS : PIECE_MS + after); }
+    turns.unplayed(r.queue.stop());
+    expect(turns.mutedSince(0)).toBe(unplayed);
+  });
+
+  it("counts what the room still holds and what waits behind it, and nothing that already played", async () => {
+    const r = room();
+    for (let i = 0; i < 5; i++) { r.come(); r.pass(PIECE_MS); }
+    for (let i = 0; i < 3; i++) await r.take();
+    r.pass(130);
+    expect(r.queue.stop()).toBe(630 - 130);
+  });
+
+  it("counts waiting sound when everything the room was given has played", async () => {
+    const r = room();
+    r.come();
+    await r.take();
+    r.pass(PIECE_MS);
+    r.come();
+    r.pass(PIECE_MS);
+    r.come();
+    r.pass(PIECE_MS);
+    expect(r.queue.stop()).toBe(200);
+  });
+
+  it("does not undo played sound when many pieces came at once", async () => {
+    const r = room();
+    r.come(10);
+    for (let i = 0; i < 3; i++) await r.take();
+    r.pass(150);
+    expect(r.queue.stop()).toBe(50);
+  });
+
+  it("counts a first answer the room was never given, also after an earlier stop", async () => {
+    const r = room();
+    expect(r.queue.stop()).toBe(0);
+    for (let i = 0; i < 2; i++) {
+      r.queue.resume();
+      r.come();
+      r.pass(PIECE_MS);
+      r.come();
+      r.pass(PIECE_MS);
+      expect(r.queue.stop()).toBe(200);
+    }
   });
 
   it("counts words from stopped speech as not heard", () => {
@@ -273,5 +312,69 @@ describe("what the call report says of speech that was stopped", () => {
     expect(turns.wasHeard(10_700)).toBe(false);
     expect(turns.lost(10_700)).toBe(true);
     expect(turns.wasHeard(9_500)).toBe(true);
+  });
+
+  const spoken = () => {
+    let now = 10_000;
+    const sentences: string[] = [];
+    const turns = new LiveTurns({ began: () => {}, sentence: (text) => void sentences.push(text), replyEnd: () => {}, replied: () => {}, stopped: () => {}, unheard: () => {} }, () => now);
+    const sound = (ms: number, muted = false) => { for (let i = 0; i < ms; i += PIECE_MS) { turns.maya(samples(RISKY), RATE, muted); now += PIECE_MS; turns.tick(); } };
+    const quiet = (ms: number) => { for (let i = 0; i < ms; i += PIECE_MS) { now += PIECE_MS; turns.tick(); } };
+    const words = (text: string, ahead = 0) => turns.delta(text, now - 900 + ahead);
+    const sum = () => { for (const word of ["Seven", " plus", " nine", " is", " fifteen."]) { words(word); sound(300); } };
+    return { turns, sentences, sound, quiet, words, sum };
+  };
+
+  it.each([
+    [0, ["Seven plus nine is fifteen."]], [100, ["Seven plus nine is … fifteen."]], [300, ["Seven plus nine is …"]], [900, ["Seven plus …"]], [1500, []],
+  ])("keeps only the words that played when the last %i ms were thrown away", (ms, kept) => {
+    const s = spoken();
+    s.sum();
+    s.turns.unplayed(ms);
+    s.turns.finish();
+    s.quiet(2000);
+    expect(s.sentences).toEqual(kept);
+  });
+
+  it("does not trust words whose sound had not come yet", () => {
+    const s = spoken();
+    s.words("Seven plus nine");
+    s.sound(500);
+    s.words(" is fifteen.", 400);
+    s.turns.unplayed(0);
+    s.turns.finish();
+    s.sound(500, true);
+    s.quiet(2000);
+    expect(s.sentences).toEqual(["Seven plus nine …"]);
+  });
+
+  it("marks a sentence that came as one piece of text when its end was thrown away", () => {
+    const s = spoken();
+    s.words("Seven plus nine is fifteen.");
+    s.sound(1500);
+    s.turns.unplayed(800);
+    s.turns.finish();
+    expect(s.sentences).toEqual(["… Seven plus nine is fifteen."]);
+  });
+
+  it("starts the next sentence clean after a cut", () => {
+    const s = spoken();
+    s.sum();
+    s.turns.unplayed(300);
+    expect(s.turns.unsaid.map((x) => x.text)).toEqual(["Seven plus nine is …"]);
+    s.turns.finish();
+    s.quiet(1000);
+    s.words("Let's go on.");
+    s.sound(800);
+    s.quiet(1500);
+    expect(s.sentences).toEqual(["Seven plus nine is …", "Let's go on."]);
+  });
+
+  it("leaves the words alone when nothing was stopped", () => {
+    const s = spoken();
+    s.words("Seven plus nine is fifteen.", 600);
+    s.turns.unplayed(undefined);
+    s.turns.finish();
+    expect(s.sentences).toEqual(["Seven plus nine is fifteen."]);
   });
 });

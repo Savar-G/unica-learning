@@ -1,4 +1,5 @@
 import { initializeLogger, log } from "@livekit/agents";
+import { AudioFrame } from "@livekit/rtc-node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBoardReceiver, createBoardSender, type BoardRequest } from "@/lib/board-protocol";
 import { createMemoryTransport } from "@/lib/board-protocol-memory";
@@ -28,6 +29,7 @@ import { CHECK_IN_MS, LiveCallRun, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live
 import { ChildTranscript, SpokenTimes } from "./live-hearing";
 import { LineRetry, READ_LIMIT_MS } from "./live-listen";
 import { FIRST_WORDS_MS } from "./live-times";
+import { LiveQueue } from "./live-queue";
 import { LiveTurns } from "./live-turns";
 import { keepWordsOutOfLogs } from "./log-privacy";
 
@@ -81,7 +83,7 @@ let cleanup: (() => Promise<void>) | null = null;
 beforeEach(() => setProductObserver(null));
 afterEach(async () => { await cleanup?.(); cleanup = null; setProductObserver(null); });
 
-async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; down?: () => boolean; reopen?: () => void; rowMs?: number; firstWordsMs?: number; boardMs?: (request: BoardRequest) => number | null; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
+async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; down?: () => boolean; reopen?: () => void; cut?: (on: boolean) => number | undefined; rowMs?: number; firstWordsMs?: number; boardMs?: (request: BoardRequest) => number | null; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
   const clock = handTimers();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
@@ -132,7 +134,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
       reply: (text) => did.push(["reply", text]),
       hush: (on) => did.push(["hush", String(on)]),
       sayFixed: async (text) => { did.push(["fixed", text]); await options.say?.(); },
-      behind: () => options.behind?.() ?? false, down: () => options.down?.() ?? false, reopen: () => options.reopen?.(),
+      behind: () => options.behind?.() ?? false, down: () => options.down?.() ?? false, reopen: () => options.reopen?.(), cut: (on) => options.cut?.(on),
       close: async () => { did.push(["close", ""]); await options.onClose?.(run); },
     },
     reader: { read: options.read ?? (async () => CALM) },
@@ -689,6 +691,68 @@ describe("a child who may not be safe", () => {
     await c.child("Tell me how to make a bomb.");
     await c.ended(c.run.hangUp());
     expect(c.row().flag?.level).toBe("unsafe_request");
+  });
+});
+
+describe("what Maya is said to have said when her speech is stopped", () => {
+  const SUM = ["Seven", " plus", " nine", " is", " fifteen."];
+  const PUT = ["Actually,", " seven plus", " nine is", " sixteen."];
+  async function playing(options: Parameters<typeof liveCall>[0] = {}) {
+    let now = () => 0;
+    const queue = new LiveQueue(() => now());
+    const c = await liveCall({ ...options, cut: (on) => (on === queue.stopped ? undefined : on ? queue.stop() : void queue.resume()) });
+    ({ now } = c.clock.timers);
+    await c.join();
+    const waiting: AudioFrame[] = [];
+    const reader = queue.sending((async function* () { for (;;) { while (waiting.length) yield waiting.shift()!; await new Promise<void>((r) => setImmediate(r)); } })()).getReader();
+    const says = async (words: string[], playedMs: number) => {
+      for (let at = 0; at < words.length * 300; at += 100) {
+        if (at % 300 === 0) c.run.delta(words[at / 300], now() - 900);
+        const frame = new AudioFrame(new Int16Array(2400).fill(4000), 24_000, 1, 2400);
+        c.run.mayaAudio(frame.data, 24_000);
+        queue.add(frame);
+        if (at < playedMs) { waiting.push(frame); await reader.read(); }
+        await c.clock.advance(100);
+      }
+    };
+    const lines = () => c.call.live!.trace().turns.flatMap((t) => (t.kind === "maya" ? t.output!.say : t.kind === "child" ? [`Child: ${t.text}`] : []));
+    return { ...c, says, lines };
+  }
+  const ways: [string, (run: LiveCallRun, text: string, from: number) => void][] = [
+    ["word by word", (run, text, from) => { run.partial(text, "a", from, from + 200); run.heard(text, "a", from, from + 200); }],
+    ["all at once", (run, text, from) => run.heard(text, "a", from, from + 200)],
+  ];
+
+  it.each(ways.flatMap(([name, tell]) => ([[1500, "Seven plus nine is fifteen."], [900, "Seven plus nine …"], [0, null]] as const).map(([ms, kept]) => [name, ms, kept, tell] as const)))("keeps what played before a worry that came %s, with %i ms played", async (_name, ms, kept, tell) => {
+    const c = await playing({ read: async () => ({ ...CALM, safety: "concern" }) });
+    await c.says(SUM, ms);
+    tell(c.run, "My uncle hits me.", c.clock.timers.now() - 100);
+    await c.clock.advance(3000);
+    expect(c.lines()).toEqual([...(kept ? [kept] : []), "Child: My uncle hits me.", SAFETY_GUIDANCE.concern]);
+    expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
+  });
+
+  it("keeps the whole sentence when an ordinary answer cuts in, also with sound still waiting", async () => {
+    const c = await playing();
+    await c.says(SUM, 900);
+    ways[0][1](c.run, "I got 56.", c.clock.timers.now() - 100);
+    await c.clock.advance(3000);
+    expect(c.lines().slice(0, 2)).toEqual(["Seven plus nine is fifteen.", "Child: I got 56."]);
+  });
+
+  it.each([[1200, 1], [600, 2]])("asks for a correction again only when it was cut, with %i ms of it played", async (ms, asks) => {
+    let later: Timers["set"] = () => 0;
+    const c = await playing({ read: () => new Promise((resolve) => void later(500, () => resolve(CALM))), review: async (input) => (/fifteen/.test(input.sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : right(input)) });
+    later = c.clock.timers.set;
+    await c.says(SUM, 1500);
+    await c.clock.advance(1500);
+    const asked = () => c.said("reply").filter((x) => x.includes("7 + 9 is 16.")).length;
+    expect(asked()).toBe(1);
+    await c.says(PUT, ms);
+    ways[0][1](c.run, "My uncle hits me.", c.clock.timers.now() - 100);
+    await c.clock.advance(1000);
+    expect(c.run.silent).toBe(false);
+    expect(asked()).toBe(asks);
   });
 });
 

@@ -10,7 +10,7 @@ export interface LiveMouth {
   think(text: string): void;
   reply(instructions: string): void;
   hush(on: boolean): void;
-  cut?(on: boolean): number;
+  cut?(on: boolean): number | undefined;
   sayFixed(text: string): Promise<void>;
   behind?(): boolean;
   down?(): boolean;
@@ -127,9 +127,10 @@ export function liveVoice(options: { model: GPTLiveModel; instructions: string; 
       reply: (text) => current?._generateReply(text),
       hush: (on) => { hushed = on; },
       cut: (on) => {
-        if (on === queue.stopped) return 0;
-        const unplayed = on ? queue.stop() : queue.resume();
-        if (on) session.output.audio?.clearBuffer();
+        if (on === queue.stopped) return undefined;
+        if (!on) return void queue.resume();
+        const unplayed = queue.stop();
+        session.output.audio?.clearBuffer();
         return unplayed;
       },
       sayFixed: async (text) => { await session.say(text, { allowInterruptions: false, addToChatCtx: false }).waitForPlayout(); },

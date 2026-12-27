@@ -49,6 +49,7 @@ const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
 
 export class LiveTurns {
   private words = "";
+  private parts: Piece[] = [];
   private wordsFrom = 0;
   private wordsHeard = 0;
   private wordsTo = 0;
@@ -98,7 +99,7 @@ export class LiveTurns {
   private get startsAt() { return this.words.trim() ? this.wordsHeard : this.late[0] && this.late[0].mark + HEARD_AFTER_MS; }
   get unsaid() {
     const text = this.words.trim();
-    return text ? [{ text: /[.!?]["')\]]*$/.test(text) ? text : `${text} ${GAP}`, from: this.wordsFrom, to: this.wordsTo }] : [];
+    return text ? [{ text: /[.!?…]["')\]]*$/.test(text) ? text : `${text} ${GAP}`, from: this.wordsFrom, to: this.wordsTo }] : [];
   }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
   get lastChild() { return this.childAt; }
@@ -183,14 +184,31 @@ export class LiveTurns {
     else this.spans = [...this.spans.slice(1 - SPANS_KEPT), { from, to, muted }];
   }
 
-  unplayed(ms: number) {
-    if (!ms) return;
-    const from = this.now() - ms;
+  unplayed(ms: number | undefined) {
+    if (ms === undefined) return;
+    const now = this.now(), from = now - ms;
     this.spans = this.spans.flatMap((x) => {
       if (x.muted || x.to <= from) return [x];
       const lost = { ...x, from: Math.max(x.from, from), muted: true };
       return x.from < from ? [{ ...x, to: from }, lost] : [lost];
     });
+    this.unsay(from, now);
+  }
+
+  private unsay(from: number, now: number) {
+    const gone = this.parts.filter((x) => x.mark + HEARD_TO_MS > from && !this.wasHeard(x.mark));
+    const toCome = (x: Piece) => now < x.mark + HEARD_TO_MS;
+    this.late = [...gone.filter((x) => toCome(x) && !this.mutedFor(x.mark)), ...this.late].map((x) => (toCome(x) ? { ...x, sure: false } : x));
+    this.dropped ||= gone.length > 0;
+    this.parts = this.parts.filter((x) => !gone.includes(x));
+    const last = this.parts.at(-1);
+    if (last) {
+      const clipped = gone.length ? this.mutedFor(last.mark) : this.mutedSince(from);
+      if (clipped && !last.text.trim().startsWith(GAP)) last.text = ` ${GAP} ${last.text.trimStart()}`;
+      if (gone.length && !/[.!?…]["')\]]*$/.test(last.text.trim())) last.text = `${last.text.trimEnd()} ${GAP} `;
+      this.wordsTo = last.at;
+    }
+    this.words = this.parts.map((x) => x.text).join("");
   }
 
   wasHeard(from: number | undefined) {
@@ -224,7 +242,8 @@ export class LiveTurns {
     }
   }
 
-  private take({ text, at: from, mark }: Piece) {
+  private take(piece: Piece) {
+    const { text, at: from, mark } = piece;
     const cut = this.dropped || this.played(true, this.lastMark + HEARD_AFTER_MS, mark + HEARD_AFTER_MS) >= CUT_MS;
     this.dropped = false;
     this.lastMark = mark;
@@ -235,12 +254,16 @@ export class LiveTurns {
     let known = this.words.length;
     const last = this.wordsTo;
     this.wordsTo = from;
-    this.words += torn || (cut && ((before && !/[.!?]["')\]]*$/.test(before)) || /^\s*\p{Ll}/u.test(text))) ? ` ${GAP} ${text.trimStart()}` : text;
+    const gap = !before.endsWith(GAP) && (torn || (cut && ((before && !/[.!?]["')\]]*$/.test(before)) || /^\s*\p{Ll}/u.test(text))));
+    const added = gap ? ` ${GAP} ${text.trimStart()}` : text;
+    this.words += added;
+    this.parts.push({ ...piece, text: added });
     this.lastDelta = this.now();
     this.open = true;
     if (idle && this.words.trim()) this.events.began(from);
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
       this.words = this.words.slice(m[0].length);
+      this.parts = [{ ...piece, text: this.words }];
       this.sentence(m[1], this.wordsFrom, m[1].trimEnd().length > known ? from : last);
       known -= m[0].length;
       this.wordsFrom = from;
@@ -278,6 +301,7 @@ export class LiveTurns {
     this.settleLate(true);
     const rest = this.words.trim();
     this.words = "";
+    this.parts = [];
     if (rest) this.sentence(rest, this.wordsFrom, this.wordsTo);
     if (!this.open) return;
     this.open = false;

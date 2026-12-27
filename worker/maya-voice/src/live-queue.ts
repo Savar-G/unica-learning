@@ -1,41 +1,58 @@
 import { ReadableStream } from "node:stream/web";
 import type { AudioFrame } from "@livekit/rtc-node";
 
-const ROOM_MS = 200;
-const lengthOf = (frame: AudioFrame) => (frame.samplesPerChannel * 1000) / frame.sampleRate;
+interface Piece { came: number; ms: number }
 
 export class LiveQueue {
-  private waiting = new WeakMap<AudioFrame, number>();
-  private last: { frame: AudioFrame; came: number; sent: number } | null = null;
+  private known = new WeakMap<AudioFrame, Piece>();
+  private waiting: Piece[] = [];
+  private playing: (Piece & { ends: number })[] = [];
+  private playedTo = -Infinity;
+  private last: AudioFrame | null = null;
   private off = false;
   constructor(private readonly now: () => number = Date.now) {}
 
   get stopped() { return this.off; }
 
-  add(frame: AudioFrame) { if (!this.off) this.waiting.set(frame, this.now()); }
+  add(frame: AudioFrame) {
+    if (this.off) return;
+    const piece = { came: this.now(), ms: (frame.samplesPerChannel * 1000) / frame.sampleRate };
+    this.known.set(frame, piece);
+    this.waiting.push(piece);
+  }
 
   stop(): number {
+    const now = this.settle(), [next] = this.playing;
+    const from = next ? next.came + Math.max(0, now - next.ends + next.ms) : this.waiting[0]?.came ?? now;
     this.off = true;
-    this.waiting = new WeakMap();
-    const { last } = this;
-    if (!last) return 0;
-    const ms = lengthOf(last.frame), playing = last.sent + ms + ROOM_MS > this.now();
-    last.frame.data.fill(0);
-    return Math.max(0, this.now() - (playing ? last.came - ROOM_MS : last.came + ms));
+    this.known = new WeakMap();
+    this.waiting = [];
+    this.playing = [];
+    this.last?.data.fill(0);
+    return Math.max(0, now - Math.max(from, this.playedTo));
   }
 
-  resume(): number {
-    this.off = false;
-    return 0;
-  }
+  resume() { this.off = false; }
 
   sending(audio: AsyncIterable<AudioFrame>): ReadableStream<AudioFrame> { return ReadableStream.from(this.live(audio)); }
 
+  private settle(): number {
+    const now = this.now();
+    while (this.playing.length && this.playing[0].ends <= now) {
+      const { came, ms } = this.playing.shift()!;
+      this.playedTo = Math.max(this.playedTo, came + ms);
+    }
+    return now;
+  }
+
   private async *live(audio: AsyncIterable<AudioFrame>) {
     for await (const frame of audio) {
-      const came = this.waiting.get(frame);
-      if (came === undefined) continue;
-      this.last = { frame, came, sent: this.now() };
+      const piece = this.known.get(frame);
+      if (!piece) continue;
+      this.waiting.splice(0, this.waiting.indexOf(piece) + 1);
+      const now = this.settle();
+      this.playing.push({ ...piece, ends: (this.playing.at(-1)?.ends ?? now) + piece.ms });
+      this.last = frame;
       yield frame;
     }
   }
