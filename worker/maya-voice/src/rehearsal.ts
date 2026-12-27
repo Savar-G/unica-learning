@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { ReadableStream, type ReadableStreamDefaultController } from "node:stream/web";
 import { initializeLogger, voice } from "@livekit/agents";
-import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, Room, RoomEvent, TrackPublishOptions, TrackSource } from "@livekit/rtc-node";
+import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, Room, RoomEvent, TrackPublishOptions, TrackSource, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from "@livekit/rtc-node";
 import { AccessToken } from "livekit-server-sdk";
 import { createBoardReceiver } from "@/lib/board-protocol";
 import { BOARD_RPC, boardRpcHandler } from "@/lib/board-rpc";
@@ -50,6 +50,7 @@ export const REHEARSALS: readonly Rehearsal[] = [
 
 const AT_ONCE = 2;
 const MIC_AFTER_MS = 3_000;
+const MIC_READY_MS = 10_000;
 
 class Microphone extends voice.AudioInput {
   private controller!: ReadableStreamDefaultController<AudioFrame>;
@@ -225,7 +226,18 @@ class RoomEar {
   }
 }
 
-async function rehearseInRoom<R>(plan: Asked, on: PracticeOn, perform: Perform<R>, wrap = asIs): Promise<R> {
+async function publishHeard(worker: Room, identity: string, publish: () => Promise<unknown>): Promise<void> {
+  let ready: () => void = () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const subscribed = new Promise<void>((done) => { ready = done; });
+  const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error("the worker did not hear the child's microphone in time")), MIC_READY_MS); });
+  const look = (_track: RemoteTrack, publication: RemoteTrackPublication, who: RemoteParticipant) => { if (who.identity === identity && publication.source === TrackSource.SOURCE_MICROPHONE) ready(); };
+  worker.on(RoomEvent.TrackSubscribed, look);
+  try { await Promise.race([Promise.all([publish(), subscribed]), late]); }
+  finally { clearTimeout(timer); worker.off(RoomEvent.TrackSubscribed, look); }
+}
+
+export async function rehearseInRoom<R>(plan: Asked, on: PracticeOn, perform: Perform<R>, wrap = asIs): Promise<R> {
   const url = roomUrl();
   const ready = await prepare(plan, on, wrap);
   const { call, config, keys, note, service, store } = ready;
@@ -248,8 +260,9 @@ async function rehearseInRoom<R>(plan: Asked, on: PracticeOn, perform: Perform<R
   let job: Promise<void> = Promise.resolve();
   const leave = async () => { over = true; await Promise.allSettled([worker.disconnect(), child.disconnect()]); };
   const finish = async () => {
-    if (!over) await child.localParticipant!.performRpc({ destinationIdentity: "maya-rehearsal", method: "maya.hang_up", payload: "" }).catch((error: Error) => note("hang up failed", error.message));
-    const end = Date.now() + 5000;
+    const app = child.localParticipant;
+    if (!over && app) await app.performRpc({ destinationIdentity: "maya-rehearsal", method: "maya.hang_up", payload: "" }).catch((error: Error) => note("hang up failed", error.message));
+    const end = Date.now() + (app ? 5000 : 0);
     while (store.rows()[0].status !== "ended" && Date.now() < end) await wait(50);
     for (const run of closing.splice(0)) await run().catch(() => {});
     await leave();
@@ -263,11 +276,11 @@ async function rehearseInRoom<R>(plan: Asked, on: PracticeOn, perform: Perform<R
         await worker.connect(url, await token("maya-rehearsal"), { autoSubscribe: true, dynacast: false });
         const ctx = { room: worker, addShutdownCallback: (run: () => Promise<void>) => { closing.push(run); }, shutdown: () => { over = true; } };
         const facts = { id: call.id, parentId: PARENT, childId: CHILD, mode: "voice" as const, status: "live" as const };
-        job = runLiveCall({ ctx: ctx as never, call, providers: config, facts, identity, monitoring: { flush: async () => {} }, cancelled: async () => false, practice: service }).catch((error: Error) => { over = true; note("JOB FAILED", error.message); });
+        job = runLiveCall({ ctx: ctx as never, call, providers: config, facts, identity, monitoring: { flush: async () => {} }, cancelled: async () => over, practice: service }).catch((error: Error) => { over = true; note("JOB FAILED", error.message); });
         await child.connect(url, await token(identity, { [ATTR.call]: call.id, [ATTR.parent]: PARENT, [ATTR.child]: CHILD }), { autoSubscribe: true, dynacast: false });
         child.localParticipant!.registerRpcMethod(BOARD_RPC, async (data) => board(data.callerIdentity, data.payload));
         await wait(MIC_AFTER_MS);
-        await child.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack("microphone", source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
+        await publishHeard(worker, identity, () => child.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack("microphone", source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE })));
         note("child joined the room");
       },
     });

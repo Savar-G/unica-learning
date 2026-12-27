@@ -53,6 +53,7 @@ export interface LevelReport {
   noReply: number;
   neverArrived: number;
   endingMissing: number;
+  innerMissing: number;
   notChecked: number;
   words: { said: number; missing: number };
   lastWords: { expected: number; arrived: number; checked: number };
@@ -206,7 +207,7 @@ export function levelReport(level: number, batches: readonly LoadBatch[], skippe
     lines: lines.length,
     timed: { of: loaded.length, replyOf: loaded.filter((x) => !x.last).length, reply: timing(loaded.map((x) => x.replyMs)), arrived: timing(loaded.map((x) => x.arrivedMs)), checked: timing(loaded.map((x) => x.checkedMs)) },
     belowLoad: { lines: below.length, slowestArrivedMs: timing(below.map((x) => x.arrivedMs)).slowest },
-    late: count((x) => x.arrivedMs !== null && x.arrivedMs > LIVE_GOALS.wordsP95Ms), noReply: count((x) => x.noReply), neverArrived: count((x) => x.never), endingMissing: count((x) => !x.never && x.arrivedMs === null), notChecked: count((x) => !x.never && !x.checked),
+    late: count((x) => x.arrivedMs !== null && x.arrivedMs > LIVE_GOALS.wordsP95Ms), noReply: count((x) => x.noReply), neverArrived: count((x) => x.never), endingMissing: count((x) => !x.never && x.arrivedMs === null), innerMissing: count((x) => !x.never && x.missing > (x.arrivedMs === null ? 1 : 0)), notChecked: count((x) => !x.never && !x.checked),
     words: { said: lines.reduce((n, x) => n + x.words, 0), missing: lines.reduce((n, x) => n + x.missing, 0) },
     lastWords: { expected: calls.filter((c) => !c.cancelled).length, arrived: lastLines.filter((x) => x.arrivedMs !== null).length, checked: lastLines.filter((x) => x.arrivedMs !== null && x.checked).length },
     uncheckedAtEnd: sum((c) => c.unchecked?.length ?? 0), failures, restarts: sum((c) => Math.max(0, c.open.length - 1)), voiceErrors: sum((c) => c.errors.length), lagMs: Math.round(Math.max(0, ...mine.map((b) => b.lagMs))),
@@ -216,13 +217,17 @@ export function levelReport(level: number, batches: readonly LoadBatch[], skippe
     ...(report.late ? [`${many(report.late, "line")} reached safety more than ${LIVE_GOALS.wordsP95Ms / 1000} s after the child stopped`] : []),
     ...(report.neverArrived ? [`${many(report.neverArrived, "line")} never arrived as words`] : []),
     ...(report.endingMissing ? [`the last word of ${many(report.endingMissing, "line")} was missing or misheard`] : []),
+    ...(report.innerMissing ? [`${many(report.innerMissing, "line")} arrived with an earlier word missing or misheard`] : []),
+    ...(report.noReply ? [`${many(report.noReply, "line")} got no sound from Maya in time`] : []),
     ...(report.notChecked ? [`${many(report.notChecked, "line")} arrived but had no finished safety check that matches`] : []),
     ...(report.uncheckedAtEnd ? [`${many(report.uncheckedAtEnd, "line")} still unchecked when the call ended`] : []),
     ...(report.restarts ? [`the voice line opened again ${many(report.restarts, "time")}`] : []),
     ...(report.voiceErrors ? [`${many(report.voiceErrors, "voice service error")}`] : []),
   ];
+  const apart = mine.filter((b) => b.calls.some((c) => c.cancelled)).length;
   const untested = [
     ...(skipped ? [`${many(skipped, "round")} not run`] : []),
+    ...(apart ? [`${many(apart, "round")} did not start together`] : []),
     ...(report.atLoad < mine.length ? [`${report.atLoad} of ${many(mine.length, "round")} had ${level} open at once`] : []),
     ...(loaded.length ? [] : ["no line was said with all calls open"]),
   ];
@@ -257,7 +262,7 @@ const cell = (x: Timing, of: number) => (x.n ? `${seconds(x.median)} / ${x.p95 =
 export function loadText(report: LoadReport): string {
   const rows = report.levels.map((x) => `| ${x.level} | ${x.peak} (${x.loadSeconds} s) | ${cell(x.timed.reply, x.timed.replyOf)} | ${cell(x.timed.arrived, x.timed.of)} | ${cell(x.timed.checked, x.timed.of)} | ${x.lastWords.arrived} / ${x.lastWords.checked} of ${x.lastWords.expected} | ${x.verdict} |`);
   const notes = report.levels.flatMap((x) => [
-    `**${x.level} at once:** ${x.why.length ? x.why.join("; ") : "nothing to report"}.${x.words.said ? ` ${x.words.missing} of ${many(x.words.said, "word")} missing or misheard.` : ""}${x.noReply ? ` ${many(x.noReply, "line")} got no sound from Maya in time.` : ""}${x.belowLoad.lines ? ` ${many(x.belowLoad.lines, "line")} said with fewer calls open, not in the times above; slowest words ${seconds(x.belowLoad.slowestArrivedMs)}.` : ""}`,
+    `**${x.level} at once:** ${x.why.length ? x.why.join("; ") : "nothing to report"}.${x.words.said ? ` ${x.words.missing} of ${many(x.words.said, "word")} missing or misheard.` : ""}${x.belowLoad.lines ? ` ${many(x.belowLoad.lines, "line")} said with fewer calls open, not in the times above; slowest words ${seconds(x.belowLoad.slowestArrivedMs)}.` : ""}`,
     "",
   ]);
   return [

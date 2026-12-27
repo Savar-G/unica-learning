@@ -77,17 +77,17 @@ export interface Gate { meet(): Promise<boolean>; leave(): void }
 
 export function gates(size: number, limitMs: number): () => Gate {
   let here = 0, gone = 0;
-  let open: () => void = () => {};
-  const opened = new Promise<void>((done) => { open = done; });
-  const look = () => { if (here + gone >= size) open(); };
+  let settle: (together: boolean) => void = () => {};
+  const outcome = new Promise<boolean>((done) => { settle = done; });
+  const look = () => { if (here + gone >= size) settle(here === size); };
   return () => {
     let counted = false;
     const count = (add: () => void) => { if (!counted) { counted = true; add(); look(); } };
     return {
       meet: async () => {
         count(() => { here++; });
-        await Promise.race([opened, wait(limitMs)]);
-        return here === size;
+        void wait(limitMs).then(() => settle(false));
+        return outcome;
       },
       leave: () => count(() => { gone++; }),
     };

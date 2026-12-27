@@ -89,6 +89,17 @@ describe("one level", () => {
     expect(report.why).toHaveLength(4);
   });
 
+  it("is never clean when Maya did not answer or a word inside a line is missing", () => {
+    const silent = call("a");
+    for (const line of silent.said.slice(0, 2)) Object.assign(line, { replyMs: null, noReply: true });
+    const lost = call("a", { heard: ["I got six for this one."] });
+    for (const [bad, why] of [[silent, "2 lines got no sound from Maya in time"], [lost, "1 line arrived with an earlier word missing or misheard"]] as const) {
+      const report = loadReport([batch([bad])], [], about);
+      expect(report.levels[0]).toMatchObject({ verdict: "problems", why: [why] });
+      expect(loadText(report)).not.toContain("had no problem");
+    }
+  });
+
   it("says why a call failed", () => {
     expect(failureOf(call("a", {}, { error: "no room" }))).toBe("no room");
     expect(failureOf(call("a", {}, { open: [] }))).toContain("never opened");
@@ -103,6 +114,8 @@ describe("one level", () => {
     const later = call("b", {}, { open: [{ from: START + 900_000, to: START + 990_000 }] });
     expect(levelReport(2, [batch([call("a"), later])])).toMatchObject({ verdict: "not tested", atLoad: 0, peak: 1, timed: { of: 0, arrived: { n: 0, slowest: null } } });
     expect(levelReport(1, [batch([call("a")])], 1)).toMatchObject({ verdict: "not tested", why: ["1 round not run"] });
+    const stopped = ["a", "b"].map((x) => call(x, {}, { said: [], cancelled: true }));
+    expect(levelReport(2, [batch([call("a"), call("b")]), batch(stopped, { round: 2 })])).toMatchObject({ verdict: "not tested", atLoad: 2, why: ["1 round did not start together"] });
   });
 
   it("does not blame the calls that were stopped because another one failed", () => {

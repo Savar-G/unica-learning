@@ -116,9 +116,41 @@ describe("the levels", () => {
     c.leave();
     expect(await Promise.all([a.meet(), b.meet()])).toEqual([false, false]);
   });
+
+  it("gives every call the same answer once one has waited too long, also a call that comes late", async () => {
+    const at = gates(2, 20);
+    const [a, b] = [at(), at()];
+    expect(await a.meet()).toBe(false);
+    expect(await b.meet()).toBe(false);
+  });
 });
 
 describe("what the rehearsal sees of a call", () => {
+  it("does not count the time between a closed line and the next one as open", async () => {
+    initializeLogger({ pretty: false, level: "silent" });
+    const server = new WebSocketServer({ port: 0 });
+    await once(server, "listening");
+    let lines = 0;
+    server.on("connection", (ws) => ws.on("message", (raw) => {
+      const { type } = JSON.parse(String(raw));
+      if (type === "session.close") ws.send(JSON.stringify({ type: "session.closed" }));
+      if (type !== "session.start") return;
+      const first = !lines++;
+      setTimeout(() => {
+        ws.send(JSON.stringify({ type: "session.started", session: { id: "s" } }));
+        if (first) ws.send(JSON.stringify({ type: "session.closed" }));
+      }, first ? 0 : 150);
+    }));
+    const { service, seen } = watched(openaiPractice("sk-test", { baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }));
+    const duplex = (service.voice("marin") as unknown as { session(): { close(): Promise<void>; _configured: { set(): void } } }).session();
+    duplex._configured.set();
+    await expect.poll(() => seen.open.length).toBe(2);
+    expect(seen.open[1].from - seen.open[0].to!).toBeGreaterThan(100);
+    expect(seen.open[1].to).toBeNull();
+    await duplex.close();
+    server.close();
+  });
+
   it("notes when the line is open, when words come and which checks finished, without changing them", async () => {
     initializeLogger({ pretty: false, level: "silent" });
     const server = new WebSocketServer({ port: 0 });

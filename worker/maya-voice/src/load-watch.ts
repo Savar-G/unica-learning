@@ -40,6 +40,7 @@ export function watched(service: LiveService, now: () => number = Date.now): { s
           seen.open.push({ from: now(), to: null });
           fresh = true;
         }
+        if (type === "session.closed") shut();
         if (type !== "session.input_transcript.delta" || !delta) return;
         const at = now();
         const paused = heardTo !== null && start_ms != null && start_ms - heardTo > NEW_WORDS_MS;
