@@ -5,9 +5,11 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
 
+export const RUNS_ALONE = "src/app/api/workbook-v2-book-checks/route.test.ts";
+
 export function trackedUnits() {
   const paths = execFileSync("git", ["ls-files", "-z", "--", "src"], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-  return paths.split("\0").filter(file => file.endsWith(".test.ts") && !file.startsWith("src/lib/workbook-v2/"));
+  return paths.split("\0").filter(file => file.endsWith(".test.ts") && !file.startsWith("src/lib/workbook-v2/") && file !== RUNS_ALONE);
 }
 
 export function digest(files) {

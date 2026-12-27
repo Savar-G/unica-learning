@@ -20,5 +20,6 @@
   "maya_notice_basis.mjs": "isolated",
   "us_plan_currency.mjs": "isolated",
   "customer_alerts.mjs": "isolated",
+  "problems.mjs": "isolated",
   "maya_call_late_words.mjs": "checkout"
 }

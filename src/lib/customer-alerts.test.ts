@@ -14,7 +14,6 @@ it("knows every kind the database can queue, and no others", () => {
   const sql = readFileSync(`${folder}/${file}`, "utf8").split("create function public.customer_alert_moments")[1].split("$$;")[0];
   const queued = new Set([...sql.matchAll(/^ *(?:union all )?select '[a-z_]+:' \|\| .*?, '([a-z_]+)', /gm)].map((m) => m[1]));
   for (const m of sql.matchAll(/(?:then|else) '((?:plan|maya)_?[a-z]*)'/g)) queued.add(m[1]);
-  for (const reason of ["failed", "stalled", "waiting"]) queued.add(`workbook_${reason}`);
   expect([...queued].sort()).toEqual([...CUSTOMER_ALERT_KINDS].sort());
 });
 

@@ -41,7 +41,6 @@ const FEEDBACK_ABOUT: Record<string, string> = {
 };
 
 const familyLink = { link: "Open the family", path: "" };
-const bookJob = (icon: string, text: (f: Facts) => string) => (f: Facts): Message => ({ icon, text: text(f), link: "Open workbooks", path: "/admin/workbooks" });
 const family = (icon: string, text: (f: Facts) => string) => (f: Facts): Message => ({ icon, text: text(f), ...familyLink });
 
 function mayaText(f: Facts): string {
@@ -87,11 +86,7 @@ const MESSAGES = {
   scan_help: (f) => ({ icon: "⚠️", text: `${adult(f)} asked us to check a page photo${forKid(f)} that our system could not match to the workbook.`, link: "Open the photo list", path: "/admin/scans/manual-review" }),
   delivered: family("📦", (f) => `${kids(f)} ${f.book} was delivered.`),
   quiet: family("💤", (f) => `${kids(f)} ${f.book} arrived at least 4 days ago, and no pages have been scanned yet.`),
-  workbook_failed: bookJob("⚠️", (f) => `Making pages for ${kids(f)} workbook failed. Please check it.`),
-  workbook_stalled: bookJob("⚠️", (f) => `Making pages for ${kids(f)} workbook stopped partway. Please check it.`),
-  workbook_waiting: bookJob("⚠️", (f) => `${kids(f)} workbook has waited 30 minutes, and work on it has not started. Please check it.`),
   maya: (f) => ({ icon: "💬", text: mayaText(f), link: "Read it", path: `/admin/maya/${f.text("id")}` }),
-  maya_failed: (f) => ({ icon: "⚠️", text: `${kids(f)} ${f.text("mode") === "voice" ? "call" : "chat"} with Maya ended because of a technical problem.`, link: "See what happened", path: `/admin/maya/${f.text("id")}` }),
   maya_flag: (f) => ({ icon: "🚨", text: f.text("level") === "unsafe_request"
     ? `${kid(f)} asked Maya for something inappropriate. Please read it today.`
     : f.text("level") === "safety_immediate" ? `${kid(f)} may be in danger now, based on something said to Maya. Please read it right away.`

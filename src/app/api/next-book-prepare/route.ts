@@ -26,17 +26,32 @@ async function checkStarts() {
   if (state === "recovered") monitorProduct("workbook.start_recovered");
 }
 
+async function checkJobs() {
+  const db = adminClient(AbortSignal.timeout(2_000), { retry: false });
+  if (!db) throw Error("workbook_alert_database_unavailable");
+  const { data, error } = await db.rpc("claim_workbook_job_alerts");
+  if (error || !Array.isArray(data)) throw Error("workbook_alert_claim_failed");
+  let invalid = false;
+  for (const row of data) {
+    const reason = row?.reason;
+    if ((reason === "failed" || reason === "stalled" || reason === "waiting")
+      && Number.isSafeInteger(row.job_count) && row.job_count > 0 && row.job_count <= 1_000_000) {
+      monitorProduct(`workbook.job_${reason}`, { count: row.job_count });
+    } else invalid = true;
+  }
+  if (invalid) throw Error("workbook_alert_claim_invalid");
+}
+
 function scheduleWorkbookAlerts() {
   if (process.env.VERCEL_ENV !== "production") return;
   const finish = beginWorkbookAlertCheck();
   if (!productAlertsWebhook(process.env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL)) return finish("error");
   const scheduled = productAfter(after, async () => {
-    try { await checkStarts(); } catch {
-      monitorProduct("workbook.start_check_failed");
-      return finish("error");
-    }
-    finish("ok");
-  }, "workbook.start_check_failed");
+    const [starts, jobs] = await Promise.allSettled([checkStarts(), checkJobs()]);
+    if (starts.status === "rejected") monitorProduct("workbook.start_check_failed");
+    if (jobs.status === "rejected") monitorProduct("workbook.alert_check_failed");
+    finish(starts.status === "fulfilled" && jobs.status === "fulfilled" ? "ok" : "error");
+  }, "workbook.alert_check_failed");
   if (!scheduled) finish("error");
 }
 

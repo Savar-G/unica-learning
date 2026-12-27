@@ -1,3 +1,4 @@
+import { PROBLEMS_PATH } from "@/lib/problems";
 import { PRODUCT_EVENTS, productEvent, type ProductCode, type ProductEvent } from "@/lib/product-monitoring";
 
 type AlertCode = { [K in ProductCode]: (typeof PRODUCT_EVENTS)[K]["alert"] extends true ? K : never }[ProductCode];
@@ -49,6 +50,9 @@ const COPY: Record<AlertCode, AlertCopy> = {
   "family.deleted": { level: "waiting", place: "families", text: () => "A parent asked to delete their family account. Do not prepare or mail another workbook for them." },
   "feedback.failed": broken("feedback", "A parent’s feedback did not save."),
   "dashboard.request_failed": broken("crashes", "Part of the parent dashboard did not load."),
+  "workbook.job_failed": { level: "broken", place: "workbooks", text: (a) => `${some(a.count, "workbook job", "workbook jobs")} failed.` },
+  "workbook.job_stalled": { level: "broken", place: "workbooks", text: (a) => `${some(a.count, "workbook job", "workbook jobs")} stopped partway.` },
+  "workbook.job_waiting": { level: "waiting", place: "workbooks", text: (a) => `${some(a.count, "workbook job has", "workbook jobs have")} waited over 30 minutes to start.` },
   "workbook.start_stalled": {
     level: "broken", place: "workbooks",
     text: (a) => `${some(a.count, "child is", "children are")} still waiting for a first workbook to start. The longest wait is over ${AGES[a.oldestMinutes] ?? "15 minutes"}.`,
@@ -72,12 +76,13 @@ const COPY: Record<AlertCode, AlertCopy> = {
 
 const isAlert = (code: ProductCode): code is AlertCode => PRODUCT_EVENTS[code].alert;
 
-export function productAlertText(event: ProductEvent, repeats = 0): string {
+export function productAlertText(event: ProductEvent, repeats = 0, problemId?: string): string {
   const safe = productEvent(event.code, event.attributes);
   if (!safe || !isAlert(safe.code)) return "";
   const copy = COPY[safe.code], place = PLACES[copy.place];
   const link = copy.place === "maya" && safe.attributes.callId
-    ? `<${place.url}/${safe.attributes.callId}|Open the call>` : `<${place.url}|${place.label}>`;
+    ? `<${place.url}/${safe.attributes.callId}|Open the call>`
+    : problemId ? `<https://unicalearning.com${PROBLEMS_PATH}?problem=${problemId}|Open the problem>` : `<${place.url}|${place.label}>`;
   const again = repeats > 0 ? `It happened ${repeats === 1 ? "once more" : `${repeats} more times`} since the last message.` : "";
   return [ICON[copy.level], copy.text(safe.attributes), again, link].filter(Boolean).join(" ");
 }

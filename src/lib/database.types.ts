@@ -5649,6 +5649,94 @@ export type Database = {
           },
         ]
       }
+      problems: {
+        Row: {
+          affects: string | null
+          alerted_at: string | null
+          area: string
+          cause: string | null
+          fingerprint: string | null
+          first_seen_at: string
+          fix: string | null
+          fix_url: string | null
+          fixed_at: string | null
+          held: number
+          id: string
+          last_seen_at: string
+          looked_at: string | null
+          owner_id: string | null
+          reopened_at: string | null
+          reported_by: string | null
+          seen: number
+          source: string
+          status: string
+          title: string
+          what: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          affects?: string | null
+          alerted_at?: string | null
+          area: string
+          cause?: string | null
+          fingerprint?: string | null
+          first_seen_at?: string
+          fix?: string | null
+          fix_url?: string | null
+          fixed_at?: string | null
+          held?: number
+          id?: string
+          last_seen_at?: string
+          looked_at?: string | null
+          owner_id?: string | null
+          reopened_at?: string | null
+          reported_by?: string | null
+          seen?: number
+          source: string
+          status?: string
+          title: string
+          what?: string | null
+        }
+        Update: {
+          affects?: string | null
+          alerted_at?: string | null
+          area?: string
+          cause?: string | null
+          fingerprint?: string | null
+          first_seen_at?: string
+          fix?: string | null
+          fix_url?: string | null
+          fixed_at?: string | null
+          held?: number
+          id?: string
+          last_seen_at?: string
+          looked_at?: string | null
+          owner_id?: string | null
+          reopened_at?: string | null
+          reported_by?: string | null
+          seen?: number
+          source?: string
+          status?: string
+          title?: string
+          what?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "problems_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "admin_users"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "problems_reported_by_fkey"
+            columns: ["reported_by"]
+            isOneToOne: false
+            referencedRelation: "admin_users"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       question_shows: {
         Row: {
           assessment_id: string
@@ -12412,6 +12500,29 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      admin_problems: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          affects: string
+          area: string
+          cause: string
+          first_seen_at: string
+          fix: string
+          fix_url: string
+          fixed_at: string
+          id: string
+          last_seen_at: string
+          owner_id: string
+          owner_name: string
+          reopened_at: string
+          reporter_name: string
+          seen: number
+          source: string
+          status: string
+          title: string
+          what: string
+        }[]
+      }
       admin_production_books: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -12491,6 +12602,10 @@ export type Database = {
       admin_reconcile_workbook_scan_progress: {
         Args: { p_books: string[] }
         Returns: Json
+      }
+      admin_report_problem: {
+        Args: { p_area: string; p_title: string; p_what?: string }
+        Returns: string
       }
       admin_reports: {
         Args: Record<PropertyKey, never>
@@ -12732,6 +12847,10 @@ export type Database = {
           stay: number
           up: number
         }[]
+      }
+      admin_update_problem: {
+        Args: { p_action: string; p_id: string }
+        Returns: boolean
       }
       admin_void_workbook: {
         Args: {
@@ -14772,6 +14891,21 @@ export type Database = {
           p_window: string
         }
         Returns: boolean
+      }
+      record_problem: {
+        Args: {
+          p_area: string
+          p_count?: number
+          p_fingerprint: string
+          p_source: string
+          p_title: string
+          p_what: string
+        }
+        Returns: {
+          alert: boolean
+          problem_id: string
+          was_held: number
+        }[]
       }
       record_reminder_click: {
         Args: {

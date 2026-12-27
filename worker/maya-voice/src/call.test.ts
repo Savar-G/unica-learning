@@ -189,6 +189,20 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
 }
 
 describe("a voice call through LiveKit with the fake providers", () => {
+  it("tells the child the call is over, then waits for the last costs before the worker leaves", async () => {
+    const c = await voiceCall();
+    let counted!: () => void;
+    const spendSettled = vi.spyOn(c.call, "spendSettled").mockImplementation(() => new Promise<void>((resolve) => { counted = resolve; }));
+    await c.run.childJoined();
+    await waitFor(() => c.said().length > 0, "the opening");
+    const finished = c.run.finish({ detail: "test over" });
+    await waitFor(() => spendSettled.mock.calls.length === 1, "the wait for the last costs");
+    expect(c.updates.at(-1)).toMatchObject({ ended: true });
+    expect(c.closed).not.toHaveBeenCalled();
+    counted();
+    await finished;
+    expect(c.closed).toHaveBeenCalledTimes(1);
+  });
   it("confirms a spoken workbook reference before teaching through fake audio and board transport", async () => {
     const c = await voiceCall({ workbookReference: "page four, number three", board: true });
     await c.run.childJoined();

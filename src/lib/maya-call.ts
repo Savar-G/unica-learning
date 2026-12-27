@@ -130,7 +130,7 @@ function monitorCallChange(record: CallRecord, change: CallChange): void {
   if (change.flag && change.flag.level !== record.flag?.level) monitorProduct("maya.safety_flagged", { ...attributes, flag: change.flag.level });
   if (record.status === "live" && change.status === "ended") {
     const started = !cancelledBeforeStart && (record.startedAt !== null || change.startedAt != null);
-    monitorProduct(started && change.outcome?.reason === "technical_issue" ? "maya.ended_failed" : "maya.ended", { ...attributes, count: change.counts?.childTurns });
+    monitorProduct(started && change.outcome?.reason === "technical_issue" ? "maya.failed" : "maya.ended", { ...attributes, count: change.counts?.childTurns });
   }
 }
 
@@ -334,6 +334,7 @@ export interface VoiceCall {
   spoken(text: string): Promise<void>;
   end(how: FinishOptions): Promise<void>;
   settled(): Promise<void>;
+  spendSettled(): Promise<void>;
 }
 
 export type OpenVoiceResult = { ok: true; call: VoiceCall } | { ok: false; error: "not_found" | "not_voice" | "ended" | "conflict" | "model_unavailable" | "unavailable" | "not_live" };
@@ -1324,6 +1325,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           await settledBudget;
         },
         settled: () => queue,
+        spendSettled: () => budget?.drained() ?? Promise.resolve(),
       };
       return { ok: true, call };
     },

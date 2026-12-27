@@ -160,30 +160,14 @@ language sql stable security definer set search_path = '' as $$
     from public.workbook_delivery_receipts d
     where not exists (select 1 from public.scan_photos f where f.workbook_id = d.workbook_id and f.state in ('pending', 'saved'))
       and not exists (select 1 from public.workbook_scan_receipts r where r.workbook_id = d.workbook_id)
-  -- The same rule as claim_workbook_job_alerts, which this replaces.
-  union all
-  select 'job:' || j.job_type || ':' || j.id || ':' || j.reason, 'workbook_' || j.reason, j.parent_id, j.child_id, j.at, '{}'
-    from (
-      select q.job_type, q.id, q.parent_id, q.child_id,
-        case when q.status = 'failed' then 'failed' when q.status in ('stale', 'running') then 'stalled' else 'waiting' end reason,
-        case when q.status in ('failed', 'stale') then q.finished_at
-          when q.status = 'running' then coalesce(q.heartbeat_at, q.created_at) + interval '6 minutes'
-          when q.runner = 'server' or not exists (select 1 from public.workbook_workers w where w.note is distinct from 'stopped' and w.seen_at >= p_now - interval '90 seconds')
-            then greatest(q.heartbeat_at, q.created_at) + interval '30 minutes' end at
-      from (
-        select 'generation' job_type, r.id, r.parent_id, r.child_id, r.runner, r.status, r.created_at, r.heartbeat_at, r.finished_at from public.workbook_runs r where r.stopped_by_email is null
-        union all select 'edit', e.id, e.parent_id, e.child_id, e.runner, e.status, e.created_at, e.heartbeat_at, e.finished_at from public.workbook_edits e
-        union all select 'first_pages', f.id, f.parent_id, f.child_id, f.runner, f.status, f.created_at, f.heartbeat_at, f.finished_at from public.workbook_first_pages f
-      ) q where q.status in ('failed', 'stale', 'running', 'queued')
-    ) j
 
-  -- Maya. A session the child opened and closed without a word is not news, nor is a call that never connected.
+  -- Maya. A session the child opened and closed without a word is not news. Technical failures go to the list of problems.
   union all
-  select 'maya:' || m.id, case when m.outcome_reason = 'technical_issue' then 'maya_failed' else 'maya' end, m.parent_id, m.child_id, m.ended_at,
+  select 'maya:' || m.id, 'maya', m.parent_id, m.child_id, m.ended_at,
       jsonb_strip_nulls(jsonb_build_object('id', m.id, 'mode', m.mode, 'solved', m.outcome_reason = 'solved', 'turns', m.child_turns,
         'seconds', coalesce(m.connected_seconds, m.call_seconds), 'trial', m.kind = 'admin_test'))
     from public.maya_calls m
-    where m.status = 'ended' and (m.child_turns > 0 or (m.outcome_reason = 'technical_issue' and (m.mode <> 'voice' or m.connected_seconds > 0)))
+    where m.status = 'ended' and m.child_turns > 0
   union all
   select 'maya_flag:' || m.id || ':' || m.flag, 'maya_flag', m.parent_id, m.child_id, m.flagged_at,
       jsonb_build_object('id', m.id, 'mode', m.mode, 'level', m.flag, 'trial', m.kind = 'admin_test')

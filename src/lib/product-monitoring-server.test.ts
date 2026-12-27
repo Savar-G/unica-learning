@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 import * as Sentry from "@sentry/nextjs";
 import { productAlertText, productObserver, PRODUCT_ALERT_TIMEOUT_MS, reportCrash } from "./product-monitoring-server";
+import type { ProblemRecorder } from "./problem-record";
 import { TEST_MARK } from "./product-monitoring-delivery";
 import { monitorProduct, PRODUCT_EVENTS, setProductObserver, type ProductCode, type ProductEvent } from "./product-monitoring";
 const webhook = "https://hooks.slack.com/services/TEXAMPLE/BEXAMPLE/synthetic-secret";
@@ -16,10 +17,10 @@ afterEach(() => {
   vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
 });
 
-function setup(env: Record<string, string> = { VERCEL_ENV: "production", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: webhook }) {
+function setup(env: Record<string, string> = { VERCEL_ENV: "production", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: webhook }, problems?: ProblemRecorder) {
   const tasks: (() => Promise<void>)[] = [], fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response("ok"));
   const issue = vi.fn(), log = vi.fn(), isTest = vi.fn(async () => false);
-  const observer = productObserver({ env, schedule: (work) => { tasks.push(work); }, fetch, issue, log, isTest });
+  const observer = productObserver({ env, schedule: (work) => { tasks.push(work); }, fetch, issue, log, problems, isTest });
   return { observer, tasks, fetch, issue, log, isTest };
 }
 
@@ -49,6 +50,20 @@ it("creates fixed issue codes for real failures and does not turn safety signals
   s.observer({ code: "scan.marking_deferred", attributes: { status: "budget" } });
   expect(s.issue).toHaveBeenCalledExactlyOnceWith("maya.failed", {});
   expect(s.log).toHaveBeenCalledTimes(2); expect(s.tasks).toHaveLength(1);
+});
+
+it("sends one workbook alert with a count and admin link, without creating a second Sentry alert", async () => {
+  const s = setup();
+  s.observer({ code: "workbook.job_failed", attributes: { count: 2, jobId: "PRIVATE", error: "PRIVATE" } });
+  expect(s.issue).not.toHaveBeenCalled();
+  expect(s.log).toHaveBeenCalledExactlyOnceWith({ code: "workbook.job_failed", attributes: { count: 2 } });
+  expect(s.tasks).toHaveLength(1);
+  await s.tasks[0]();
+  expect(s.fetch).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(s.fetch.mock.calls[0][1]?.body))).toEqual({
+    text: "⚠️ 2 workbook jobs failed. <https://unicalearning.com/admin/workbooks|Open workbooks>",
+    unfurl_links: false, unfurl_media: false,
+  });
 });
 
 it.each(["network", "refused", "timeout"])("contains %s delivery failure, without a recursive Slack send or private diagnostics", async (failure) => {
@@ -161,11 +176,16 @@ it("marks a test family's problem, and still sends it unmarked when the lookup f
 });
 
 it("never lets a test family's problem hold back the same problem for a real family", async () => {
-  const s = setup();
+  const problems = { record: vi.fn<ProblemRecorder["record"]>().mockResolvedValue(null), unsent: vi.fn<ProblemRecorder["unsent"]>() };
+  const s = setup(undefined, problems);
   s.isTest.mockResolvedValueOnce(true);
   for (let i = 0; i < 3; i++) s.observer({ code: "scan.upload_failed", attributes: {} });
   for (const task of s.tasks) await task();
   expect(s.fetch.mock.calls.map(textOf).map((text) => text.startsWith(TEST_MARK))).toEqual([true, false]);
+  expect(problems.record.mock.calls.map(([found]) => [found.fingerprint, found.title])).toEqual([
+    ["scan.upload_failed test", "Test account: Photo uploads are failing"],
+    ["scan.upload_failed", "Photo uploads are failing"], ["scan.upload_failed", "Photo uploads are failing"],
+  ]);
 });
 
 it("sends the next failure at once when Slack refused the last message", async () => {
@@ -177,7 +197,7 @@ it("sends the next failure at once when Slack refused the last message", async (
 
 it("reports a server crash once per page, by its address pattern only, and ignores a closed connection or a Next signal", async () => {
   const tasks: (() => Promise<void>)[] = [], fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response("ok")), issue = vi.fn();
-  const deps = { env: { VERCEL_ENV: "production", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: webhook }, schedule: (work: () => Promise<void>) => { tasks.push(work); }, fetch, issue, log: vi.fn(), repeats: new Map() };
+  const deps = { env: { VERCEL_ENV: "production", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: webhook }, schedule: (work: () => Promise<void>) => { tasks.push(work); }, fetch, issue, log: vi.fn(), repeats: new Map(), problems: undefined };
   reportCrash(Error("PRIVATE"), "/(product)/account/(dashboard)/scans/[id]/page", deps);
   reportCrash(Error("PRIVATE"), "/(product)/account/(dashboard)/scans/[id]/page", deps);
   reportCrash(Error("PRIVATE"), "/api/account/scans/route", deps);
@@ -192,4 +212,58 @@ it("reports a server crash once per page, by its address pattern only, and ignor
     `⚠️ The site crashed. ${link}`,
   ]);
   expect(issue).not.toHaveBeenCalled();
+});
+
+const saved = (answer: Awaited<ReturnType<ProblemRecorder["record"]>>) => ({ record: vi.fn<ProblemRecorder["record"]>().mockResolvedValue(answer), unsent: vi.fn<ProblemRecorder["unsent"]>().mockResolvedValue() });
+
+it("adds every failure to What to fix and lets the list decide which one alerts", async () => {
+  const problems = saved({ id: "p1", alert: true, held: 0 }), s = setup(undefined, problems);
+  problems.record.mockResolvedValueOnce({ id: "p1", alert: false, held: 0 });
+  for (let i = 0; i < 3; i++) s.observer({ code: "scan.check_failed", attributes: {} });
+  await s.tasks[0]();
+  expect(s.fetch).not.toHaveBeenCalled();
+  problems.record.mockResolvedValueOnce({ id: "p1", alert: true, held: 4 }).mockResolvedValueOnce({ id: "p1", alert: false, held: 0 });
+  await s.tasks[1](); await s.tasks[2]();
+  expect(problems.record).toHaveBeenCalledTimes(3);
+  expect(s.fetch.mock.calls.map(textOf)).toEqual([
+    "⚠️ The automatic check on a parent’s photo failed. It happened 4 more times since the last message. <https://unicalearning.com/admin/health?problem=p1|Open the problem>",
+  ]);
+});
+
+it("still alerts, once an hour, when the list cannot be reached or never answers", async () => {
+  vi.useFakeTimers();
+  const problems = saved(null), s = setup(undefined, problems);
+  problems.record.mockRejectedValueOnce(Error("PRIVATE")).mockImplementationOnce(() => new Promise(() => {}));
+  for (let i = 0; i < 2; i++) s.observer({ code: "scan.check_failed", attributes: {} });
+  const work = Promise.all(s.tasks.map((task) => task()));
+  await vi.advanceTimersByTimeAsync(PRODUCT_ALERT_TIMEOUT_MS); await work;
+  expect(s.fetch.mock.calls.map(textOf)).toEqual(["⚠️ The automatic check on a parent’s photo failed. <https://unicalearning.com/admin/scans|Open marking>"]);
+  expect(s.issue).toHaveBeenCalledWith("monitoring.record_failed", {});
+  expect(JSON.stringify(s.issue.mock.calls)).not.toContain("PRIVATE");
+});
+
+it("asks the list to alert again when Slack refused the message", async () => {
+  const problems = saved({ id: "p1", alert: true, held: 0 }), s = setup(undefined, problems);
+  s.fetch.mockResolvedValueOnce(new Response("no", { status: 500 }));
+  s.observer({ code: "scan.check_failed", attributes: {} }); await s.tasks[0]();
+  expect(problems.unsent).toHaveBeenCalledExactlyOnceWith("p1");
+});
+
+it("lists a billing hold but always sends it with its own link, and never lists a contact message, an account deletion or anything outside the real site", async () => {
+  const problems = saved({ id: "p1", alert: false, held: 2 }), s = setup(undefined, problems);
+  s.observer({ code: "billing.lower_placement_hold", attributes: {} });
+  s.observer({ code: "contact.received", attributes: {} });
+  s.observer({ code: "family.deleted", attributes: {} });
+  for (const task of s.tasks) await task();
+  expect(problems.record).toHaveBeenCalledOnce(); expect(s.fetch).toHaveBeenCalledTimes(3);
+  expect(textOf(s.fetch.mock.calls[0])).toMatch(/Open next steps>$/);
+  const preview = setup({ VERCEL_ENV: "preview" }, problems);
+  preview.observer({ code: "scan.check_failed", attributes: {} });
+  expect(preview.tasks).toHaveLength(0);
+});
+
+it("lists a failure even when Slack is not connected", async () => {
+  const problems = saved({ id: "p1", alert: true, held: 0 }), s = setup({ VERCEL_ENV: "production" }, problems);
+  s.observer({ code: "scan.check_failed", attributes: {} }); await s.tasks[0]();
+  expect(problems.record).toHaveBeenCalledOnce(); expect(s.fetch).not.toHaveBeenCalled(); expect(s.issue).toHaveBeenCalledExactlyOnceWith("scan.check_failed", {});
 });

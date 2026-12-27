@@ -42,10 +42,6 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
       create table scan_manual_reviews(photo_id uuid, parent_id uuid, requested_at timestamptz, placed_at timestamptz, dismissed_at timestamptz);
       create table workbook_delivery_receipts(workbook_id uuid, parent_id uuid, child_id uuid, number int, delivered_at timestamptz, recorded_at timestamptz);
       create table workbook_scan_receipts(workbook_id uuid);
-      create table workbook_workers(note text, seen_at timestamptz);
-      create table workbook_runs(id uuid, parent_id uuid, child_id uuid, runner text, status text, created_at timestamptz, heartbeat_at timestamptz, finished_at timestamptz, stopped_by_email text);
-      create table workbook_edits(id uuid, parent_id uuid, child_id uuid, runner text, status text, created_at timestamptz, heartbeat_at timestamptz, finished_at timestamptz);
-      create table workbook_first_pages(like workbook_edits);
       create table maya_calls(id uuid, parent_id uuid, child_id uuid, status text, kind text, mode text, outcome_reason text, child_turns int, connected_seconds int, call_seconds int, ended_at timestamptz, flag text, flagged_at timestamptz);
       create table feedback(id uuid, parent_id uuid, child_id uuid, product text, created_at timestamptz);
       create function fence_family_write() returns trigger language plpgsql as $$ begin return new; end $$;
@@ -109,11 +105,9 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
 
     const maya = (n, kind, reason, turns, parent = 1, child = 11, flag = null) => db.query("insert into maya_calls values($1,$2,$3,'ended',$4,'voice',$5,$6,360,null,now(),$7,case when $7::text is null then null else now() end)", [id(n), id(parent), id(child), kind, reason, turns, flag]);
     await maya(30, 'family', 'solved', 5); await maya(31, 'family', 'child_stopped', 0); await maya(32, 'admin_test', 'child_stopped', 3);
-    await maya(33, 'family', 'technical_issue', 0, 2, 12); await maya(34, 'family', 'safety', 2, 1, 11, 'safety_concern');
-    await maya(35, 'family', 'technical_issue', 0);
-    await db.query('update maya_calls set connected_seconds=null where id=$1', [id(35)]);
+    await maya(33, 'family', 'technical_issue', 4, 2, 12); await maya(35, 'family', 'technical_issue', 0); await maya(34, 'family', 'safety', 2, 1, 11, 'safety_concern');
     rows = await next();
-    assert.deepEqual(rows.map((r) => [r.kind, r.detail.id, r.test]).sort(), [['maya', id(30), false], ['maya', id(32), true], ['maya', id(34), false], ['maya_failed', id(33), true], ['maya_flag', id(34), false]]);
+    assert.deepEqual(rows.map((r) => [r.kind, r.detail.id, r.test]).sort(), [['maya', id(30), false], ['maya', id(32), true], ['maya', id(33), true], ['maya', id(34), false], ['maya_flag', id(34), false]]);
 
     await db.query("insert into card_setups values($1,$2,$3,now())", [id(40), id(1), id(11)]);
     await db.query("insert into plan_starts values($1,1,'initial','started',$2,now(),now()),($1,2,'restart','open',$2,now()-interval '1445 minutes',null)", [id(40), id(1)]);
@@ -124,10 +118,9 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
     assert.equal(await queue(), false, 'Stripe retries do not repeat the message');
 
     await db.query("insert into workbook_delivery_receipts values($1,$2,$3,7,now()-interval '5761 minutes',now()-interval '4 days'),($4,$2,$3,2,now()-interval '5761 minutes',now()-interval '4 days')", [id(51), id(1), id(11), book]);
-    await db.query("insert into workbook_runs values($1,$2,$3,'server','queued',now()-interval '31 minutes',null,null,null),($4,$2,$3,'server','failed',now(),null,now(),null),($5,$2,$3,'server','failed',now(),null,now(),'a@b.c')", [id(60), id(1), id(11), id(61), id(62)]);
     await db.query("insert into scan_photos values($1,$2,$3,$4,$5,'deleted',null)", [id(190), id(1), id(11), id(51), id(191)]);
     rows = await next();
-    assert.deepEqual(kinds(rows), ['quiet', 'workbook_failed', 'workbook_waiting']);
+    assert.deepEqual(kinds(rows), ['quiet']);
     assert.equal(rows.find((r) => r.kind === 'quiet').detail.book, 7);
 
     await db.query("insert into feedback values($1,$2,$3,'maya',now())", [id(70), id(1), id(11)]);
