@@ -219,6 +219,7 @@ export const realTimers: Timers = { now: () => Date.now(), set: (ms, run) => set
 
 interface TurnPace {
   turnId: string;
+  reply: number;
   clock: TurnClock;
   generation: number;
   writable: boolean;
@@ -475,7 +476,7 @@ export class VoiceCallRun {
     const heard = heardMarks(mark, this.speechEndSeenAt, sinceThen);
     const turnId = telemetry().turn(finalIds ?? [mark?.finalId]);
     const pace: TurnPace = {
-      turnId,
+      turnId, reply: this.replies,
       clock: new TurnClock(this.timers.now, speechEndedAt, heardAt, heard, { prepare: mark?.prepare ?? null, onMark: name => telemetry().turnMark(turnId, name) }), generation: this.generation,
       writable: true, ready: false, closed: false, handle: this.speech, guided: false, ackStopped: false, ackWritten: false, ownSpeech: false, limit: null, hold: null, ack: null, ackOver: null, repairAsked: false, write: () => {}, end: () => {},
       early: noEarly(), measured: false, plan: null, ackLimitAt: null,
@@ -714,6 +715,8 @@ export class VoiceCallRun {
     const guidance = turns.findLast(t => t.guidance)?.guidance;
     const last = turns.at(-1)!;
     let speech: voice.SpeechHandle | null = null;
+    const superseded = () => pace !== null && pace.reply !== this.replies && !turns.some(t => t.priority || t.guidance || t.ended);
+    const drop = async () => { for (const turn of turns) await this.after({ ...turn, say: [] }, null, () => false); };
     if (text) {
       pace?.handle?.interrupt(true);
       if (guidance) pace?.early.speech?.interrupt(true);
@@ -723,6 +726,7 @@ export class VoiceCallRun {
         this.guidanceOwed = guidance;
         return this.closeTurn(pace);
       }
+      if (superseded()) return drop();
       const generation = guidance ? this.generation : pace?.generation ?? this.generation;
       try { await this.stageBoard(last, !!last.boardCues?.length); }
       catch (error) { this.boardFailed(error); if (generation === this.generation && this.childHere) void this.finish({ detail: "the speech board could not be staged" }); return this.closeTurn(pace); }
@@ -730,6 +734,7 @@ export class VoiceCallRun {
         this.finalDropped({ ...last, say: turns.flatMap(t => t.say) });
         return this.closeTurn(pace);
       }
+      if (superseded()) return drop();
       pace?.clock.staged();
       speech = this.sayAs(text, { addToChatCtx: true }, { turnId: pace?.turnId ?? null, kind: guidance ? "guidance" : "answer" });
       if (guidance) this.followGuidance(guidance, speech);

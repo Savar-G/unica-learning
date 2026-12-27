@@ -944,6 +944,108 @@ describe("R577: what a delay can change while the phrase waits", () => {
     expect(ACK_HOLD_LIMIT_MS).toBe(3000);
     c.speaker.release();
   });
+
+  const holdSave = (c: Awaited<ReturnType<typeof voiceCall>>) => {
+    const update = c.store.update.bind(c.store);
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const held = { waiting: false, release };
+    vi.spyOn(c.store, "update").mockImplementation(async (...args) => {
+      if (!held.waiting) { held.waiting = true; await gate; }
+      return update(...args);
+    });
+    return held;
+  };
+  const lastWords = (c: Awaited<ReturnType<typeof voiceCall>>) => c.call.session.turns.filter((t) => t.speaker === "maya").at(-1)!.text;
+
+  it.each(["Wait, I think it's 66.", "Wait. Why do we add the tens?"])("an answer still being saved after its phrase is not said once the child has a newer turn: %s", async (words) => {
+    const m = heldModel();
+    const c = await voiceCall({ model: m.model });
+    let asked = m.asked;
+    m.hold();
+    await phrasePlaying(c, () => c.say("I don't know."), () => m.asked > asked);
+    await c.call.settled();
+    const before = c.said().length;
+    const stages = vi.spyOn(c.board, "stage");
+    const save = holdSave(c);
+    m.release();
+    await waitFor(() => save.waiting, "the old answer's save");
+    const old = lastWords(c);
+    asked = m.asked;
+    m.hold();
+    c.speaker.release();
+    c.say(words);
+    await waitFor(() => m.asked > asked, "the new turn's model call");
+    save.release();
+    await c.call.settled();
+    await pause();
+    expect(stages).not.toHaveBeenCalled();
+    m.release();
+    await waitFor(() => c.samples.length === 2, "the new answer's sound");
+    await waitFor(() => c.session.agentState === "listening", "the new answer's playout");
+    await pause();
+    const heard = c.said().slice(before).join(" ");
+    expect(lastWords(c)).not.toBe(old);
+    expect(heard).toBe(lastWords(c));
+    expect(c.samples.map((s) => s.outcome)).toEqual(["interrupted", "answered"]);
+  });
+
+  it("an answer whose board is still going out after its phrase is not said once the child has a newer turn", async () => {
+    const m = heldModel();
+    const c = await voiceCall({ model: m.model });
+    let asked = m.asked;
+    m.hold();
+    await phrasePlaying(c, () => c.say("I don't know."), () => m.asked > asked);
+    const before = c.said().length;
+    const send = c.sender.send.bind(c.sender);
+    let releaseSend = () => {};
+    const gate = new Promise<void>((r) => { releaseSend = r; });
+    const sent: string[] = [];
+    vi.spyOn(c.sender, "send").mockImplementation(async (batch, options) => {
+      sent.push(batch.transactionId);
+      if (sent.length === 1) await gate;
+      return send(batch, options);
+    });
+    m.release();
+    c.speaker.release();
+    await waitFor(() => sent.length === 1, "the old answer's board");
+    asked = m.asked;
+    m.hold();
+    c.say("Wait, I think it's 66.");
+    await waitFor(() => m.asked > asked, "the new turn's model call");
+    releaseSend();
+    await pause();
+    expect(c.said().length).toBe(before);
+    m.release();
+    await waitFor(() => c.samples.length === 2, "the new answer's sound");
+    await waitFor(() => c.session.agentState === "listening", "the new answer's playout");
+    await pause();
+    expect(c.said().slice(before).join(" ")).toBe(lastWords(c));
+    await c.board.settled();
+    const shown = c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []));
+    expect(shown).not.toContain(sent[0]);
+  });
+
+  it("a close still being saved after its phrase goes to the voice even when the child has a newer turn", async () => {
+    const m = heldModel();
+    const c = await voiceCall({ model: m.model, limitMs: 62_000 });
+    const asked = m.asked;
+    m.hold();
+    await phrasePlaying(c, () => c.say("I got 56."), () => m.asked > asked);
+    await c.call.settled();
+    c.clock.move(1000);
+    const save = holdSave(c);
+    const child = vi.spyOn(c.call, "child");
+    const says = vi.spyOn(c.session, "say");
+    m.release();
+    await waitFor(() => save.waiting, "the close's save");
+    c.speaker.release();
+    c.say("Wait, I think it's 66.");
+    await waitFor(() => child.mock.calls.length === 1, "the newer turn");
+    save.release();
+    await waitFor(() => says.mock.calls.length === 1, "the close in the voice's queue");
+    expect(says.mock.calls[0][0]).toContain("It's okay to stop here.");
+  });
 });
 
 describe("#589: the safety guidance does not wait for the close", () => {
