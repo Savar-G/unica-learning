@@ -44,6 +44,10 @@ export function photoPaperOutlines(photo: Raster, grey: Uint8Array) {
 }
 
 export function* outlinePhotoCodes(photo: Raster): Generator<FoundQr> {
+  for (const found of outlineCodeReads(photo)) if (found) yield found;
+}
+
+export function* outlineCodeReads(photo: Raster): Generator<FoundQr | null> {
   const grey = toGrey(photo);
   const flat = { ...photo, channels: 1 as const, data: grey };
   const page = SCAN_LAYOUTS[3].front.paper;
@@ -58,14 +62,14 @@ export function* outlinePhotoCodes(photo: Raster): Generator<FoundQr> {
       const width = Math.ceil(box.width * scale), height = Math.ceil(box.height * scale);
       const rectified = warpBox(flat, at, box, { width, height });
       const read = readQr(rectified) ?? readQr(sharpenQr(rectified));
-      if (!read) continue;
+      if (!read) { yield null; continue; }
       const corners = read.corners.map((p) => applyTransform(at,
         { x: box.x + p.x * box.width / width, y: box.y + p.y * box.height / height }));
       const enoughPixels = corners.every((p, i) => {
         const next = corners[(i + 1) % 4];
         return Math.hypot(p.x - next.x, p.y - next.y) >= 2 * read.modules;
       });
-      if (enoughPixels) yield { ...read, rectified: true, corners };
+      yield enoughPixels ? { ...read, rectified: true, corners } : null;
     }
   }
 }
