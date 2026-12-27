@@ -6,6 +6,8 @@ A crash or a dropped voice connection already sends an alert and shows in `/admi
 
 Save the `maya.live_report` logs from Sentry as a JSON list, one row for each call, with these names: `timestamp`, `product_event`, `component`, `sentry.environment`, `sentry.release`, `callId`, `childTurns`, `replyMedianMs`, `unheard`, `modelErrors`, `wordsP95Ms`. Numbers must be numbers, not text. Keep the file out of the repo.
 
+Each call counts once. If a call has more than one row, the latest row counts. A row without a valid `callId` is skipped, because it could be a repeat. The result shows how many rows were skipped.
+
 ```sh
 npm run maya:incident -- <rows.json> --hours 24
 ```

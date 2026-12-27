@@ -72,12 +72,12 @@ export function incidentRows(text: string): unknown[] | null {
 
 export function incidentReport(rows: readonly unknown[], { now, hours = 24, environment = "production" }: { now: number; hours?: number; environment?: "production" | "preview" }): IncidentReport {
   const from = now - hours * 3_600_000;
-  const byCall = new Map<string, Reading>();
-  rows.forEach((row, i) => {
+  const inTime = (a: Reading, b: Reading) => a.at - b.at || (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);
+  const usable = rows.flatMap((row) => {
     const read = reading(row, environment);
-    if (read && read.at >= from && read.at <= now) byCall.set(String(read.numbers.callId ?? i), read);
+    return read?.numbers.callId && read.at >= from && read.at <= now ? [read] : [];
   });
-  const readings = [...byCall.values()].sort((a, b) => a.at - b.at);
+  const readings = [...new Map(usable.sort(inTime).map((read) => [read.numbers.callId, read])).values()].sort(inTime);
   return {
     from: iso(from)!, to: iso(now)!, environment, calls: readings.length, skipped: rows.length - readings.length,
     lastCall: iso(readings.at(-1)?.at ?? null), signals: SIGNALS.map((signal) => judge(signal, readings)),

@@ -77,6 +77,31 @@ describe("not enough evidence", () => {
   });
 });
 
+describe("one count for each call", () => {
+  it.each([["missing", undefined], ["empty", ""], ["not text", 7], ["not a call ID", "PRIVATE call"]])("skips repeated rows when the call ID is %s", (_, callId) => {
+    const bad = read(Array.from({ length: 5 }, () => row(5, { unheard: 1 }, { callId })));
+    expect(bad).toMatchObject({ calls: 0, skipped: 5, lastCall: null });
+    expect(bad.signals.every((s) => s.state === "not_enough")).toBe(true);
+    expect(incidentText(bad) + JSON.stringify(bad)).not.toContain("PRIVATE");
+    const trouble = rowsOf("xxxxx", { unheard: 1 });
+    expect(signal([...trouble, ...Array.from({ length: 5 }, () => row(9, {}, { callId }))], "missed_replies")).toMatchObject({ state: "sustained", calls: 5 });
+  });
+
+  it("keeps the latest row of a call, whatever order the file has", () => {
+    const { callId } = row(4);
+    const rows = [...rowsOf("..xx", { unheard: 1 }), row(4, { unheard: 1 }), row(9, {}, { callId: callId.toUpperCase() })];
+    for (const order of [rows, rows.toReversed()]) {
+      expect(read(order)).toMatchObject({ calls: 5, skipped: 1, lastCall: rows[5].timestamp });
+      expect(signal(order, "missed_replies")).toMatchObject({ state: "steady", calls: 5, over: 2 });
+    }
+  });
+
+  it("gives the same answer in any order when two rows of a call have the same time", () => {
+    const rows = [...rowsOf("..xx", { unheard: 1 }), row(4), row(4, { unheard: 1 })];
+    expect(read(rows.toReversed())).toEqual(read(rows));
+  });
+});
+
 it("prints no speech, name, call id or free text from the rows", () => {
   const rows = rowsOf("xxxxx", { unheard: 1 }, () => ({ "sentry.release": "PRIVATE Mia", text: "PRIVATE", child: "PRIVATE", email: "private@example.test", message: "PRIVATE", replyMedianMs: "PRIVATE" }));
   const report = read(rows);
