@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isUuid } from "@/lib/assessment-store";
-import { findUnknownKeysDeep } from "@/lib/input-validation";
+import { findUnknownKeysDeep, isPlainObject } from "@/lib/input-validation";
 import { AGENT_KEY_SHA256, agentList, saveFindings, weeklyText } from "@/lib/problem-agent";
 import { productAlertsWebhook } from "@/lib/product-monitoring-delivery";
 
@@ -41,20 +41,21 @@ export async function POST(request: Request) {
   const no = refused(request);
   if (no) return no;
   if (!request.headers.get("content-type")?.startsWith("application/json")) return new Response("Unsupported media type", { status: 415 });
-  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  if (!body || findUnknownKeysDeep(body, { id: "primitive", affects: "primitive", cause: "primitive", fix: "primitive", fixUrl: "primitive", weekly: "primitive" }).length)
-    return bad("Send id, cause, and optionally affects, fix and fixUrl. Or send only weekly.");
+  const body = await request.json().catch(() => null) as unknown;
+  if (!isPlainObject(body) || findUnknownKeysDeep(body, { id: "primitive", readAt: "primitive", affects: "primitive", cause: "primitive", fix: "primitive", fixUrl: "primitive", weekly: "primitive" }).length)
+    return bad("Send id, readAt, cause, and optionally affects, fix and fixUrl. Or send only weekly.");
   if ("weekly" in body) {
     const note = words(body.weekly, 1500);
     return note && Object.keys(body).length === 1 ? sendWeekly(note) : bad("Send only weekly, as text.");
   }
-  const cause = words(body.cause, 2000);
+  const cause = words(body.cause, 2000), readAt = new Date(typeof body.readAt === "string" ? body.readAt : "");
   if (typeof body.id !== "string" || !isUuid(body.id)) return bad("id must be a problem id from the list.");
+  if (Number.isNaN(readAt.getTime())) return bad("readAt must be the readAt from the list.");
   if (!cause) return bad("cause is required.");
   const fixUrl = body.fixUrl ?? null;
   if (fixUrl !== null && (typeof fixUrl !== "string" || !FIX_URL.test(fixUrl))) return bad("fixUrl must be a pull request in Savar-G/unica-learning.");
   try {
-    const saved = await saveFindings(body.id.toLowerCase(), { affects: words(body.affects, 500) || null, cause, fix: words(body.fix, 2000) || null, fixUrl }, AbortSignal.timeout(10_000));
-    return saved ? Response.json({ ok: true }) : Response.json({ ok: false, message: "That problem is gone or already fixed." }, { status: 409 });
+    const saved = await saveFindings(body.id.toLowerCase(), { affects: words(body.affects, 500) || null, cause, fix: words(body.fix, 2000) || null, fixUrl }, readAt.toISOString(), AbortSignal.timeout(10_000));
+    return saved ? Response.json({ ok: true }) : Response.json({ ok: false, message: "That problem is gone, already fixed, or came back after you read the list." }, { status: 409 });
   } catch { return failed("save"); }
 }
