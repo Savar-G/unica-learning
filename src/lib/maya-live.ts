@@ -478,7 +478,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       session = withHelp(session, "hint");
       if (!report.fresh) return;
       if (report.fresh.right) takeBack(report.fresh);
-      if (!triedBeforeHelp(report.events, turns, freshKnown, report.fresh.helped)) takeBack(report.fresh, "fresh_wrong");
+      if (!triedBeforeHelp(report.events, turns, freshKnown, report.fresh.helped, SPLIT_MS)) takeBack(report.fresh, "fresh_wrong");
       report.fresh.helped = true;
     },
     unsafe() {

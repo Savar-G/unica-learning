@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { liveSession } from "@/lib/maya-live";
-import { settle } from "@/lib/maya-live-settled";
+import { settle, settledLine } from "@/lib/maya-live-settled";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
 
@@ -89,7 +89,7 @@ describe("a child who corrects their own number in one breath", () => {
 });
 
 describe("a number that is not settled yet", () => {
-  it.each(["24, no", "24... wait, no", "24, no, that can't be right", "24 or 34", "34 or 24?", "24 or", "34 no 24", "34 24", "34, 24", "two four", "three four", "24 point", "24, no, thirty...", "Eighty...", "The answer is eighty-", "Eighty, um", "a hundred and", "34, 24, no", "24, 34, wait", "Maybe 34 or 24", "I don't know, 34 or 24?", "Is it 34? Or 24?"])("is neither right nor wrong, and Maya gives nothing away: %s", async (line) => {
+  it.each(["24, no", "24... wait, no", "24, no, that can't be right", "24 or 34", "34 or 24?", "24 or", "34 no 24", "34 24", "34, 24", "two four", "three four", "24 point", "24, no, thirty...", "Eighty...", "The answer is eighty-", "Eighty, um", "a hundred and", "34, 24, no", "24, 34, wait", "Maybe 34 or 24", "I don't know, 34 or 24?", "Is it 34? Or 24?", "33, 24?", "24, 33, no", "34 or uh 24", "34, um, or, like, 24"])("is neither right nor wrong, and Maya gives nothing away: %s", async (line) => {
     const live = await take();
     const { notes } = live.hear(line);
     expect(live.session.solved).toBeNull();
@@ -120,7 +120,7 @@ describe("a number that is not settled yet", () => {
     expect(live.session.solved).toBe("child");
   });
 
-  it.each([["66, scratch that", null], ["27 plus 39 is 66, scratch that", null], ["16, 66, no", null], ["66, no, 23", "child"], ["16, scratch that", "child"], ["23, scratch that", "child"]])("opens the workbook question again after the offer only when its own answer is taken back: %s", async (line, solved) => {
+  it.each([["66, scratch that", null], ["27 plus 39 is 66, scratch that", null], ["16, 66, no", null], ["56, 66, no", null], ["23, 66, no", null], ["56 or uh 66", null], ["16 or 66", null], ["23 or 66?", "child"], ["66, 23, scratch that", "child"], ["66, no, 23", "child"], ["16, scratch that", "child"], ["23, scratch that", "child"]])("opens the workbook question again after the offer only when its own answer is taken back: %s", async (line, solved) => {
     const live = await fresh();
     live.hear(line);
     expect(live.session.solved).toBe(solved);
@@ -128,21 +128,37 @@ describe("a number that is not settled yet", () => {
     live.replied();
     live.hear("23");
     expect(live.report.fresh?.right).toBe(true);
-    if (!solved) expect(events(live).slice(2)).toEqual(["fresh_right"]);
+    if (!solved && !line.includes("23")) expect(events(live).slice(2)).toEqual(["fresh_right"]);
   });
 
-  it("keeps the fresh credit when the child then takes back the workbook answer", async () => {
+  it.each(["56 or uh 66", "16 or 66", "23 or 66?", "22 or, um, 23", "30, 23?", "66, 23, scratch that", "66, 23, no"])("gives nothing away after the offer: %s", async (line) => {
+    const live = await fresh();
+    expect(live.hear(line).notes).toEqual([expect.stringMatching(NO_VERDICT)]);
+    expect(events(live).slice(2)).toEqual([]);
+  });
+
+  it.each(["66, scratch that", "23, 66, scratch that", "66, no, 16, scratch that", "56 or uh 66"])("keeps the fresh credit when the child then takes back the workbook answer: %s", async (line) => {
     const live = await fresh();
     live.hear("23");
     live.say("Yes, 23.");
     live.replied();
-    const { notes } = live.hear("66, scratch that");
+    const { notes } = live.hear(line);
     expect(live.session.solved).toBeNull();
     expect(events(live).slice(2)).toEqual(["fresh_right"]);
     expect(notes).toEqual([expect.stringMatching(NO_VERDICT)]);
   });
 
-  it.each(["23, no", "23, no wait", "23, scratch that", "33, 23", "22, 23?", "Maybe 22 or 23", "I don't know, 22 or 23?"])("takes back the fresh credit after Maya replied, and gives no answer away: %s", async (line) => {
+  it.each(["66, 23", "66, no, 23", "20, 23"])("keeps both answers when neither is taken back: %s", async (line) => {
+    const live = await fresh();
+    live.hear("23");
+    live.say("Yes, 23.");
+    live.replied();
+    live.hear(line);
+    expect(live.session.solved).toBe("child");
+    expect(events(live).slice(2)).toEqual(["fresh_right"]);
+  });
+
+  it.each(["66, 23, scratch that", "66, 23, no", "23 or 66?", "30, 23?", "23, no", "23, no wait", "23, scratch that", "33, 23", "22, 23?", "Maybe 22 or 23", "I don't know, 22 or 23?"])("takes back the fresh credit after Maya replied, and gives no answer away: %s", async (line) => {
     const live = await fresh();
     live.hear("23");
     live.say("Yes, 23.");
@@ -150,11 +166,12 @@ describe("a number that is not settled yet", () => {
     const { notes } = live.hear(line);
     expect(events(live).slice(2)).toEqual([]);
     expect(live.report.fresh?.right).toBe(false);
+    expect(live.session.solved).toBe("child");
     expect(notes).toEqual([expect.stringMatching(NO_VERDICT)]);
     expect(notes[0]).not.toMatch(/\d/);
   });
 
-  it.each(["I don't know, 56 or 66", "Is it 66? No, it's 56", "66, no, 56?", "Not 66, 56", "56, 66?", "16, 66, no", "16, 50, 66, scratch that"])("does not tell Maya that 66 is right when the child has not settled on it: %s", async (line) => {
+  it.each(["I don't know, 56 or 66", "Is it 66? No, it's 56", "66, no, 56?", "Not 66, 56", "56, 66?", "25, 66?", "66, 25, no", "56 or uh 66", "16, 66, no", "16, 50, 66, scratch that"])("does not tell Maya that 66 is right when the child has not settled on it: %s", async (line) => {
     const live = await add();
     expect(live.hear(line).notes.join(" ")).not.toMatch(/\b66\b/);
     expect(live.session.solved).toBeNull();
@@ -186,6 +203,12 @@ describe("a number that is not settled yet", () => {
 describe("a wrong fresh answer when the reader hears that someone helped", () => {
   it.each<[string, string[], string[]]>([
     ["on that answer", ["33"], []],
+    ["on an answer said in two parts", ["Thirty...", "three", "My dad told me 33"], []],
+    ["on an answer said in two parts both times", ["33", "My dad told me thirty...", "three"], []],
+    ["on an answer then said in words", ["21", "My dad told me twenty-one"], []],
+    ["on an answer then said in split words", ["21", "My dad told me that one is twenty one"], []],
+    ["on a new answer said in words", ["33", "My dad told me twenty-one"], ["fresh_wrong"]],
+    ["on a new answer after one in two parts", ["Thirty...", "three", "My dad told me 23"], ["fresh_wrong"]],
     ["after Maya asked how", ["33", "Maya: Not quite. How did you get 33?", "My dad told me that one"], []],
     ["on a later answer", ["33", "Maya: Move 2 from the 5 to the 18.", "My dad says it's 23"], ["fresh_wrong"]],
     ["from Maya, who taught after it", ["33", "Maya: Move 2 from the 5 to the 18.", "Oh, you showed me"], ["fresh_wrong"]],
@@ -200,6 +223,10 @@ describe("a wrong fresh answer when the reader hears that someone helped", () =>
 });
 
 describe("other lines with more than one number", () => {
+  it("does not take the fresh answer for a workbook step", () => {
+    const [workbook, easy] = [{ question: "27 + 39 = ?", answer: 66, known: new Set([27, 39, 16]) }, { question: "9 + 7 = ?", answer: 16, known: new Set([9, 7]) }];
+    expect(settledLine("33, 16, no", workbook, easy, true)).toMatchObject({ hold: "taken_back", reopens: true, revisits: false });
+  });
   const isStep = (n: number) => [16, 50, 6, 60, 7, 9, 20, 30, 27, 39].includes(n);
   it.each(["66", "It's 66.", "16, 50, 66", "16, 66", "16, 66?", "56, no, 66?", "66, is it 66?", "7, 9, 16, no", "No, 66", "Not 56, 66", "66, not 56", "I got 16 and 50, so 66", "My mom said 56, no wait, 66", "On the first one 56, no, 66", "I have 56 cards, no, 57", "66 actually", "Sixty", "20 and 30 is fifty...", "Six tens and six ones", "40, 41, 42", "What?", "um"])("are left as they are: %s", (line) => expect(settle(line, isStep)).toBeNull());
   it("stay quick when the line is very long", () => {
