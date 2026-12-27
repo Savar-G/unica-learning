@@ -716,7 +716,7 @@ export class VoiceCallRun {
     const last = turns.at(-1)!;
     let speech: voice.SpeechHandle | null = null;
     const superseded = () => pace !== null && pace.reply !== this.replies && !turns.some(t => t.priority || t.guidance || t.ended);
-    const drop = async () => { for (const turn of turns) await this.after({ ...turn, say: [] }, null, () => false); };
+    const drop = async (unstaged: VoiceTurn[]) => { this.call.boardRefused?.(unstaged.flatMap(t => (t.boardCues ?? []).map(c => c.batch.transactionId))); for (const turn of turns) await this.after({ ...turn, say: [] }, null, () => false); };
     if (text) {
       pace?.handle?.interrupt(true);
       if (guidance) pace?.early.speech?.interrupt(true);
@@ -726,7 +726,7 @@ export class VoiceCallRun {
         this.guidanceOwed = guidance;
         return this.closeTurn(pace);
       }
-      if (superseded()) return drop();
+      if (superseded()) return drop(turns);
       const generation = guidance ? this.generation : pace?.generation ?? this.generation;
       try { await this.stageBoard(last, !!last.boardCues?.length); }
       catch (error) { this.boardFailed(error); if (generation === this.generation && this.childHere) void this.finish({ detail: "the speech board could not be staged" }); return this.closeTurn(pace); }
@@ -734,7 +734,7 @@ export class VoiceCallRun {
         this.finalDropped({ ...last, say: turns.flatMap(t => t.say) });
         return this.closeTurn(pace);
       }
-      if (superseded()) return drop();
+      if (superseded()) return drop(turns.slice(0, -1));
       pace?.clock.staged();
       speech = this.sayAs(text, { addToChatCtx: true }, { turnId: pace?.turnId ?? null, kind: guidance ? "guidance" : "answer" });
       if (guidance) this.followGuidance(guidance, speech);

@@ -958,9 +958,9 @@ describe("R577: what a delay can change while the phrase waits", () => {
   };
   const lastWords = (c: Awaited<ReturnType<typeof voiceCall>>) => c.call.session.turns.filter((t) => t.speaker === "maya").at(-1)!.text;
 
-  it.each(["Wait, I think it's 66.", "Wait. Why do we add the tens?"])("an answer still being saved after its phrase is not said once the child has a newer turn: %s", async (words) => {
+  it.each([["Wait, I think it's 66.", 0], ["Wait. Why do we add the tens?", 0], ["Wait, I think it's 66.", 1000]])("an answer still being saved after its phrase is not said once the child has a newer turn: %s (%i ms later)", async (words, later) => {
     const m = heldModel();
-    const c = await voiceCall({ model: m.model });
+    const c = await voiceCall({ model: m.model, ...(later ? { limitMs: 63_000 } : {}) });
     let asked = m.asked;
     m.hold();
     await phrasePlaying(c, () => c.say("I don't know."), () => m.asked > asked);
@@ -973,6 +973,7 @@ describe("R577: what a delay can change while the phrase waits", () => {
     const old = lastWords(c);
     asked = m.asked;
     m.hold();
+    c.clock.move(later);
     c.speaker.release();
     c.say(words);
     await waitFor(() => m.asked > asked, "the new turn's model call");
@@ -980,6 +981,9 @@ describe("R577: what a delay can change while the phrase waits", () => {
     await c.call.settled();
     await pause();
     expect(stages).not.toHaveBeenCalled();
+    const board = async () => { const r = (await c.store.get(c.id))!; return (r.trace ?? r.live!.text).board; };
+    const unseen = (await board()).at(-1)!;
+    expect(unseen.fate).toBeUndefined();
     m.release();
     await waitFor(() => c.samples.length === 2, "the new answer's sound");
     await waitFor(() => c.session.agentState === "listening", "the new answer's playout");
@@ -987,6 +991,7 @@ describe("R577: what a delay can change while the phrase waits", () => {
     const heard = c.said().slice(before).join(" ");
     expect(lastWords(c)).not.toBe(old);
     expect(heard).toBe(lastWords(c));
+    expect((await board()).find((b) => b.transactionId === unseen.transactionId)!.fate).toBe("skipped");
     expect(c.samples.map((s) => s.outcome)).toEqual(["interrupted", "answered"]);
   });
 

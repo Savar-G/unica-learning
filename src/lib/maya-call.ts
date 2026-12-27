@@ -1155,13 +1155,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         if (ticket) budget?.release(ticket);
         const stopped: Exclude<SpendState, "open"> | null = refusals !== seen ? lastRefusal : null;
         persist(out);
+        const from = Math.max(before, told);
+        told = session.trace().turns.length;
+        const said = voiceTurn(out, from);
         const capAfter = session.ended || stopped ? null : capAfterTurn();
         void capAfter?.catch(() => {});
         await queue;
         if (inactive()) return none;
-        const from = Math.max(before, told);
-        told = session.trace().turns.length;
-        const said = voiceTurn(out, from);
         if (!session.ended) {
           const after = stopped ?? await (capAfter ?? capAfterTurn());
           if (after !== "open" || owed.length > 0) {
