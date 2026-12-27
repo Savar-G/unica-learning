@@ -31,7 +31,7 @@ async function makeBooks(missed: readonly string[], { snapshot = levelFiveRepeat
   let version = 0;
   const next = (seed: string) => {
     const source: MakeBookDeps["source"] = {
-      placedLower: async () => null,
+      placedLower: async () => null, startStop: async () => null, newestEligibleTestId: async () => null,
       savedPace: async () => "keep",
       levels: async () => [{ levelId: "invented-level-5", startSheetId: start ?? null, levelTestState: "not-due", pagesRequest: "same" }],
       interests: async () => [], books: async () => structuredClone(books),

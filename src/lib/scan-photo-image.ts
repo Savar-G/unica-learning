@@ -1,10 +1,12 @@
 import sharp from "sharp";
-import jsQR from "jsqr";
+import { setImmediate as yieldToServer } from "node:timers/promises";
+import type { QRCode } from "jsqr";
 import { QR_ZOOM_PASSES } from "@/lib/scan-qr-windows";
 import { diagnoseUnreadablePhoto } from "@/lib/scan-retake-diagnosis";
 import type { RetakeCause } from "@/lib/scan-retake-cause";
 import { findQrBox } from "@/lib/scan-qr-find";
-import { outlinePhotoCodes } from "@/lib/scan-qr-outline";
+import { outlineCodeReads } from "@/lib/scan-qr-outline";
+import { readQrInWorker } from "@/lib/scan-qr-read";
 import { toGrey, type Raster } from "@/lib/scan-raster";
 import { SCAN_MARKS, type Box, type PagePrintContract } from "@/lib/workbook-print-contract";
 import { isScanLayout } from "@/lib/workbook-print-layout";
@@ -67,9 +69,7 @@ const SPREAD_MARK_OVERHANG = 0.03, SPREAD_CUT_CLEARANCE = 0.01;
 const SECOND_CODE_MAX_SIDE = 2400;
 const SPREAD_DISTANCE = [0.9, 1.3] as const, SPREAD_OFF_AXIS = 0.1, SPREAD_SIDE_RATIO = [0.8, 1.25] as const, SPREAD_ALIGN = Math.cos((12 * Math.PI) / 180);
 
-const readQr = (data: Buffer, width: number, height: number) => jsQR(new Uint8ClampedArray(data), width, height, { inversionAttempts: "attemptBoth" });
-
-function codeOf(found: NonNullable<ReturnType<typeof readQr>>, left: number, top: number, zoom: number): PageCode | null {
+function codeOf(found: QRCode, left: number, top: number, zoom: number): PageCode | null {
   const token = tokenOf(found.data);
   if (!token) return null;
   const l = found.location, at = (p: Point) => ({ x: left + p.x / zoom, y: top + p.y / zoom });
@@ -86,29 +86,31 @@ function tokenOf(link: string): string | null {
   return token && url.origin === "https://unicalearning.com" && !url.username && !url.password && !url.search && !url.hash ? token : null;
 }
 
-function plainCode(photo: Raster): PageCode | null {
+async function plainCode(photo: Raster): Promise<PageCode | null> {
   const box = findQrBox({ width: photo.width, height: photo.height, data: toGrey(photo) });
   if (!box) return null;
   const rgba = Buffer.alloc(box.width * box.height * 4, 255);
   for (let y = 0, to = 0; y < box.height; y++) for (let x = 0, from = ((box.y + y) * photo.width + box.x) * 3; x < box.width; x++, from += 3, to += 4) {
     rgba[to] = photo.data[from]; rgba[to + 1] = photo.data[from + 1]; rgba[to + 2] = photo.data[from + 2];
   }
-  const found = readQr(rgba, box.width, box.height);
+  const found = await readQrInWorker(rgba, box.width, box.height);
   return found && codeOf(found, box.x, box.y, 1);
 }
 
 async function pageCode(jpeg: Buffer, size: { width: number; height: number }): Promise<PageCode | { retakeCause: RetakeCause } | null> {
   const { data: rgb } = await sharp(jpeg).removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
   const raster = { width: size.width, height: size.height, channels: 3 as const, data: rgb };
-  const plain = plainCode(raster);
+  const plain = await plainCode(raster);
   if (plain) return plain;
   const whole = await sharp(jpeg).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const first = readQr(whole.data, whole.info.width, whole.info.height);
+  const first = await readQrInWorker(whole.data, whole.info.width, whole.info.height);
   let sawCode = Boolean(first);
   const wholeCode = first && codeOf(first, 0, 0, 1);
   if (wholeCode) return wholeCode;
   if (Math.floor(size.width / 2) < 16 || Math.floor(size.height / 2) < 16) return null;
-  for (const found of outlinePhotoCodes(raster)) {
+  for (const found of outlineCodeReads(raster)) {
+    await yieldToServer();
+    if (!found) continue;
     sawCode = true;
     const token = tokenOf(found.link);
     if (!token) continue;
@@ -124,14 +126,13 @@ async function pageCode(jpeg: Buffer, size: { width: number; height: number }): 
     const left = Math.min(Math.round(x * size.width), size.width - width), top = Math.min(Math.round(y * size.height), size.height - height);
     const { data, info } = await sharp(jpeg).extract({ left, top, width, height })
       .resize({ width: width * zoom, height: height * zoom, fit: "fill", kernel: "lanczos3" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const found = read(data, info.width, info.height);
+    const found = await readQrInWorker(data, info.width, info.height);
     sawCode ||= Boolean(found);
     const code = found && codeOf(found, left, top, zoom);
     if (code) return code;
   }
   return sawCode ? null : { retakeCause: diagnoseUnreadablePhoto(raster) };
 }
-const read = readQr;
 
 async function codeAround(jpeg: Buffer, photo: { width: number; height: number }, center: Point, size: number): Promise<PageCode | null> {
   const left = Math.max(0, Math.round(center.x - size / 2)), top = Math.max(0, Math.round(center.y - size / 2));
@@ -141,7 +142,7 @@ async function codeAround(jpeg: Buffer, photo: { width: number; height: number }
     if (zoom > 1 && Math.max(width, height) * zoom > SECOND_CODE_MAX_SIDE) break;
     const { data, info } = await sharp(jpeg).extract({ left, top, width, height })
       .resize({ width: width * zoom, height: height * zoom, fit: "fill", kernel: "lanczos3" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const found = readQr(data, info.width, info.height);
+    const found = await readQrInWorker(data, info.width, info.height);
     if (found) return codeOf(found, left, top, zoom);
   }
   return null;

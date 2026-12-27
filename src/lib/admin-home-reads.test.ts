@@ -8,6 +8,8 @@ import { readHomeExtras, type HomeExtras } from "@/lib/admin-home-load";
 import type { AdminSession } from "@/lib/admin-store";
 import type { Database } from "@/lib/database";
 import { HomeView } from "@/components/admin-home";
+import * as auth from "@/lib/supabase-auth";
+import { CHILD_380, PLACED } from "./admin-start-check.fixture";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
@@ -17,7 +19,7 @@ const now = new Date("2026-11-10T20:00:00.000Z");
 const days = (n: number) => new Date(+now - n * 86_400_000).toISOString();
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 type Row = Record<string, unknown>;
-const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 
 function server(tables: Record<string, Row[]>, queue: { rows: Row[]; total: number } = { rows: [], total: 0 }, fail: string[] = []) {
   const requests: string[] = [];
@@ -146,11 +148,35 @@ describe("what Home shows from the reads", () => {
     expect(text(render(dashboard(t), extras))).not.toContain(CHECK_PLAN);
   });
 
+  it("warns beside both Prepare buttons when the test behind the child's start found no limit (UNI-383)", async () => {
+    const t = { ...tables(), workbooks: [], workbook_delivery_receipts: [] };
+    const home = async (result: object) => {
+      const { admin, count } = server({ ...t, child_bank_state: [{ child_id: never.child_id, parent_id: never.parent_id, level_id: "level" }],
+        assessment_v2_attempts: [{ id: id(1), child_id: never.child_id, parent_id: never.parent_id, status: "completed", result, committed_start: true, start_outcome: "written" }] });
+      vi.spyOn(auth, "adminClient").mockReturnValue(admin.db);
+      const extras = await readHomeExtras(admin, off, now);
+      expect(count().assessment_v2_attempts).toBe(1);
+      return extras;
+    };
+    const timeoutNote = "Some children weren't checked in time. Refresh to check them.";
+    const checked = await home(CHILD_380);
+    const partial = text(render(dashboard(t), { ...checked, startChecksTimedOut: true }));
+    expect(partial.split(timeoutNote)).toHaveLength(2);
+    expect(partial.indexOf(timeoutNote)).toBeLessThan(partial.indexOf("ran out of questions"));
+    expect(partial.match(/ran out of questions before it found a topic/g)).toHaveLength(2);
+    const shown = text(render(dashboard(t), checked));
+    expect(shown).not.toContain(timeoutNote);
+    expect(shown.match(/ran out of questions before it found a topic/g)).toHaveLength(2);
+    expect(shown).toContain("Prepare workbook");
+    expect(text(render(dashboard(t), await home(PLACED)))).not.toContain("ran out of questions");
+    vi.restoreAllMocks();
+  });
+
   it("says Production's note and offers no Prepare when Production's read stopped before every child (review #837 finding 2)", () => {
     const t = tables();
     const books = [{ childId: never.child_id as string, parentId: never.parent_id as string, child: "Nico", family: "Never Started", test: false, number: 1,
       stage: "none" as const, at: days(5), tries: [], cardSavedAt: days(5) }];
-    const base: HomeExtras = { books, incomplete: false, neverStarted: new Set(), queue: { items: [], total: 0 }, isTest: () => false, runner: "mac", now };
+    const base: HomeExtras = { books, startChecksTimedOut: false, incomplete: false, neverStarted: new Set(), queue: { items: [], total: 0 }, isTest: () => false, runner: "mac", now };
     expect(text(render(dashboard(t), base))).toContain("Prepare workbook");
     const html = text(render(dashboard(t), { ...base, incomplete: true }));
     expect(html).toContain("Some books could not be loaded. Showing the first 1.");

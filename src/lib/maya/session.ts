@@ -2832,13 +2832,17 @@ function ownTurn(s: Session, target: WorkedStep | null, value: AnswerValue, opti
   }
   if (!target) {
     const stepValues = new Set(steps.flatMap(placeValues));
+    const startsAnswer = (x: string, m: RegExpMatchArray) => {
+      const first = value.type === "mixed" ? valuesIn(x.slice((m.index ?? 0) + m[0].length - m[1].length), opts)[0] : undefined;
+      return first?.type === "mixed" && saidAs(first, value);
+    };
     for (const x of statements) {
       for (const m of x.matchAll(/\b(?:my answer is|the answer is|answer's|final is|final answer is)\s+(\d+(?:\.\d+)?)(?!\d|[./]\d)/g)) {
-        if (!saidAs(number(Number(m[1])), value)) return "other_number";
+        if (!saidAs(number(Number(m[1])), value) && !startsAnswer(x, m)) return "other_number";
       }
       for (const m of x.matchAll(/\b(?:answer is|answer's|it's|it is|so it's|so i got|i got|i get|i have|i still got|i still get|that's|that is)\s+(\d+(?:\.\d+)?)(?!\d|[./]\d)(?!\s+(?:for|in|from|to|on|at|into|under|with)\b)/g)) {
         const n = Number(m[1]);
-        if (!saidAs(number(n), value) && !stepValues.has(n)) return "other_number";
+        if (!saidAs(number(n), value) && !stepValues.has(n) && !startsAnswer(x, m)) return "other_number";
       }
     }
   }
