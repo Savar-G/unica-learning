@@ -80,6 +80,7 @@ export const bareAnswer = (text: string) => ALONE.test(plainAnswer(text).trim())
 
 const SPOKEN = new RegExp(`\\d+(?:,\\d{3})*(?:\\.\\d+)?|\\b${DIGIT}(?:(?:[ -]|(?<=hundred|thousand) and )${DIGIT})*\\b`, "g");
 const N = "#\\d+(?:\\.\\d+)?(?!\\.?\\d)";
+export { N as NUMBER_MARK };
 const OP = "(?:plus|and|minus|take ?away|times|divided by)";
 const TERMS = `${N}(?:,? ${OP} (?:the |another )?${N})+`;
 const COMES_TO = "(?:,| and| so| then| together| altogether| all together| which| that| it| i| would)*(?: (?:is|are|was|be|equals?|makes?|made|gives?|gave|got|get|comes to|came to)| (?:that|it)'s)(?: me)?";
@@ -135,7 +136,7 @@ const DONE_AGAIN = /\b(?:again|re-?(?:did|do|counted|checked|added|worked)|check
 const AFTER_IT = new Set("this that now again altogether total in instead because cause cuz since i it is so and but then for on all when if at or not really actually sorry maya please right too there here finally you to".split(" "));
 const valueOf = (token: string) => Number(token.slice(1));
 
-function marked(text: string): string {
+export function marked(text: string): string {
   const said = plainAnswer(text).toLowerCase().replace(/[‘]/g, "'").replace(SPOKEN, (x) => { const found = numbersIn(x); return found.length ? found.map((n) => `#${n}`).join(" ") : x; });
   return said.replace(/\+/g, " plus ").replace(/[×*]/g, " times ").replace(/[÷/]/g, " divided by ").replace(/=/g, " is ").replace(/[-−–‑](?=\s*#)/g, " minus ").replace(/\s+/g, " ").trim();
 }
