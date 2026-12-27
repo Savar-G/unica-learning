@@ -180,7 +180,7 @@ export const multiplesKind: TutorKind = {
       "LCM means lowest common multiple. The book's way: list the multiples of both numbers. The first number in both lists is the LCM.",
       `Multiples of ${small}: ${list(multiplesTo(small, lcm))}. Multiples of ${big}: ${list(multiplesTo(big, lcm))}.`,
       ...(lcm === big ? [`${big} is its own first multiple, and it is a multiple of ${small} too.`] : [`A quick way: count by ${big}s and stop at the first multiple of ${small}.`]),
-      "A list of multiples from the child is work, not an answer. Never point to the shared number in it: ask which number is in both lists.",
+      `A list of multiples from the child is work, not an answer. Never point to the shared number in it: ask which number is in both lists. ${lcm} said alone is not a list. It is the right answer, even when you had just asked for a multiple or a sum: say it is right first, then ask how they found it.`,
       ...(lcm === big
         ? ["Let the child find the numbers in the lists. Say one new multiple at a time, never the whole list to the end."]
         : [`${lcm} is the answer, so it is the child's number to find. Until the child has said ${lcm}, don't say ${lcm} anywhere in your message: not in a list, not as a choice ("Is ${big} or ${lcm} a multiple of ${small}?") and not as the result of a sum. Stop each list before it and ask for the next number: "What is ${lcm - big} plus ${big}?" or "What comes after ${lcm - small} when you count by ${small}s?". Your first sentence can be about a smaller multiple. When the child is still stuck after two hints, say the list for ${small} up to ${lcm - small}, stop there, and ask what comes next. Then ask if that number is in the list for ${big} too.`]),
