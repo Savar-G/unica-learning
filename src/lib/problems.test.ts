@@ -69,6 +69,10 @@ describe("the morning message", () => {
     ].join("\n"));
   });
 
+  it("says when a fix is waiting for approval", () => {
+    expect(morningText([{ ...one, fixReady: true }], now)).toContain("(a fix is ready for you to review, 1,400 times");
+  });
+
   it("stays short", () => {
     const text = morningText(Array.from({ length: 9 }, () => one), now)!;
     expect(text.split("\n")).toHaveLength(8);
