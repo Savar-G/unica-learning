@@ -99,6 +99,7 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 
 - [Project rules for coding agents](AGENTS.md)
 - [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts): [how live calls work, how to go back to the old ones, and how to practise one](docs/maya-live.md)
+- [What to do when Maya voice calls keep going wrong](docs/maya-incidents.md)
 - [Parent dashboard](src/lib/parent-dashboard-server.ts)
 - [Report checkout launch steps](docs/report-checkout-cutover.md)
 - [Design decisions](.design/decisions.md)
