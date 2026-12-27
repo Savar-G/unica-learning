@@ -615,15 +615,16 @@ const CHILD_SAID = /\byou(?:'ve| have)?\s+(?:just\s+|already\s+|also\s+)?(?:said
 const CHILD_SUBTRACTED = /\byou(?:'ve| have)?\s+(?:just\s+|already\s+)?(?:subtracted\b|(?:took|taken)\b[^.?!,;]*\b(?:away|from)\b)/i;
 const CHILD_WORKED = /\byou(?:'ve| have)?\s+(?:(?:just|already|also)\s+)?(?:changed|turned|converted|made|added|subtracted|multiplied|divided|regrouped|traded|borrowed|carried|solved|simplified|matched|found|finished|worked\s+(?:out|it))\b/i;
 const IF_ONLY = /\b(?:if|whether)\b/i;
+const supposedThere = (before: string) => IF_ONLY.test(before.split(/[.?!;:,]/).at(-1) ?? "");
 const CHILD_ADDED = /\byou(?:'ve| have)?\s+(?:just\s+|already\s+)?added\b/i;
 
 export function falseDeed(sentence: string, did: ChildDid): string | null {
   const text = sentence.replace(/[’]/g, "'").replace(/[−–]/g, "-");
   for (const m of text.matchAll(CHILD_SAID)) {
     const first = sayNumbers(text.slice(m.index + m[0].length))[0];
-    if (first?.at === 0 && first.q && !within(first, did.said) && !IF_ONLY.test(text.slice(0, m.index))) return `the child never said ${first.text}`;
+    if (first?.at === 0 && first.q && !within(first, did.said) && !supposedThere(text.slice(0, m.index))) return `the child never said ${first.text}`;
   }
-  const claims = (re: RegExp) => { const m = re.exec(text); return m !== null && !IF_ONLY.test(text.slice(0, m.index)); };
+  const claims = (re: RegExp) => { const m = re.exec(text); return m !== null && !supposedThere(text.slice(0, m.index)); };
   if (did.neverSubtracted && claims(CHILD_SUBTRACTED)) return "the child did not take anything away";
   if (did.neverAdded && claims(CHILD_ADDED)) return "the child did not add";
   const worked = did.nothingYet && !/\?\s*$/.test(text) ? CHILD_WORKED.exec(text) : null;
