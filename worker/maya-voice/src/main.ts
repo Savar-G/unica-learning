@@ -76,6 +76,9 @@ export default defineAgent({
     if (!providers.ok) {
       monitorProduct("maya.worker_failed", { callId, step: "voice" });
       log("the speech-to-text or voice is not set up:", providers.problems.join("; "));
+      const flagged = (async () => mayaCalls(callSeams(database())).flagUnread(callId))().catch(() => monitorProduct("maya.recovery_failed", { callId, step: "safety" }));
+      ctx.addShutdownCallback(() => flagged.then(() => monitoring.flush()));
+      await flagged;
       return ctx.shutdown("providers not set up");
     }
     const db = database();

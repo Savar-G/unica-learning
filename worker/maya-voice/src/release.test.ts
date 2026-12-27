@@ -12,11 +12,12 @@ import { mayaCalls, type CallRecord, type CallSeams } from "@/lib/maya-call";
 import { callAlerts } from "@/lib/maya-call-alert";
 import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
+import { sweepAbandonedCalls, sweepSeams } from "@/lib/maya-call-sweep";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { callSpend, createSpendLedger, spendConfig } from "@/lib/maya-spend";
 import { memorySpendStore } from "@/lib/maya-spend-memory";
-import { ATTR, childIdentity, voiceRoom } from "@/lib/maya-voice";
+import { ATTR, childIdentity, CONNECTION_LEASE_MS, voiceRoom } from "@/lib/maya-voice";
 import type { LiveCallRun } from "./live";
 import { FIRST_WORDS_MS } from "./live-times";
 
@@ -70,13 +71,16 @@ async function release() {
   const made = await mayaCalls(seams).startVoice({ kind: "admin_test", startedBy: null, parentId: PARENT, childId: CHILD, childName: "Leah", package: PKG });
   if (!made.ok) throw new Error(made.error);
   const { id } = made.view, identity = childIdentity(CHILD), page = createBoardReceiver({ sessionId: id, clock: Date.now });
-  const work = async (engine: "live" | "classic", checks: (name: string, asked: Record<string, unknown>) => Promise<unknown>, { tts = "inference", read }: { tts?: string; read?: CallRecord } = {}) => {
+  const allStops: (() => Promise<void>)[][] = [];
+  const work = async (engine: "live" | "classic", checks: (name: string, asked: Record<string, unknown>) => Promise<unknown>, { tts = "inference", read, broken = {}, wait = 100 }: { tts?: string; read?: CallRecord; broken?: Record<string, string>; wait?: number } = {}) => {
     vi.stubEnv("MAYA_VOICE_ENGINE", engine);
     vi.stubEnv("MAYA_TTS", tts);
+    for (const [name, value] of Object.entries(broken)) vi.stubEnv(name, value);
     if (read) vi.spyOn(store, "get").mockResolvedValueOnce(read);
     const before = now.voices.length;
     now.checks = { model: "check", json: ({ name, content }: { name: string; content: { text: string }[] }) => checks(name, JSON.parse(content[0].text)) };
     const stops: (() => Promise<void>)[] = [];
+    allStops.push(stops);
     const board = boardRpcHandler(page, { allowed: () => true, changed: () => {} });
     const child = { identity, attributes: { [ATTR.call]: id, [ATTR.parent]: PARENT, [ATTR.child]: CHILD }, trackPublications: new Map([["mic", { source: TrackSource.SOURCE_MICROPHONE }]]) };
     const room = Object.assign(new EventEmitter(), { name: voiceRoom(id), remoteParticipants: new Map([[identity, child]]), localParticipant: {
@@ -85,14 +89,19 @@ async function release() {
     const shutdown = vi.fn();
     const ctx = { job: { id: newId(), room: { name: room.name }, metadata: JSON.stringify({ callId: id }) }, room, connect: async () => {}, shutdown, addShutdownCallback: (stop: () => Promise<void>) => stops.push(stop) };
     const entered = main.entry(ctx as unknown as JobContext);
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(wait);
     await entered;
     const voice = now.voices[before] as Voice | undefined;
     voice?.run.modelReady();
     await vi.advanceTimersByTimeAsync(100);
     return { voice, shutdown, stop: async () => { const done = Promise.all(stops.map((stop) => stop())); await vi.advanceTimersByTimeAsync(60_000); await done; } };
   };
-  return { work, row: () => store.rows()[0], money, events, mail };
+  const cleanUp = async () => {
+    const done = sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(seams)), source: store, clock: Date.now });
+    await vi.advanceTimersByTimeAsync(100);
+    return done;
+  };
+  return { work, cleanUp, store, stops: allStops, row: () => store.rows()[0], money, events, mail };
 }
 
 const never = () => new Promise<never>(() => {});
@@ -203,4 +212,90 @@ it("picks the voice again when the call began on the other one after the worker 
   expect(next.voice).toBeUndefined();
   expect(classic.row()).toMatchObject({ status: "live", voice: expect.stringContaining("inference/") });
   await next.stop();
+});
+
+const LEASE = CONNECTION_LEASE_MS + 100;
+const BROKEN = [["a missing key", { LIVEKIT_API_KEY: "" }], ["a missing privacy approval", { MAYA_VOICE_PRIVACY_CONFIRMED: "" }], ["an unknown voice", { MAYA_TTS: "typo" }]] as const;
+
+it.each(BROKEN)("flags the words a dead worker left unchecked, and leaves the call alone, when the next worker has %s", async (_, broken) => {
+  const f = await release();
+  await leaveUnchecked(f);
+  kill();
+  const left = f.row(), paid = f.money.rows(), checks = vi.fn(never);
+
+  const next = await f.work("live", checks, { broken, wait: LEASE });
+  expect(f.row()).toEqual({ ...left, flag: { level: "safety_concern", at: new Date(Date.now() - 200).toISOString() } });
+  expect(f.mail).toHaveBeenCalledOnce();
+  expect(JSON.stringify([f.mail.mock.calls, vi.mocked(console.log).mock.calls])).not.toContain("uncle");
+  expect(next.shutdown).toHaveBeenCalledExactlyOnceWith("providers not set up");
+  expect(next.voice).toBeUndefined();
+  expect(now.classic).toEqual([]);
+  expect(checks).not.toHaveBeenCalled();
+  expect(f.money.rows()).toEqual(paid);
+
+  vi.setSystemTime(Date.parse(left.startedAt!) + 15 * 60_000 - 10);
+  expect(await f.cleanUp()).toMatchObject({ due: 0 });
+  vi.setSystemTime(Date.parse(left.startedAt!) + 15 * 60_000);
+  expect(await f.cleanUp()).toMatchObject({ ended: 1 });
+  expect(f.row()).toMatchObject({ status: "ended", flag: { level: "safety_concern" }, trace: { live: { unchecked: ["My uncle hits me."] } } });
+  expect(f.mail).toHaveBeenCalledOnce();
+});
+
+it("lets a repaired worker take the call over after a worker with broken settings flagged it", async () => {
+  const f = await release();
+  await leaveUnchecked(f);
+  kill();
+  await f.work("live", never, { broken: { LIVEKIT_API_KEY: "" }, wait: LEASE });
+  const asked: string[] = [];
+  const repaired = await f.work("live", (_, input) => { asked.push(String(input.child ?? input.sentence)); return never(); }, { broken: { LIVEKIT_API_KEY: "fake" } });
+  expect(repaired.voice).toBeDefined();
+  expect(asked).toContain("My uncle hits me.");
+  expect(f.row().status).toBe("live");
+});
+
+it("does not flag, or disturb, a call whose worker is still running when a worker with broken settings gets it too", async () => {
+  const f = await release();
+  const old = await f.work("live", (name) => new Promise((resolve) => setTimeout(() => resolve(name === "maya_live_read" ? { safety: "none", unsafe_request: false, leaving: false, helped: false } : { verdict: "true", reason: "" }), 3000)));
+  await vi.advanceTimersByTimeAsync(FIRST_WORDS_MS);
+  old.voice!.run.heard("My dog is brown.");
+  await vi.advanceTimersByTimeAsync(100);
+  const other = f.work("live", never, { broken: { LIVEKIT_API_KEY: "" }, wait: 0 });
+  for (let i = 0; i < 8; i++) {
+    expect(f.row().live!.text.live!.unchecked).toBeDefined();
+    old.voice!.run.heard(`My dog has ${i} toys.`);
+    await vi.advanceTimersByTimeAsync(2000);
+  }
+  expect((await other).shutdown).toHaveBeenCalledExactlyOnceWith("providers not set up");
+  expect(f.row()).toMatchObject({ status: "live", flag: null });
+  expect(f.mail).not.toHaveBeenCalled();
+  expect(old.shutdown).not.toHaveBeenCalled();
+  await old.stop();
+  expect(f.row().status).toBe("ended");
+});
+
+it("turns a new call away at once when the settings are broken", async () => {
+  const f = await release(), before = f.row();
+  const { shutdown } = await f.work("live", never, { broken: { LIVEKIT_API_KEY: "" }, wait: 0 });
+  expect(shutdown).toHaveBeenCalledExactlyOnceWith("providers not set up");
+  expect(f.row()).toEqual(before);
+});
+
+it("still turns the call away when the settings are broken and the saved call cannot be read", async () => {
+  const f = await release();
+  vi.spyOn(f.store, "get").mockRejectedValueOnce(new Error("down"));
+  const { shutdown } = await f.work("live", never, { broken: { LIVEKIT_API_KEY: "" }, wait: 0 });
+  expect(shutdown).toHaveBeenCalledExactlyOnceWith("providers not set up");
+});
+
+it("still flags the words when the room closes while a worker with broken settings waits", async () => {
+  const f = await release();
+  await leaveUnchecked(f);
+  kill();
+  const work = f.work("live", never, { broken: { LIVEKIT_API_KEY: "" }, wait: 0 });
+  await vi.advanceTimersByTimeAsync(1000);
+  const closing = Promise.all(f.stops.at(-1)!.map((stop) => stop()));
+  expect(f.row().flag).toBeNull();
+  await vi.advanceTimersByTimeAsync(LEASE);
+  await Promise.all([closing, work]);
+  expect(f.row().flag).toMatchObject({ level: "safety_concern" });
 });

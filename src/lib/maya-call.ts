@@ -26,7 +26,7 @@ import { packageHash, spokenRedactor, type MayaTrace } from "@/lib/maya-trace";
 import type { SpokenLine } from "@/lib/maya-voice-lines";
 import { type QuestionPackage, type QuestionRef } from "@/lib/question-package";
 import { teachingPackage } from "@/lib/maya-teaching";
-import { connectedSeconds, engineBegun, VOICE_CALL_STALE_MS, type ConnectionEvent, type ConnectionKind } from "@/lib/maya-voice";
+import { CONNECTION_LEASE_MS, connectedSeconds, engineBegun, VOICE_CALL_STALE_MS, type ConnectionEvent, type ConnectionKind } from "@/lib/maya-voice";
 import { spendCloseOf, SPEND_CLOSE, type CallSpend, type SpendCall, type SpendState, type VoiceMeter } from "@/lib/maya-spend";
 import type { CallBudget, Handle } from "@/lib/maya-spend-block";
 import { SpendRefused } from "@/lib/maya-spend-ai";
@@ -345,6 +345,7 @@ export interface MayaCalls {
   start(input: StartInput): Promise<CallResult>;
   startVoice(input: StartInput): Promise<CallResult>;
   openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null | Promise<string | null>, live?: { voice: string; checker: string | null }, seen?: CallRecord): Promise<OpenVoiceResult>;
+  flagUnread(id: string): Promise<void>;
   input(id: string, revision: number, input: CallInput, childName: string | null, say?: TextSay): Promise<CallResult>;
   appendInk(id: string, owner: InkOwner, from: unknown, events: unknown): Promise<{ ok: true; held: number } | { ok: false; error: "invalid_input" | "not_found" | "not_this_desk" | "busy" | "closed" | "gap"; held: number }>;
   readInk(id: string, owner: InkOwner): Promise<{ ok: true; events: InkEvent[] } | { ok: false; error: "not_found" | "not_this_desk" }>;
@@ -1329,6 +1330,21 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         spendSettled: () => budget?.drained() ?? Promise.resolve(),
       };
       return { ok: true, call };
+    },
+
+    async flagUnread(id) {
+      const owed = (r: CallRecord | null) => r?.mode === "voice" && r.status === "live" && needsReading(r.live?.text.live?.unchecked ?? []);
+      const seen = await store.get(id);
+      if (!owed(seen)) return;
+      await new Promise<void>((resolve) => { after(CONNECTION_LEASE_MS, resolve); });
+      const left = await store.get(id);
+      if (!left || !owed(left) || left.revision !== seen!.revision) return;
+      const flag = risen(left.flag, { level: "safety_concern", at: iso(seams.clock()) });
+      if (!flag) return;
+      const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: id, step: "safety" }) });
+      if (!(await safety.untilStored(async () => { await store.raise(id, flag); }))) return;
+      monitorCallChange(left, { flag });
+      await safety.untilStored(() => alert({ ...left, flag }));
     },
 
     async input(id, revision, input, childName, say) {
