@@ -23,10 +23,10 @@ export const spotId = ({ turn, line }: Spot) => `${turn}.${line}`;
 
 export interface MathFix { spot: Spot; wrong: string; reason: string; ask: string; judges: boolean }
 
-export const LIVE_MATH_VERSION = "maya-live-math-6";
+export const LIVE_MATH_VERSION = "maya-live-math-7";
 export const LIVE_MATH_SYSTEM = `You check one sentence that Maya, an AI math tutor, just said out loud to a child (age 5 to 14) in a live call.
 
-"question", "answer" and "steps" are the workbook question. "easier" is another question she may offer. Code computed both, so they are true. "talk" is the call so far, oldest first. "before" is what she already said in this same turn. "sentence" is what you check. "sums", when there is one, holds the true result of numbers that stand together in the sentence, worked out by code. Use them for the arithmetic. They say nothing about what she meant: she may be reading back what the child said, asking, or adding something else. "gave", when there is one, was worked out by code too: it says if the child gave, or turned down, the answer to the whole workbook question. All words come from speech-to-text, so numbers can be digits or words, and small words can be missing.
+"question", "answer" and "steps" are the workbook question. "easier" is another question she may offer. Code computed both, so they are true. "talk" is the call so far, oldest first. "before" is what she already said in this same turn. "sentence" is what you check. "sums", when there is one, holds the true result of numbers that stand together in the sentence, worked out by code. Use them for the arithmetic. They say nothing about what she meant: she may be reading back what the child said, asking, or adding something else. "gave", when there is one, was worked out by code too: it says if the child gave, or turned down, the answer to the whole workbook question, or that their number is the result of one step, which makes it right when she asked about that step in any words ("What about the tens?"). All words come from speech-to-text, so numbers can be digits or words, and small words can be missing.
 
 Check three things.
 1. The math. Every number and every relation in the sentence must be true, wherever it comes from: the question, the easier question, or any other sum, method or example. Do the arithmetic yourself, one piece at a time: a part used to fill a ten comes out of the other number, so "nine needs one to make ten, and that leaves four from the five" is true. A step is true when it is true at some moment of the work ("6 tens" with the carried 1, "12 ones" after a trade). Asking for a result is not a claim, but a question with something false inside it is false, unless it only asks why the child thinks so (see 2). Loose everyday wording that a teacher would accept is true.
@@ -62,12 +62,20 @@ export function gaveAnswer({ talk, answer }: Pick<LiveCheck, "talk" | "answer">)
   return !TWO_CHOICES.test(line) && (numbersIn(line.replace(REASON, "")).at(-1) ?? numbersIn(line).at(-1)) === answer ? `the child said ${answer}, and that is the answer to the whole workbook question` : null;
 }
 
+export function gaveStep({ talk, steps }: Pick<LiveCheck, "talk" | "steps">): string | null {
+  const line = talk.slice(talk.findLastIndex((x) => x.startsWith("Maya:")) + 1).join(" ").replace(/[’]/g, "'").replace(PLACE, "");
+  const said = numbersIn(line);
+  if (said.length !== 1 || TURNED_DOWN.test(line) || TWO_CHOICES.test(line)) return null;
+  const made = steps.filter((x) => [...x.work.matchAll(/= ([0-9]+)(?![0-9/⁄]|[,.][0-9])/g)].some((m) => Number(m[1]) === said[0]));
+  return made.length ? `the child said ${said[0]}, and that is the result of this step: ${made.map((x) => x.work).join(" | ")}` : null;
+}
+
 export function liveMathReviewer(client: AiClient): MathReviewer<LiveCheck> {
   return {
     id: client.model, promptVersion: LIVE_MATH_VERSION,
     review: async (input, signal) => {
       const sums = sumsIn(input.sentence);
-      const gave = gaveAnswer(input);
+      const gave = gaveAnswer(input) ?? gaveStep(input);
       return readLiveMath(await client.json({
         name: "maya_live_math", system: LIVE_MATH_SYSTEM, content: [{ type: "text", text: JSON.stringify({ ...input, ...(sums.length ? { sums } : {}), ...(gave ? { gave } : {}) }) }],
         schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 1_500,
