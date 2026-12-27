@@ -535,7 +535,9 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         return say.length ? [`You: ${say.join(" ")}`] : [];
       }).slice(-RECAP_TURNS);
       const lines = last.map(safe).join("\n").slice(-1200);
-      return `The call dropped for a moment and you are both back. So far:\n${lines}\nSay you're back in a few words. ${fix ? `${fix} Then pick up where you stopped.` : "Then pick up where you stopped."}`;
+      const left = stepFacts(pkg).filter((s) => !session.done.includes(s.id)).map((s) => s.id);
+      const shown = session.solved === "child" ? "They have the right whole answer to their workbook question.\n" : session.done.length ? `They have shown: ${session.done.join(", ")}.${left.length ? ` Still to do: ${left.join(", ")}.` : ""}\n` : "";
+      return `The call dropped for a moment and you are both back. So far:\n${lines}\n${shown}Say you're back in a few words. ${fix ? `${fix} Then pick up where you stopped.` : "Then pick up where you stopped."}`;
     },
     close(cause) {
       settleBoard();
