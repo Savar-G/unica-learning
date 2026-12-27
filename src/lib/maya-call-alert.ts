@@ -16,17 +16,22 @@ export interface AlertLedger<H = unknown> extends SendLedger<AlertKey, H> {
   listOf(callIds: readonly string[]): Promise<(AlertState & { callId: string })[]>;
 }
 
-const FLAG_TEXT: Record<FlagLevel, { subject: string; body: string }> = {
+const READ_TODAY = "Maya flagged a call. Read it on the admin call page today.";
+
+const FLAG_TEXT: Record<FlagLevel, { subject: string; act: string; body: string }> = {
   safety_immediate: {
-    subject: "Maya safety flag: immediate danger",
+    subject: "Maya safety flag: immediate danger: read the call now",
+    act: "URGENT. Maya flagged a call. Read it on the admin call page now. Do not leave it for later today.",
     body: "Safety flag, immediate danger. Something the child said may mean they are in danger now.",
   },
   safety_concern: {
-    subject: "Maya safety flag",
+    subject: "Maya safety flag: read the call today",
+    act: READ_TODAY,
     body: "Safety flag. Something the child said may mean they are not safe.",
   },
   unsafe_request: {
-    subject: "Maya flag: harmful request",
+    subject: "Maya flag: harmful request: read the call today",
+    act: READ_TODAY,
     body: "Harmful request. The child asked for content Maya does not give (sexual, violent or other harmful content).",
   },
 };
@@ -37,16 +42,17 @@ const pacific = (iso: string) =>
 export function safetyAlertEmail(call: AlertCall, origin: string): { subject: string; text: string } {
   const flag = FLAG_TEXT[call.flag.level];
   const test = call.kind === "admin_test";
-  const url = `${origin}${ADMIN_PATH}/maya/${call.id}`;
+  const path = `${ADMIN_PATH}/maya/${call.id}`;
   return {
-    subject: `${test ? "[Test call] " : ""}${flag.subject}: read the call today`,
+    subject: `${test ? "[Test call] " : ""}${flag.subject}`,
     text: [
-      "Maya flagged a call. Read it on the admin call page today.",
+      flag.act,
       "",
       flag.body,
       `Flagged: ${pacific(call.flag.at)} (${call.flag.at})`,
       `Call: ${call.id}${test ? " (an admin test call in a test family)" : ""}`,
-      `Open the call: ${url}`,
+      `Open the call: ${origin}${path}`,
+      `If that page is not found, sign in as an admin here: ${origin}/sign-in?next=${encodeURIComponent(path)}`,
       "",
       "This email leaves out the child's words on purpose. They are on the call page.",
     ].join("\n"),
