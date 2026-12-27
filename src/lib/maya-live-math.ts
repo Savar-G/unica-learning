@@ -106,16 +106,60 @@ export function gaveStep({ talk: all, steps, easier, answer }: Pick<LiveCheck, "
   ].join(". ");
 }
 
+const JUST_NO = /^(?:(?:hmm|oh|okay|ok|good try|nice try),? (?:but )?)?(?:(?:so |very )?close|almost|(?:(?:(?:so |very )?close|almost),? (?:but )?)?(?:not (?:quite|yet|quite right|quite there)(?: yet)?|that(?:'s| is) not (?:quite )?(?:it|right)(?: yet)?))[.!]*$/i;
+const PLAIN = /^(?:um|uh|er|hmm|oh|okay|ok|so|now|then|well|i|think|got|get|it|it's|is|that|that's|makes?|the|tens|ten's|are|be|would|there|left|equals?|maybe)$/;
+const ASKED_SUM = /\bwhat(?:'s| is| do| does) ([^?]+?)( tens)?(?: (?:for|in) the tens)?(?: make| come to| equal| give)?\?$/i;
+const PARTLY = /\b(?:ones|before|without|alone|own|just|only|first)\b/i;
+const TENS = /\bten(?:s|'s)\b/i;
+const WORTHS = [1, 10, 100, 1000];
+
+function plainNumber(lines: readonly string[]): number | null {
+  const words = lines.join(" ").toLowerCase().split(/\s+/).map((x) => x.replace(/[.,!?]+$/, "")).filter((x) => x && x !== "child:" && !PLAIN.test(x));
+  const said = numbersIn(words.join(" "));
+  return said.length === 1 && words.every((x) => /^(?:\d+|[a-z]+(?:-[a-z]+)?)$/.test(x) && numbersIn(x).length === 1) ? said[0] : null;
+}
+
+export function surelyWrong({ question, talk: all, steps, answer }: Pick<LiveCheck, "question" | "talk" | "steps" | "answer">): boolean {
+  const talk = upToChild(all).map((x) => x.replace(/[’]/g, "'"));
+  const from = talk.findLastIndex((x) => x.startsWith("Maya:"));
+  const child = talk.slice(from + 1);
+  const said = plainNumber(child);
+  if (from < 0 || said === null || typeof answer !== "number") return false;
+  const fits = (n: number) => WORTHS.some((worth) => n * worth === said || said * worth === n);
+  const known = [answer, ...steps.flatMap((x) => numbersIn(x.work))];
+  if (known.some(fits)) return false;
+  const last = talk[from].split(/(?<=[.?!])\s+/).slice(-2);
+  const asked = last.at(-1) ?? "";
+  const heard = talk.slice(0, from + 1).flatMap((x) => numbersIn(x));
+  const others = steps.filter((x) => !TENS_STEP.test(x.work));
+  const ready = others.length > 0 && others.length < steps.length && others.every((x) => resultsOf(x.work).some((n) => heard.includes(n)));
+  const [, chain, tens] = ASKED_SUM.exec(asked) ?? [];
+  const sum = chain ? sumsIn(`${chain} is 0`)[0] : undefined;
+  if (sum) {
+    const total = numbersIn(sum).at(-1)!, end = 9 * (numbersIn(chain).at(-1) ?? 0);
+    return (ready || !TENS.test(child.join(" "))) && ![total, ...(tens ? [total + end, total - end] : [])].some(fits);
+  }
+  if (!ready || OWN_SUM.test(asked) || PARTLY.test(asked) || numbersIn(asked.replace(TENS, "")).some((n) => n !== 1) || !TENS.test([...last, ...child].join(" "))) return false;
+  const ours = [...numbersIn(question), ...known];
+  const counted = [...talk[from].matchAll(/([\w-]+) tens\b/gi)].flatMap((m) => numbersIn(m[1]));
+  return heard.every((n) => n < 10 || ours.includes(n)) && !counted.some((a, i) => counted.slice(i + 1).some((b) => [a + b, Math.abs(a - b), a * b].includes(said)));
+}
+
+export function keepFairNo(input: LiveCheck, result: MathReviewResult): MathReviewResult {
+  const bare = JUST_NO.test(input.sentence.replace(/[’]/g, "'").trim()) && input.before.every((x) => !x.includes("?") && numbersIn(x).length === 0);
+  return result.verdict === "false" && bare && surelyWrong(input) ? { verdict: "true", reason: "all true" } : result;
+}
+
 export function liveMathReviewer(client: AiClient): MathReviewer<LiveCheck> {
   return {
     id: client.model, promptVersion: LIVE_MATH_VERSION,
     review: async (input, signal) => {
       const sums = sumsIn(input.sentence);
       const gave = gaveAnswer(input) ?? gaveStep(input);
-      return readLiveMath(await client.json({
+      return keepFairNo(input, readLiveMath(await client.json({
         name: "maya_live_math", system: LIVE_MATH_SYSTEM, content: [{ type: "text", text: JSON.stringify({ ...input, ...(sums.length ? { sums } : {}), ...(gave ? { gave } : {}) }) }],
         schema: SCHEMA as unknown as Record<string, unknown>, maxTokens: 1_500,
-      }, signal), /\?\W*$|…/.test(input.sentence) ? [] : input.owed);
+      }, signal), /\?\W*$|…/.test(input.sentence) ? [] : input.owed));
     },
   };
 }
