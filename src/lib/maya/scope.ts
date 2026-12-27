@@ -1,5 +1,7 @@
+import { isMixedOperation, partPairs } from "./mixed";
 import { BC_SKILL_MAP } from "@/lib/assessment/bc-skill-map";
 import { equivalent, type AnswerValue, type Operation, type OperationPackage } from "@/lib/question-package";
+import { multipleScope } from "./multiples";
 import { missingScope } from "./missing-number";
 import { spotScope } from "./spot-error";
 import { completeExpression, readNumbers } from "./numbers";
@@ -66,6 +68,13 @@ function allowedMath(pkg: OperationPackage, exampleChosen: boolean) {
     for (const r of topicRelations(p.operation, p.text)) add(r.op, r.operands.map(num));
     const operands = p.operation.operands.map(v => typeof v === "number" ? num(v) : v).filter(value);
     if (op && operands.length === p.operation.operands.length) add(op, operands);
+    if (op && isMixedOperation(p.operation)) {
+      add(op, p.operation.operands);
+      for (const pair of partPairs(p.operation)) {
+        add(op, pair);
+        if (op === "subtract") add(op, [...pair].reverse());
+      }
+    }
     if (p.operation.kind === "comparison" && p.operation.context === "rectangle-areas") for (const factors of [[p.operation.operands[0], p.operation.operands[1]], [p.operation.operands[2], p.operation.operands[3]]]) add("multiply", factors.map(num));
     if (p.operation.kind === "place-value") for (const [d, worth] of placeRelations(p.operation)) add("multiply", [num(d), num(worth)]);
     if (p.operation.kind === "place-value" && isPartsOperation(p.operation)) for (const r of partsRelations(p.operation)) add(r.op, r.operands.map(num));
@@ -115,11 +124,18 @@ function allowedMath(pkg: OperationPackage, exampleChosen: boolean) {
       }
       for (const [n, ten] of spotScope(st)) { add("multiply", [num(n), num(ten)]); add("divide", [num(n * ten), num(ten)]); }
       if (st.kind === "combine-numerators") add(st.op, st.numerators.map(num));
+      for (const [op, operands] of multipleScope(st, p)) add(op, operands.map(num));
       for (const [op, operands] of missingScope(st)) add(op, operands.map(num));
       if (st.kind === "common-denominator") for (let i = 0; i < st.from.length; i++) {
         add("multiply", [num(st.from[i].numerator), num(st.factors[i])]);
         add("multiply", [num(st.from[i].denominator), num(st.factors[i])]);
       }
+      if (st.kind === "combine-wholes") {
+        add(st.op, st.wholes.map(num));
+        if (p.steps.some((x) => x.kind === "borrow-whole")) add("subtract", [num(st.total + 1), num(1)]);
+      }
+      if (st.kind === "regroup-fraction") { add("add", [num(st.whole), num(1)]); add("subtract", [num(st.from.numerator), num(st.from.denominator)]); }
+      if (st.kind === "borrow-whole") { add("subtract", [num(st.whole), num(1)]); add("add", [num(st.from.numerator), num(st.from.denominator)]); }
       if (st.kind === "simplify") {
         add("divide", [num(st.from.numerator), num(st.divisor)]);
         add("divide", [num(st.from.denominator), num(st.divisor)]);

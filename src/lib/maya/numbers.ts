@@ -1,5 +1,6 @@
 import type { AnswerValue } from "@/lib/question-package";
 import { writtenTimes } from "./clock-times";
+import { writtenRemainders } from "./written-remainders";
 import { reuseInUse, reuseRead } from "./read-reuse";
 
 const WORD_VALUES = new Map<string, number>([
@@ -269,18 +270,22 @@ export interface ReadOptions {
   operands?: boolean;
   carries?: number[];
   saidBefore?: number[];
+  stepForms?: number[];
   times?: boolean;
+  multiples?: number[];
+  remainders?: boolean;
 }
 
 const prepared = (text: string, options?: ReadOptions) => {
-  const timed = options?.times ? writtenTimes(text, CLOCK_MARK) : text;
-  return options?.fractions ? writtenFractions(timed.replace(POINTING_ONE, "$1"), options).replace(MIXED, `$1${MIX_MARK}$2/$3`) : timed;
+  const timed = options?.times ? writtenTimes(text, CLOCK_MARK) : options?.remainders ? writtenRemainders(text) : text;
+  return options?.fractions ? writtenFractions(timed.replace(POINTING_ONE, "$1").replace(WHOLES_AND, " and "), options).replace(MIXED, `$1${MIX_MARK}$2/$3`) : timed;
 };
 const POINTING_ONE = /\b(that|this)\s+one\b(?=\s*(?:[.,;:!?\n]|$))/gi;
+const WHOLES_AND = /(?<=[a-z\d]) wholes?,? and (?=(?:(?:a|an|[a-z]+|[a-z]+[ -][a-z]+|\d+) (?:hal(?:f|ves)|quarters?|[a-z]+(?:th|rd)s?)|\d+ ?\/ ?\d+)\b)/gi;
 
 type AnswerParts = { read: AnswerRead; sureApart: boolean };
-const FLAG_OPTIONS = ["fractions", "operands", "times"] as const;
-const LIST_OPTIONS = ["known", "carries", "saidBefore"] as const;
+const FLAG_OPTIONS = ["fractions", "operands", "times", "remainders"] as const;
+const LIST_OPTIONS = ["known", "carries", "saidBefore", "multiples", "stepForms"] as const;
 const OPTION_NAMES = new Set<string>([...FLAG_OPTIONS, ...LIST_OPTIONS]);
 function readKey(text: unknown, options: unknown): string | null {
   if (typeof text !== "string") return null;
@@ -332,6 +337,9 @@ for (const [one, many, value] of [
   DENOMINATORS.set(many, { value, plural: true });
 }
 const AFTER_ONE = /^(?:[.,!?;:\n+=×÷-]|of|and|or|is|plus|minus|so|equals|then|right)$/;
+
+const stepForm = (options: ReadOptions | undefined, ...form: number[]) =>
+  (options?.stepForms ?? []).some((_, i, all) => i % 3 === 0 && form.every((n, k) => all[i + k] === n));
 
 export function writtenFractions(text: string, options?: ReadOptions): string {
   const low = plainMinus(text).toLowerCase().replace(/([a-z])-(?=[a-z])/g, "$1 ");
@@ -388,13 +396,13 @@ export function writtenFractions(text: string, options?: ReadOptions): string {
       /^\d+$/.test(words[from - 1]?.t ?? "") && low.slice(words[from - 1].end, words[from].at) === " ";
     if (and || typedMixed) {
       const w = integer(from - (and ? 2 : 1), -1);
-      if (!w || !adjacent(w.to, from - (and ? 1 : 0)) || w.value < 1 || n.value < 1 || n.value >= d.value ||
+      if (!w || !adjacent(w.to, from - (and ? 1 : 0)) || w.value < 1 || n.value < 1 || (n.value >= d.value && !stepForm(options, w.value, n.value, d.value)) ||
           /^(?:hundred|thousand)$/.test(words[w.to].t)) {
         invalid(k);
         continue;
       }
       from = w.from;
-      value = `${w.value} ${value}`;
+      value = `${w.value}${n.value >= d.value ? "," : ""} ${value}`;
     }
     const joins = (i: number) => /^(?:and|point|minus|negative|dash|over|\/|[+\-])$/.test(words[i]?.t ?? "") || numeric(i);
     const before = from - 1;
@@ -775,6 +783,23 @@ function readAnswerParts(said: string, options?: ReadOptions): AnswerParts {
   return reuse && key !== null ? reuseRead(reuse.answers, key, () => readAnswerPartsNow(said, options), copyAnswerParts) : readAnswerPartsNow(said, options);
 }
 
+const COUNTING = new Set(["and", "then", "um", "uh", "umm", "hmm", "oh", "okay", "ok", "the", "multiples", "of", "are", "go", "goes", "it", "i", "have", "got", "counted", "by", "hundred"]);
+
+export function countsMultiples(text: string, of: readonly number[] = []): boolean {
+  if (of.length === 0 || text.includes("?")) return false;
+  const words = text.toLowerCase().match(/[a-z]+|\d+/g) ?? [];
+  if (!words.every((w) => /^\d/.test(w) || kindOf(w) !== null || COUNTING.has(w))) return false;
+  const { values, unreadable } = readNumbers(text.replace(/ ?,? (?:and|then)(?: then)? /gi, ", "));
+  const all = values.flatMap((v) => (v.type === "number" ? [v.value] : []));
+  if (unreadable || all.length !== values.length) return false;
+  const big = Math.max(...of);
+  return of.some((n) => {
+    const ns = /\bof\b|\bby\b/.test(text.toLowerCase()) && all[0] === n && all[1] === n ? all.slice(1) : all;
+    if (ns.length < 2 || ns[0] % n !== 0 || !ns.every((v, i) => i === 0 || v === ns[i - 1] + n)) return false;
+    return !(ns.at(-1) === 2 * big && of.some((m) => (2 * big) % m !== 0));
+  });
+}
+
 function readAnswerPartsNow(said: string, options?: ReadOptions): AnswerParts {
   const text = prepared(withoutSource(said), options);
   const committed = committedText(text);
@@ -785,7 +810,7 @@ function readAnswerPartsNow(said: string, options?: ReadOptions): AnswerParts {
   const answer = readNumbers(reasonless);
   const unclear = unclearCorrection(text);
   const working = workingSplit(reasonless);
-  const final = unclear || answer.unreadable ? null : finalOf(readNumbers(working.kept));
+  const final = unclear || answer.unreadable || countsMultiples(stated, options?.multiples) ? null : finalOf(readNumbers(working.kept));
   const kept = unclear ? [] : all.unreadable ? answer.values : all.values;
   const sureApart = !unclear && !workingHidesAnswer(working.dropped, final, options?.known ?? []) && !negativeNearAnswer(text) && (!options?.fractions || !answer.unreadable) && !doubtNearAnswer(text) && committedFinal(withoutExplanations(committed)) && plainExplanations(committed);
   const numeric = stated.split(SENTENCE_END).filter((x) => { const r = readNumbers(x); return r.values.length > 0 || r.unreadable; });

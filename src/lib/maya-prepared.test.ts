@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { memorySpendSeam } from "@/lib/maya-spend-seam";
 import { normalizeTurn, preparedReplies, PREPARE_LIMIT_MS, PREPARE_STOP_GRACE_MS } from "@/lib/maya-prepared";
@@ -13,7 +14,7 @@ const response = () => reply("Let's look at the ones. What is 12 minus 8?", "gui
 function setup(more: Partial<Parameters<typeof createTextSession>[0]> = {}) {
   const model = conversationalFake({ answer: response });
   const spend = memorySpendSeam(100);
-  const session = createTextSession({ callId: "prepared", package: pkg, clock: () => 1000, model, spend, prepareExpected: false, reviewer: fakeTalkReviewer(), ...more });
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "prepared", package: pkg, clock: () => 1000, model, spend, prepareExpected: false, reviewer: fakeTalkReviewer(), ...more });
   return { session, model, spend };
 }
 

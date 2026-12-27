@@ -100,6 +100,21 @@ const DIRECT_MATH_WORDS = new Set([
   "did", "would", "should", "right", "isn't", "aren't", "doesn't", "don't", "we're", "you're",
 ]);
 
+const WEAK_MATH_WORDS = new Set(["first", "second", "last", "once", "twice", "by", "question", "problem", "example", "easier", "next", "other", "another", "each", "both", "nothing", "math", "point"]);
+const STATES_MATH: ReadonlySet<string> = new Set([...NUMBER_WORDS, ...MATH_WORDS, "works", "worked", "piece", "pieces", "size", "sizes", "sized", "amount", "amounts", "equally", "denominators", "numerators", "simplest", "lowest", "simplify", "simplified", "true", "false"].filter((w) => !WEAK_MATH_WORDS.has(w)));
+const CHILD_DID = /\byou(?:'ve| have)?\s+(?:(?:just|already|also|only)\s+)?(?:[a-z]+ed|took|taken|got|gotten|did|done|made|wrote|written|forgot|put|left|said|found|had|kept|began|cut|split|chose)\b/i;
+
+const POINTED = String.raw`(?:(?:the|our|both|those|these)\s+)*(?:(?:top|bottom)\s+)?(?:ones|tens|hundreds|thousands|numbers?|digits?|numerators?|denominators?|fractions?|wholes|whole numbers|question|problem|step)(?:\s+(?:column|part|step))?`;
+const POINTS_ONLY = new RegExp(`^(?:(?:now|okay|ok|so),?\\s+)?(?:let's (?:look at|try|start with|go back to|think about|work on)|look at|start with|what (?:can|do|could|would) you (?:do|notice|see|try)(?: (?:first|next|now))? (?:in|with|for|about)) ${POINTED}(?: (?:together|first|again|now|next))?[.?!]?$`, "i");
+
+export const pointsOnly = (sentence: string): boolean => POINTS_ONLY.test(sentence.replace(/[’]/g, "'").trim());
+
+export function statesMath(sentence: string): boolean {
+  const text = sentence.replace(/[’]/g, "'").trim();
+  if (pointsOnly(text)) return false;
+  return /[\d=+×÷<>%]/.test(text) || CHILD_DID.test(text) || wordsOf(text).some((w) => STATES_MATH.has(w));
+}
+
 export function mathOnly(sentence: string, extra: ReadonlySet<string> = new Set()): boolean {
   const text = sentence.replace(/[’]/g, "'").trim();
   if (/[^a-z0-9\s.,?!:;()'"+*=<>%/\-×÷−]/i.test(text.replace(/\{name\}/g, " "))) return false;

@@ -8,7 +8,7 @@ const labels: Record<string, string> = {
   "place-value": "Place value", "missing-addend": "Missing numbers", convert: "Unit conversions",
   "elapsed-time": "Elapsed time", "time-add": "Adding time", "clock-convert": "Reading clocks", "money-round": "Rounding money",
   "quantity-add": "Adding measures", "quantity-subtract": "Subtracting measures", "quantity-multiply": "Multiplying measures",
-  solve: "Solving equations", evaluate: "Evaluating expressions", comparison: "Comparing quantities",
+  solve: "Solving equations", evaluate: "Evaluating expressions", comparison: "Comparing quantities", "common-multiple": "Lowest common multiples",
 };
 
 export function concept(p: QuestionPackage) {

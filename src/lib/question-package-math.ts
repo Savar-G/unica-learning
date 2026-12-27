@@ -30,6 +30,7 @@ import {
 import { ALGEBRA_KINDS, algebraStepText, evaluateWithin } from "@/lib/question-package-algebra";
 import { MEASURE_KINDS, amountText, measureStepText } from "@/lib/question-package-measures";
 import { COMPARISON_RULES } from "./question-package-comparison";
+import { COMMON_MULTIPLE_RULES, multipleStepText } from "./question-package-multiples";
 import { PLACE_VALUE_RULES, readDigitText } from "@/lib/question-package-place-value";
 import { partsStepText, withPlaceParts } from "@/lib/question-package-place-parts";
 import { missingStepText } from "@/lib/maya/missing-number-text";
@@ -395,6 +396,7 @@ const KINDS: { [K in OperationKind]: KindRules<Of<K>> } = {
   ...ALGEBRA_KINDS,
   "place-value": withPlaceParts(PLACE_VALUE_RULES),
   comparison: COMPARISON_RULES,
+  "common-multiple": COMMON_MULTIPLE_RULES,
 };
 
 function decimalResult(op: { operands: [number, number] }, how: "add" | "subtract" | "multiply"): AnswerValue {
@@ -548,6 +550,14 @@ export function stepText(step: WorkedStep, operation: Operation): string {
       return `Divide the numerator and the denominator by ${step.divisor}: ${partsText(step.from)} = ${partsText(step.to)}.`;
     case "to-mixed":
       return `${partsText(step.from)} is ${step.whole} ${step.whole === 1 ? "whole" : "wholes"} and ${partsText(step.rest)} more: ${step.whole} ${partsText(step.rest)}.`;
+    case "combine-wholes": {
+      const [a, b] = step.wholes;
+      return step.op === "add" ? `Add the whole numbers: ${a} + ${b} = ${step.total}.` : `Subtract the whole numbers: ${a} ${MINUS} ${b} = ${step.total}.`;
+    }
+    case "regroup-fraction":
+      return `${partsText(step.from)} is 1 whole${step.rest.numerator > 0 ? ` and ${partsText(step.rest)} more` : ""}. Add that 1 whole to the ${step.whole} ${step.whole === 1 ? "whole" : "wholes"}.`;
+    case "borrow-whole":
+      return `Take 1 whole from the ${step.whole}: ${step.whole} ${MINUS} 1 = ${step.left}. 1 whole is ${step.from.denominator}/${step.from.denominator}, so ${partsText(step.from)} becomes ${partsText(step.to)}.`;
     case "scale-fraction":
       return `${capital(step.by)} the numerator and the denominator by ${step.factor}: ${partsText(step.from)} = ${partsText(step.to)}.`;
     case "count-up":
@@ -574,6 +584,9 @@ export function stepText(step: WorkedStep, operation: Operation): string {
     case "drop-zeros":
     case "try-factor":
       return missingStepText(step);
+    case "next-multiple":
+    case "shared-multiple":
+      return multipleStepText(step)!;
     case "claim-compare": {
       const { relation, value, shown, holds } = step;
       const said = `${operationText(operation)} = ${valueText({ type: "number", value })}.`;

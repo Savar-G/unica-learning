@@ -9,12 +9,14 @@ const EQUAL_FORM_KINDS: readonly OperationKind[] = ["fraction-add", "fraction-su
 export const TAUGHT_STEP_KINDS: readonly WorkedStep["kind"][] = [
   "add-column", "subtract-column", "multiply-digit", "partial-product", "place-point", "divide-digit",
   "common-denominator", "combine-numerators", "simplify", "to-mixed", "result",
+  "combine-wholes", "regroup-fraction", "borrow-whole",
   "read-digit",
   "bigger", "place-worth",
   "missing-frame", "drop-zeros", "try-factor",
   "operate",
   "claim-compare",
   "count-on", "comparison", "comparison-count",
+  "next-multiple", "shared-multiple",
 ];
 
 export const untaughtSteps = (pkg: OperationPackage): string[] =>
@@ -29,9 +31,16 @@ export const isFractionQuestion = (pkg: OperationPackage) => FRACTION_KINDS.incl
 export const readOptionsFor = (pkg: OperationPackage | null): ReadOptions => ({
   fractions: pkg !== null && isFractionQuestion(pkg),
   ...(pkg !== null && pkg.operation.kind === "time-add" ? { times: true } : {}),
+  ...(pkg !== null && pkg.operation.kind === "common-multiple" ? { multiples: pkg.operation.operands } : {}),
+  ...(pkg !== null && pkg.answer.value.type === "remainder" ? { remainders: true } : {}),
+  ...(pkg !== null && stepForms(pkg).length > 0 ? { stepForms: stepForms(pkg) } : {}),
   known: pkg === null ? [] : knownNumbers(pkg),
   carries: pkg === null ? [] : [...pkg.steps, ...(evaluateSteps(pkg) ?? [])].flatMap((st) => ("carryOut" in st && st.carryOut > 0 ? [st.carryOut] : [])),
 });
+
+const stepForms = (pkg: OperationPackage): number[] => [...pkg.steps, ...pkg.easierExample.steps].flatMap((st) =>
+  st.kind === "borrow-whole" ? [st.left, st.to.numerator, st.to.denominator]
+    : st.kind === "regroup-fraction" ? [st.whole, st.from.numerator, st.from.denominator] : []);
 
 function knownNumbers(pkg: OperationPackage): number[] {
   const out = new Set<number>();

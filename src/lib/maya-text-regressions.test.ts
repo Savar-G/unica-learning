@@ -258,7 +258,7 @@ describe("text adapter regressions", () => {
         return opts.model.propose(...args);
       } };
       const reviewer = { id: "held", promptVersion: "test", review: async () => { entered.resolve(); await late.promise; return { verdict: "pass" as const }; } };
-      const s = createTextSession({ ...opts, model, reviewer, freeTalk: true });
+      const s = createTextSession({ mathReviewer: fakeMathReviewer(), ...opts, model, reviewer, freeTalk: true });
       const opening = await s.start(); holding = true;
       const response = s.child(boundary === "model" ? "66." : "I like cats."); await entered.promise;
       const report = s.mayaSaid(opening.say[0]);
@@ -346,7 +346,7 @@ describe("conversation flow regressions", () => {
   function call(answer: (brief: TurnBrief, n: number) => unknown) {
     let now = T0;
     const model = conversationalFake({ answer });
-    const session = createTextSession({ callId: "r2", package: PKG, model, clock: () => (now += 500), random: 3, childName: "Leo", reviewer: fakeTalkReviewer() });
+    const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "r2", package: PKG, model, clock: () => (now += 500), random: 3, childName: "Leo", reviewer: fakeTalkReviewer() });
     return { session, model };
   }
 
@@ -401,8 +401,8 @@ describe("conversation flow regressions", () => {
       let now = T0;
       const parts: [string, number][] = [];
       const atEnd: [string, number][][] = [];
-      const model = conversationalFake({ answer, stream: { chunk: 5, beforeEnd: async () => { atEnd.push([...parts]); } } });
-      const session = createTextSession({ callId: "r2s", package: PKG, model, clock: () => (now += 100), random: 3, childName: "Leo", reviewer: fakeTalkReviewer(), onSayPart: (x, i) => parts.push([x, i]) });
+      const model = conversationalFake({ answer, stream: { chunk: 5, beforeEnd: async () => { await new Promise((r) => setTimeout(r, 0)); atEnd.push([...parts]); } } });
+      const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "r2s", package: PKG, model, clock: () => (now += 100), random: 3, childName: "Leo", reviewer: fakeTalkReviewer(), onSayPart: (x, i) => parts.push([x, i]) });
       return { session, parts, atEnd };
     }
     it("sends each checked sentence before the reply ends, and never again at delivery", async () => {
@@ -565,7 +565,7 @@ describe("conversation flow regressions", () => {
       const parts: string[] = [];
       const reviewer = fakeTalkReviewer();
       const model = conversationalFake({ answer: () => reply("Max sounds like a good name for a dog. I'm an AI, so I have no pet. What can you do with the 2 and the 8?", "redirect", { reading: { offTopic: true } }), stream: {} });
-      const session = createTextSession({ callId: "r3o", package: PKG, model, clock: () => (now += 100), childName: "Leo", reviewer, onSayPart: (x) => parts.push(x) });
+      const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "r3o", package: PKG, model, clock: () => (now += 100), childName: "Leo", reviewer, onSayPart: (x) => parts.push(x) });
       await session.start();
       parts.length = 0;
       const out = await session.child("Do you like dogs? I have a dog named Max.");
@@ -599,7 +599,7 @@ describe("conversation flow regressions", () => {
       let now = T0;
       const parts: string[] = [];
       const model = conversationalFake({ answer: () => reply("Sure, Leo. Here is a new, easier problem: 42 minus 7. We take a ten, so 2 ones become 12.", "example_step", { reading: { start: "no_start" } }), stream: {} });
-      const session = createTextSession({ callId: "r3h", package: PKG, model, clock: () => (now += 100), childName: "Leo", reviewer: fakeTalkReviewer(), onSayPart: (x) => parts.push(x) });
+      const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "r3h", package: PKG, model, clock: () => (now += 100), childName: "Leo", reviewer: fakeTalkReviewer(), onSayPart: (x) => parts.push(x) });
       await session.start();
       parts.length = 0;
       await session.child("I don't get it. Can you help me?");
@@ -614,7 +614,7 @@ describe("conversation flow regressions", () => {
       const model = conversationalFake({ answer: (b) => /16/.test(b.childTurn ?? "")
         ? reply("Yes, 7 plus 9 is 16. Now the tens: what is 2 plus 3 plus the 1 you carried?", "guide", { step: "tens", reading: { answers: [ans(16, "ones"), ans(6, "ones")] } })
         : reply("Let's look at the ones. What is 7 plus 9?", "guide", { step: "ones" }), stream: {} });
-      const session = createTextSession({ callId: "r3a", package: SAMPLE_PACKAGES["add-27-39"], model, clock: () => (now += 100), childName: "Leo", reviewer: fakeTalkReviewer(), onSayPart: (x) => parts.push(x) });
+      const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "r3a", package: SAMPLE_PACKAGES["add-27-39"], model, clock: () => (now += 100), childName: "Leo", reviewer: fakeTalkReviewer(), onSayPart: (x) => parts.push(x) });
       await session.start();
       const out = await session.child("oh 16. I write 6 and carry the 1");
       expect(out.say).toEqual(["Yes, 7 plus 9 is 16. Now the tens: what is 2 plus 3 plus the 1 you carried?"]);
@@ -640,7 +640,7 @@ describe("review flow regressions", () => {
     const parts: string[] = [];
     const reviewer = options.reviewer ?? failAll();
     const model = conversationalFake({ answer, ...(options.stream ? { stream: { chunk: 5 } } : {}) });
-    const session = createTextSession({ callId: "r4", package: PKG, model, clock: () => (now += 500), random: 3, childName: options.name ?? "Ava", reviewer, ...(options.stream ? { onSayPart: (x: string) => parts.push(x) } : {}) });
+    const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "r4", package: PKG, model, clock: () => (now += 500), random: 3, childName: options.name ?? "Ava", reviewer, ...(options.stream ? { onSayPart: (x: string) => parts.push(x) } : {}) });
     return { session, model, reviewer, parts };
   }
 
@@ -787,7 +787,7 @@ describe("review flow regressions", () => {
     it("a reply about a wrong sum asks a question that names the numbers", async () => {
       let now = T0;
       const model = conversationalFake({ answer: () => reply("7 plus 9 isn't 15, but that was a good try.", "accept_answer") });
-      const session = createTextSession({ callId: "r4a", package: SAMPLE_PACKAGES["add-27-39"], model, clock: () => (now += 500), reviewer: fakeTalkReviewer() });
+      const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "r4a", package: SAMPLE_PACKAGES["add-27-39"], model, clock: () => (now += 500), reviewer: fakeTalkReviewer() });
       await session.start();
       const out = await session.child("Is 7 plus 9 15?");
       expect(out.say.join(" ")).toMatch(/7 (?:\+|plus) 9|the ones|count/i);

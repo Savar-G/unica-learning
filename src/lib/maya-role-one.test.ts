@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { workedSteps, type OperationPackage } from "@/lib/question-package";
@@ -18,7 +19,7 @@ async function ready(say: string, stream: boolean) {
     ? reply("Yes, 3 minus 1 is 2. What is 7 minus 2?", "guide", { step: "tens", reading: { answers: [{ value: { type: "number", value: 2 }, step: "ones", problem: "target", verdict: "right" }] } })
     : reply(say, "confirm", { reading: { unclear: true, mathClaim: true } }),
     ...(stream ? { stream: { chunk: 1 } } : {}) });
-  const session = createTextSession({ callId: "one-operand", package: pkg, model, reviewer, random: 3, clock: () => now += 100,
+  const session = createTextSession({ mathReviewer: fakeMathReviewer(), callId: "one-operand", package: pkg, model, reviewer, random: 3, clock: () => now += 100,
     modelRepair: false, ...(stream ? { onSayPart: (text: string) => parts.push(text) } : {}) });
   expect(session.session.contentProblem).toBeNull();
   await session.start(); await session.child("3 minus 1 is 2.");

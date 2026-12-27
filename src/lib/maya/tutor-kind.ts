@@ -28,6 +28,7 @@ export interface TutorKind {
   boardNeeds(pkg: OperationPackage): Readonly<Record<string, readonly string[]>>;
   noteNeeds?(pkg: OperationPackage): readonly string[];
   claimProblems(pkg: OperationPackage, sentence: string): string[];
+  listsAnswer?(pkg: OperationPackage, sentence: string): boolean;
   op?(pkg: OperationPackage): "add" | "subtract" | undefined;
   notes?(pkg: OperationPackage): string[];
 }

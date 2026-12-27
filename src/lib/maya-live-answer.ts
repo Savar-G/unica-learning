@@ -1,4 +1,5 @@
 import { numbersIn } from "@/lib/maya-live-board";
+import { timesSaid } from "@/lib/maya/times-said";
 import { ASKS_HELP, GUESSED } from "@/lib/maya-live-words";
 import type { Operation } from "@/lib/question-package";
 
@@ -58,10 +59,10 @@ const BIG = "(?:\\d{2,}(?:\\.\\d+)?|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(
 const SAID_AGAIN = new RegExp(`^((?:(?:no|nope|wait|oh|actually)[,.]? )?${FILL}${LEAD})(${BIG})(?:[,.!]* (?:(?:yes|yeah|yep|no|um+|uh+|it's|that's|i got|i said|i think|i mean),? )*\\2)+([.!]*)$`, "i");
 const POLITE = new RegExp(`(\\d|${DIGIT})(?:[,.!]* (?:okay|ok|(?:good ?)?bye(?:[ -]bye)?|thanks|thank you|see you(?: later)?)(?:,? maya)?)+[.!]*$`, "i");
 const NO_STOP = new RegExp(`(\\d|${DIGIT}) (?=(?:no|nope|wait)[,.]? (?:\\d|${DIGIT}|it's|that's|i got|i mean)\\b)`, "gi");
-export const plainAnswer = (text: string) => text.replace(/[’]/g, "'").replace(NO_STOP, "$1, ").replace(/\bthe answer's\b/gi, "the answer is").replace(POLITE, "$1").replace(HEDGED, "$1$2$3").replace(HEDGED_AFTER, "$1").replace(SAID_AGAIN, "$1$2$3");
+export const plainAnswer = (text: string) => timesSaid(text).replace(/[’]/g, "'").replace(NO_STOP, "$1, ").replace(/\bthe answer's\b/gi, "the answer is").replace(POLITE, "$1").replace(HEDGED, "$1$2$3").replace(HEDGED_AFTER, "$1").replace(SAID_AGAIN, "$1$2$3");
 
 export function sumOf(text: string): { a: number; sign: string; b: number; c: number } | null {
-  const parts = SUM.exec(text.replace(/[.!]+$/, ""));
+  const parts = SUM.exec(timesSaid(text).replace(/[.!]+$/, ""));
   if (!parts) return null;
   const [a, b, c] = [parts[1], parts[3], parts[4]].map((x) => (new RegExp(`^${FILL}${NUMBER}$`, "i").test(x.trim()) ? numbersIn(x) : []));
   const word = parts[2].toLowerCase();

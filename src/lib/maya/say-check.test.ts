@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  checkSay, checkSentence, equationHolds, equationKeysOf, equationsOf, fractionValue, numberValue, sayNumbers, sentencesOf, valuesOf,
+  checkSay, checkSentence, equationHolds, equationKeysOf, equationsOf, falseComparison, falseDeed, fractionValue, numberValue, sayNumbers, sentencesOf, trimSay, valuesOf,
   type SayRules,
 } from "./say-check";
 
@@ -62,6 +62,25 @@ describe("sentences", () => {
 });
 
 describe("checkSay", () => {
+  describe("telling a child that a wrong answer is not right", () => {
+    const wrong = [fractionValue(281, 17), fractionValue(9, 17)];
+    const r = rules({ stance: "wrong", allowed: valuesOf("7 9 12/17 14/17 16 9/17"), shown: [], forbidden: [numberValue(16)], answer: [fractionValue(298, 17), fractionValue(9, 17)], wrong });
+    it.each(["16 and 9/17 isn't right yet.", "16 9/17 is not right.", "16 and 9/17 isn’t quite right.", "That's not right yet.", "That isn't correct."])("says so: %s", (text) => {
+      expect(checkSentence(text, r)).toMatchObject({ ok: true });
+    });
+    it.each(["16 and 9/17 is right.", "That isn't right, but 16 is right.", "Yes, 16 and 9/17 isn't right."])("still blocks praise: %s", (text) => {
+      expect(checkSentence(text, r)).toMatchObject({ ok: false, reason: "wrong_stance" });
+    });
+    it.each(["17 and 9/17 isn't right.", "16 isn't right.", "9/17 isn't right.", "16 and 9/17 isn't right, it is 17 and 9/17."])("still hides the open steps and the answer: %s", (text) => {
+      expect(checkSentence(text, r).ok).toBe(false);
+    });
+    it("covers a plain fraction too", () => {
+      const plain = rules({ stance: "wrong", allowed: valuesOf("3/4 1/8 4/12"), shown: [], forbidden: [fractionValue(6, 8)], answer: [fractionValue(7, 8)], wrong: [fractionValue(4, 12)] });
+      expect(checkSentence("4/12 isn't right yet.", plain)).toMatchObject({ ok: true });
+      expect(checkSentence("4/12 is right.", plain).ok).toBe(false);
+      expect(checkSentence("7/8 isn't right.", plain).ok).toBe(false);
+    });
+  });
   it("checks an open result across sentences, including a confirmation of a heard number", () => {
     const r = rules({ allowed: valuesOf("12 7 5"), shown: [], forbidden: [], answer: [], wrong: [], mustAsk: numberValue(5), confirming: numberValue(5),
       openSteps: [{ operands: valuesOf("12 7"), result: numberValue(5), place: "tens", current: true }] });
@@ -235,5 +254,46 @@ describe("the child's name about one turn in three", () => {
     expect(withoutName("Hi Leo! Let's start.", "Leo")).toBe("Hi! Let's start.");
     expect(withoutName("Leo, try the tens.", "Leo")).toBe("Try the tens.");
     expect(withoutName("Leopards are fast.", "Leo")).toBe("Leopards are fast.");
+  });
+});
+
+describe("statements code can prove false", () => {
+  it.each([
+    "6/8 is smaller than 1/8.", "3/4 is the same as 1/8.", "You're right, 9/14 is smaller than 1/14.", "4/3 is less than 1 whole.",
+    "One whole is the same as 15/14.", "3/4 is not the same amount as 6/8.", "2 and 3/7 is bigger than 3.", "1/3 is 3/6.",
+  ])("refuses a false comparison: %s", (sentence) => {
+    expect(falseComparison(sentence)).not.toBeNull();
+    expect(checkSentence(sentence, rules())).toMatchObject({ ok: false, reason: "false_equation" });
+  });
+  it.each([
+    "3/4 is the same as 6/8.", "1/8 is smaller than 6/8.", "3/4 is not the same as 1/8.", "26/17 is more than 1 whole.",
+    "Do you think 1/8 is bigger than 6/8?", "Let's see if 3/4 is the same as 1/8.", "1/3 is 2/6.", "5 and 1/14 is the same as 4 and 15/14.",
+  ])("leaves a true comparison or an open question alone: %s", (sentence) => {
+    expect(falseComparison(sentence)).toBeNull();
+  });
+  it("refuses a claim about what the child said or did that code knows is false", () => {
+    const did = { said: valuesOf("6/8"), neverAdded: false, neverSubtracted: true };
+    expect(falseDeed("You said 6/8.", did)).toBeNull();
+    expect(falseDeed("You said 5/8.", did)).toContain("5/8");
+    expect(falseDeed("You took 1/8 away from 3/4.", did)).not.toBeNull();
+    expect(falseDeed("You added the tops.", did)).toBeNull();
+    expect(falseDeed("You added the tops.", { ...did, neverAdded: true })).not.toBeNull();
+  });
+  it("lets Maya ask about a step the child has not taken, but not claim it", () => {
+    const did = { said: valuesOf("3/4 1/4"), neverAdded: true, neverSubtracted: true };
+    for (const say of ["If you added the tops, what would happen?", "What would happen if you took 1 away from 3?", "What if you got 5/8 here?"]) expect(falseDeed(say, did), say).toBeNull();
+    for (const say of ["When you added the tops, what did you get?", "You added the tops, right?", "You took 1 away from 3. What if you tried again?", "You got 5/8.", "If you look, you added the tops.", "If you like, you got 5/8."]) expect(falseDeed(say, did), say).not.toBeNull();
+  });
+  it("refuses work the child has not started", () => {
+    const did = { said: [], neverAdded: false, neverSubtracted: false, nothingYet: true };
+    expect(falseDeed("You have already changed 3/4 into eighths.", did)).not.toBeNull();
+    expect(falseDeed("What could you do once you changed 3/4?", did)).toBeNull();
+    expect(falseDeed("You asked a good question.", did)).toBeNull();
+    expect(falseDeed("You have already changed 3/4 into eighths.", { ...did, nothingYet: false })).toBeNull();
+  });
+  it("keeps the correction when a long reply is cut, with a curly or a straight apostrophe", () => {
+    for (const mark of ["'", "’"]) {
+      expect(trimSay(`Hi! 4/3 isn${mark}t right. Look at the bottoms, 6 and 3. How can they match?`, 40)).toBe(`Hi! 4/3 isn${mark}t right. How can they match?`);
+    }
   });
 });
