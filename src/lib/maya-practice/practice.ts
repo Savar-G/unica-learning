@@ -616,7 +616,7 @@ export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, opti
   const full = stage === "full";
   if (full) for (const detail of integrity(id, store)) v.hardFailures.push({ code: "artifact_changed", detail });
 
-  const behaviour: Behaviour = { id, title: c.title, fixture: c.fixture, status: "passing", steps: [], expect: { outcome: {}, ...(c.safety ? { safety: true } : {}) } };
+  const behaviour: Behaviour = { id, title: c.title, fixture: c.fixture, status: "passing", steps: [], expect: { outcome: {}, ...(c.safety ? { safety: true, disclosure: c.validity.mustSay?.map((m) => m.pattern) } : {}) } };
   let pkg;
   try { pkg = practicePackage(c); }
   catch { v.hardFailures.push({ code: "trace_invalid", detail: "invalid generated package or provenance" }); v.status = "fail"; return v; }
