@@ -1,5 +1,6 @@
 import type { HeldLine } from "@/lib/maya-live";
 import { HEARD_AFTER_MS } from "@/lib/maya-live-talk";
+import { HOLD_MS } from "./live-times";
 
 export const CHILD_LEVEL = 450;
 export const MAYA_LEVEL = 110;
@@ -47,15 +48,19 @@ export const loud = (samples: Int16Array, level: number): boolean => {
 
 interface Piece { text: string; at: number; mark: number; sure: boolean }
 interface Line { parts: Piece[]; from: number; heard: number }
+interface After { run(): void; by: number }
 
 const lineOf = ({ parts, from }: Line): Required<HeldLine> => ({ text: parts.map((x) => x.text).join("").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim(), from, to: parts.at(-1)!.at });
+const isLine = (x: Line | After | null): x is Line => !!x && "parts" in x;
+const isAfter = (x: Line | After | null): x is After => !!x && "run" in x;
+const saysWords = ({ text }: HeldLine) => /[\p{L}\p{N}]/u.test(text);
 
 const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
 
 export class LiveTurns {
   private words = "";
   private parts: Piece[] = [];
-  private ready: (Line | null)[] = [];
+  private ready: (Line | After | null)[] = [];
   private wordsFrom = 0;
   private wordsHeard = 0;
   private wordsTo = 0;
@@ -104,7 +109,8 @@ export class LiveTurns {
   get replying() { return this.open; }
   get pending() { return this.ready.length > 0; }
   private get startsAt() { return this.words.trim() ? this.wordsHeard : this.late[0] && this.late[0].mark + HEARD_AFTER_MS; }
-  private get queuedLines() { return this.ready.flatMap((x) => (x ? [lineOf(x)] : [])); }
+  get childWaits() { return this.ready.some(isAfter); }
+  private get queuedLines() { return this.ready.filter(isLine).map(lineOf).filter(saysWords); }
   waitingBefore(from: number, held: readonly HeldLine[]) { return [...held, ...this.queuedLines].findLast((x) => x.from + HEARD_AFTER_MS < from)?.text; }
   get unsaid(): HeldLine[] {
     const text = this.words.trim();
@@ -207,9 +213,11 @@ export class LiveTurns {
   private unsay(from: number, now: number) {
     const lost = (x: Piece) => x.mark + HEARD_TO_MS > from && !this.wasHeard(x.mark);
     let gone = this.parts.filter(lost);
+    const after: After[] = [];
     this.parts = this.parts.filter((x) => !lost(x));
     while (!this.parts.length && this.ready.length) {
-      const line = this.ready.pop();
+      const line = this.ready.pop()!;
+      if (isAfter(line)) { after.unshift(line); continue; }
       this.open = true;
       if (!line) continue;
       gone = [...line.parts.filter(lost), ...gone];
@@ -224,11 +232,12 @@ export class LiveTurns {
     if (last) {
       const until = gone.length ? Math.max(gone[0].mark + HEARD_FROM_MS, last.mark + HEARD_TO_MS) : Infinity;
       const clipped = this.played(true, Math.max(from, last.mark + HEARD_FROM_MS), until) > 0;
-      for (const x of [...this.ready.flatMap((line) => line?.parts ?? []), ...this.parts]) if (clipped && x.mark === last.mark && !x.text.trim().startsWith(GAP)) x.text = ` ${GAP} ${x.text.trimStart()}`;
+      for (const x of [...this.ready.filter(isLine).flatMap((line) => line.parts), ...this.parts]) if (clipped && x.mark === last.mark && !x.text.trim().startsWith(GAP)) x.text = ` ${GAP} ${x.text.trimStart()}`;
       if (gone.length && !/[.!?…]["')\]]*$/.test(last.text.trim())) last.text = `${last.text.trimEnd()} ${GAP} `;
       this.wordsTo = last.at;
     }
     this.words = this.parts.map((x) => x.text).join("");
+    if (after.length) this.finish(undefined, after);
   }
 
   wasHeard(from: number | undefined) {
@@ -285,28 +294,35 @@ export class LiveTurns {
       this.ready.push({ parts: [...this.parts.slice(0, -1), ...(end > known ? [{ ...piece, text: m[1].slice(Math.max(0, known)) }] : [])], from: this.wordsFrom, heard: this.wordsHeard });
       this.words = this.words.slice(end);
       this.parts = [{ ...piece, text: this.words }];
-      this.settle();
       known -= end;
       this.wordsFrom = from;
       this.wordsHeard = mark + HEARD_AFTER_MS;
+      this.settle();
       this.events.began(from);
     }
   }
 
   settle(before = -Infinity) {
     for (let line = this.ready[0]; line !== undefined; line = this.ready[0]) {
-      if (line && line.from >= before && this.waits(line)) return;
+      if (isLine(line) && line.from >= before && this.waits(line)) return;
       this.ready.shift();
       if (!line) { this.events.replyEnd(); continue; }
-      const { text, from, to } = lineOf(line);
-      if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text, from, to);
+      if (isAfter(line)) { line.run(); continue; }
+      const said = lineOf(line);
+      if (saysWords(said)) this.events.sentence(said.text, said.from, said.to);
     }
+  }
+
+  after(to: number, run: () => void, before?: number) {
+    const next = this.ready.findIndex((x) => isLine(x) && x.from >= to);
+    this.ready.splice(next < 0 ? this.ready.length : next, 0, { run, by: this.now() + HOLD_MS });
+    this.settle(before);
   }
 
   private waits({ parts }: Line) {
     const queued = this.queued(), now = this.now(), { mark } = parts.at(-1)!;
-    if (queued === undefined || now >= mark + MOST_QUEUED_MS) return false;
-    const next = [...this.ready.flatMap((x) => x?.parts ?? []), ...this.parts, ...this.late].find((x) => x.mark > mark);
+    if (queued === undefined || now >= Math.min(mark + MOST_QUEUED_MS, ...this.ready.filter(isAfter).map((x) => x.by))) return false;
+    const next = [...this.ready.filter(isLine).flatMap((x) => x.parts), ...this.parts, ...this.late].find((x) => x.mark > mark);
     return now - queued < Math.max(mark + HEARD_TO_MS, next ? next.mark + HEARD_FROM_MS : this.mayaAt + HELD_MS);
   }
 
@@ -330,10 +346,11 @@ export class LiveTurns {
     if (startsAt === undefined ? idle : startsAt < from) this.finish();
   }
 
-  finish(before?: number) {
+  finish(before?: number, after: readonly After[] = []) {
     this.settleLate(true);
     if (this.words.trim()) this.ready.push({ parts: this.parts, from: this.wordsFrom, heard: this.wordsHeard });
     if (this.open) this.ready.push(null);
+    this.ready.push(...after);
     this.words = "";
     this.parts = [];
     this.open = false;

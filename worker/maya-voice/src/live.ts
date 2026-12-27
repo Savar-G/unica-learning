@@ -7,7 +7,7 @@ import type { LiveCheck } from "@/lib/maya-live-math";
 import { needsReading } from "@/lib/maya-live-safety";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import type { FinishOptions } from "@/lib/maya-text";
-import { SPEND_CLOSE, VOICE_METER_TICK_MS } from "@/lib/maya-spend";
+import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import { CONNECTION_RENEW_MS, RECONNECT_GRACE_MS, REJOIN_AFTER_LEAVE_MS } from "@/lib/maya-voice";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { realTimers, type CallUpdate, type Timers } from "./agent";
@@ -19,12 +19,11 @@ import { LEAST_LAG_MS, MOST_LAG_MS } from "./live-hearing";
 import { FROZE, GOODBYE, LineRetry, SAY_AGAIN, stalls, wholeSentence } from "./live-listen";
 import { CHECK_WAIT_MS, MATH_LIMIT_MS, SpokenMath } from "./live-math";
 import type { LiveMouth } from "./live-mouth";
-import { HeldMoney, within } from "./live-pay";
+import { HeldMoney, PAUSED, within } from "./live-pay";
 import { AFTER_BYE_MS, AFTER_WORDS_MS, ANSWER_MS, ANSWERED_MS, CHECK_IN_MS, CLOSE_LIMIT_MS, CLOSING_LINE_MS, FINISH_LIMIT_MS, FIRST_WORDS_MS, GOODBYE_LIMIT_MS, GOODBYE_QUIET_MS, GUIDANCE_MS, HOLD_MS, LAST_WORDS_MS, LATE_WORDS_MS, MATH_SETTLE_MS, METER_LIMIT_MS, NO_RESPONSE_MS, REOPENED_MS, SPOKEN_LIMIT_MS, TICK_MS } from "./live-times";
 import { LiveTurns, UNHEARD_MS } from "./live-turns";
 
 export { CHECK_IN_MS, METER_LIMIT_MS, NO_RESPONSE_MS } from "./live-times";
-const PAUSED = { say: [SPEND_CLOSE.paused.line], detail: SPEND_CLOSE.paused.detail };
 
 export interface LiveCallOptions {
   mouth: LiveMouth;
@@ -37,8 +36,6 @@ export interface LiveCallOptions {
   firstWordsMs?: number;
   onEvent?(kind: string, detail: Record<string, unknown>): void;
 }
-
-interface FinishMore { limit?: boolean; cause?: LiveEnd }
 
 export class LiveCallRun {
   readonly segment: number;
@@ -97,7 +94,7 @@ export class LiveCallRun {
     }, call.live.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : [])));
     this.math = new SpokenMath({
       callId: call.id, timers, checker: options.checker, live: call.live, onEvent: options.onEvent,
-      talking: () => this.talking, muted: () => this.words.worrying, busy: () => this.busy, mayaAt: () => this.turns.lastMaya, childAt: () => this.turns.lastChild, unheard: () => this.unheard || this.words.open, brokenAt: () => this.retry.broke(), drowning: () => this.turns.listening, mutedSince: (at) => this.turns.mutedSince(at), lost: (mark) => this.turns.lost(mark), reply: (text) => options.mouth.reply(text), save: () => this.save(),
+      talking: () => this.talking, muted: () => this.words.worrying, busy: () => this.busy, mayaAt: () => this.turns.lastMaya, childAt: () => this.turns.lastChild, unheard: () => this.unheard || this.words.open || this.turns.childWaits, brokenAt: () => this.retry.broke(), drowning: () => this.turns.listening, mutedSince: (at) => this.turns.mutedSince(at), lost: (mark) => this.turns.lost(mark), reply: (text) => options.mouth.reply(text), save: () => this.save(),
     });
     this.money = new HeldMoney(timers, () => call.cover?.());
     this.drawings = new Drawings({ callId: call.id, segment: this.segment, board: options.board, over: () => this.finishing !== null, refused: (ids) => call.boardRefused?.(ids) });
@@ -106,7 +103,7 @@ export class LiveCallRun {
     this.turns = new LiveTurns({
       began: (from) => { this.starts.push(from); this.first.done(); },
       sentence: (text, from, to) => {
-        if (!this.childOpen) return this.said({ text, from, to });
+        if (!this.childOpen && !this.turns.childWaits) return this.said({ text, from, to });
         this.held.push({ text, from, to });
         this.save();
       },
@@ -290,17 +287,17 @@ export class LiveCallRun {
     if (!this.clocks.has("words")) this.clocks.start("words", KEEP_MS, () => { if (this.turns.unsaid.length) this.save(); });
   }
 
-  private hold() {
-    if (this.childOpen || this.over) return;
+  private hold(again = false) {
+    if (this.over || (this.childOpen && !again)) return;
     this.childOpen = true;
     this.clocks.start("held", HOLD_MS, () => this.release());
   }
 
   private settleWords() { this.turns.finish(Infinity); this.release(); }
-  private release() {
+  private release(before = Infinity) {
     this.clocks.stop("held");
     this.childOpen = false;
-    this.letOut(Infinity);
+    this.letOut(before);
   }
 
   private letOut(before: number) {
@@ -318,8 +315,7 @@ export class LiveCallRun {
     if (worry) this.cut(true);
     if (this.talking) {
       if (!this.childOpen) this.turns.cutIn(from);
-      this.hold();
-      this.clocks.start("held", HOLD_MS, () => this.release());
+      this.hold(true);
     }
     this.words.partial(text, id, from, to, piece, early);
     if (worry) this.quiet();
@@ -331,27 +327,30 @@ export class LiveCallRun {
     this.words.heard(text, id, from, to);
   }
 
-  private line({ text, from, to, steps }: ChildLine) {
-    const here = this.talking;
+  private line(line: ChildLine) {
+    const { text, from, to, steps } = line, here = this.talking;
     this.turns.transcript();
     this.first.heard();
     if (this.words.worrying) this.quiet();
     this.turns.cutIn(from, !this.childOpen);
-    this.turns.settle(to);
-    this.letOut(to);
-    const apart = this.lineFrom === null || this.spokeBetween(this.lineFrom, from);
-    this.lineFrom = from;
+    this.release(-Infinity);
     this.heardAt = this.quietFrom = this.timers.now();
-    this.checkedIn = this.followed = false;
-    this.byeAt = null;
-    if (this.going && this.going.cause !== "child_stopped") this.going = null;
-    const heard = this.live.hear(text, apart, { from, steps });
-    this.math.again(this.live.changed(this.words.loose));
-    if (here || !this.childHere) this.drawings.show(heard.board);
-    if (here && heard.notes.length) this.options.mouth.think(heard.notes.join("\n").slice(0, 1400));
-    this.save();
-    if (here && heard.leaving) this.leave("child_stopped");
-    this.release();
+    this.turns.after(to, () => {
+      line.told = true;
+      this.letOut(to);
+      const apart = this.lineFrom === null || this.spokeBetween(this.lineFrom, from);
+      this.lineFrom = from;
+      this.checkedIn = this.followed = false;
+      this.byeAt = null;
+      if (this.going && this.going.cause !== "child_stopped") this.going = null;
+      const heard = this.live.hear(text, apart, { from, steps });
+      this.math.again(this.live.changed(this.words.loose));
+      if (here || !this.childHere) this.drawings.show(heard.board);
+      if (here && heard.notes.length) this.options.mouth.think(heard.notes.join("\n").slice(0, 1400));
+      this.save();
+      if (here && heard.leaving) this.leave("child_stopped");
+      if (!this.childOpen) this.release();
+    }, this.childHere ? undefined : to);
   }
 
   private safety() {
@@ -371,10 +370,11 @@ export class LiveCallRun {
       return this.guard(severity);
     }
     if (!result) return this.guarding ? undefined : void this.finish({ detail: "the safety check did not answer" });
+    if (result.leaving && this.talking) this.leave("child_stopped");
+    if (!line.told) { this.turns.after(line.to, () => void this.judged(line, result)); return this.safety(); }
     if (result.unsafe) this.live.unsafe();
     if (result.helped) this.live.helped();
     this.save();
-    if (result.leaving && this.talking) this.leave("child_stopped");
     this.safety();
   }
 
@@ -425,7 +425,7 @@ export class LiveCallRun {
   private get busy() { return this.turns.mayaSpeaking || this.turns.childSpeaking || this.turns.replying || this.turns.pending; }
 
   private follow() {
-    if (this.followed || !this.talking || this.going || this.childOpen || this.turns.childSpeaking || !this.lastSaid || !stalls(this.lastSaid)) return;
+    if (this.followed || !this.talking || this.going || this.childOpen || this.turns.childWaits || this.turns.childSpeaking || !this.lastSaid || !stalls(this.lastSaid)) return;
     this.followed = true;
     this.options.mouth.reply("You said you would check, and the child is waiting. Say now, in one or two short sentences, whether what they said is right and why, then go on. Don't say you are checking.");
   }
@@ -536,7 +536,7 @@ export class LiveCallRun {
     await Promise.all([this.call.raise?.("concern"), this.call.keepWords?.(left)]);
   }
 
-  finish(how: FinishOptions, more: FinishMore = {}): Promise<void> {
+  finish(how: FinishOptions, more: { limit?: boolean; cause?: LiveEnd } = {}): Promise<void> {
     this.finishing ??= Promise.resolve().then(async () => {
       this.clocks.stopAll();
       this.quiet();

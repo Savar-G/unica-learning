@@ -1,7 +1,8 @@
-import { VOICE_METER_TICK_MS } from "@/lib/maya-spend";
+import { SPEND_CLOSE, VOICE_METER_TICK_MS } from "@/lib/maya-spend";
 import type { Timers } from "./agent";
 
 const COVER_LIMIT_MS = 4_000;
+export const PAUSED = { say: [SPEND_CLOSE.paused.line], detail: SPEND_CLOSE.paused.detail };
 
 export async function within<T>(timers: Timers, ms: number, work: Promise<T> | undefined, late: T): Promise<T> {
   let timer: unknown = null;

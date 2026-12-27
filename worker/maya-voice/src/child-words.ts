@@ -26,6 +26,7 @@ export interface ChildLine {
   readonly from: number;
   readonly steps: Step[];
   doubt: boolean;
+  told: boolean;
 }
 
 export interface ChildWordsHost {
@@ -46,6 +47,7 @@ export class ChildWords {
   private rest: Omit<Saying, "counted"> = { text: "", worry: false, from: 0, to: 0, steps: [] };
   private readonly lines = new Set<ChildLine>();
   private readonly failed: ChildLine[] = [];
+  private untold: ChildLine[] = [];
   private owed: { line: ChildLine; earlier: string[] }[] = [];
   private readonly work = new Set<Promise<void>>();
   private readonly clocks: Clocks;
@@ -63,7 +65,8 @@ export class ChildWords {
   get worrying() { return this.rest.worry || [...this.sayings.values()].some((s) => s.worry) || [...this.lines].some((l) => l.worry || l.doubt); }
   get owes() { return this.owed.length > 0; }
   get unchecked(): OwedLine[] {
-    return [...[...this.failed, ...this.lines].map(({ text, at }) => ({ text, at })), ...this.loose.map((said, i) => ({ text: said.steps.at(-1)!.text, at: this.past.length + i, said }))];
+    const lines = [...new Set([...this.failed, ...this.lines, ...this.untold.filter((x) => !x.told)])].sort((a, b) => a.at - b.at);
+    return [...lines.map(({ text, at, from, steps, told }) => ({ text, at, ...(told ? {} : { said: { from, steps } }) })), ...this.loose.map((said, i) => ({ text: said.steps.at(-1)!.text, at: this.past.length + i, said }))];
   }
   get loose(): Said[] { return [this.rest, ...[...this.sayings.values()].map((s) => ({ from: s.from, steps: this.freshSteps(s) }))].filter((x) => x.steps.length > 0).map(({ from, steps }) => ({ from, steps })); }
 
@@ -123,7 +126,7 @@ export class ChildWords {
     this.owed = owed.map(({ text, at }) => {
       if (at >= this.past.length) this.past.push(text);
       const earlier = this.past.slice(Math.max(0, at - EARLIER_LINES), at);
-      return { line: { text, worry: newlyUnsafe(earlier, text), at, from: 0, to: 0, steps: [], doubt: true }, earlier };
+      return { line: { text, worry: newlyUnsafe(earlier, text), at, from: 0, to: 0, steps: [], doubt: true, told: true }, earlier };
     });
     for (const { line } of this.owed) this.lines.add(line);
   }
@@ -184,10 +187,12 @@ export class ChildWords {
     if (!text) return;
     const earlier = this.past.slice(-EARLIER_LINES);
     const before = this.host.before(from);
-    const line: ChildLine = { text, worry: worry || this.sounds(text), at: this.past.length, from, to, steps, doubt: false };
+    const line: ChildLine = { text, worry: worry || this.sounds(text), at: this.past.length, from, to, steps, doubt: false, told: false };
     this.past.push(text);
     this.lines.add(line);
+    this.untold = [...this.untold.filter((x) => !x.told), line];
     this.host.line(line);
+    if (!line.told) this.host.keep();
     this.check(line, before, earlier);
   }
 

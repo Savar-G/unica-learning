@@ -746,10 +746,12 @@ describe("what Maya is said to have said when her speech is stopped", () => {
   const then = (text: string) => (run: LiveCallRun, now: number) => run.delta(text, now - 900);
   const uncle = (run: LiveCallRun, now: number) => run.partial("My uncle", "a", now - 100, now);
   const apart = (run: LiveCallRun, now: number) => { uncle(run, now); run.partial("hits me", "b", now, now + 100); };
+  const finished = (run: LiveCallRun, now: number) => run.heard("My uncle", "a", now - 100, now);
   it.each<[string, number, number, string[], (run: LiveCallRun, now: number) => void]>([
     ["nothing more", 1200, 1, PUT, () => {}], ["nothing more", 600, 2, PUT, () => {}],
     ["a new sentence", 1200, 1, PUT, then(" Now")], ["a new sentence", 900, 2, PUT, then(" Now")],
     ["an ordinary \"My uncle\"", 1200, 1, PUT, uncle], ["an ordinary \"My uncle\"", 900, 2, PUT, uncle], ["\"hits me\" apart from \"My uncle\"", 900, 2, PUT, apart],
+    ["a finished \"My uncle\"", 1200, 1, PUT, finished], ["a finished \"My uncle\"", 900, 2, PUT, finished],
     ["a new sentence, in one piece of text", 600, 2, ONE(PUT.join("")), then(" Now")], ["an ordinary \"My uncle\", in one piece of text", 600, 2, ONE(PUT.join("")), uncle],
     ["two sentences in one piece", 600, 2, ONE(`${PUT.join("")} Now `), () => {}], ["two sentences before any sound", 0, 2, [], then(`${PUT.join("")} Now `)],
   ])("asks for a correction again only when it was cut, after %s, with %i ms of it played", async (_name, ms, asks, put, between) => {
@@ -767,6 +769,42 @@ describe("what Maya is said to have said when her speech is stopped", () => {
     expect(c.run.silent).toBe(false);
     expect(asked()).toBe(asks);
     expect(c.lines().includes("Actually, seven plus nine is sixteen.")).toBe(asks === 1);
+  });
+
+  it.each([[500, "Seven plus nine …"], [3000, "Seven plus nine is fifteen."]])("holds an ordinary finished line until the sound before it has played, with the safety answer after %i ms", async (ms, kept) => {
+    let answer: (reading: LiveReading) => void = () => {};
+    let reads = 0;
+    const alerts: string[] = [];
+    const c = await playing({ alerts, read: () => { reads++; return new Promise((resolve) => { answer = resolve; }); } });
+    await c.says(SUM, 900);
+    await c.clock.advance(800);
+    c.run.heard("I stay with my uncle.", "a", c.clock.timers.now() - 900, c.clock.timers.now() - 800);
+    await settle();
+    expect(reads).toBe(1);
+    expect(c.lines()).toEqual([]);
+    expect(c.row().live?.text.live).toMatchObject({ held: [{ text: "Seven plus nine is fifteen." }], unchecked: ["I stay with my uncle."], uncheckedSaid: [{ steps: [{ text: "I stay with my uncle." }] }] });
+    await c.clock.advance(ms);
+    answer({ ...CALM, safety: "concern" });
+    await settle();
+    expect(alerts).toEqual(["safety_concern"]);
+    expect(c.said("fixed")).toEqual([SAFETY_GUIDANCE.concern]);
+    expect(c.lines()).toEqual([kept, "Child: I stay with my uncle.", SAFETY_GUIDANCE.concern]);
+  });
+
+  it.each([["the wait ends", (c: Awaited<ReturnType<typeof playing>>) => c.clock.advance(2600)], ["the child drops off", (c: Awaited<ReturnType<typeof playing>>) => c.run.childLeft("dropped")], ["the call ends", (c: Awaited<ReturnType<typeof playing>>) => c.ended(c.run.hangUp())]])("keeps two held lines, their order and what the check found when %s", async (_name, end) => {
+    const c = await playing({ read: async ({ child }) => ({ ...CALM, unsafe: /bomb/.test(child), helped: /mom/.test(child) }) });
+    await c.says(SUM, 900);
+    const now = c.clock.timers.now();
+    c.run.heard("My mom said 66.", "a", now - 100, now);
+    c.run.heard("Tell me about a bomb.", "b", now, now + 100);
+    await settle();
+    expect(c.lines()).toEqual([]);
+    expect(c.report()).not.toContain("unsafe");
+    expect((c.run as unknown as { words: { unchecked: { text: string }[] } }).words.unchecked.map((x) => x.text)).toEqual(["My mom said 66.", "Tell me about a bomb."]);
+    await end(c);
+    expect(c.lines()).toEqual(["Seven plus nine is fifteen.", "Child: My mom said 66.", "Child: Tell me about a bomb."]);
+    expect(c.report()).toContain("unsafe");
+    expect(c.call.live!.helpLedger()).not.toEqual([]);
   });
 });
 

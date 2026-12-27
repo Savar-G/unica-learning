@@ -365,6 +365,19 @@ describe("what the call report says of speech that was stopped", () => {
     expect(seen.find(([kind]) => kind === "sentence")![1]).toBe(10_300 + late);
   });
 
+  it("gives each waiting sentence its own time, and passes over one with no words", () => {
+    const [now, seen] = [10_000, [] as [string, number][][]];
+    let queued = 0;
+    const turns: LiveTurns = new LiveTurns({ began: () => {}, sentence: () => void seen.push(turns.unsaid.map((x) => [x.text, x.from])), replyEnd: () => {}, replied: () => {}, stopped: () => {}, unheard: () => {} }, () => now, () => queued);
+    turns.delta("Good. Next", 4000);
+    turns.delta(" one. Then", 5000);
+    expect(seen).toEqual([[["Next …", 4000]], [["Then …", 5000]]]);
+    queued = 10_000;
+    turns.delta(" three. [laughs]. More", 6000);
+    expect(turns.waitingBefore(now, [])).toBe("Then three.");
+    expect(turns.unsaid.map((x) => x.text)).toEqual(["Then three.", "More …"]);
+  });
+
   it("does not trust words whose sound had not come yet", () => {
     const s = spoken();
     s.words("Seven plus nine");
