@@ -370,6 +370,17 @@ it.each([RECONNECT_SLOW_MS, 1000])("a new call starts without the old call's slo
   expect(api.reconnectSlow).toBe(false);
 });
 
+it("unmount stops the reconnect timer before the room reports that it closed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await mount("call-a"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
+  const before = vi.getTimerCount();
+  await fullReconnect(lk.rooms[0]);
+  expect(vi.getTimerCount()).toBe(before + 1);
+  lk.rooms[0].disconnect.mockImplementation(async () => {});
+  await act(async () => { root!.unmount(); root = undefined; });
+  expect(vi.getTimerCount()).toBe(before);
+});
+
 it("shows the call as disconnected when Maya is not back after the reconnect", async () => {
   await mount("call-a"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
   await fullReconnect(lk.rooms[0]);

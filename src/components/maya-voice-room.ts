@@ -123,7 +123,17 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   const { callId } = options;
   const [phase, setPhase] = useState<CallPhase>("ready");
   const [maya, setMaya] = useState<MayaState>(null);
-  const [link, setLink] = useState<"steady" | "reconnecting" | "slow">("steady");
+  const [reconnectSlow, setReconnectSlow] = useState(false);
+  const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setLinkDown = useCallback((down: boolean) => {
+    if (down) {
+      slowTimer.current ??= setTimeout(() => setReconnectSlow(true), RECONNECT_SLOW_MS);
+      return;
+    }
+    if (slowTimer.current) clearTimeout(slowTimer.current);
+    slowTimer.current = null;
+    setReconnectSlow(false);
+  }, []);
   const [error, setError] = useState<VoiceErrorCode | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [fakeSpeech, setFakeSpeech] = useState(false);
@@ -181,12 +191,6 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     return () => clearInterval(t);
   }, [phase]);
 
-  useEffect(() => {
-    if (link !== "reconnecting") return;
-    const t = setTimeout(() => setLink("slow"), RECONNECT_SLOW_MS);
-    return () => clearTimeout(t);
-  }, [link]);
-
   // External (livekit-client): Room owns disconnecting on pagehide/beforeunload/freeze, so these listeners only record telemetry.
   const markOwned = useCallback((event: VoiceStartEvent, detail?: VoiceStartDetail) => {
     const p = claimed.current ?? prepared.current;
@@ -212,14 +216,15 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     markOwned("component_close");
     invalidate();
     void room.current?.disconnect();
+    setLinkDown(false);
     leave();
-  }, [leave, invalidate, markOwned]);
+  }, [leave, invalidate, markOwned, setLinkDown]);
 
   useEffect(() => {
     if (previousCall.current === callId) return;
     previousCall.current = callId;
     setSeconds(0);
-    setLink("steady");
+    setLinkDown(false);
     invalidate();
     const early = prepared.current;
     if (early && early.callId !== callId) dropPrepared(early, "other_call");
@@ -231,7 +236,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     agent.current = null;
     liveSince.current = null;
     void r.disconnect();
-  }, [callId, invalidate, dropPrepared]);
+  }, [callId, invalidate, dropPrepared, setLinkDown]);
 
   useEffect(() => {
     if (phase !== "live") return;
@@ -269,11 +274,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       return Number.isSafeInteger(n) && n >= 0 ? n : -1;
     };
     const reconnecting = () => ["reconnecting", "signalReconnecting"].includes(String(r.state));
-    const readLink = () => {
-      if (room.current !== r) return;
-      const down = reconnecting();
-      setLink((was) => (!down ? "steady" : was === "steady" ? "reconnecting" : was));
-    };
+    const readLink = () => { if (room.current === r) setLinkDown(reconnecting()); };
     const mayaGone = () => {
       if (room.current !== r || terminal || liveSince.current === null) return;
       if (reconnecting()) return;
@@ -396,7 +397,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       agent.current = null;
       liveSince.current = null;
       setMaya(null);
-      setLink("steady");
+      setLinkDown(false);
       setLine([]);
       if (terminal) return;
       setPhase("failed");
@@ -438,7 +439,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
         }, MAYA_JOIN_MS);
       },
     };
-  }, [callId, setLine, dropPrepared, invalidate, read]);
+  }, [callId, setLine, setLinkDown, dropPrepared, invalidate, read]);
 
   const prepare = useCallback(async () => {
     if ((room.current && roomCall.current === callId) || prepared.current) return;
@@ -675,5 +676,5 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   }, [sending]);
 
   const hearing = heardText(heard);
-  return { phase, maya, reconnectSlow: link === "slow", error, seconds, fakeSpeech, sending, hearing, audioHost, prepare, leave, connect, hangUp, say, markTap };
+  return { phase, maya, reconnectSlow, error, seconds, fakeSpeech, sending, hearing, audioHost, prepare, leave, connect, hangUp, say, markTap };
 }
