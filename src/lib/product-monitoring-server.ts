@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { vercelWaitUntil } from "@sentry/core/server";
 import * as Sentry from "@sentry/nextjs";
 import { problemRecorder, type ProblemRecorder } from "@/lib/problem-record";
+import { isTestEvent } from "@/lib/product-alert-test-family";
 import { type ProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 import { PRODUCT_ALERT_TIMEOUT_MS, productDelivery, type AlertRepeats } from "@/lib/product-monitoring-delivery";
 import { adminClient } from "@/lib/supabase-admin";
@@ -18,6 +19,7 @@ interface DeliveryDeps {
   issue?: (code: string, attributes: ProductEvent["attributes"]) => void;
   repeats?: AlertRepeats;
   problems?: ProblemRecorder;
+  isTest?: (event: ProductEvent) => Promise<boolean>;
 }
 
 const problems = problemRecorder(() => adminClient(AbortSignal.timeout(PRODUCT_ALERT_TIMEOUT_MS), { retry: false }));
@@ -43,6 +45,7 @@ export function productObserver(deps: DeliveryDeps = {}): ProductObserver {
     schedule: deps.schedule ?? after,
     issue: deps.issue ?? issue,
     log: deps.log ?? ((event) => Sentry.logger.info(event.code, { product_event: event.code, ...event.attributes })),
+    isTest: deps.isTest ?? isTestEvent,
     suppressTracing: Sentry.suppressTracing,
   });
 }

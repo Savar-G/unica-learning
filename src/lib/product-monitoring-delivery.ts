@@ -13,14 +13,16 @@ export interface ProductDeliveryDeps {
   suppressTracing: <T>(work: () => T) => T;
   repeats?: AlertRepeats;
   problems?: ProblemRecorder;
+  isTest?: (event: ProductEvent) => Promise<boolean>;
 }
 
+export const TEST_MARK = "🧪 *Test:* ";
 const REPEAT_MS = 3_600_000;
 export type AlertRepeats = Map<string, { sentAt: number; held: number }>;
 
-function groupKey({ code, attributes }: ProductEvent): string | null {
+function groupKey({ code, attributes }: ProductEvent, test: boolean): string | null {
   if (code === "app.crashed") return `${code} ${attributes.route ?? ""}`;
-  return PRODUCT_EVENTS[code].failure && code !== "billing.lower_placement_hold" ? code : null;
+  return PRODUCT_EVENTS[code].failure && code !== "billing.lower_placement_hold" ? `${code} ${test ? "test" : "real"}` : null;
 }
 
 export function productAlertsWebhook(value: string | undefined): URL | null {
@@ -32,6 +34,23 @@ export function productAlertsWebhook(value: string | undefined): URL | null {
   } catch { }
   return null;
 }
+
+export async function postToSlack(webhook: URL, text: string, request: typeof fetch = fetch): Promise<void> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(Error("timeout")); }, PRODUCT_ALERT_TIMEOUT_MS);
+    });
+    const response = await Promise.race([request(webhook, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, unfurl_links: false, unfurl_media: false }), signal: controller.signal, redirect: "error" }), limit]);
+    if (!response.ok) throw Error("refused");
+    // External (Node.js Undici / Fetch): cancel response.body to release the underlying HTTP socket without buffering Slack diagnostic text.
+    void response.body?.cancel().catch(() => {});
+  } finally { clearTimeout(timer); }
+}
+
+const asTest = (found: FoundProblem): FoundProblem => ({ ...found, fingerprint: `${found.fingerprint} test`, title: `Test account: ${found.title}`.slice(0, 160) });
 
 async function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -59,38 +78,25 @@ export function productDelivery(deps: ProductDeliveryDeps): ProductObserver {
     const webhook = productAlertsWebhook(env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL);
     if (!webhook && env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL) report("monitoring.configuration_failed", {});
     if (!webhook && !found) return;
-    const key = groupKey(event), last = key === null ? undefined : repeats.get(key), sentAt = Date.now();
-    const quiet = last !== undefined && sentAt - last.sentAt < REPEAT_MS, heldHere = last?.held ?? 0;
-    if (quiet) last.held++;
-    else if (key !== null) repeats.set(key, { sentAt, held: 0 });
-    if (quiet && !found) return;
-    const undelivered = (code: string, attributes: ProductEvent["attributes"]) => {
-      if (key !== null) repeats.delete(key);
-      report(code, attributes);
-    };
     try {
       schedule(async () => {
-        const problem = found && await saved(found);
+        const test = deps.isTest ? await deps.isTest(event).catch(() => false) : false;
+        const key = groupKey(event, test), last = key === null ? undefined : repeats.get(key), sentAt = Date.now();
+        const quiet = last !== undefined && sentAt - last.sentAt < REPEAT_MS, heldHere = last?.held ?? 0;
+        if (quiet) last.held++;
+        else if (key !== null) repeats.set(key, { sentAt, held: 0 });
+        if (quiet && !found) return;
+        const problem = found && await saved(test ? asTest(found) : found);
         if (!webhook || (key !== null && !(problem ? problem.alert : !quiet))) return;
         const text = key === null ? productAlertText(event) : productAlertText(event, problem ? problem.held : heldHere, problem?.id);
-        const controller = new AbortController();
-        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-          const limit = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => { controller.abort(); reject(Error("timeout")); }, PRODUCT_ALERT_TIMEOUT_MS);
-          });
-          const delivery = deps.suppressTracing(() => (deps.fetch ?? fetch)(webhook, { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text, unfurl_links: false, unfurl_media: false }), signal: controller.signal, redirect: "error" }));
-          const response = await Promise.race([delivery, limit]);
-          if (!response.ok) throw Error("refused");
-          // External (Node.js Undici / Fetch): cancel response.body to release the underlying HTTP socket without buffering Slack diagnostic text.
-          void response.body?.cancel().catch(() => {});
+          await deps.suppressTracing(() => postToSlack(webhook, `${test ? TEST_MARK : ""}${text}`, deps.fetch));
         } catch {
-          undelivered("monitoring.delivery_failed", { count: 1 });
+          if (key !== null) repeats.delete(key);
+          report("monitoring.delivery_failed", { count: 1 });
           if (problem && deps.problems) await within(deps.problems.unsent(problem.id), PRODUCT_ALERT_TIMEOUT_MS);
         }
-        finally { clearTimeout(timer); }
       });
-    } catch { undelivered("monitoring.schedule_failed", {}); }
+    } catch { report("monitoring.schedule_failed", {}); }
   };
 }

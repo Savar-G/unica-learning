@@ -2715,6 +2715,74 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_alert_epoch: {
+        Row: {
+          installed_at: string
+          singleton: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          installed_at?: string
+          singleton?: boolean
+        }
+        Update: {
+          installed_at?: string
+          singleton?: boolean
+        }
+        Relationships: []
+      }
+      customer_alerts: {
+        Row: {
+          at: string
+          child_id: string | null
+          claimed_at: string | null
+          created_at: string
+          detail: NonNullable<Json>
+          key: string
+          kind: string
+          parent_id: string | null
+          sent_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          at: string
+          child_id?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          detail?: NonNullable<Json>
+          key: string
+          kind: string
+          parent_id?: string | null
+          sent_at?: string | null
+        }
+        Update: {
+          at?: string
+          child_id?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          detail?: NonNullable<Json>
+          key?: string
+          kind?: string
+          parent_id?: string | null
+          sent_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_alerts_child_id_fkey"
+            columns: ["child_id"]
+            isOneToOne: false
+            referencedRelation: "children"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_alerts_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "parents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       email_copies: {
         Row: {
           attachments: Json | null
@@ -13483,6 +13551,18 @@ export type Database = {
         Args: { p_max: number; p_window_seconds: number }
         Returns: boolean
       }
+      claim_customer_alerts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          child_name: string
+          detail: Json
+          key: string
+          kind: string
+          parent_id: string
+          parent_name: string
+          test: boolean
+        }[]
+      }
       claim_family_delete_attempt: {
         Args: {
           p_lock_seconds: number
@@ -13711,6 +13791,14 @@ export type Database = {
           reason: string
         }[]
       }
+      claim_workbook_job_alerts_v2: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          job_count: number
+          reason: string
+          test: boolean
+        }[]
+      }
       claim_workbook_layout_edit: {
         Args: { p_id: string; p_lease: string }
         Returns: boolean
@@ -13902,6 +13990,17 @@ export type Database = {
             }
             Returns: Json
           }
+      customer_alert_moments: {
+        Args: { p_from: string; p_now: string }
+        Returns: {
+          at: string
+          child_id: string
+          detail: Json
+          key: string
+          kind: string
+          parent_id: string
+        }[]
+      }
       decide_family_deletion: {
         Args: { keep_family: boolean; p: string; token: string }
         Returns: boolean
@@ -14131,6 +14230,7 @@ export type Database = {
         Args: { p_card: string; p_parent: string; p_session: string }
         Returns: string
       }
+      finish_customer_alerts: { Args: { p_keys: string[] }; Returns: number }
       finish_family_payment_operation: {
         Args: {
           p: string
@@ -14651,6 +14751,10 @@ export type Database = {
       purge_customer_activity: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      queue_customer_alerts: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       queue_report_workbook_preview: {
         Args: {

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { CONTACT_MAX, CONTACT_WINDOW_SECONDS } from "@/lib/contact-limit";
+import { setProductObserver } from "@/lib/product-monitoring";
 
 const f = vi.hoisted(() => ({ rpc: vi.fn(), send: vi.fn(), admin: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -59,4 +60,16 @@ it("counts neither bots nor invalid forms", async () => {
   expect((await post({ ...good, email: "nope" })).status).toBe(400);
   expect(f.rpc).not.toHaveBeenCalled();
   expect(f.send).not.toHaveBeenCalled();
+});
+
+it("tells the team once a message is in the inbox, without the message, and says nothing when it was not sent", async () => {
+  const observer = vi.fn();
+  setProductObserver(observer);
+  try {
+    await post(good);
+    expect(observer).toHaveBeenCalledExactlyOnceWith({ code: "contact.received", attributes: {} });
+    f.send.mockResolvedValue({ status: "failed" });
+    await post(good);
+    expect(observer).toHaveBeenCalledTimes(1);
+  } finally { setProductObserver(null); }
 });

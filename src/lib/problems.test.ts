@@ -10,7 +10,7 @@ describe("what becomes a problem", () => {
   it("covers every alert except the ones that are not about something broken", () => {
     const alerts = (Object.keys(PRODUCT_EVENTS) as ProductCode[]).filter((c) => PRODUCT_EVENTS[c].alert);
     expect(alerts.filter((code) => !problemFor({ code, attributes: {} })).sort())
-      .toEqual(["feedback.received", "maya.safety_flagged", "report_rushed_retake", "scan.marking_team_pending", "workbook.start_recovered"]);
+      .toEqual(["contact.received", "family.deleted", "report_rushed_retake", "workbook.start_recovered"]);
   });
 
   it("groups one failure under one plain title, adds its count, and keeps no id", () => {

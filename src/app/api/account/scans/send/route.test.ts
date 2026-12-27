@@ -54,7 +54,7 @@ it("reports one failure for one failed Send write", async () => {
   const observer = vi.fn(); setProductObserver(observer); f.sendFails = true;
   const response = await send();
   expect(response.status).toBe(503);
-  expect(observer).toHaveBeenCalledExactlyOnceWith({ code: "scan.send_failed", attributes: { count: 1 } });
+  expect(observer).toHaveBeenCalledExactlyOnceWith({ code: "scan.send_failed", attributes: { count: 1, photoId: "44444444-4444-4444-8444-444444444444" } });
 });
 
 it("still reports a photo read failure that no inner operation reported", async () => {

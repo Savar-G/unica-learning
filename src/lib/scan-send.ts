@@ -50,7 +50,7 @@ export async function sendGroups(db: SupabaseClient<Database>, parent: string, g
     const { data, error } = send === "send_scan_photos"
       ? await db.rpc("send_scan_photos_receipt", args)
       : await db.rpc(send, args);
-    if (error) { monitorProduct("scan.send_failed", { count: ids.length }); failed++; out.failed.push(...ids); continue; }
+    if (error) { monitorProduct("scan.send_failed", { count: ids.length, photoId: ids[0] }); failed++; out.failed.push(...ids); continue; }
     const receipt = send === "send_scan_photos" && Array.isArray(data) && typeof data[0] === "object" ? data[0] : null;
     const sent = receipt ? receipt.sent : send === "send_due_scan_photos" && Array.isArray(data) ? data as string[] : [];
     const newlySent = receipt ? receipt.newly_sent : send === "send_due_scan_photos" ? sent : [];
