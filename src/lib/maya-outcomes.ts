@@ -20,7 +20,9 @@ type Method = Approach & {
   later: Count;
   recent: { at: number; right: boolean; delayed: boolean }[];
 };
+export type FollowUp = { id: string; next: "alone" | "right" | "missed" | "unknown" | "none" };
 type Lesson = {
+  followUp: FollowUp;
   at: number;
   format: string;
   method?: Method;
@@ -47,6 +49,7 @@ function measureGroup(key: string, rows: Evidence[]) {
   const firstTry = empty(), independent = empty(), followUp = empty(), transfer = empty();
   const retention = retentionDays.map(empty);
   const methods: Method[] = [];
+  const followUps: FollowUp[] = [];
   const trajectory: { at: number; right: boolean }[] = [];
   const items = new Set<string>(), calculations = new Set<string>();
   let lessons = 0, help = 0, reveals = 0, missing = 0, repeats = 0, unknown = 0;
@@ -89,6 +92,7 @@ function measureGroup(key: string, rows: Evidence[]) {
       const i = retentionDays.findLastIndex(d => days >= d);
       if (!lesson.checked) {
         lesson.checked = true;
+        lesson.followUp.next = !known ? "unknown" : !right ? "missed" : checked ? "alone" : "right";
         if (known) {
           add(followUp, right);
           if (lesson.method) {
@@ -130,7 +134,9 @@ function measureGroup(key: string, rows: Evidence[]) {
         }
         if (result !== "unknown") add(method.immediate, result === "progress");
       }
-      lesson = { at: row.at, method, checked: false, confirmed: false, transfer: false, format, intervals: new Set() };
+      const next: FollowUp = { id: row.id, next: "none" };
+      followUps.push(next);
+      lesson = { followUp: next, at: row.at, method, checked: false, confirmed: false, transfer: false, format, intervals: new Set() };
       review = context ? { ...context, at: row.at + 7 * DAY, days: 7 } : null;
     } else if (fresh && known && context) {
       if (!right) {
@@ -148,7 +154,7 @@ function measureGroup(key: string, rows: Evidence[]) {
     return { ...method, retained, recent: method.recent.slice(-3) };
   });
   return { key, title: concept(last.pkg)!.title, difficulty: last.pkg.difficulty, standard: last.pkg.skill.standard,
-    lastAt: last.at, lessons, missing, unknown, independent, firstTry, followUp,
+    lastAt: last.at, lessons, missing, unknown, independent, firstTry, followUp, followUps,
     retention, transfer, methods: results, trajectory, help, reveals, repeats, review };
 }
 

@@ -1,0 +1,137 @@
+import { isDeepStrictEqual } from "node:util";
+import { concept } from "@/lib/maya-concept";
+import { freshTries, type FreshCall } from "@/lib/maya-live-report";
+import type { Channel, Evidence } from "@/lib/maya-memory";
+import { learningKey, measureLearning, type FollowUp } from "@/lib/maya-outcomes";
+import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { MICROS_PER_CAD, type SpendWhat } from "@/lib/maya-spend";
+import { workedSteps, type Operation, type QuestionPackage } from "@/lib/question-package";
+
+export type CostedCall = Omit<FreshCall, "childId"> & { id: string; childId: string; channel: Channel; model: string; promptVersion: string; pkg: QuestionPackage };
+export type CostRow = { id: string; callId: string | null; what: SpendWhat | "human_review"; micros: number | null };
+export interface CostInput { calls: CostedCall[]; evidence: (Evidence & { childId: string })[]; costs: CostRow[] }
+
+type Access = "solved" | "stopped" | "technical" | "unavailable" | "open";
+type Money = { micros: number; gaps: number };
+export interface CostGroup {
+  title: string;
+  calls: number;
+  access: Record<Access, number>;
+  next: Record<FollowUp["next"], number>;
+  ai: Money;
+  review: Money;
+  perAloneMicros: number | null;
+}
+export interface CostReport {
+  groups: CostGroup[];
+  sameCallRight: number;
+  leftOut: { calls: number; lessons: number; costs: number; micros: number };
+}
+
+function unique<T extends { id: string }>(rows: readonly T[], what: string): Map<string, T> {
+  const kept = new Map<string, T>();
+  for (const row of rows) {
+    const old = kept.get(row.id);
+    if (old && !isDeepStrictEqual(old, row)) throw new Error(`Two copies of one ${what} disagree.`);
+    kept.set(row.id, row);
+  }
+  return kept;
+}
+
+function accessOf({ startedAt, outcome }: CostedCall): Access {
+  if (!startedAt) return "unavailable";
+  if (!outcome) return "open";
+  return outcome.reason === "solved" ? "solved" : outcome.reason === "technical_issue" ? "technical" : "stopped";
+}
+
+function addCost(money: Money, rows: readonly CostRow[], needs: CostRow["what"]) {
+  for (const row of rows) money.micros += row.micros ?? 0;
+  if (!rows.some((r) => r.what === needs) || rows.some((r) => r.micros === null)) money.gaps++;
+}
+
+export function followUpCost(input: CostInput): CostReport {
+  const calls = unique(input.calls, "call");
+  const costs = [...unique(input.costs, "cost record").values()];
+  if (costs.some((c) => c.micros !== null && !(Number.isSafeInteger(c.micros) && c.micros >= 0))) throw new Error("A cost must be whole micro-dollars (CAD), or null when it is not known.");
+  const leftOut = { calls: 0, lessons: 0, costs: 0, micros: 0 };
+  const byCall = Map.groupBy(costs, (c) => (c.callId !== null && calls.has(c.callId) ? c.callId : null));
+  const leave = (rows: readonly CostRow[]) => { for (const r of rows) leftOut.micros += r.micros ?? 0; };
+  const loose = byCall.get(null) ?? [];
+  leftOut.costs = loose.length;
+  leave(loose);
+
+  const groups = new Map<string, CostGroup>();
+  const groupOf = new Map<string, { skill: string; group: CostGroup }>();
+  for (const call of calls.values()) {
+    const rows = byCall.get(call.id) ?? [];
+    const skill = learningKey(call.pkg);
+    if (!skill) {
+      leftOut.calls++;
+      leave(rows);
+      continue;
+    }
+    const key = JSON.stringify([skill, call.channel, call.model, call.promptVersion]);
+    const { standard, skills } = call.pkg.skill;
+    const group: CostGroup = groups.get(key) ?? {
+      title: `${concept(call.pkg)!.title} (${standard}, ${[...skills].sort().join(" + ")}, difficulty ${call.pkg.difficulty}), ${call.channel}, ${call.model}, prompt ${call.promptVersion}`,
+      calls: 0, access: { solved: 0, stopped: 0, technical: 0, unavailable: 0, open: 0 }, next: { alone: 0, right: 0, missed: 0, unknown: 0, none: 0 },
+      ai: { micros: 0, gaps: 0 }, review: { micros: 0, gaps: 0 }, perAloneMicros: null,
+    };
+    groups.set(key, group);
+    groupOf.set(call.id, { skill, group });
+    group.calls++;
+    group.access[accessOf(call)]++;
+    addCost(group.ai, rows.filter((r) => r.what !== "human_review"), call.channel === "voice" ? "speech_to_text" : "model");
+    addCost(group.review, rows.filter((r) => r.what === "human_review"), "human_review");
+  }
+
+  for (const [childId, rows] of Map.groupBy(input.evidence, (e) => e.childId)) {
+    for (const { key, followUps } of measureLearning(rows, Infinity)) {
+      for (const { id, next } of followUps) {
+        const at = groupOf.get(id);
+        if (at?.skill === key && calls.get(id)?.childId === childId) at.group.next[next]++;
+        else leftOut.lessons++;
+      }
+    }
+  }
+  for (const g of groups.values()) if (g.next.alone) g.perAloneMicros = Math.round((g.ai.micros + g.review.micros) / g.next.alone);
+  return { groups: [...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), sameCallRight: freshTries([...calls.values()]).right, leftOut };
+}
+
+const cad = (micros: number) => `CA$${(micros / MICROS_PER_CAD).toFixed(4)}`;
+const total = ({ micros, gaps }: Money, calls: number) => (gaps === calls && !micros ? "not known" : `${gaps ? "at least " : ""}${cad(micros)}`) + (gaps ? ` (missing or unfinished for ${gaps} of ${calls} calls)` : "");
+
+export function renderFollowUpCost({ groups, sameCallRight, leftOut }: CostReport): string {
+  const lines = ["# Cost of each follow-up solved alone", ""];
+  for (const g of groups) {
+    const { access: a, next: n } = g;
+    const short = g.ai.gaps + g.review.gaps + leftOut.costs > 0;
+    const helped = n.alone + n.right + n.missed + n.unknown + n.none;
+    lines.push(`## ${g.title}`, "",
+      `- Cost of each follow-up solved alone: ${g.perAloneMicros === null ? "no figure, because none was solved alone" : short && !g.perAloneMicros ? "not known" : `${short ? "at least " : ""}${cad(g.perAloneMicros)}`}`,
+      `- Calls: ${g.calls} (${a.solved} solved, ${a.stopped} ended early, ${a.technical} technical problem, ${a.unavailable} never started, ${a.open} with no ending saved)`,
+      `- Lessons to follow up: ${helped}. Next similar question: ${n.alone} right alone, ${n.right} right but not verified alone, ${n.missed} wrong or with help, ${n.unknown} with no clear result, ${n.none} not seen yet`,
+      `- AI and voice cost: ${total(g.ai, g.calls)}`,
+      `- Human review cost: ${total(g.review, g.calls)}`, "");
+  }
+  lines.push(`Not counted as follow-ups: ${sameCallRight} easier questions right alone in the same call.`,
+    `Left out: ${leftOut.calls} calls with no comparable skill, ${leftOut.lessons} lessons with no matching call, ${leftOut.costs} cost records with no matching call. Known cost of these: ${cad(leftOut.micros)}.`,
+    "Every call's cost counts, also when the child stopped or the call failed. The cost of a follow-up call stays in the group that call belongs to. Groups with the same title differ in which columns trade or carry. A difference between groups does not show what caused it.");
+  return lines.join("\n");
+}
+
+type Sampled<T> = Omit<T, "pkg"> & { question: string };
+export interface SampleInput { calls: Sampled<CostedCall>[]; evidence: (Omit<Sampled<CostInput["evidence"][number]>, "at" | "item"> & { at: string })[]; costs: CostRow[] }
+
+function samplePackage(question: string): QuestionPackage {
+  const [, a, sign, b] = /^(\d+) ([+-]) (\d+)$/.exec(question) ?? [];
+  if (!sign) throw new Error("A question must look like \"52 - 28\" or \"27 + 39\". This tool takes made-up lessons only.");
+  const operation: Operation = { kind: sign === "+" ? "add" : "subtract", operands: [Number(a), Number(b)] };
+  return { ...SAMPLE_PACKAGES[sign === "+" ? "add-27-39" : "subtract-52-28"], text: `${question} = ?`, operation, steps: workedSteps(operation) };
+}
+
+export const sampleInput = ({ calls, evidence, costs }: SampleInput): CostInput => ({
+  calls: calls.map(({ question, ...call }) => ({ ...call, pkg: samplePackage(question) })),
+  evidence: evidence.map(({ question, at, ...row }) => ({ ...row, item: question, at: Date.parse(at), pkg: samplePackage(question) })),
+  costs,
+});
