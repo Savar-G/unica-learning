@@ -119,6 +119,7 @@ describe("what Maya can say then", () => {
     expect(notes).toContain("Tell them it is right, if you have not yet.");
     expect(live.session).toMatchObject({ solved: "child", assistance: ["hint"] });
     expect(liveInstructions(live.session)).toContain('When they give 24 as their answer, even by itself, or when you had only asked about one step, that is the right answer to the whole question, not a guess. Begin your reply with "That\'s right".');
+    expect(liveInstructions(live.session)).toContain('This is only for that number: when a lone number is wrong, still ask "How did you get that?" before you say anything about it.');
     const other = await start();
     expect(other.hear("34").notes.join(" ")).not.toMatch(/right whole answer now/);
     expect(other.session.solved).toBeNull();
