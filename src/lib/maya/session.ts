@@ -2708,6 +2708,14 @@ function claimText(text: string): string {
     .replace(/\bthe carried\b/gi, "the carryover").replace(/\bkeep\b/gi, "carry").replace(/\bkept\b/gi, "carried");
 }
 
+const DIFFERENCE = /(\d+)\s*(?:minus|-|−|take away)\s*(?:the\s+)?(\d+)\s*(?:is|are|equals?|makes?|=|gives?|leaves?|and\s+(?:i\s+)?(?:got|get))\s*$/;
+function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], before: string): boolean {
+  const said = target.kind === "subtract-column" ? DIFFERENCE.exec(before) : null;
+  if (!said) return false;
+  const same = (st: WorkedStep) => st.kind === "subtract-column" && leakOperands(st).join(",") === `${Number(said[1])},${Number(said[2])}`;
+  return !same(target) && steps.some(same);
+}
+
 function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sentence: string): boolean {
   if (pkg.operation.kind === "subtract" || pkg.operation.kind === "multiply") sentence = withoutEchoes(sentence);
   const steps = workSteps(pkg);
@@ -2723,6 +2731,7 @@ function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sen
     const sum = sums.find((x) => at >= x.from && at < x.to);
     if (sum && (at !== sum.at || (target.kind === "add-column" ? !sameOperands(target, sum.operands) : steps.some((st) => st.id !== target.id && sameOperands(st, sum.operands))))) continue;
     const before = sentence.slice(0, at);
+    if (otherDifference(target, steps, before)) continue;
     const written = /\b(?:wrote|write|writes|put|puts)\s+(?:down\s+)?(?:the\s+|a\s+|just\s+)?$/.test(before);
     if (written && !placedIn && !("write" in target && target.write === n && !("total" in target && target.total === n))) {
       const lastTotal = [...before.matchAll(/\d+/g)].map((x) => Number(x[0])).at(-1);
@@ -4485,6 +4494,12 @@ interface TurnCredit { progress: boolean; stance: "right" | "wrong" | "none"; ch
 
 const NO_LONGER_SOLVED: Pick<Session, "solved" | "lastResult" | "wrote" | "writeAsked" | "paper"> = { solved: null, lastResult: "wrong", wrote: false, writeAsked: false, paper: "unknown" };
 
+function saysNextStep(s: Session, n: number): boolean {
+  const next = stepFacts(s.package!).find((st) => !s.done.includes(st.id));
+  const target = workSteps(s.package!).find((st) => st.id === next?.id);
+  return next?.result === n && (!target || ownOccurrence(s.package!, target, n, digitWords(s.turn!.text.toLowerCase())));
+}
+
 function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {
   const pkg = base.package!;
   const credited: ChildAnswer[] = [];
@@ -4536,7 +4551,7 @@ function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {
       const fits = rightForQuestion(pkg, read.final) || partOfRemainder(pkg, read.final) || (!asAnswer && workValue);
       if (!fits) stance = "wrong";
       else if (stance === "none" && rightForQuestion(pkg, read.final)) stance = "right";
-      else if (stance === "none" && !asAnswer && stepFacts(pkg).find((st) => !base.done.includes(st.id))?.result === n) stance = "right";
+      else if (stance === "none" && !asAnswer && saysNextStep(base, n)) stance = "right";
       const finalSaid = asAnswer || (!workValue && wholeTurn(base.turn.text) !== null && sentenceCount(base.turn.text) === 1);
       if (!fits && finalSaid && (explicitAnswer || (read.sure && !hedgedTurn(base))) && s.lastResult === "right") {
         Object.assign(s, NO_LONGER_SOLVED);
