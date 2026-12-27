@@ -66,6 +66,12 @@ describe("the cost of a follow-up solved alone", () => {
     ["has a call on another channel", (x) => { x.calls[1].channel = "voice"; }, { unknown: 1 }],
     ["has a call that never started", (x) => { x.calls[1].startedAt = null; }, { unknown: 1 }],
     ["comes before its call", (x) => { x.evidence[1].at = "2026-01-01T12:00:00Z"; }, { unknown: 1 }],
+    ["comes long after its call ended", (x) => { x.evidence[1].at = "2026-01-08T16:02:00Z"; }, { unknown: 1 }],
+    ["has a call that began before the lesson's call", (x) => { x.calls[1].startedAt = "2026-01-01T15:00:00Z"; }, { unknown: 1 }],
+    ["has a call that began before the lesson's call ended", (x) => { x.calls[1].startedAt = "2026-01-01T16:04:59Z"; }, { unknown: 1 }],
+    ["has a failed call that began before the lesson's call ended", (x) => { Object.assign(x.calls[1], { startedAt: "2026-01-01T16:04:00Z", outcome: ended("technical_issue") }); }, { unknown: 1 }],
+    ["has a failed call that began as the lesson's call ended", (x) => { Object.assign(x.calls[1], { startedAt: "2026-01-01T16:05:00Z", outcome: ended("technical_issue") }); }, { unknown: 1 }],
+    ["follows a lesson that comes after its call ended", (x) => { x.evidence[0].at = "2026-01-01T16:06:00Z"; }, { left: 1 }],
     ["has a call that recorded help", (x) => { x.calls[1].outcome = ended("solved"); }, { unknown: 1 }],
     ["has a call that ended on a question problem", (x) => { x.calls[1].outcome = ended("content_issue", "independent"); }, { unknown: 1 }],
     ["has no check on the first try", (x) => { delete (x.evidence[1].turns[0] as Partial<Row["turns"][number]>).check; }, { right: 1 }],
@@ -90,6 +96,7 @@ describe("the cost of a follow-up solved alone", () => {
     ["has a safety severity", (c) => ({ outcome: { ...c.outcome!, safetySeverity: "concern" } })],
     ["had a mishearing corrected", (c) => ({ outcome: { ...c.outcome!, mishearing: { confirmations: 1, corrections: 1 } } })],
     ["has no child turn", () => ({ lines: { childTurns: 0, mayaTurns: 2 } })],
+    ...[-1, 0.5, NaN].map((childTurns): [string, (c: Call) => Partial<Call>] => [`has a child turn count of ${childTurns}`, () => ({ lines: { childTurns, mayaTurns: 2 } })]),
     ["has no end time", () => ({ endedAt: null })],
     ["has an end time that cannot be read", () => ({ endedAt: "soon" })],
     ["ended before it started", () => ({ endedAt: "2025-12-31T16:00:00Z" })],
@@ -107,6 +114,24 @@ describe("the cost of a follow-up solved alone", () => {
     const input = example();
     for (const c of input.calls.slice(0, 2)) c.outcome = ended(reason, c.outcome!.assistance);
     expect(lessonsOf(input)).toMatchObject({ alone: 1, left: 0 });
+  });
+
+  it.each<[string, (x: SampleInput) => void]>([
+    ["starts the moment the lesson's call ends", (x) => { x.calls[1].startedAt = x.calls[0].endedAt; }],
+    ["comes at the start of its call", (x) => { x.evidence[1].at = x.calls[1].startedAt!; }],
+    ["has a real child turn count", (x) => { for (const c of x.calls.slice(0, 2)) c.lines = { childTurns: 1, mayaTurns: 2 }; }],
+    ["comes after an old call with no ending saved", (x) => {
+      x.calls.push(call("old", 1, "72 - 28", { childId: "child-1", model: "sample-model", startedAt: "2025-12-01T16:00:00Z", endedAt: null, outcome: null }));
+      x.evidence.push(lesson("old", 1, "72 - 28", { childId: "child-1", at: "2025-12-01T16:05:00Z" }));
+    }],
+    ["comes after the lesson's question was open twice", (x) => {
+      x.calls.push(call("twin", 1, "52 - 28", { childId: "child-1", model: "sample-model", endedAt: "2026-01-01T16:09:00Z" }));
+      x.evidence.push(lesson("twin", 1, "52 - 28", { childId: "child-1", at: "2026-01-01T16:09:00Z", result: "unknown" }));
+    }],
+  ])("still credits a follow-up that %s", (_, change) => {
+    const input = example();
+    change(input);
+    expect(lessonsOf(input)).toMatchObject({ alone: 1, unknown: 0 });
   });
 
   it("keeps the spend of a call that ended on a question problem, and still credits one the child ended", () => {

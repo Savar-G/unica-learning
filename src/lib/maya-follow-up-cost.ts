@@ -51,13 +51,15 @@ function addCost(money: Money, rows: readonly CostRow[], needs: CostRow["what"])
 
 function teaches({ startedAt, endedAt, outcome, lines }: CostedCall): boolean {
   return !!outcome && ["solved", "child_stopped", "maya_closed", "time_limit"].includes(outcome.reason) &&
-    !outcome.safetyFlag && !outcome.safetySeverity && !outcome.mishearing?.corrections && lines?.childTurns !== 0 &&
+    !outcome.safetyFlag && !outcome.safetySeverity && !outcome.mishearing?.corrections &&
+    (lines?.childTurns === undefined || (Number.isSafeInteger(lines.childTurns) && lines.childTurns > 0)) &&
     Date.parse(startedAt ?? "") <= Date.parse(endedAt ?? "");
 }
 
 function matches(row: CostInput["evidence"][number], call?: CostedCall): boolean {
   return !!call && call.childId === row.childId && call.channel === row.channel && isDeepStrictEqual(call.pkg, row.pkg) && teaches(call) &&
-    Date.parse(call.startedAt ?? "") <= row.at && (row.result !== "independent" || call.outcome?.assistance === "independent");
+    Date.parse(call.startedAt ?? "") <= row.at && row.at <= Date.parse(call.endedAt ?? "") &&
+    (row.result !== "independent" || call.outcome?.assistance === "independent");
 }
 
 export function followUpCost(input: CostInput): CostReport {
@@ -101,15 +103,22 @@ export function followUpCost(input: CostInput): CostReport {
   const matched = new Set(evidence.filter((e) => matches(e, calls.get(e.id))).map((e) => e.id));
   const mismatched = (e: Evidence) => e.channel !== "scan" && !matched.has(e.id);
   const placed = evidence.flatMap((e) => {
-    const call = mismatched(e) ? calls.get(e.id) : undefined;
-    if (!call) return [e];
-    const row = { ...e, at: Date.parse(call.startedAt ?? "") || e.at };
+    const call = e.channel === "scan" ? undefined : calls.get(e.id);
+    const from = Date.parse(call?.startedAt ?? "");
+    const timed = { ...e, from, until: Math.max(e.at, Date.parse(call?.endedAt ?? "") || e.at) };
+    if (!call || !mismatched(e)) return [timed];
+    const row = { ...timed, at: from || e.at };
     const id = `${e.id}/call`;
     return [row, { ...row, id, item: id, childId: call.childId, pkg: call.pkg, result: "unknown" as const, turns: [] }];
   });
   const followUps = new Map<string, FollowUp>();
   for (const rows of Map.groupBy(placed, (e) => e.childId).values()) {
-    measureLearning(rows, Infinity, (lesson, next, by) => followUps.set(lesson.id, by && mismatched(by) ? "unknown" : next));
+    const overlapped = ({ id, pkg }: Evidence) => {
+      const end = Date.parse(calls.get(id)?.endedAt ?? "");
+      return rows.some((r) => r.until > end && (r.from < end || (r.from === end && mismatched(r))) &&
+        learningKey(r.pkg) === learningKey(pkg) && !isDeepStrictEqual(r.pkg.operation, pkg.operation));
+    };
+    measureLearning(rows, Infinity, (lesson, next, by) => followUps.set(lesson.id, (by && mismatched(by)) || overlapped(lesson) ? "unknown" : next));
   }
   for (const [id, next] of followUps) {
     const group = matched.has(id) ? groupOf.get(id) : undefined;
