@@ -76,13 +76,25 @@ describe("a child who gives the result of one step", () => {
     { work: "2 ones is too small to take 8: trade 1 ten for 10 ones, so 2 ones become 12; 12 − 8 = 4; write 4 in the ones", result: 4 },
     { work: "1 ten was traded away, so 5 tens are now 4; 4 − 2 = 2; write 2 in the tens", result: 2 },
   ];
-  const gave = (line: string, over = steps) => gaveStep({ talk: ["Child: 12 minus 8 is 4", "Maya: What happens to the tens now?", `Child: ${line}`], steps: over });
+  const gave = (line: string, over = steps, asked = "What's next?") => gaveStep({ talk: ["Child: 12 minus 8 is 4", `Maya: ${asked}`, `Child: ${line}`], steps: over, easier: { question: "42 - 7 = ?", answer: 35, steps: [] } });
 
   it.each(["Two", "2", "It's two.", "Um, two tens", "I think it's 2"])("names the step for: %s", (line) => {
     expect(gave(line)).toBe(`the child said 2, and that is the result of this step: ${steps[1].work}`);
   });
   it.each(["Three", "10", "5", "4 minus 2 is 2", "2 or 3?", "It's not 2", "I don't know"])("adds nothing for: %s", (line) => {
     expect(gave(line)).toBeNull();
+  });
+  const FITS = "so it is right for what she asked";
+  it.each(["What's left in the tens after that trade?", "What are the tens now after that trade?", "Now the tens. What do you get?", "What happens to the tens?"])("says that the tens result fits a loose question about the tens: %s", (asked) => {
+    expect(gave("Two", steps, asked)).toContain(FITS);
+    expect(gave("Three", steps, asked)).toBeNull();
+  });
+  it.each(["What's 5 tens minus 1 ten?", "What's next?", "How many tens are in 28?", "What goes in the ones, not the tens?", "Now the tens.", "In 42 minus 7, what happens to the tens?"])("does not say it fits another question: %s", (asked) => {
+    expect(gave("Two", steps, asked)).toContain("the result of this step");
+    expect(gave("Two", steps, asked)).not.toContain(FITS);
+  });
+  it("does not say that the ones result fits a question about the tens", () => {
+    expect(gave("Four", steps, "What about the tens?")).not.toContain(FITS);
   });
   it("reads only whole results", () => {
     const work = (text: string) => [{ work: text, result: 2 }];
