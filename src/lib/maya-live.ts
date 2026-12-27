@@ -11,6 +11,7 @@ import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNumbers } from "@/lib/maya-live-line";
 import { earliest, endOf, hearing, keepMarks, mayStart, recoverMoments, talkBefore, type Said } from "@/lib/maya-live-talk";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
+import { openMistakes } from "@/lib/maya-live-mistakes";
 import { holdNote, settledLine } from "@/lib/maya-live-settled";
 import { standsAlone } from "@/lib/maya-live-sums";
 import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
@@ -223,22 +224,11 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const fixFor = (spot: Spot, sentence: string, reason: string): MathFix => {
     const { praise, judges } = judging(sentence);
     const theirs = session.solved !== "child" && praise;
-    return { spot, wrong: sentence, reason, judges: judges || !standsAlone(sentence), ask: `You just said "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence that starts with "Actually,", ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.` };
+    return { spot, wrong: sentence, reason, judges: judges || !standsAlone(sentence), ask: `${turns.length - spot.turn > RECAP_TURNS ? "Earlier you said" : "You just said"} "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence that starts with "Actually,", ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.` };
   };
   const checks = (turn: number) => { const t = turns[turn]; return t?.kind === "maya" ? t.attempts[0]?.math ?? [] : []; };
   const verdictAt = (spot: Spot) => checks(spot.turn).find((m) => m.line === spot.line);
-  const openFixes = (until: Spot = { turn: turns.length, line: 0 }): MathFix[] => {
-    let found: MathFix[] = [];
-    for (let turn = Math.max(0, turns.length - RECAP_TURNS); turn <= until.turn && turn < turns.length; turn++) {
-      mayaLines(turn).forEach((text, line) => {
-        if (turn === until.turn && line >= until.line) return;
-        const result = verdictAt({ turn, line });
-        found = found.filter((x) => !result?.corrects?.includes(spotId(x.spot)));
-        if (result?.verdict === "false") found.push(fixFor({ turn, line }, text, result.reason));
-      });
-    }
-    return found;
-  };
+  const openFixes = (until: Spot = { turn: turns.length, line: 0 }): MathFix[] => openMistakes(turns, until, RECAP_TURNS).map((x) => fixFor(x.spot, x.sentence, x.reason));
   const offeredAt = () => report.fresh?.at ?? turns.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)));
   const triedFresh = () => turns.slice(turns.findIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)))).some((t) => t.kind === "child" && numbersIn(t.text).length > 0);
   const takeBack = (fresh: NonNullable<LiveReport["fresh"]>, kind: LiveEventKind = "fresh_right") => {

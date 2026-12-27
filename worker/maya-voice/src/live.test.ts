@@ -2082,6 +2082,44 @@ describe("math checks around the end of a call", () => {
     expect(call.live!.recap()).not.toContain("That is wrong");
   });
 
+  describe("a correction still owed when the call drops many turns later", () => {
+    const chat = async (c: Awaited<ReturnType<typeof liveCall>>) => {
+      for (const line of ["My pencil broke.", "I found another one.", "It is a blue one.", "My cat is here."]) { await c.child(line); await c.maya("Take all the time you need."); }
+    };
+    const comeBack = async (c: Awaited<ReturnType<typeof liveCall>>) => {
+      await c.run.childLeft("dropped");
+      const { next, replies } = await c.takeOver(async () => CALM, wrong);
+      await next.agentJoined();
+      await next.childJoined();
+      next.modelReady();
+      await settle();
+      const said = replies.join(" ");
+      await c.ended(next.hangUp());
+      return said;
+    };
+
+    it("is asked for once, without passing on the wrong sentence as true", async () => {
+      const c = await liveCall({ review: wrong });
+      await c.join();
+      await c.maya("Seven plus nine is fifteen.");
+      await chat(c);
+      const said = await comeBack(c);
+      expect(said.split("7 + 9 is 16.")).toHaveLength(2);
+      expect(said).not.toMatch(/You: [^\n]*fifteen/);
+    });
+
+    it.each(["before", "after"])("is not asked for when Maya made it %s the small talk", async (when) => {
+      const c = await liveCall({ review: wrong });
+      await c.join();
+      await c.maya("Seven plus nine is fifteen.");
+      if (when === "after") await chat(c);
+      await c.maya("Actually, seven plus nine is sixteen.");
+      if (when === "before") await chat(c);
+      expect(c.call.live!.uncorrected()).toEqual([]);
+      expect(await comeBack(c)).not.toContain("7 + 9 is 16.");
+    });
+  });
+
   it("waits out two slow checks before it says goodbye", async () => {
     const { answers, review } = slow("false");
     const c = await liveCall({ review, read: async () => ({ ...CALM, leaving: true }) });

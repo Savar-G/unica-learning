@@ -57,6 +57,40 @@ describe("a call that drops late in a long lesson", () => {
     expect(back.say("1 plus 2 plus 3 is 6, so write 6 in the tens.").board).toHaveLength(1);
   });
 
+  it("still owes an old false sum, and lets a late correction close it for good", async () => {
+    const { live, smallTalk, dropped } = await lesson();
+    const { spot } = live.say("7 plus 9 is 15.");
+    live.reviewed(spot, { verdict: "false", reason: "7 plus 9 is 16." });
+    live.replied();
+    live.hear("I have 27 and 39.");
+    smallTalk();
+    const back = await dropped();
+    expect(back.recap()).toContain('Earlier you said "7 plus 9 is 15." That is wrong: 7 plus 9 is 16.');
+    const { review, spot: later } = back.say("Actually, 7 plus 9 is 16.");
+    expect(review?.owed).toEqual([{ id: `${spot.turn}.${spot.line}`, said: "7 plus 9 is 15.", truth: "7 plus 9 is 16." }]);
+    back.reviewed(later, { verdict: "true", reason: "all true", corrects: review!.owed!.map((x) => x.id) });
+    back.replied();
+    for (let i = 0; i < 4; i++) back.hear("My pencil broke again");
+    expect((await dropped(back)).uncorrected()).toEqual([]);
+  });
+
+  it.each([["I got 66", 0], ["I like my pencil", 1]])("keeps old false praise only while the child has given no number since: %s", async (line, owed) => {
+    const { live, smallTalk, dropped } = await lesson();
+    live.hear("I got 56");
+    live.reviewed(live.say("That's right!").spot, { verdict: "false", reason: "27 plus 39 is 66." });
+    live.replied();
+    live.hear(line);
+    smallTalk();
+    expect((await dropped()).uncorrected()).toHaveLength(owed);
+  });
+
+  it("asks for at most six corrections, the newest ones", async () => {
+    const { live, smallTalk, dropped } = await lesson();
+    for (let i = 1; i <= 9; i++) { live.reviewed(live.say(`${i} plus 1 is 20.`).spot, { verdict: "false", reason: `${i} plus 1 is ${i + 1}.` }); live.replied(); }
+    smallTalk();
+    expect((await dropped()).uncorrected().map((x) => x.reason[0])).toEqual(["4", "5", "6", "7", "8", "9"]);
+  });
+
   it("claims no step that only Maya said or the child got wrong", async () => {
     const { live, say, smallTalk, dropped } = await lesson();
     say("How would you start 27 plus 39?");
