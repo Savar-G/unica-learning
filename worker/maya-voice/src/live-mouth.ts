@@ -11,6 +11,7 @@ export interface LiveMouth {
   reply(instructions: string): void;
   hush(on: boolean): void;
   cut?(on: boolean): number | undefined;
+  queued?(): number | undefined;
   sayFixed(text: string): Promise<void>;
   behind?(): boolean;
   down?(): boolean;
@@ -133,6 +134,7 @@ export function liveVoice(options: { model: GPTLiveModel; instructions: string; 
         session.output.audio?.clearBuffer();
         return unplayed;
       },
+      queued: () => queue.queued,
       sayFixed: async (text) => { await session.say(text, { allowInterruptions: false, addToChatCtx: false }).waitForPlayout(); },
       behind: () => behind(),
       down: () => { const line = current as unknown as Line | null; return !!line && !line.closing && !lineOpen(line); },

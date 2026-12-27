@@ -32,7 +32,7 @@ export interface ChildWordsHost {
   readonly timers: Timers;
   readonly reader: LiveReader | null;
   talking(): boolean;
-  before(): string | null;
+  before(from: number): string | null;
   answered(after: number, before: number): boolean;
   hide(text: string): string;
   line(line: ChildLine): void;
@@ -183,7 +183,7 @@ export class ChildWords {
     this.rest = { text: "", worry: false, from: 0, to: 0, steps: [] };
     if (!text) return;
     const earlier = this.past.slice(-EARLIER_LINES);
-    const before = this.host.before();
+    const before = this.host.before(from);
     const line: ChildLine = { text, worry: worry || this.sounds(text), at: this.past.length, from, to, steps, doubt: false };
     this.past.push(text);
     this.lines.add(line);

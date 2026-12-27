@@ -270,6 +270,23 @@ describe("what the call report says of speech that was stopped", () => {
     expect(r.queue.stop()).toBe(630 - 130);
   });
 
+  it("tells how long sound has waited without stopping it, and does not count silence", async () => {
+    const r = room();
+    r.come(3);
+    r.pass(150);
+    expect([r.queue.queued, r.queue.stopped]).toEqual([150, false]);
+    for (let i = 0; i < 3; i++) await r.take();
+    r.pass(300);
+    r.queue.add(frameOf(0));
+    r.pass(5000);
+    expect(r.queue.queued).toBe(0);
+    const unread = new LiveQueue(r.now);
+    unread.add(frameOf(RISKY));
+    expect(unread.queued).toBe(0);
+    r.pass(5000);
+    expect(unread.queued).toBeUndefined();
+  });
+
   it("counts waiting sound when everything the room was given has played", async () => {
     const r = room();
     r.come();
@@ -334,6 +351,18 @@ describe("what the call report says of speech that was stopped", () => {
     s.turns.finish();
     s.quiet(2000);
     expect(s.sentences).toEqual(kept);
+  });
+
+  it.each([[undefined, 0], [0, 0], [400, 400], [Infinity, 8800]])("gives out a sentence once it has played, with %s ms of sound waiting, and never waits for good", (queued, late) => {
+    let now = 10_000;
+    const seen: [string, number][] = [];
+    const add = (kind: string) => () => void seen.push([kind, now]);
+    const turns = new LiveTurns({ began: add("began"), sentence: add("sentence"), replyEnd: add("end"), replied: () => {}, stopped: () => {}, unheard: () => {} }, () => now, () => queued === undefined ? undefined : Math.min(queued, now));
+    for (const word of ["Good.", " Next"]) { turns.delta(word, now - 900); for (let i = 0; i < 3; i++) { turns.maya(samples(RISKY)); now += PIECE_MS; turns.tick(); } }
+    for (let i = 0; i < 150; i++) { now += PIECE_MS; turns.tick(); }
+    expect(seen.filter(([kind]) => kind === "began")).toEqual([["began", 10_000], ["began", 10_300]]);
+    expect(seen.filter(([kind]) => kind !== "began").map(([kind]) => kind)).toEqual(["sentence", "sentence", "end"]);
+    expect(seen.find(([kind]) => kind === "sentence")![1]).toBe(10_300 + late);
   });
 
   it("does not trust words whose sound had not come yet", () => {

@@ -92,7 +92,7 @@ export class LiveCallRun {
     this.clocks = new Clocks(timers);
     this.words = new ChildWords({
       timers, reader: options.reader,
-      talking: () => this.talking, before: () => this.lastSaid, answered: (after, before) => this.spokeBetween(after, before), hide: (text) => this.live.hide(text),
+      talking: () => this.talking, before: (from) => this.turns.waitingBefore(from, this.held) ?? this.lastSaid, answered: (after, before) => this.spokeBetween(after, before), hide: (text) => this.live.hide(text),
       line: (line) => this.line(line), judged: (line, reading) => this.judged(line, reading), changed: () => this.safety(), keep: () => this.save(),
     }, call.live.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : [])));
     this.math = new SpokenMath({
@@ -124,7 +124,7 @@ export class LiveCallRun {
         this.ask(SAY_AGAIN);
       },
       ignored: () => { if (this.talking) this.retry.ignored(); },
-    }, () => this.timers.now());
+    }, () => this.timers.now(), () => options.mouth.queued?.());
   }
 
   private get timers() { return this.options.timers ?? realTimers; }
@@ -296,7 +296,7 @@ export class LiveCallRun {
     this.clocks.start("held", HOLD_MS, () => this.release());
   }
 
-  private settleWords() { this.turns.finish(); this.release(); }
+  private settleWords() { this.turns.finish(Infinity); this.release(); }
   private release() {
     this.clocks.stop("held");
     this.childOpen = false;
@@ -307,7 +307,7 @@ export class LiveCallRun {
     const held = this.held.filter((x) => x.from < before);
     this.held = this.held.filter((x) => x.from >= before);
     for (const line of held) this.said(line);
-    if (held.length && !this.turns.replying) this.live.replied();
+    if (held.length && !this.turns.replying && !this.turns.pending) this.live.replied();
   }
 
   partial(text: string, id?: string, from?: number, to?: number, piece?: number, early?: number) {
@@ -337,6 +337,7 @@ export class LiveCallRun {
     this.first.heard();
     if (this.words.worrying) this.quiet();
     this.turns.cutIn(from, !this.childOpen);
+    this.turns.settle(to);
     this.letOut(to);
     const apart = this.lineFrom === null || this.spokeBetween(this.lineFrom, from);
     this.lineFrom = from;
@@ -421,7 +422,7 @@ export class LiveCallRun {
     this.math.check(spot, review);
   }
 
-  private get busy() { return this.turns.mayaSpeaking || this.turns.childSpeaking || this.turns.replying; }
+  private get busy() { return this.turns.mayaSpeaking || this.turns.childSpeaking || this.turns.replying || this.turns.pending; }
 
   private follow() {
     if (this.followed || !this.talking || this.going || this.childOpen || this.turns.childSpeaking || !this.lastSaid || !stalls(this.lastSaid)) return;

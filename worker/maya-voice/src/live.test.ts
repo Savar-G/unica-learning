@@ -83,7 +83,7 @@ let cleanup: (() => Promise<void>) | null = null;
 beforeEach(() => setProductObserver(null));
 afterEach(async () => { await cleanup?.(); cleanup = null; setProductObserver(null); });
 
-async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; down?: () => boolean; reopen?: () => void; cut?: (on: boolean) => number | undefined; rowMs?: number; firstWordsMs?: number; boardMs?: (request: BoardRequest) => number | null; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
+async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; down?: () => boolean; reopen?: () => void; cut?: (on: boolean) => number | undefined; queued?: () => number | undefined; rowMs?: number; firstWordsMs?: number; boardMs?: (request: BoardRequest) => number | null; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
   const clock = handTimers();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
@@ -134,7 +134,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
       reply: (text) => did.push(["reply", text]),
       hush: (on) => did.push(["hush", String(on)]),
       sayFixed: async (text) => { did.push(["fixed", text]); await options.say?.(); },
-      behind: () => options.behind?.() ?? false, down: () => options.down?.() ?? false, reopen: () => options.reopen?.(), cut: (on) => options.cut?.(on),
+      behind: () => options.behind?.() ?? false, down: () => options.down?.() ?? false, reopen: () => options.reopen?.(), cut: (on) => options.cut?.(on), queued: () => options.queued?.(),
       close: async () => { did.push(["close", ""]); await options.onClose?.(run); },
     },
     reader: { read: options.read ?? (async () => CALM) },
@@ -700,14 +700,14 @@ describe("what Maya is said to have said when her speech is stopped", () => {
   async function playing(options: Parameters<typeof liveCall>[0] = {}) {
     let now = () => 0;
     const queue = new LiveQueue(() => now());
-    const c = await liveCall({ ...options, cut: (on) => (on === queue.stopped ? undefined : on ? queue.stop() : void queue.resume()) });
+    const c = await liveCall({ ...options, cut: (on) => (on === queue.stopped ? undefined : on ? queue.stop() : void queue.resume()), queued: () => queue.queued });
     ({ now } = c.clock.timers);
     await c.join();
     const waiting: AudioFrame[] = [];
     const reader = queue.sending((async function* () { for (;;) { while (waiting.length) yield waiting.shift()!; await new Promise<void>((r) => setImmediate(r)); } })()).getReader();
     const says = async (words: string[], playedMs: number) => {
       for (let at = 0; at < words.length * 300; at += 100) {
-        if (at % 300 === 0) c.run.delta(words[at / 300], now() - 900);
+        if (at % 300 === 0 && words[at / 300]) c.run.delta(words[at / 300], now() - 900);
         const frame = new AudioFrame(new Int16Array(2400).fill(4000), 24_000, 1, 2400);
         c.run.mayaAudio(frame.data, 24_000);
         queue.add(frame);
@@ -733,14 +733,26 @@ describe("what Maya is said to have said when her speech is stopped", () => {
   });
 
   it("keeps the whole sentence when an ordinary answer cuts in, also with sound still waiting", async () => {
-    const c = await playing();
+    const before: (string | null)[] = [];
+    const c = await playing({ read: async (input) => { before.push(input.before); return CALM; } });
     await c.says(SUM, 900);
     ways[0][1](c.run, "I got 56.", c.clock.timers.now() - 100);
     await c.clock.advance(3000);
     expect(c.lines().slice(0, 2)).toEqual(["Seven plus nine is fifteen.", "Child: I got 56."]);
+    expect(before).toEqual(["Seven plus nine is fifteen."]);
   });
 
-  it.each([[1200, 1], [600, 2]])("asks for a correction again only when it was cut, with %i ms of it played", async (ms, asks) => {
+  const ONE = (text: string) => [text, "", "", ""];
+  const then = (text: string) => (run: LiveCallRun, now: number) => run.delta(text, now - 900);
+  const uncle = (run: LiveCallRun, now: number) => run.partial("My uncle", "a", now - 100, now);
+  const apart = (run: LiveCallRun, now: number) => { uncle(run, now); run.partial("hits me", "b", now, now + 100); };
+  it.each<[string, number, number, string[], (run: LiveCallRun, now: number) => void]>([
+    ["nothing more", 1200, 1, PUT, () => {}], ["nothing more", 600, 2, PUT, () => {}],
+    ["a new sentence", 1200, 1, PUT, then(" Now")], ["a new sentence", 900, 2, PUT, then(" Now")],
+    ["an ordinary \"My uncle\"", 1200, 1, PUT, uncle], ["an ordinary \"My uncle\"", 900, 2, PUT, uncle], ["\"hits me\" apart from \"My uncle\"", 900, 2, PUT, apart],
+    ["a new sentence, in one piece of text", 600, 2, ONE(PUT.join("")), then(" Now")], ["an ordinary \"My uncle\", in one piece of text", 600, 2, ONE(PUT.join("")), uncle],
+    ["two sentences in one piece", 600, 2, ONE(`${PUT.join("")} Now `), () => {}], ["two sentences before any sound", 0, 2, [], then(`${PUT.join("")} Now `)],
+  ])("asks for a correction again only when it was cut, after %s, with %i ms of it played", async (_name, ms, asks, put, between) => {
     let later: Timers["set"] = () => 0;
     const c = await playing({ read: () => new Promise((resolve) => void later(500, () => resolve(CALM))), review: async (input) => (/fifteen/.test(input.sentence) ? { verdict: "false", reason: "7 + 9 is 16." } : right(input)) });
     later = c.clock.timers.set;
@@ -748,11 +760,13 @@ describe("what Maya is said to have said when her speech is stopped", () => {
     await c.clock.advance(1500);
     const asked = () => c.said("reply").filter((x) => x.includes("7 + 9 is 16.")).length;
     expect(asked()).toBe(1);
-    await c.says(PUT, ms);
+    await c.says(put, ms);
+    between(c.run, c.clock.timers.now());
     ways[0][1](c.run, "My uncle hits me.", c.clock.timers.now() - 100);
     await c.clock.advance(1000);
     expect(c.run.silent).toBe(false);
     expect(asked()).toBe(asks);
+    expect(c.lines().includes("Actually, seven plus nine is sixteen.")).toBe(asks === 1);
   });
 });
 
