@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isUuid } from "@/lib/assessment-store";
 import { findUnknownKeysDeep } from "@/lib/input-validation";
-import { agentList, saveFindings, weeklyText } from "@/lib/problem-agent";
+import { AGENT_KEY_SHA256, agentList, saveFindings, weeklyText } from "@/lib/problem-agent";
 import { productAlertsWebhook } from "@/lib/product-monitoring-delivery";
 
 const FIX_URL = /^https:\/\/github\.com\/Savar-G\/unica-learning\/pull\/[0-9]+$/;
@@ -9,10 +9,8 @@ const words = (value: unknown, max: number) => (typeof value === "string" ? valu
 const bad = (message: string) => Response.json({ ok: false, message }, { status: 400 });
 
 function refused(request: Request): Response | null {
-  const digest = process.env.PROBLEM_AGENT_KEY_SHA256?.trim() ?? "";
-  if (!/^[0-9a-f]{64}$/.test(digest)) return Response.json({ ok: false }, { status: 503 });
   const given = createHash("sha256").update((request.headers.get("authorization") ?? "").replace(/^Bearer /, "")).digest();
-  return timingSafeEqual(given, Buffer.from(digest, "hex")) ? null : new Response("Unauthorized", { status: 401 });
+  return timingSafeEqual(given, Buffer.from(AGENT_KEY_SHA256, "hex")) ? null : new Response("Unauthorized", { status: 401 });
 }
 
 function failed(what: string) {

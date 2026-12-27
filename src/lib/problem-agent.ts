@@ -2,6 +2,7 @@ import "server-only";
 import { PROBLEMS_PATH, slackText } from "@/lib/problems";
 import { adminClient } from "@/lib/supabase-auth";
 
+export const AGENT_KEY_SHA256 = "e3426ef02b57ad91811e19ae325b94192fe85a12883a2f395c9393369154c27f";
 export const LOOKS_PER_DAY = 3;
 const DAY_MS = 86_400_000, LOOK_WINDOW_MS = 20 * 3_600_000;
 

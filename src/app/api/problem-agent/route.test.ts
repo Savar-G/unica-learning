@@ -1,31 +1,31 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const f = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn() }));
+const f = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn(), keyDigest: "" }));
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+f.keyDigest = sha("k3y");
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/problem-agent", () => ({ agentList: f.list, saveFindings: f.save, weeklyText: (note: string) => `weekly ${note}` }));
+vi.mock("@/lib/problem-agent", () => ({ AGENT_KEY_SHA256: f.keyDigest, agentList: f.list, saveFindings: f.save, weeklyText: (note: string) => `weekly ${note}` }));
 const { GET, POST } = await import("./route");
 
 const id = "11111111-1111-4111-8111-111111111111", url = "https://unica.test/api/problem-agent";
 const webhook = "https://hooks.slack.com/services/TEXAMPLE/BEXAMPLE/synthetic-secret";
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const send = vi.fn<typeof fetch>();
 const post = (body: unknown, authorization = "Bearer k3y") => POST(new Request(url, { method: "POST", headers: { authorization, "content-type": "application/json" }, body: JSON.stringify(body) }));
 const get = (authorization = "Bearer k3y") => GET(new Request(url, { headers: { authorization } }));
 beforeEach(() => {
-  vi.stubEnv("PROBLEM_AGENT_KEY_SHA256", sha("k3y")); vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("SLACK_PRODUCT_ALERTS_WEBHOOK_URL", webhook);
+  vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("SLACK_PRODUCT_ALERTS_WEBHOOK_URL", webhook);
   vi.stubGlobal("fetch", send.mockReset().mockResolvedValue(new Response("ok")));
   vi.spyOn(console, "error").mockImplementation(() => {});
   f.list.mockReset().mockResolvedValue({ look: [id], problems: [] }); f.save.mockReset().mockResolvedValue(true);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-it("refuses a caller without the key, and is closed when no key is set", async () => {
+it("refuses a caller without the key, also one that sends its fingerprint", async () => {
   expect((await get("Bearer wrong")).status).toBe(401);
   expect((await post({ id, cause: "C" }, "Bearer nop")).status).toBe(401);
   expect((await get(`Bearer ${sha("k3y")}`)).status).toBe(401);
-  for (const unset of ["", "k3y"]) { vi.stubEnv("PROBLEM_AGENT_KEY_SHA256", unset); expect((await get()).status).toBe(503); }
-  expect((await post({ id, cause: "C" }, "Bearer ")).status).toBe(503);
+  expect((await get("")).status).toBe(401);
   expect(f.list).not.toHaveBeenCalled(); expect(f.save).not.toHaveBeenCalled();
 });
 
