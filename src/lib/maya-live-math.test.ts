@@ -44,6 +44,10 @@ describe("a child who gives the whole answer when Maya asked about one step", ()
     expect(gave(line)).toBeNull();
   });
 
+  it("tells the check that listing multiples is a step a child can skip too", () => {
+    expect(LIVE_MATH_SYSTEM).toContain("counting up and listing multiples are steps too");
+  });
+
   it("sends it with the sentence", async () => {
     const seen: Record<string, unknown>[] = [];
     const checker = liveMathReviewer({ model: "check", json: async ({ content }: { content: { text: string }[] }) => { seen.push(JSON.parse(content[0].text)); return { verdict: "true", reason: "all true", corrects: [] }; } } as unknown as AiClient);
