@@ -94,7 +94,7 @@ export default defineAgent({
     const marks: Record<string, number> = {};
     const mark = (name: string) => { marks[name] = Date.now() - childAt; };
     const calls = mayaCalls(callSeams(db));
-    const canTalkLive = voiceEngine(process.env, providers.voice) === "live" && !!record.live && liveReady(record.live.text.session);
+    const canTalkLive = voiceEngine(process.env, providers.voice, !!record.live?.text.live) === "live" && !!record.live && liveReady(record.live.text.session);
     const [opened] = await Promise.all([
       canTalkLive
         ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, record)

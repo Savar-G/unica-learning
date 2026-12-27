@@ -260,8 +260,8 @@ export function providerId(p: SpeechToTextConfig | VoiceConfig): string {
 }
 
 export type VoiceEngine = "live" | "classic";
-export function voiceEngine(env: Readonly<Record<string, string | undefined>>, voice: VoiceConfig): VoiceEngine {
-  return value(env, "MAYA_VOICE_ENGINE").toLowerCase() === "classic" || voice.provider !== "inference" ? "classic" : "live";
+export function voiceEngine(env: Readonly<Record<string, string | undefined>>, voice: VoiceConfig, beganLive = false): VoiceEngine {
+  return voice.provider !== "inference" || (!beganLive && value(env, "MAYA_VOICE_ENGINE").toLowerCase() === "classic") ? "classic" : "live";
 }
 
 export function asksWordTimings(v: VoiceConfig): boolean {
