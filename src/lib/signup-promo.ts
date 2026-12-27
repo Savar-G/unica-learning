@@ -11,6 +11,14 @@ export function activeSignupPromoCode(raw: unknown, at = Date.now()): SignupProm
     : null;
 }
 
+export type PromoCodeProblem = "unknown" | "expired";
+
+export function promoCodeProblem(raw: string, at = Date.now()): PromoCodeProblem | null {
+  const code = raw.trim().toUpperCase();
+  if (code === "" || activeSignupPromoCode(code, at)) return null;
+  return code === ST_MATTHEWS_PROMO_CODE ? "expired" : "unknown";
+}
+
 export function savedSignupPromoCode(source: Record<string, string> | null | undefined): SignupPromoCode | null {
   return source?.[SIGNUP_PROMO_SOURCE_KEY] === ST_MATTHEWS_PROMO_CODE ? ST_MATTHEWS_PROMO_CODE : null;
 }

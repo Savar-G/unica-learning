@@ -3,7 +3,7 @@ import { readJsonBody, v2Closed, v2Json } from "@/lib/assessment-v2-attempt/http
 import { gradeIsLive, placementLiveGrades } from "@/lib/assessment-v2-attempt/live-levels";
 import { isV2Grade } from "@/lib/assessment-v2-attempt/service";
 import { findUnknownKeysDeep, isValidEmail } from "@/lib/input-validation";
-import { ST_MATTHEWS_PROMO_CODE } from "@/lib/signup-promo";
+import { activeSignupPromoCode, promoCodeProblem } from "@/lib/signup-promo";
 import { signupPauseCutoff, signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
 
@@ -26,9 +26,13 @@ export async function POST(request: Request) {
   if (!grades) return failed(503);
   if (gradeIsLive(grade, grades)) return failed(409);
 
+  const at = Date.now();
+  const promoProblem = promoCodeProblem(promoCode ?? "", at);
+  if (promoProblem) return v2Json({ ok: false, promoProblem }, 422);
+  const code = activeSignupPromoCode(promoCode, at);
+
   const db = adminClient();
   if (!db) return failed(503);
-  const code = typeof promoCode === "string" && promoCode.trim().toUpperCase() === ST_MATTHEWS_PROMO_CODE ? ST_MATTHEWS_PROMO_CODE : undefined;
   const { data, error } = await db.rpc("join_assessment_waitlist", {
     p_email: email.trim().toLowerCase(), p_grade: grade, ...(code && { p_promo_code: code }),
   });
