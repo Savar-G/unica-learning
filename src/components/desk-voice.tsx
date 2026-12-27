@@ -21,6 +21,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const PREMADE_LIFE_MS = 60_000;
 const CANCEL_WAIT_MS = 5000;
+const END_READS_MS = 10_000;
 
 type VoiceQuestion = { source: "workbook"; workbookId: string; page: number; question: number };
 type VoiceRequest =
@@ -102,10 +103,13 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     onUpdate: read,
     onLines,
     async onEnded() {
-      for (const ms of [300, 1200, 3000]) {
-        await wait(ms);
-        await read();
-      }
+      const reads = async () => {
+        for (const ms of [300, 1200, 3000]) {
+          await wait(ms);
+          await read();
+        }
+      };
+      await Promise.race([reads(), wait(END_READS_MS)]);
       if (live.current.hungUp) setFlow((f) => (f === "call" ? "after" : f));
     },
     onBoard(snapshot: BoardSnapshot, restored: boolean) {
@@ -355,7 +359,12 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     const id = callId;
     live.current.hungUp = true;
     void room.hangUp();
-    void post({ type: "cancel", id }).then((r) => { if (r?.usage) setUsage(r.usage); });
+    if (held.current?.started) {
+      setFlow("after");
+      void read();
+      return;
+    }
+    void cancel(id).then((r) => { if (r?.usage) setUsage(r.usage); });
     live.current.id = "";
     forget();
     setFlow("idle");
@@ -457,10 +466,8 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
         </div>
       </>}
 
-      {screen === "starting" && <p className="desk-event" role="status">Starting the call…</p>}
-      {screen === "connecting" && <p className="desk-event" role="status">Connecting…</p>}
-      {screen === "joining" && <>
-        <p className="desk-event" role="status">Maya is joining…</p>
+      {(screen === "starting" || screen === "connecting" || screen === "joining") && <>
+        <p className="desk-event" role="status">{screen === "starting" ? "Starting the call…" : screen === "connecting" ? "Connecting…" : "Maya is joining…"}</p>
         <button type="button" className="desk-chat-end" onClick={state.stop}>Stop the call</button>
       </>}
 
@@ -485,7 +492,7 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
       {screen === "retry" && <>
         {error && <p className="desk-error" role="alert">{error}</p>}
         <button type="button" className="desk-call" onClick={state.tryAgain}><Icon name="phone" />Try again</button>
-        {call && !call.started && <button type="button" className="desk-chat-end" onClick={state.stop}>Stop the call</button>}
+        <button type="button" className="desk-chat-end" onClick={state.stop}>Stop the call</button>
       </>}
 
       {screen === "after" && <>

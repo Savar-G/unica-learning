@@ -1,0 +1,225 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Desk } from "./desk";
+import type { ChatUsage } from "@/lib/maya-chat";
+import type { DeskVoiceCall, DeskVoiceReply, VoiceUsage } from "@/lib/maya-voice-desk";
+import { newLines, type SpokenLine } from "@/lib/maya-voice-lines";
+
+type Participant = { identity: string; kind: number; attributes: Record<string, string> };
+interface TestRoom {
+  remoteParticipants: Map<string, Participant>;
+  emit(event: string, ...args: unknown[]): void;
+  disconnect: ReturnType<typeof vi.fn>;
+  localParticipant: { setMicrophoneEnabled: ReturnType<typeof vi.fn>; performRpc: ReturnType<typeof vi.fn> };
+}
+const lk = vi.hoisted(() => ({ rooms: [] as TestRoom[], hold: false, held: [] as Array<() => void> }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("livekit-client", () => {
+  class Room {
+    remoteParticipants = new Map<string, Participant>();
+    handlers = new Map<string, Array<(...args: unknown[]) => void>>();
+    localParticipant = { registerRpcMethod: vi.fn(), setMicrophoneEnabled: vi.fn(async () => {}), performRpc: vi.fn(async () => {}), getTrackPublication: () => undefined, identity: "child" };
+    constructor() { lk.rooms.push(this as never); }
+    registerTextStreamHandler() {}
+    on(event: string, fn: (...args: unknown[]) => void) { this.handlers.set(event, [...this.handlers.get(event) ?? [], fn]); }
+    emit(event: string, ...args: unknown[]) { for (const fn of this.handlers.get(event) ?? []) fn(...args); }
+    async connect() { if (lk.hold) await new Promise<void>((resolve) => lk.held.push(resolve)); }
+    async startAudio() {}
+    disconnect = vi.fn(async () => { this.emit("Disconnected"); });
+  }
+  return { Room, RoomEvent: new Proxy({}, { get: (_, key) => key }), Track: { Kind: { Audio: "audio" }, Source: { Microphone: "microphone" } }, ParticipantKind: { AGENT: 4 } };
+});
+
+const BOOK = "45100000-0000-4000-8000-000000000031";
+const QUESTION = { source: "workbook", workbookId: BOOK, page: 3, question: 2 };
+const VOICE: VoiceUsage = { usedSeconds: 600, leftSeconds: 1200, limitSeconds: 600, resetsAt: "2099-11-17T03:00:00.000Z", zone: "America/Vancouver" };
+const chatUsage = (): ChatUsage => ({ used: 1, left: 59, resetsAt: Date.now() + 86_400_000, backAt: "tomorrow" });
+const SPOKEN: SpokenLine[] = [{ speaker: "maya", text: "What is seven plus nine?", second: 1 }];
+const MAYA: Participant = { identity: "maya-1", kind: 4, attributes: { "maya.segment": "1", "lk.agent.state": "listening" } };
+
+type Body = { type: string; id: string; question?: unknown };
+const voice: Body[] = [];
+const chats: Body[] = [];
+const server = { started: false, down: false, hang: [] as string[], held: [] as Array<() => void>, call: {} as Partial<DeskVoiceCall> };
+let root: Root;
+let host: HTMLDivElement;
+
+function voiceReply(body: Body): DeskVoiceReply {
+  const call: DeskVoiceCall = { id: body.id, revision: 1, ended: false, transcript: [], batches: [], hint: 0, safetyMessage: null, mode: "voice", started: server.started, status: "live", ...server.call };
+  if (server.down) return { call: null, usage: null, error: "unavailable" };
+  if (body.type === "cancel") return server.started ? { call, usage: VOICE, error: "already_started" } : { call: { ...call, ended: true, status: "ended" }, usage: VOICE };
+  return { call, usage: VOICE, ...(body.type === "read" ? {} : { ticket: { url: "ws://fake", token: "t", room: "r", identity: "child", expiresAt: "x" } }) };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  localStorage.clear(); sessionStorage.clear();
+  voice.length = chats.length = lk.rooms.length = lk.held.length = 0;
+  lk.hold = false;
+  Object.assign(server, { started: false, down: false, hang: [], held: [], call: {} });
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("AudioContext", class {
+    createAnalyser() { return { fftSize: 512, getByteTimeDomainData: (a: Uint8Array) => a.fill(128) }; }
+    createMediaStreamSource() { return { connect() {} }; }
+    async close() {}
+  });
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: { body?: string }) => {
+    const body = JSON.parse(init?.body ?? "{}") as Body;
+    if (url === "/api/desk/voice") {
+      voice.push(body);
+      if (server.hang.includes(body.type)) await new Promise<void>((resolve) => server.held.push(resolve));
+      return Response.json(voiceReply(body));
+    }
+    if (url === "/api/desk/chat") {
+      chats.push(body);
+      return Response.json({ usage: chatUsage(), chat: { id: body.id, revision: 1, ended: false, transcript: [], batches: [], hint: 0, safetyMessage: null, question: body.question } });
+    }
+    return Response.json({});
+  }));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.useRealTimers(); vi.unstubAllGlobals();
+});
+
+const pass = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const button = (label: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === label);
+const click = async (label: string) => {
+  const b = button(label);
+  expect(b, label).toBeDefined();
+  expect(b!.disabled, label).toBe(false);
+  await act(async () => b!.click());
+  await pass();
+};
+const footer = () => host.querySelector("footer.desk-say")!;
+const sent = (type: string) => voice.filter((b) => b.type === type);
+
+async function desk(mic: "ok" | "none" = "ok") {
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => {
+    if (mic === "none") throw new DOMException("no", "NotFoundError");
+    return { getTracks: () => [{ stop() {} }] };
+  } } });
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(createElement(Desk, {
+    name: "Leah", childId: "45100000-0000-4000-8000-000000000041", chatUsage: chatUsage(), voice: { usage: VOICE },
+    books: [{ id: BOOK, number: 1, sent: null }], book: { id: BOOK, number: 1, sent: null },
+    page: { number: 3, dayLabel: null, pages: [3] }, image: null, areas: [],
+    questions: [{ number: 2, text: "47 + 19", crop: null, board: null }], picked: 2, openPicker: false, fromQr: false,
+  })));
+  await pass();
+}
+async function onCall() {
+  await desk();
+  await click("Call Maya");
+  await click("Start the call");
+  const room = lk.rooms[0];
+  room.remoteParticipants.set(MAYA.identity, MAYA);
+  await act(async () => room.emit("ParticipantConnected", MAYA));
+  server.started = true;
+  await act(async () => room.emit("DataReceived", new TextEncoder().encode(JSON.stringify({ segment: 1, revision: 2, more: newLines([], SPOKEN) })), MAYA, undefined, "maya.call"));
+  expect(host.textContent).toContain("On the call");
+  expect(host.textContent).toContain(SPOKEN[0].text);
+  return room;
+}
+async function typesOnTheSameQuestion() {
+  expect(footer().className).not.toContain("is-calling");
+  expect(chats).toEqual([]);
+  await click("Chat with Maya");
+  expect(chats).toEqual([{ type: "start", id: expect.any(String), question: QUESTION }]);
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="Write to Maya"]')?.disabled).toBe(false);
+}
+
+it("lets a child leave a started call that cannot reconnect and type about the same question", async () => {
+  const room = await onCall();
+  server.down = true;
+  await act(async () => room.emit("Disconnected"));
+  await pass(5000);
+  for (let i = 0; i < 3; i++) {
+    await click("Try again");
+    expect(button("Try again")).toBeDefined();
+  }
+  expect(footer().className).toContain("is-calling");
+
+  await click("Stop the call");
+  expect(host.textContent).toContain("The call is over.");
+  expect(host.textContent).toContain(SPOKEN[0].text);
+  expect(host.querySelector("#voice-board")).not.toBeNull();
+  await click("Back to my page");
+  await typesOnTheSameQuestion();
+  expect(sent("start")).toHaveLength(1);
+  expect(sent("cancel")).toHaveLength(0);
+  expect(host.textContent).not.toContain(SPOKEN[0].text);
+});
+
+it("closes the open room once when Maya has left it, and still shows a safety message saved late", async () => {
+  const room = await onCall();
+  room.remoteParticipants.clear();
+  await act(async () => room.emit("ParticipantDisconnected", MAYA));
+  await pass();
+  expect(room.disconnect).not.toHaveBeenCalled();
+  await click("Stop the call");
+  expect(room.disconnect).toHaveBeenCalledOnce();
+  server.call = { revision: 3, ended: true, status: "ended", safetyMessage: "Talk to a grown-up you trust." };
+  await pass(5000);
+  expect(host.textContent).toContain("Talk to a grown-up you trust.");
+  expect(sent("cancel")).toHaveLength(0);
+});
+
+it("lets a child stop a call that is stuck connecting, and never opens the microphone when it connects late", async () => {
+  lk.hold = true;
+  await desk();
+  await click("Call Maya");
+  await click("Start the call");
+  await pass(11_000);
+  expect(host.textContent).toContain("Connecting…");
+  await click("Stop the call");
+  expect(sent("cancel")).toEqual([{ type: "cancel", id: sent("start")[0].id }]);
+  await act(async () => lk.held.forEach((go) => go()));
+  await pass();
+  for (const room of lk.rooms) {
+    expect(room.disconnect).toHaveBeenCalled();
+    expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
+  }
+  await typesOnTheSameQuestion();
+});
+
+it("lets a child stop a call whose start gets no answer, and cancels the call when the answer comes late", async () => {
+  server.hang = ["start"];
+  await desk();
+  await click("Call Maya");
+  await click("Start the call");
+  await pass(30_000);
+  expect(host.textContent).toContain("Starting the call…");
+  await click("Stop the call");
+  const before = sent("cancel").length;
+  await act(async () => server.held.forEach((go) => go()));
+  await pass();
+  expect(sent("cancel").length).toBeGreaterThan(before);
+  expect(sent("start")).toHaveLength(1);
+  expect(lk.rooms).toHaveLength(0);
+  await typesOnTheSameQuestion();
+});
+
+it("leaves Hanging up when the saved call never answers", async () => {
+  await onCall();
+  server.hang = ["read"];
+  await click("Hang up");
+  expect(host.textContent).toContain("Hanging up…");
+  await pass(10_000);
+  await click("Back to my page");
+  await typesOnTheSameQuestion();
+});
+
+it("goes back to typing about the same question when there is no microphone", async () => {
+  await desk("none");
+  await click("Call Maya");
+  expect(host.textContent).toContain("We cannot find a microphone.");
+  await click("Not now");
+  await typesOnTheSameQuestion();
+});
