@@ -49,8 +49,14 @@ function addCost(money: Money, rows: readonly CostRow[], needs: CostRow["what"])
   if (!rows.some((r) => r.what === needs) || rows.some((r) => r.micros === null)) money.gaps++;
 }
 
+function teaches({ startedAt, endedAt, outcome, lines }: CostedCall): boolean {
+  return !!outcome && ["solved", "child_stopped", "maya_closed", "time_limit"].includes(outcome.reason) &&
+    !outcome.safetyFlag && !outcome.safetySeverity && !outcome.mishearing?.corrections && lines?.childTurns !== 0 &&
+    Date.parse(startedAt ?? "") <= Date.parse(endedAt ?? "");
+}
+
 function matches(row: CostInput["evidence"][number], call?: CostedCall): boolean {
-  return !!call && call.childId === row.childId && call.channel === row.channel && isDeepStrictEqual(call.pkg, row.pkg) && call.outcome?.reason !== "content_issue" &&
+  return !!call && call.childId === row.childId && call.channel === row.channel && isDeepStrictEqual(call.pkg, row.pkg) && teaches(call) &&
     Date.parse(call.startedAt ?? "") <= row.at && (row.result !== "independent" || call.outcome?.assistance === "independent");
 }
 

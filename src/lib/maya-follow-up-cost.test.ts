@@ -83,6 +83,32 @@ describe("the cost of a follow-up solved alone", () => {
     expect(lessonsOf(input)).toEqual({ ...nobody, ...next });
   });
 
+  it.each<[string, (c: Call) => Partial<Call>]>([
+    ["has no ending saved", () => ({ outcome: null })],
+    ...["safety", "technical_issue", "no_response"].map((reason): [string, (c: Call) => Partial<Call>] => [`ended with ${reason}`, (c) => ({ outcome: { ...c.outcome!, reason } as Call["outcome"] })]),
+    ["raised a safety flag", (c) => ({ outcome: { ...c.outcome!, safetyFlag: true } })],
+    ["has a safety severity", (c) => ({ outcome: { ...c.outcome!, safetySeverity: "concern" } })],
+    ["had a mishearing corrected", (c) => ({ outcome: { ...c.outcome!, mishearing: { confirmations: 1, corrections: 1 } } })],
+    ["has no child turn", () => ({ lines: { childTurns: 0, mayaTurns: 2 } })],
+    ["has no end time", () => ({ endedAt: null })],
+    ["has an end time that cannot be read", () => ({ endedAt: "soon" })],
+    ["ended before it started", () => ({ endedAt: "2025-12-31T16:00:00Z" })],
+  ])("gives no credit but keeps the spend when either call %s", (_, spoil) => {
+    const spend = (x: SampleInput) => followUpCost(sampleInput(x)).groups.map(({ calls, ai, review }) => ({ calls, ai, review }));
+    for (const [i, next] of [{ left: 1 }, { unknown: 1 }].entries()) {
+      const input = example();
+      Object.assign(input.calls[i], spoil(input.calls[i]));
+      expect(lessonsOf(input)).toEqual({ alone: 0, right: 0, missed: 0, unknown: 0, none: 1, left: 0, ...next });
+      expect(spend(input)).toEqual(spend(example()));
+    }
+  });
+
+  it.each(["solved", "child_stopped", "maya_closed", "time_limit"])("credits calls that both ended with %s", (reason) => {
+    const input = example();
+    for (const c of input.calls.slice(0, 2)) c.outcome = ended(reason, c.outcome!.assistance);
+    expect(lessonsOf(input)).toMatchObject({ alone: 1, left: 0 });
+  });
+
   it("keeps the spend of a call that ended on a question problem, and still credits one the child ended", () => {
     const after = (reason: string) => run({ calls: [base().calls[0], call("b", 3, "62 - 28", { outcome: ended(reason, "independent") })] }).groups[0];
     const { ai, review } = run().groups[0];
