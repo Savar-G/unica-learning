@@ -5,6 +5,7 @@ import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
 import { childTurnFacts, childAnswerOf, liveHelp, withHelp, withoutSolved } from "@/lib/maya/session";
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
+import { unfamiliarMethod } from "@/lib/maya/unfamiliar-method";
 import { aboutEarlier, bareAnswer, changesAnswer, changesNew, cleanAnswer, givesOther, goesBack, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
 import { changesParts, childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, readable, saidJustBefore, statesWhole, triedBeforeHelp } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
@@ -387,7 +388,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     if (guess) { guessed = "whole"; notes.push(askWhy(right)); }
     const movedOn = session.solved !== "child" && childSaid.includes(right as number) && givesOther(heard, pkgSum, right, { known, step: false });
     const told = movedOn ? facts.filter((fact) => !numbersIn(fact).includes(right as number)) : facts;
-    if (told.length && !guess) notes.push(`Checked facts about what they just said: ${told.join(" ")}`);
+    if (!guess) notes.push(...(told.length ? [`Checked facts about what they just said: ${told.join(" ")}`] : session.solved ? [] : unfamiliarMethod(pkg, heard)));
     if (session.solved && !before.solved) {
       log("right");
       rightFrom.whole = said?.from ?? -Infinity;

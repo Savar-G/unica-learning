@@ -4,6 +4,7 @@ import { askedRead, childAnswerOf, childTurnFacts, firstTimeLearner, wholeMayBeS
 import { saysGuess } from "./numbers";
 import { FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, tutorKind, stepFacts, TUTOR_WORD_LIMIT } from "./tutor";
 import type { TutorDrawing, TutorStepFact } from "./tutor-kind";
+import { unfamiliarMethod } from "./unfamiliar-method";
 import { valueText } from "@/lib/question-package";
 
 export const TUTOR_PROMPT_VERSION = "maya-tutor-14";
@@ -52,6 +53,8 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
     notes.push(`The child's right final answer stands. If they say no ("no", "done", "bye"), say one short warm goodbye with act "close" and no question. If they say yes, this call has one question: say warmly that this was today's question, with act "close". Do not ask how they got it.`);
   } else if (s.turn && saysGuess(s.turn.text) && now?.verdict === "right") {
     notes.push("The child's right answer sounded like a guess (code's read): ask once how they got it.");
+  } else if (pkg && s.tutor && s.turn && !s.turn.uncertain && !s.stopRequested && s.state !== "TIME_CLOSE" && now?.verdict !== "right") {
+    notes.push(...unfamiliarMethod(pkg, s.turn.text));
   }
   if (s.state === "TIME_CLOSE") notes.push("Time is almost up: finish kindly.");
   return {
