@@ -39,8 +39,10 @@ async function boardCall() {
   const { call } = opened, live = call.live!;
   const page = createBoardReceiver({ sessionId: call.id });
   const line = createMemoryTransport(page);
+  let afterRelease: BoardRequest["type"] | null = null;
   let late: { type: BoardRequest["type"]; answer: Promise<void> } | null = null;
   const sender = createBoardSender({ sessionId: call.id, senderId: "worker", retries: 0, transport: { call: async (request) => {
+    if (request.type === "release" && afterRelease) { line.delayNext(afterRelease); afterRelease = null; }
     const slow = late?.type === request.type ? late.answer : null;
     const answer = await line.call(request);
     await slow;
@@ -54,6 +56,7 @@ async function boardCall() {
   await settle();
   return {
     line,
+    failsAfterRelease(type: BoardRequest["type"]) { afterRelease = type; },
     async says() { drawings.show(live.say(SAID).board); await settle(); },
     async asksAgain() { live.replied(); live.hear("Can you show me again?"); },
     async reconnect() { drawings.off(); const back = drawings.connect(); await settle(); return back; },
@@ -111,6 +114,65 @@ describe("a drawing whose answer is lost or late when the child's line drops", (
     await c.reconnect();
     await settle();
     expect(c.fate()).toBe("cancelled");
+    expect(c.knows()).toBe(false);
+    await c.asksAgain();
+    await c.says();
+    expect(c.notes()).toEqual([NOTE]);
+  });
+
+  it.each(["loseNextAnswer", "delayNext"] as const)("can be drawn again in the same connection when the second try fails before it is shown (%s)", async (fail) => {
+    const c = await boardCall();
+    c.line[fail]("apply");
+    c.line[fail]("apply");
+    await c.says();
+    await c.reconnect();
+    expect(c.notes()).toEqual([]);
+    expect(c.knows()).toBe(false);
+    await c.asksAgain();
+    await c.says();
+    c.line.deliverDelayed();
+    expect(c.notes()).toEqual([NOTE]);
+    expect(c.staged()).toBe(0);
+    expect(c.knows()).toBe(true);
+  });
+
+  it("is on the board once when it was shown on the second try but that answer was lost", async () => {
+    const c = await boardCall();
+    c.line.loseNextAnswer("apply");
+    c.line.loseNextAnswer("release");
+    await c.says();
+    await c.reconnect();
+    expect(c.fate()).toBe("shown");
+    expect(c.knows()).toBe(true);
+    await c.asksAgain();
+    await c.says();
+    expect(c.notes()).toEqual([NOTE]);
+  });
+
+  it("can be drawn again in the same connection when the second try never reached the page to be shown", async () => {
+    const c = await boardCall();
+    c.line.loseNextAnswer("apply");
+    c.line.delayNext("release");
+    await c.says();
+    await c.reconnect();
+    expect(c.knows()).toBe(false);
+    await c.asksAgain();
+    await c.says();
+    c.line.deliverDelayed();
+    expect(c.notes()).toEqual([NOTE]);
+    expect(c.knows()).toBe(true);
+  });
+
+  it("can be drawn again once the board can be read, when the first read after the second try fails too", async () => {
+    const c = await boardCall();
+    c.line.loseNextAnswer("apply");
+    await c.says();
+    c.line.delayNext("release");
+    c.failsAfterRelease("status");
+    await c.reconnect();
+    expect(c.knows()).toBe(true);
+    await c.asksAgain();
+    await c.says();
     expect(c.knows()).toBe(false);
     await c.asksAgain();
     await c.says();
