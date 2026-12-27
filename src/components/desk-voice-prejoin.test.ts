@@ -47,8 +47,11 @@ const server = {
   hold: [] as string[],
   held: [] as Array<() => void>,
   refuse: null as DeskVoiceReply | null,
+  lastMinutes: false,
+  started: false,
 };
-const view = (id: string, over: Partial<DeskVoiceCall> = {}): DeskVoiceCall => ({ id, revision: 1, ended: server.ended.has(id), transcript: [], batches: [], hint: 0, safetyMessage: null, mode: "voice", started: false, status: server.live.has(id) ? "live" : "ended", ...over });
+const WEEK_USED: DeskVoiceReply = { call: null, usage: { ...USAGE, usedSeconds: 1800, leftSeconds: 0, limitSeconds: 0 }, error: "voice_week_used" };
+const view = (id: string, over: Partial<DeskVoiceCall> = {}): DeskVoiceCall => ({ id, revision: 1, ended: server.ended.has(id), transcript: [], batches: [], hint: 0, safetyMessage: null, mode: "voice", started: server.started, status: server.live.has(id) ? "live" : "ended", ...over });
 function route(body: { type: string; id: string }): DeskVoiceReply {
   const ticket = () => ({ url: "ws://fake", token: `t${++server.tickets}`, room: `maya-call-${body.id}`, identity: "child", expiresAt: "x" });
   const counted = { ...USAGE, usedSeconds: 1200, leftSeconds: 600 };
@@ -56,7 +59,7 @@ function route(body: { type: string; id: string }): DeskVoiceReply {
     case "start":
       if (server.refuse) return server.refuse;
       if (server.live.has(body.id)) return { call: view(body.id), ticket: ticket(), usage: counted };
-      if (server.live.size > 0) return { call: null, usage: USAGE, error: "busy" };
+      if (server.live.size > 0) return server.lastMinutes ? WEEK_USED : { call: null, usage: USAGE, error: "busy" };
       server.live.add(body.id);
       return { call: view(body.id), ticket: ticket(), usage: counted };
     case "token": return server.live.has(body.id) ? { call: view(body.id), ticket: ticket(), usage: counted } : { call: null, usage: USAGE, error: "not_found" };
@@ -75,7 +78,7 @@ let visibility: DocumentVisibilityState = "visible";
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = undefined; host?.remove(); rooms.length = 0; lk.connect.length = 0; lk.held.length = 0;
-  Object.assign(server, { live: new Set(), ended: new Set(), tickets: 0, sent: [], lose: [], hold: [], held: [], refuse: null });
+  Object.assign(server, { live: new Set(), ended: new Set(), tickets: 0, sent: [], lose: [], hold: [], held: [], refuse: null, lastMinutes: false, started: false });
   visibility = "visible";
   vi.unstubAllGlobals(); vi.useRealTimers();
 });
@@ -216,6 +219,31 @@ it("reads and cancels this screen's own live call when a start answers busy, the
   expect(host.textContent).toContain("Your microphone works.");
   expect(host.textContent).not.toContain("Maya cannot take a call right now.");
   expect(joined()).toHaveLength(1);
+});
+
+it.each([
+  ["unstarted", ["start:new", "read:first", "cancel:first", "start:new"]],
+  ["unstarted, but the week is used up without it", ["start:new", "read:first", "cancel:first", "start:new"]],
+  ["unstarted, and the second cancel is lost too", ["start:new", "read:first", "cancel:first"]],
+  ["started", ["start:new", "read:first"]],
+])("after a lost cancel with 10 minutes left, frees only this screen's own unstarted call: %s", async (state, sent) => {
+  const f = await mount({ usage: { ...USAGE, usedSeconds: 1200, leftSeconds: 600 } });
+  server.lastMinutes = true;
+  await f.click("Call Maya");
+  const first = sentOf("start")[0].id;
+  server.lose.push("cancel");
+  await f.click("Not now");
+  if (state.includes("used up")) server.refuse = WEEK_USED;
+  if (state.includes("lost too")) server.lose.push("cancel");
+  server.started = state === "started";
+
+  await f.click("Call Maya");
+  expect(server.sent.slice(2).map((s) => `${s.type}:${s.id === first ? "first" : "new"}`)).toEqual(sent);
+  const freed = state === "unstarted";
+  expect(host.textContent?.includes("Your microphone works.")).toBe(freed);
+  expect(host.textContent?.includes("You've used Maya's call time for this week.")).toBe(!freed);
+  expect(joined()).toHaveLength(freed ? 1 : 0);
+  expect(server.live.has(first)).toBe(sent.length < 4);
 });
 
 it("shows today's busy words when the live call is not one this screen made (another tab)", async () => {
