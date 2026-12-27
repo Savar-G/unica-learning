@@ -13791,6 +13791,14 @@ export type Database = {
           reason: string
         }[]
       }
+      claim_workbook_job_alerts_v2: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          job_count: number
+          reason: string
+          test: boolean
+        }[]
+      }
       claim_workbook_layout_edit: {
         Args: { p_id: string; p_lease: string }
         Returns: boolean

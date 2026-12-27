@@ -227,6 +227,64 @@ revoke all on function public.customer_alert_moments(timestamptz, timestamptz), 
   public.claim_customer_alerts(), public.finish_customer_alerts(text[]) from public, anon, authenticated, service_role;
 grant execute on function public.claim_customer_alerts(), public.finish_customer_alerts(text[]) to service_role;
 
+-- The first version, with test accounts counted apart from real families. That one stays until nothing calls it.
+create function public.claim_workbook_job_alerts_v2()
+returns table (reason text, job_count integer, test boolean)
+language sql security definer set search_path = ''
+as $$
+  with jobs as (
+    select 'generation' as job_type, id, child_id, runner, status, created_at, heartbeat_at, finished_at
+    from public.workbook_runs where stopped_by_email is null
+    union all
+    select 'edit', id, child_id, runner, status, created_at, heartbeat_at, finished_at
+    from public.workbook_edits
+    union all
+    select 'first_pages', id, child_id, runner, status, created_at, heartbeat_at, finished_at
+    from public.workbook_first_pages
+  ), classified as (
+    select j.job_type, j.id, j.child_id, case
+      -- Never send old terminal results when the new check starts.
+      when j.status in ('failed', 'stale')
+        and j.finished_at >= greatest(timestamptz '2026-11-20 03:51:21+00', now() - interval '24 hours')
+        then case when j.status = 'failed' then 'failed' else 'stalled' end
+      -- Match STALE_SECONDS in workbook-job.ts.
+      when j.status = 'running' and coalesce(j.heartbeat_at, j.created_at) < now() - interval '6 minutes'
+        then 'stalled'
+      when j.status = 'queued' and greatest(j.heartbeat_at, j.created_at) <= now() - interval '30 minutes'
+        and (j.runner = 'server' or not exists (
+          -- Match the 90-second online window in workbook-worker.ts.
+          select 1 from public.workbook_workers w
+          where w.note is distinct from 'stopped' and w.seen_at >= now() - interval '90 seconds'
+        )) then 'waiting'
+      end as reason
+    from jobs j
+  ), claimed as (
+    insert into public.workbook_job_alerts as a (child_id, job_type, job_id, reason)
+    select c.child_id, c.job_type, c.id, c.reason
+    from classified c
+    join public.children ch on ch.id = c.child_id
+    join public.parents p on p.id = ch.parent_id
+    where c.reason is not null and p.deletion_requested_at is null
+      and not exists (select 1 from public.child_deletions d where d.child_id = c.child_id)
+      and not exists (
+        select 1 from public.workbook_job_alerts sent
+        where (sent.job_type, sent.job_id, sent.reason) = (c.job_type, c.id, c.reason)
+      )
+    order by c.child_id, c.job_type, c.id, c.reason
+    on conflict do nothing
+    returning a.reason, a.child_id
+  )
+  select m.reason, count(*)::integer, m.test
+  from (
+    select c.reason, exists (select 1 from public.test_accounts t where t.parent_id = ch.parent_id)
+      or exists (select 1 from public.admin_users a where a.user_id = ch.parent_id) as test
+    from claimed c join public.children ch on ch.id = c.child_id
+  ) m group by m.reason, m.test;
+$$;
+
+revoke all on function public.claim_workbook_job_alerts_v2() from public, anon, authenticated;
+grant execute on function public.claim_workbook_job_alerts_v2() to service_role;
+
 -- A family that already pays must not look like a new paying customer at its next renewal.
 insert into public.customer_alerts (key, kind, parent_id, child_id, at, sent_at)
 select 'plan_paying:' || s.child_id, 'plan_paying', s.parent_id, s.child_id, now(), now()

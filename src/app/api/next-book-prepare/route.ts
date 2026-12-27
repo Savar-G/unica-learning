@@ -29,14 +29,14 @@ async function checkStarts() {
 async function checkJobs() {
   const db = adminClient(AbortSignal.timeout(2_000), { retry: false });
   if (!db) throw Error("workbook_alert_database_unavailable");
-  const { data, error } = await db.rpc("claim_workbook_job_alerts");
+  const { data, error } = await db.rpc("claim_workbook_job_alerts_v2");
   if (error || !Array.isArray(data)) throw Error("workbook_alert_claim_failed");
   let invalid = false;
   for (const row of data) {
     const reason = row?.reason;
     if ((reason === "failed" || reason === "stalled" || reason === "waiting")
       && Number.isSafeInteger(row.job_count) && row.job_count > 0 && row.job_count <= 1_000_000) {
-      monitorProduct(`workbook.job_${reason}`, { count: row.job_count });
+      monitorProduct(`workbook.job_${reason}`, { count: row.job_count, ...(row.test === true ? { kind: "admin_test" } : {}) });
     } else invalid = true;
   }
   if (invalid) throw Error("workbook_alert_claim_invalid");

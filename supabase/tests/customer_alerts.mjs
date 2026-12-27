@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Client } from 'pg';
 
 const CHANGE = '20261227093000_customer_alerts.sql';
+const JOB_ALERTS = '20261120035121_workbook_job_alerts.sql';
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 export default async function checkCustomerAlerts({ db: host, migration }) {
@@ -44,6 +45,9 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
       create table workbook_scan_receipts(workbook_id uuid);
       create table maya_calls(id uuid, parent_id uuid, child_id uuid, status text, kind text, mode text, outcome_reason text, child_turns int, connected_seconds int, call_seconds int, ended_at timestamptz, flag text, flagged_at timestamptz);
       create table feedback(id uuid, parent_id uuid, child_id uuid, product text, created_at timestamptz);
+      create table workbook_runs(id uuid, child_id uuid, runner text, status text, created_at timestamptz default now(), heartbeat_at timestamptz, finished_at timestamptz, stopped_by_email text);
+      create table workbook_edits(id uuid, child_id uuid, runner text, status text, created_at timestamptz default now(), heartbeat_at timestamptz, finished_at timestamptz);
+      create table workbook_first_pages(like workbook_edits); create table workbook_workers(note text, seen_at timestamptz);
       create function fence_family_write() returns trigger language plpgsql as $$ begin return new; end $$;
       create function fence_child_delete_write() returns trigger language plpgsql as $$ begin return new; end $$;
       insert into parents(id,name) values('${id(1)}','Priya Sharma'),('${id(2)}','Savar Test'),('${id(3)}','Renewing Parent');
@@ -52,6 +56,7 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
       insert into child_plan_states values('${id(13)}','${id(3)}','paying','evt_old',now()-interval '1 day');
       insert into feedback values('${id(900)}','${id(1)}','${id(11)}','maya',now()-interval '1 hour');
     `);
+    await db.query(migration(JOB_ALERTS));
     await db.query(migration(CHANGE));
     await db.query("update customer_alert_epoch set installed_at=now()-interval '30 minutes'");
 
@@ -123,6 +128,13 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
     assert.deepEqual(kinds(rows), ['quiet']);
     assert.equal(rows.find((r) => r.kind === 'quiet').detail.book, 7);
 
+    await db.query("insert into admin_users values($1)", [id(3)]);
+    await db.query(`insert into workbook_runs(id,child_id,runner,status,finished_at) values($1,$2,'server','failed',now()),($3,$4,'server','failed',now()),($5,$6,'server','failed',now())`, [id(80), id(11), id(81), id(12), id(82), id(13)]);
+    await db.query("insert into workbook_edits(id,child_id,runner,status,created_at) values($1,$2,'server','queued',now()-interval '31 minutes')", [id(83), id(11)]);
+    const jobs = async () => (await db.query('select * from claim_workbook_job_alerts_v2() order by reason, job_count')).rows;
+    assert.deepEqual(await jobs(), [{ reason: 'failed', job_count: 1, test: false }, { reason: 'failed', job_count: 2, test: true }, { reason: 'waiting', job_count: 1, test: false }], 'test accounts are counted apart from real families');
+    assert.deepEqual(await jobs(), [], 'a job problem is claimed once');
+
     await db.query("insert into feedback values($1,$2,$3,'maya',now())", [id(70), id(1), id(11)]);
     assert.equal(await queue(), true);
     assert.equal((await claim()).length, 1);
@@ -154,7 +166,9 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
     await assert.rejects(db.query('select * from customer_alerts'), /permission denied/);
     await assert.rejects(db.query('select queue_customer_alerts()'), /permission denied/);
     await db.query('select claim_customer_alerts()');
+    await db.query('select claim_workbook_job_alerts_v2()');
     await db.query('set role authenticated');
+    await assert.rejects(db.query('select claim_workbook_job_alerts_v2()'), /permission denied/);
     await assert.rejects(db.query('select claim_customer_alerts()'), /permission denied/);
     await db.query('reset role');
     assert.deepEqual((await db.query('select name, schedule from cron.calls')).rows, [{ name: 'customer-alerts', schedule: '*/2 * * * *' }]);
