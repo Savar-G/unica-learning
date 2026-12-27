@@ -34,7 +34,7 @@ vi.mock("livekit-client", () => {
 
 const BOOK = "45100000-0000-4000-8000-000000000031";
 const QUESTION = { source: "workbook", workbookId: BOOK, page: 3, question: 2 };
-const VOICE: VoiceUsage = { usedSeconds: 600, leftSeconds: 1200, limitSeconds: 600, resetsAt: "2099-11-17T03:00:00.000Z", zone: "America/Vancouver" };
+const VOICE: VoiceUsage = { usedSeconds: 1200, leftSeconds: 600, limitSeconds: 600, resetsAt: "2099-11-17T03:00:00.000Z", zone: "America/Vancouver" };
 const chatUsage = (): ChatUsage => ({ used: 1, left: 59, resetsAt: Date.now() + 86_400_000, backAt: "tomorrow" });
 const SPOKEN: SpokenLine[] = [{ speaker: "maya", text: "What is seven plus nine?", second: 1 }];
 const MAYA: Participant = { identity: "maya-1", kind: 4, attributes: { "maya.segment": "1", "lk.agent.state": "listening" } };
@@ -49,12 +49,14 @@ let host: HTMLDivElement;
 function voiceReply(body: Body): DeskVoiceReply {
   const call: DeskVoiceCall = { id: body.id, revision: 1, ended: false, transcript: [], batches: [], hint: 0, safetyMessage: null, mode: "voice", started: server.started, status: "live", ...server.call };
   if (server.down) return { call: null, usage: null, error: "unavailable" };
-  if (body.type === "cancel") return server.started ? { call, usage: VOICE, error: "already_started" } : { call: { ...call, ended: true, status: "ended" }, usage: VOICE };
-  return { call, usage: VOICE, ...(body.type === "read" ? {} : { ticket: { url: "ws://fake", token: "t", room: "r", identity: "child", expiresAt: "x" } }) };
+  if (body.type === "cancel" && !server.started) Object.assign(call, { ended: true, status: "ended" });
+  const usage = call.status === "live" ? { ...VOICE, usedSeconds: 1800, leftSeconds: 0, limitSeconds: 0 } : VOICE;
+  if (body.type === "cancel") return { call, usage, ...(server.started ? { error: "already_started" } : {}) };
+  return { call, usage, ...(body.type === "read" ? {} : { ticket: { url: "ws://fake", token: "t", room: "r", identity: "child", expiresAt: "x" } }) };
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   localStorage.clear(); sessionStorage.clear();
   voice.length = chats.length = lk.rooms.length = lk.held.length = 0;
   lk.hold = false;
@@ -116,9 +118,12 @@ async function desk(mic: "ok" | "none" = "ok") {
 }
 async function onCall() {
   await desk();
+  return nextCall();
+}
+async function nextCall() {
   await click("Call Maya");
   await click("Start the call");
-  const room = lk.rooms[0];
+  const room = lk.rooms.at(-1)!;
   room.remoteParticipants.set(MAYA.identity, MAYA);
   await act(async () => room.emit("ParticipantConnected", MAYA));
   server.started = true;
@@ -130,6 +135,8 @@ async function onCall() {
 async function typesOnTheSameQuestion() {
   expect(footer().className).not.toContain("is-calling");
   expect(chats).toEqual([]);
+  expect(host.textContent).not.toContain("Used this week");
+  expect(button("Call Maya")).toBeDefined();
   await click("Chat with Maya");
   expect(chats).toEqual([{ type: "start", id: expect.any(String), question: QUESTION }]);
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Write to Maya"]')?.disabled).toBe(false);
@@ -157,18 +164,71 @@ it("lets a child leave a started call that cannot reconnect and type about the s
   expect(host.textContent).not.toContain(SPOKEN[0].text);
 });
 
-it("closes the open room once when Maya has left it, and still shows a safety message saved late", async () => {
+it.each([false, true])("closes every open room once when Maya has left, retry stuck=%s, and still shows a safety message saved late", async (stuck) => {
   const room = await onCall();
   room.remoteParticipants.clear();
   await act(async () => room.emit("ParticipantDisconnected", MAYA));
   await pass();
   expect(room.disconnect).not.toHaveBeenCalled();
+  if (stuck) {
+    lk.hold = true;
+    await click("Try again");
+    expect(host.textContent).toContain("Connecting…");
+  }
   await click("Stop the call");
-  expect(room.disconnect).toHaveBeenCalledOnce();
+  expect(lk.rooms).toHaveLength(stuck ? 2 : 1);
+  for (const r of lk.rooms) expect(r.disconnect).toHaveBeenCalledOnce();
   server.call = { revision: 3, ended: true, status: "ended", safetyMessage: "Talk to a grown-up you trust." };
   await pass(5000);
   expect(host.textContent).toContain("Talk to a grown-up you trust.");
   expect(sent("cancel")).toHaveLength(0);
+});
+
+it.each(["started", "started late", "offline"])("stops a call that dropped before its first words, server %s", async (answer) => {
+  await desk();
+  await click("Call Maya");
+  await click("Start the call");
+  server.hang = ["read"];
+  await act(async () => lk.rooms[0].emit("Disconnected"));
+  server.started = true;
+  server.down = answer === "offline";
+  if (answer === "started late") server.hang.push("cancel");
+  await click("Stop the call");
+  if (answer === "started") {
+    expect(host.textContent).toContain("The call is over.");
+    server.hang = [];
+    server.call = { revision: 3, safetyMessage: "Talk to a grown-up you trust." };
+    await pass(5000);
+    expect(host.textContent).toContain("Talk to a grown-up you trust.");
+    await click("Back to my page");
+  } else if (answer === "started late") {
+    expect(host.textContent).toContain("Hanging up…");
+    await pass(5000);
+    await click("Call Maya");
+    await act(async () => server.held.forEach((go) => go()));
+    await pass();
+    expect(host.textContent).toContain("Your microphone works.");
+    expect(host.textContent).not.toContain("The call is over.");
+    await click("Not now");
+  }
+  await typesOnTheSameQuestion();
+});
+
+it("keeps the reads and the seconds of an ended call out of the next call", async () => {
+  await onCall();
+  await pass(590_000);
+  await click("Hang up");
+  server.call = { revision: 3, ended: true, status: "ended" };
+  await pass(300);
+  await click("Back to my page");
+  server.call = {};
+  await nextCall();
+  expect(host.textContent).toContain("10 minutes left this week");
+  server.hang = ["read"];
+  await click("Hang up");
+  await pass(9_800);
+  expect(host.textContent).toContain("Hanging up…");
+  expect(new Set(sent("read").map((b) => b.id)).size).toBe(2);
 });
 
 it("lets a child stop a call that is stuck connecting, and never opens the microphone when it connects late", async () => {

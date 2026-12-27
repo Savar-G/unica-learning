@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { templateSkills } from "@/lib/assessment";
 import { recordSendsWith } from "@/lib/email-delivery";
 import { memoryTransport } from "@/lib/email-delivery-memory";
+import type { SendRecorder } from "@/lib/email-sends";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { SAFETY_GUIDANCE } from "@/lib/maya";
@@ -18,6 +19,9 @@ import type { QuestionPackage } from "@/lib/question-package";
 import { safeNext } from "@/lib/sign-in-link";
 
 vi.mock("server-only", () => ({}));
+
+const recorder = vi.fn<SendRecorder>(async () => {});
+let restoreRecorder: () => void;
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -149,14 +153,14 @@ describe("the safety flag of a saved text call", () => {
   });
 
   it("logs the alert's send row with the call's family and child, so it is deleted with the child", async () => {
-    const rows: { kind: string; parent_id?: string | null; child_id?: string | null }[] = [];
-    const restore = recordSendsWith(async (row) => { rows.push(row); });
-    try {
-      const s = setup();
-      await s.start();
-      await s.say(HURT);
-      expect(rows).toEqual([expect.objectContaining({ kind: "maya_safety_alert", parent_id: PARENT, child_id: CHILD })]);
-    } finally { restore(); }
+    vi.stubEnv("SUPABASE_SECRET_KEY", "synthetic-unused-service");
+    const fetched = vi.fn(async () => Response.json([]));
+    vi.stubGlobal("fetch", fetched);
+    const s = setup();
+    await s.start();
+    await s.say(HURT);
+    expect(recorder.mock.calls).toEqual([[expect.objectContaining({ kind: "maya_safety_alert", parent_id: PARENT, child_id: CHILD })]]);
+    expect(fetched).not.toHaveBeenCalled();
   });
 
   it("stores a refused alert as not sent, shows why, and sends it with the call's next request", async () => {
@@ -348,8 +352,8 @@ describe("a request for harmful content (#383 C29)", () => {
 });
 
 
-beforeEach(() => { vi.clearAllMocks(); setProductObserver(null); });
-afterEach(() => { setProductObserver(null); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+beforeEach(() => { vi.clearAllMocks(); setProductObserver(null); restoreRecorder = recordSendsWith(recorder); });
+afterEach(() => { restoreRecorder(); setProductObserver(null); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it("emits a saved safety flag once without child words, including on repeated end", async () => {
   const observer = vi.fn(); setProductObserver(observer);
   const s = setup(); await s.start();

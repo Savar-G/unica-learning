@@ -42,6 +42,7 @@ let root: Root | undefined;
 let tickets = 0;
 let ticketHold: Array<() => void> = [];
 let holdTickets = false;
+const ended: string[] = [];
 
 function Harness({ callId }: { callId: string }) {
   const value = useMayaVoiceRoom({
@@ -52,7 +53,7 @@ function Harness({ callId }: { callId: string }) {
       return { url: "ws://fake", token };
     },
     onUpdate: async () => {},
-    onEnded: async () => {},
+    onEnded: async (id) => { ended.push(id); },
   });
   useEffect(() => { latest.api = value; });
   return createElement("div", { ref: value.audioHost, hidden: true });
@@ -394,7 +395,7 @@ it("marks actual page lifecycle events and unmount, and keeps existing disconnec
 });
 
 it("an old RPC completion and room event cannot borrow a new call's attempt", async () => {
-  const render = await mount("old-call"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
+  const render = await mount("old-call"); ended.length = 0; await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
   let releaseRpc!: () => void;
   lk.rooms[0].localParticipant.performRpc.mockImplementationOnce(() => new Promise<void>(resolve => { releaseRpc = resolve; }));
   let ending!: Promise<void>; await act(async () => { ending = api.hangUp("button"); });
@@ -408,6 +409,7 @@ it("an old RPC completion and room event cannot borrow a new call's attempt", as
   expect(closeEvents().at(-1)).toMatchObject({ callId: "new-call", event: "page_lifecycle" });
   expect(closeEvents().at(-1)!.attempt).not.toBe(oldAttempt);
   expect(lk.rooms[1].disconnect).not.toHaveBeenCalled();
+  expect(ended).toEqual(["old-call"]);
 });
 
 it.each(["before", "during"])("does not say the call is live before the microphone is on, Maya there %s it", async (when) => {
