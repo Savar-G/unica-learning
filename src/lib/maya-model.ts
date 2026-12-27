@@ -15,6 +15,7 @@ import {
   codeVerdicts,
   confirmAsk,
   saysWritten,
+  gaveRightWhole,
   MODEL_OUTPUT_SCHEMA,
   PROPOSAL_SCHEMA,
   PROPOSAL_VERSION,
@@ -255,7 +256,8 @@ function turnNotes(session: Session): string[] {
   if (main && session.done.length === 0 && session.turn && /\b(?:help|don'?t get|don'?t know|stuck|no idea|how (?:do|to) (?:i )?start)\b/i.test(session.turn.text)) {
     notes.push("A child who cannot start gets the easier example first (act \"example_step\", reading start \"no_start\"), then the question back (act \"try_target\").");
   }
-  if (session.state === "MODEL_EXAMPLE" && session.package && session.exampleShown >= session.package.easierExample.steps.length) notes.push("The easier example is done: hand our question back now (act \"try_target\").");
+  if (gaveRightWhole(session)) notes.push("The child just gave the right final answer to our question. It counts even if you had asked about one step or shown an easier example: say first that it is right (act \"accept_answer\"). Then you may ask how they got it. Do not hand the question back, and do not ask them to do a step again.");
+  else if (session.state === "MODEL_EXAMPLE" && session.package && session.exampleShown >= session.package.easierExample.steps.length) notes.push("The easier example is done: hand our question back now (act \"try_target\").");
   if ((session.thinking ?? 0) > 0) notes.push("The child took time to think before this turn: be patient, do not push, and answer what they say now.");
   if (session.solved !== null && session.turn && saysWritten(session.turn.text)) notes.push("The child wrote the answer: close warmly now (act \"close\"), and ask nothing.");
   return notes;

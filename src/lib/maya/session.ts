@@ -3333,6 +3333,9 @@ function heardAnswers(session: Session): ChildAnswer[] {
   return heard;
 }
 
+export const gaveRightWhole = (s: Session): boolean =>
+  s.package !== null && s.solved === null && s.turn !== null && heardAnswers(s).some((x) => x.step === "result" && x.verdict === "right");
+
 function askedStepOf(s: Session): { step: string; value: number } | null {
   const pkg = s.package;
   if (!pkg || !isTutorQuestion(pkg)) return null;

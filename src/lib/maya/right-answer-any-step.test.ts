@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { workedSteps, type OperationPackage } from "@/lib/question-package";
 import { liveInstructions, liveSession } from "@/lib/maya-live";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
+import { turnBrief } from "@/lib/maya-model";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
@@ -121,5 +122,29 @@ describe("what Maya can say then", () => {
     const other = await start();
     expect(other.hear("34").notes.join(" ")).not.toMatch(/right whole answer now/);
     expect(other.session.solved).toBeNull();
+  });
+});
+
+describe("a fraction question, right after an easier example", () => {
+  const pkg = SAMPLE_PACKAGES["add-fractions-3-4-1-8"] as OperationPackage;
+  const after = (text: string) => {
+    const s = step(createSession({ callId: "example", package: pkg }), { type: "start", at: 0 }).session;
+    const shown: Session = { ...s, state: "MODEL_EXAMPLE", exampleShown: pkg.easierExample.steps.length, exampleIntroduced: true };
+    return turnBrief(step(shown, { type: "child_turn", at: 1, text }).session).notes.join(" ");
+  };
+  const ACCEPT = "say first that it is right", BACK = "hand our question back now";
+
+  it("tells her to accept the right answer, not to hand the question back", () => {
+    for (const text of ["7/8", "it's 7/8", "the answer is 7/8"]) {
+      expect(after(text), text).toContain(ACCEPT);
+      expect(after(text), text).not.toContain(BACK);
+    }
+  });
+
+  it("still hands the question back for anything else", () => {
+    for (const text of ["okay", "4/12", "5/8", "6/8", "is it 7/8?"]) {
+      expect(after(text), text).not.toContain(ACCEPT);
+      expect(after(text), text).toContain(BACK);
+    }
   });
 });

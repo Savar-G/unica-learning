@@ -25,6 +25,7 @@ export {
   nameRecent,
   clearStop,
   codeVerdicts,
+  gaveRightWhole,
   turnFacts,
   type TurnFact,
   heardWordings,
