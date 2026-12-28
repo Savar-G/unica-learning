@@ -84,6 +84,8 @@ it.each(CLOSINGS.flatMap((how) => (["immediate", "concern"] as const).map((sever
   const record = await f.done();
   expect(record).toMatchObject({ status: "ended", flag: { level: `safety_${severity}` }, outcome: { reason: "safety", safetySeverity: severity } });
   expect(f.mail.delivered).toHaveLength(1);
+  expect(f.mail.delivered[0].text).toContain("the child's final words may be missing there");
+  expect(f.mail.delivered[0].subject + f.mail.delivered[0].text).not.toContain(HIDDEN);
   expect(f.model.briefs).toHaveLength(1);
   expect(events.filter((code) => code === "maya.safety_flagged")).toHaveLength(1);
   expect(events).not.toContain("maya.recovery_failed");
