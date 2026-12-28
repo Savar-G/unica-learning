@@ -6,10 +6,12 @@ import { Desk } from "./desk";
 import type { ChatUsage } from "@/lib/maya-chat";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceUsage } from "@/lib/maya-voice-desk";
 import { newLines, type SpokenLine } from "@/lib/maya-voice-lines";
+import { RECONNECT_SLOW_MS } from "./maya-voice-room";
 
 type Participant = { identity: string; kind: number; attributes: Record<string, string> };
 interface TestRoom {
   remoteParticipants: Map<string, Participant>;
+  state?: string;
   emit(event: string, ...args: unknown[]): void;
   disconnect: ReturnType<typeof vi.fn>;
   localParticipant: { setMicrophoneEnabled: ReturnType<typeof vi.fn>; performRpc: ReturnType<typeof vi.fn> };
@@ -282,4 +284,100 @@ it("goes back to typing about the same question when there is no microphone", as
   expect(host.textContent).toContain("We cannot find a microphone.");
   await click("Not now");
   await typesOnTheSameQuestion();
+});
+
+const status = () => host.querySelector('.desk-live-row [role="status"]')?.textContent ?? null;
+const link = (room: TestRoom, state: string, event: string) => act(async () => { room.state = state; room.emit(event); });
+
+it.each([
+  ["signalReconnecting", "SignalReconnecting"],
+  ["reconnecting", "Reconnecting"],
+])("says a call is connecting again only once %s has lasted, then what Maya does now", async (state, event) => {
+  const room = await onCall();
+  await pass(60_000);
+  expect(status()).toBe("Maya is listening");
+  await link(room, state, event);
+  await pass(RECONNECT_SLOW_MS - 1);
+  expect(status()).toBe("Maya is listening");
+  await pass(1);
+  expect(status()).toBe("Connecting again…");
+  room.remoteParticipants.set(MAYA.identity, { ...MAYA, attributes: { ...MAYA.attributes, "lk.agent.state": "speaking" } });
+  await act(async () => room.emit("ParticipantAttributesChanged"));
+  expect(status()).toBe("Connecting again…");
+  await link(room, "connected", "Reconnected");
+  expect(status()).toBe("Maya is speaking");
+  await pass(RECONNECT_SLOW_MS * 2);
+  expect(status()).toBe("Maya is speaking");
+});
+
+it("says nothing about quick reconnects, and does not add them up", async () => {
+  const room = await onCall();
+  for (let i = 0; i < 3; i++) {
+    await link(room, "signalReconnecting", "SignalReconnecting");
+    await pass(RECONNECT_SLOW_MS - 1);
+    expect(status()).toBe("Maya is listening");
+    await link(room, "connected", "Reconnected");
+    await pass(100);
+  }
+  await pass(RECONNECT_SLOW_MS * 2);
+  expect(status()).toBe("Maya is listening");
+});
+
+it("counts one long reconnect from its start when it turns into a full reconnect that takes Maya away", async () => {
+  const room = await onCall();
+  await link(room, "signalReconnecting", "SignalReconnecting");
+  await pass(RECONNECT_SLOW_MS - 1000);
+  await act(async () => {
+    room.remoteParticipants.clear();
+    room.emit("ParticipantDisconnected", MAYA);
+    room.state = "reconnecting";
+    room.emit("Reconnecting");
+  });
+  expect(status()).toBeNull();
+  await pass(1000);
+  expect(status()).toBe("Connecting again…");
+  await link(room, "signalReconnecting", "SignalReconnecting");
+  expect(status()).toBe("Connecting again…");
+  room.remoteParticipants.set(MAYA.identity, MAYA);
+  await link(room, "connected", "Reconnected");
+  expect(status()).toBe("Maya is listening");
+});
+
+it.each([true, false])("drops the reconnect words when the connection closes, already shown=%s", async (shown) => {
+  const room = await onCall();
+  await link(room, "reconnecting", "Reconnecting");
+  await pass(shown ? RECONNECT_SLOW_MS : 1000);
+  await act(async () => { room.state = "disconnected"; room.emit("Disconnected"); });
+  expect(host.textContent).toContain("The call was cut off. Tap Try again.");
+  expect(host.textContent).not.toContain("Connecting again…");
+  await click("Try again");
+  const next = lk.rooms.at(-1)!;
+  next.remoteParticipants.set(MAYA.identity, MAYA);
+  await act(async () => next.emit("ParticipantConnected", MAYA));
+  await pass(RECONNECT_SLOW_MS * 2);
+  expect(status()).toBe("Maya is listening");
+});
+
+it("drops the reconnect words on Hang up, and an old room cannot bring them into the next call", async () => {
+  const old = await onCall();
+  await link(old, "reconnecting", "Reconnecting");
+  await pass(RECONNECT_SLOW_MS);
+  expect(status()).toBe("Connecting again…");
+  await click("Hang up");
+  expect(host.textContent).not.toContain("Connecting again…");
+  await pass(5000);
+  server.call = { ended: true, status: "ended" };
+  await pass(10_000);
+  await click("Back to my page");
+  server.call = {};
+  server.started = false;
+  const room = await nextCall();
+  expect(room).not.toBe(old);
+  await link(old, "reconnecting", "Reconnecting");
+  await pass(RECONNECT_SLOW_MS * 2);
+  expect(status()).toBe("Maya is listening");
+  await link(room, "reconnecting", "Reconnecting");
+  await pass(RECONNECT_SLOW_MS);
+  await link(old, "connected", "Reconnected");
+  expect(status()).toBe("Connecting again…");
 });
