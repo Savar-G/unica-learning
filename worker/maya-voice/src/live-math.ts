@@ -19,6 +19,7 @@ const TRIES_AT_GOODBYE = 2;
 const DROWNED_MS = 100;
 const LATE_WORDS_MS = 10_000;
 const SETTLE_MS = 3_000;
+const CORRECTS_NOTHING = /\?\W*$|…/;
 
 export interface SpokenMathHost {
   readonly callId: string;
@@ -154,13 +155,19 @@ export class SpokenMath {
     return this.waiting.filter(({ fix, asks, at }) => !fix.judges || (asks > 0 && this.askedAt > brokenAt) || host.timers.now() - Math.max(at, brokenAt) >= LATE_WORDS_MS);
   }
 
+  private reviewing({ fix }: Owed) {
+    const { host } = this;
+    return [...this.jobs].some(({ spot, review }) => review.owed?.some((x) => x.id === spotId(fix.spot)) && !CORRECTS_NOTHING.test(review.sentence) && !host.lost(lastMark(host.live, spot)));
+  }
+
   owed(): string {
-    const { ready } = this;
-    if (this.settling || (!ready.length && !this.asked.length)) return "";
-    this.asked = [...this.asked, ...ready].map((x) => ({ ...x, asks: x.asks + 1, tries: x.tries + 1 }));
+    const { ready } = this, kept = this.asked.filter((x) => this.reviewing(x));
+    const asks = [...this.asked.filter((x) => !kept.includes(x)), ...ready].map((x) => ({ ...x, asks: x.asks + 1, tries: x.tries + 1 }));
+    if (this.settling || !asks.length) return "";
+    this.asked = [...kept, ...asks];
     this.waiting = this.waiting.filter((x) => !ready.includes(x));
     this.askedAt = this.host.timers.now();
-    return this.asked.map(({ fix }) => fix.ask).join(" ");
+    return asks.map(({ fix }) => fix.ask).join(" ");
   }
 
   private corrected(ids: readonly string[] = []) {
