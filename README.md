@@ -102,6 +102,7 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 - [Parent dashboard](src/lib/parent-dashboard-server.ts)
 - [Maya safety alerts: manual backup and rehearsal](docs/maya-safety-alerts.md)
 - [Report checkout launch steps](docs/report-checkout-cutover.md)
+- [What to do when Maya voice calls keep going wrong](docs/maya-incidents.md)
 - [Design decisions](.design/decisions.md)
 
 ## License and assets
