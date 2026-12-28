@@ -369,6 +369,40 @@ it.each(BROKEN)("flags the words a dead worker left unchecked, and leaves the ca
   expect(f.mail).toHaveBeenCalledOnce();
 });
 
+it.each(["before the flag is saved", "before a second try"])("does not flag a call, or send an email, when a new worker takes it over and reads the words %s", async (when) => {
+  const f = await release();
+  await leaveUnchecked(f);
+  kill();
+  const raise = f.store.raise.bind(f.store);
+  const tries = vi.spyOn(f.store, "raise").mockImplementationOnce(async (...asked) => {
+    const { id, revision, live } = f.row();
+    await f.store.update(id, revision, { live: { ...live!, text: { ...live!.text, live: { ...live!.text.live!, unchecked: [] } } } });
+    if (when === "before a second try") throw new Error("down");
+    return raise(...asked);
+  });
+  await f.work("live", never, { broken: { MAYA_TTS: "typo" }, wait: LEASE + 122_000 });
+  expect(f.row()).toMatchObject({ status: "live", flag: null });
+  expect(f.mail).not.toHaveBeenCalled();
+  expect(tries).toHaveBeenCalledTimes(when === "before a second try" ? 2 : 1);
+});
+
+it.each([["nothing else happens", "safety_concern", 1], ["a new worker takes the call over", "safety_concern", 1], ["a new worker raises a stronger flag", "safety_immediate", 0]] as const)("handles a flag that was saved without an answer when %s", async (then, level, mails) => {
+  const f = await release();
+  await leaveUnchecked(f);
+  kill();
+  const raise = f.store.raise.bind(f.store);
+  vi.spyOn(f.store, "raise").mockImplementationOnce(async (...asked) => {
+    await raise(...asked);
+    const { id, revision, live } = f.row();
+    if (then !== "nothing else happens") await f.store.update(id, revision, { live });
+    if (level === "safety_immediate") await raise(id, { level, at: new Date().toISOString() });
+    throw new Error("the answer was lost");
+  });
+  await f.work("live", never, { broken: { MAYA_TTS: "typo" }, wait: LEASE + 122_000 });
+  expect(f.row()).toMatchObject({ status: "live", flag: { level } });
+  expect(f.mail).toHaveBeenCalledTimes(mails);
+});
+
 it("lets a repaired worker take the call over after a worker with broken settings flagged it", async () => {
   const f = await release();
   await leaveUnchecked(f);

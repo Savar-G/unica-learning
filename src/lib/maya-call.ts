@@ -149,7 +149,7 @@ export interface CallStore {
   insert(record: CallRecord): Promise<void>;
   get(id: string): Promise<CallRecord | null>;
   update(id: string, revision: number, change: CallChange): Promise<boolean>;
-  raise(id: string, flag: CallFlag): Promise<boolean>;
+  raise(id: string, flag: CallFlag, revision?: number): Promise<boolean>;
   keepWords(id: string, words: readonly string[]): Promise<void>;
   checkpoint?(id: string, revision: number, live: NonNullable<CallRecord["live"]>): Promise<boolean>;
   stands?(id: string, revision: number): Promise<boolean>;
@@ -1349,7 +1349,15 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       if (!owed(left)) return;
       const flag: CallFlag = { level, at: iso(seams.clock()) };
       const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: id, step: "safety" }) });
-      if (!(await safety.untilStored(async () => { await store.raise(id, flag); }))) return;
+      let raised = false;
+      const stored = await safety.untilStored(async () => {
+        if (!(await store.raise(id, flag, left.revision))) {
+          const kept = (await store.get(id))?.flag;
+          if (kept?.level !== level || Date.parse(kept.at) !== Date.parse(flag.at)) return;
+        }
+        raised = true;
+      });
+      if (!stored || !raised) return;
       monitorCallChange(left, { flag });
       await safety.untilStored(() => alert({ ...left, flag }));
     },
