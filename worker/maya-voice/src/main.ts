@@ -23,6 +23,7 @@ import { referenceJob, referenceRoomName } from "@/lib/maya-workbook-speech";
 import { runWorkbookReference } from "./workbook-reference";
 import { monitoredVoiceJob } from "./monitoring";
 import { endLiveCall, NOT_SET_UP, runLiveCall } from "./live-job";
+import { keepWordsOutOfLogs } from "./log-privacy";
 import { LIVE_CHECK_MODEL } from "@/lib/maya-live-ai";
 import { LIVE_MODEL, LIVE_VOICE, liveReady } from "@/lib/maya-live";
 import { monitorProduct } from "@/lib/product-monitoring";
@@ -49,6 +50,7 @@ function database() {
 
 export default defineAgent({
   entry: (ctx: JobContext) => monitoredVoiceJob(ctx, async (monitoring) => {
+    keepWordsOutOfLogs();
     process.env.AI_USAGE_CONTEXT = "production";
     const jobAt = Date.now();
     globalThis.fetch = markedFetch(globalThis.fetch);

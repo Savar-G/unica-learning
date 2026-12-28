@@ -56,7 +56,7 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
     local.publishData(encoder.encode(JSON.stringify(update)), { reliable: true, topic: "maya.call", destination_identities: [identity] }).catch(() => {});
   };
   const sender = createBoardSender({ sessionId: call.id, senderId: randomUUID(), snapshot: call.boardSnapshot, transport: boardRpcTransport(local, identity, randomUUID) });
-  const board = createBoardSpeech({ sender, now: () => Date.now(), observe: (snapshot) => call.observeBoard(snapshot) });
+  const board = createBoardSpeech({ sender, now: () => Date.now(), observe: (snapshot, redrawing) => call.observeBoard(snapshot, redrawing) });
   const run = new LiveCallRun(call, {
     mouth, board, notify, reader: liveReader(service.checks), checker: liveMathReviewer(service.math),
     onEvent: (kind, detail) => log("event", { callId: call.id, kind, ...detail }),

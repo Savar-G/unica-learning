@@ -115,7 +115,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
   const page = createBoardReceiver({ sessionId: started.view.id });
   const straight = createMemoryTransport(page);
   const board = options.boardMs && createBoardSpeech({
-    now: clock.timers.now, observe: (snapshot) => opened.call.observeBoard(snapshot),
+    now: clock.timers.now, observe: (snapshot, redrawing) => opened.call.observeBoard(snapshot, redrawing),
     sender: createBoardSender({ sessionId: started.view.id, senderId: "worker", transport: { call: async (request) => {
       const ms = options.boardMs!(request);
       if (ms === null) throw new Error("the page did not answer");
