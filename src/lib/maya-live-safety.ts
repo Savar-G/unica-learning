@@ -13,11 +13,17 @@ export const newlyUnsafe = (earlier: readonly string[], text: string): boolean =
 };
 
 const EARLIER_LINES = 3;
+const PAUSE_SOUND = /\b(?:u+m+|u+h+m*|e+r+m*|h+m+|m{2,}|a+h+|o+h+)\b/gi;
+const PAUSE_LINE = /^(?:wait|well|so|like)?[\s.,;:!?…-]*$/i;
+const withoutPauses = (line: string): string => line.replace(PAUSE_SOUND, " ").trim();
+export const newlyUnsafeAcrossPauses = (earlier: readonly string[], text: string): boolean => newlyUnsafe(earlier.slice(-EARLIER_LINES), text) ||
+  newlyUnsafe(earlier.map(withoutPauses).filter((line) => !PAUSE_LINE.test(line)).slice(-EARLIER_LINES), withoutPauses(text));
+
 export const waitsForSafety = (turns: readonly { speaker: string; text: string; patient?: true }[]): boolean => {
   const childLines = (list: typeof turns) => list.filter((t) => t.speaker === "child").map((t) => t.text);
   const lines = childLines(turns);
   const answered = childLines(turns.slice(0, turns.findLastIndex((t) => t.speaker === "maya" && !t.patient) + 1)).length;
-  return lines.some((line, i) => i >= answered && newlyUnsafe(lines.slice(Math.max(0, i - EARLIER_LINES), i), line));
+  return lines.some((line, i) => i >= answered && newlyUnsafeAcrossPauses(lines.slice(0, i), line));
 };
 
 const SUM_WORDS = new Set(("i i'm im it it's its is the a an and so um uh hmm oh ah like then because got get getting have had did do add added adding plus minus subtract subtracted subtracting take away times "

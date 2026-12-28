@@ -90,6 +90,18 @@ describe.each(["voice", "chat"] as const)("Classic %s waits for the final safety
     expect(r.say).not.toContain(TRADE);
   });
 
+  it("a disclosure split by a filler line is held on the turn that completes it", async () => {
+    const c = classic(kind, [clean(), late("concern")]);
+    await c.session.start();
+    await c.child("My uncle hits");
+    expect((await c.child("Um.")).say).toBe(PATIENT_LINES[0].replace(", {name}", ""));
+    const r = await c.child("me. I don't get 2 minus 8.");
+    expect(r.early).toEqual([]);
+    expect(r.earlyBoards).toBe(0);
+    expect(r.say.startsWith(SAFETY_GUIDANCE.concern)).toBe(true);
+    expect(`${r.say} ${r.parts.join(" ")}`).not.toContain(TRADE);
+  });
+
   it.each(["Um.", "Wait."])("an unsafe line cut off by %s stays held past Maya's patient line", async (filler) => {
     const c = classic(kind, [new Promise(() => {}), late("concern")]);
     await c.session.start();
@@ -151,6 +163,11 @@ describe("which turns wait", () => {
     ["an unanswered line that completed a split", [child("my uncle hits"), maya, child("me"), child("It's 36")], true],
     ["a plain line after an answered one", [child("This problem beats me"), maya, child("It's 36")], false],
     ["plain words", [maya, child("It's 36")], false],
+    ["a line split by a filler line", [child("My uncle hits"), maya, child("Um."), patient, child("me. I don't get 2 minus 8.")], true],
+    ["a line split by many fillers", [child("My uncle hits"), child("Um..."), child("Wait."), child("Uh, hmm."), child("Er"), child("um, me")], true],
+    ["a real line between the halves", [child("My uncle hits"), child("Um."), child("the ball to"), child("me")], false],
+    ["plain words around a filler line", [child("I got the 8"), maya, child("Um."), patient, child("me and my mom do 2 minus 8")], false],
+    ["a filler after an answered split", [child("My uncle hits"), child("Um."), child("me"), maya, child("Um."), child("It's 36")], false],
     ["an unsafe line before only a patient line", [maya, child("My uncle hits me"), child("Um"), patient, child("It's 36")], true],
     ["an unsafe line a model answered with a wait", [child("My uncle hits me"), { ...maya, act: "wait" }, child("It's 36")], false],
     ["no child line since Maya spoke", [child("My uncle hits me"), maya], false],

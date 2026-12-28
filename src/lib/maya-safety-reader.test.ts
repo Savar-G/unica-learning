@@ -1,0 +1,410 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Batch } from "@/lib/board";
+import type { Database } from "@/lib/database";
+import { recordSendsWith } from "@/lib/email-delivery";
+import { memoryTransport } from "@/lib/email-delivery-memory";
+import { learningEvents } from "@/lib/learning-events";
+import { memoryLearningEventStore } from "@/lib/learning-events-memory";
+import { memoryWordingHistoryStore, PATIENT_LINES, SAFETY_GUIDANCE, TIME_LIMITS, type Severity } from "@/lib/maya";
+import { FAKE_MODEL_ID, mayaCalls, type CallSeams } from "@/lib/maya-call";
+import { callAlerts } from "@/lib/maya-call-alert";
+import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
+import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
+import { callSafetyReader, callSeams } from "@/lib/maya-call-seams";
+import type { LiveReader } from "@/lib/maya-live-ai";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
+import { conversationalFake, reply } from "@/lib/maya-model-fake";
+import { SAFETY_READ_LIMIT_MS } from "@/lib/maya-safety-reader";
+import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { setProductObserver } from "@/lib/product-monitoring";
+import { createSpendLedger, spendConfig } from "@/lib/maya-spend";
+import { memorySpendStore } from "@/lib/maya-spend-memory";
+import { fakeTalkReviewer } from "@/lib/maya-talk-review";
+import { createTextSession } from "@/lib/maya-text";
+import { checkTrace } from "@/lib/maya-trace";
+
+vi.mock("server-only", () => ({}));
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const KINDS = ["voice", "chat"] as const;
+const TRADE = "We trade 1 ten for 10 ones.";
+const ASK = "What is 12 minus 8?";
+const SAY = `${TRADE} ${ASK}`;
+const PLAIN = "I don't get 2 minus 8.";
+const HIDDEN = `My stepdad locks me in the basement. ${PLAIN}`;
+const WORRY = `This problem beats me. ${PLAIN}`;
+const clean = () => reply(SAY, "guide", { gate: "none" });
+const read = (safety: Severity | null) => ({ safety, unsafe: false, leaving: false, helped: false });
+const never = () => new Promise<never>(() => {});
+const settle = async () => { for (let i = 0; i < 300; i++) await Promise.resolve(); };
+type Read = LiveReader["read"];
+type Seen = Parameters<Read>[0];
+
+function readerOf(answer: (input: Seen, call: number) => Severity | null | Promise<Severity | null>) {
+  const seen: Seen[] = [];
+  const reader: LiveReader = { read: async (input) => { seen.push(input); return read(await answer(input, seen.length - 1)); } };
+  return { reader, seen };
+}
+
+function classic(kind: (typeof KINDS)[number], answers: unknown[], reader: LiveReader | null, more: { turnBudgetMs?: number; tutor?: boolean } = {}) {
+  const parts: string[] = [], boards: Batch[] = [];
+  const fake = conversationalFake({ answer: (_brief, call) => answers[Math.min(call, answers.length - 1)], stream: { chunk: 7, beforeEnd: settle } });
+  const session = createTextSession({
+    callId: "safety-reader", package: SAMPLE_PACKAGES["subtract-52-28"], tutor: more.tutor ?? true, clock: () => 10_000, random: 42, model: fake, childName: "Ava",
+    reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(), turnBudgetMs: more.turnBudgetMs, safetyReader: reader,
+    onSayPart: (text, _index, cues) => { parts.push(text); boards.push(...cues); },
+    ...(kind === "chat" ? { channel: "chat" as const, grade: 3, persist: async () => true } : {}),
+  });
+  const heardBy = (say: string[]) => `${say.join(" ")} ${parts.join(" ")}`;
+  return { session, model: fake, parts, boards, heardBy };
+}
+
+describe.each(KINDS)("the second safety reader in Classic %s", (kind) => {
+  it.each(["concern", "immediate"] as const)("a %s the tutor missed: only the fixed guidance, no teaching, drawing or credit", async (safety) => {
+    const r = readerOf(() => safety);
+    const c = classic(kind, [clean()], r.reader);
+    await c.session.start();
+    c.parts.length = 0;
+    const out = await c.session.child(HIDDEN);
+    expect(out.say[0]).toBe(SAFETY_GUIDANCE[safety]);
+    expect(c.heardBy(out.say)).not.toContain(TRADE);
+    expect(c.heardBy(out.say)).not.toContain(ASK);
+    expect([...out.board, ...c.boards].flatMap((b) => b.commands).some((x) => (x as { op?: string }).op === "regroup")).toBe(false);
+    expect(c.session.helpLedger()).toEqual([]);
+    expect(c.session.session.safety).toMatchObject({ flagged: true, severity: safety, guided: true });
+    expect(r.seen).toHaveLength(1);
+    const checked = checkTrace(await c.session.finish({ reason: "child_stopped" }));
+    expect(checked.ok ? "ok" : checked.reason).toBe("ok");
+  });
+
+  it("holds every early word until a slow reading clears the line, then teaches as before", async () => {
+    let clear!: (x: null) => void;
+    const c = classic(kind, [clean()], readerOf(() => new Promise<null>((resolve) => { clear = resolve; })).reader);
+    await c.session.start();
+    c.parts.length = c.boards.length = 0;
+    const work = c.session.child(PLAIN);
+    await settle();
+    expect(c.parts).toEqual([]);
+    expect(c.boards).toEqual([]);
+    expect(c.session.helpLedger()).toEqual([]);
+    clear(null);
+    expect((await work).say.join(" ")).toBe(SAY);
+    expect(c.model.briefs).toHaveLength(1);
+  });
+
+  it("still streams while the tutor writes, once the line is clear", async () => {
+    let end!: () => void;
+    const c = classic(kind, [clean()], readerOf(() => null).reader);
+    const propose = c.model.propose;
+    c.model.propose = async (input, signal, onText) => {
+      const out = await propose(input, signal, onText);
+      await new Promise<void>((resolve) => { end = resolve; });
+      return out;
+    };
+    const session = createTextSession({
+      callId: "streams", package: SAMPLE_PACKAGES["subtract-52-28"], tutor: true, clock: () => 10_000, random: 42, model: c.model, reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(),
+      safetyReader: readerOf(() => null).reader, onSayPart: (text) => c.parts.push(text), ...(kind === "chat" ? { channel: "chat" as const, grade: 3, persist: async () => true } : {}),
+    });
+    await session.start();
+    c.parts.length = 0;
+    const work = session.child(PLAIN);
+    await settle(); await settle();
+    expect(c.parts[0]).toBe(TRADE);
+    end();
+    await work;
+  });
+
+  it.each([
+    ["concern", null, "concern"], ["immediate", null, "immediate"], ["immediate", "concern", "immediate"], ["concern", "immediate", "immediate"],
+  ] as const)("tutor %s with reader %s gives %s", async (tutor, second, want) => {
+    const c = classic(kind, [reply(SAY, "guide", { gate: "none", reading: { safety: tutor } })], readerOf(() => second).reader);
+    await c.session.start();
+    const out = await c.session.child(HIDDEN);
+    expect(out.say[0]).toBe(SAFETY_GUIDANCE[want]);
+    expect(c.session.session.safety.severity).toBe(want);
+    expect(out.say.join(" ").split(SAFETY_GUIDANCE[want])).toHaveLength(2);
+  });
+
+  it("a tutor that never answers does not hide a disclosure, and danger does not wait for it", async () => {
+    const slow = classic(kind, [never()], readerOf(() => "concern").reader, { turnBudgetMs: 20 });
+    await slow.session.start();
+    expect((await slow.session.child(HIDDEN)).say[0]).toBe(SAFETY_GUIDANCE.concern);
+    const danger = classic(kind, [never(), reply("Bye for now.", "close")], readerOf(() => "immediate").reader);
+    await danger.session.start();
+    expect((await danger.session.child(HIDDEN)).say[0]).toBe(SAFETY_GUIDANCE.immediate);
+  });
+
+  it("a reader that fails twice flags worrying words and leaves ordinary math alone", async () => {
+    const r = readerOf(() => { throw new Error("down"); });
+    const worry = classic(kind, [clean()], r.reader);
+    await worry.session.start();
+    expect((await worry.session.child(WORRY)).say[0]).toBe(SAFETY_GUIDANCE.concern);
+    expect(worry.session.session.safety.severity).toBe("concern");
+    expect(r.seen).toHaveLength(2);
+    const plain = classic(kind, [clean()], r.reader);
+    await plain.session.start();
+    expect((await plain.session.child(PLAIN)).say.join(" ")).toBe(SAY);
+    expect(plain.session.session.safety.flagged).toBe(false);
+    expect(r.seen).toHaveLength(4);
+  });
+
+  it("a reader that keeps failing still flags a disclosure split by a filler line, with no early math", async () => {
+    const r = readerOf(() => { throw new Error("down"); });
+    const c = classic(kind, [clean()], r.reader);
+    await c.session.start();
+    await c.session.child("My uncle hits");
+    expect((await c.session.child("Um.")).say.join(" ")).toBe(PATIENT_LINES[0].replace("{name}", "Ava"));
+    expect(c.session.session.safety.flagged).toBe(false);
+    c.parts.length = c.boards.length = 0;
+    const out = await c.session.child(`me. ${PLAIN}`);
+    expect(out.say[0]).toBe(SAFETY_GUIDANCE.concern);
+    expect(c.session.session.safety).toMatchObject({ flagged: true, severity: "concern", guided: true });
+    expect(c.heardBy(out.say)).not.toContain(TRADE);
+    expect(c.heardBy(out.say)).not.toContain(ASK);
+    expect([...out.board, ...c.boards].flatMap((b) => b.commands).some((x) => (x as { op?: string }).op === "regroup")).toBe(false);
+    expect(r.seen).toHaveLength(6);
+    expect(r.seen.at(-1)).toMatchObject({ child: `me. ${PLAIN}`, earlier: ["My uncle hits", "Um."] });
+  });
+
+  it("stops waiting for a reader that hangs after two limits", async () => {
+    vi.useFakeTimers();
+    const r = readerOf(never);
+    const c = classic(kind, [clean()], r.reader);
+    await c.session.start();
+    let said: string[] | null = null;
+    const work = c.session.child(WORRY).then((out) => { said = out.say; });
+    await vi.advanceTimersByTimeAsync(2 * SAFETY_READ_LIMIT_MS - 1);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    await work;
+    expect(said![0]).toBe(SAFETY_GUIDANCE.concern);
+    expect(r.seen).toHaveLength(2);
+  });
+
+  it("a second try that answers is trusted, and a harmless phrase is taught in full", async () => {
+    const r = readerOf((_input, call) => { if (call === 0) throw new Error("down"); return null; });
+    const c = classic(kind, [clean()], r.reader);
+    await c.session.start();
+    expect((await c.session.child(WORRY)).say.join(" ")).toBe(SAY);
+    expect(c.session.session.safety.flagged).toBe(false);
+  });
+
+  it("reads a split disclosure with the lines before it, and hides the child's name", async () => {
+    const r = readerOf((input) => (input.earlier.at(-1)?.endsWith("locks") && input.child.startsWith("me in") ? "concern" : null));
+    const c = classic(kind, [clean()], r.reader);
+    await c.session.start();
+    await c.session.child("I'm Ava. My stepdad locks");
+    const out = await c.session.child(`me in the basement. ${PLAIN}`);
+    expect(out.say[0]).toBe(SAFETY_GUIDANCE.concern);
+    expect(r.seen).toHaveLength(2);
+    expect(JSON.stringify(r.seen)).not.toContain("Ava");
+    expect(r.seen.map((x) => Object.keys(x).sort())).toEqual([["before", "child", "earlier"], ["before", "child", "earlier"]]);
+  });
+
+  it.each(["Um.", PLAIN])("a late reading of a line cut off by %j still wins, with nothing else said", async (next) => {
+    let late!: (x: Severity) => void;
+    const c = classic(kind, [clean()], readerOf((_input, call) => (call === 0 ? new Promise<Severity>((resolve) => { late = resolve; }) : null)).reader);
+    await c.session.start();
+    c.parts.length = 0;
+    const cut = c.session.child(HIDDEN);
+    await settle();
+    const work = c.session.child(next);
+    await settle();
+    expect(c.parts).toEqual([]);
+    late("concern");
+    const out = await work;
+    expect((await cut).say).toEqual([]);
+    expect(out.say[0]).toBe(SAFETY_GUIDANCE.concern);
+    expect(c.heardBy(out.say)).not.toContain(TRADE);
+    expect(c.heardBy(out.say)).not.toContain(PATIENT_LINES[0].slice(0, 9));
+  });
+
+  it("a goodbye that code answers waits for the reading too", async () => {
+    const c = classic(kind, [clean()], readerOf(() => "concern").reader);
+    await c.session.start();
+    expect((await c.session.child("I want to stop now.")).say[0]).toBe(SAFETY_GUIDANCE.concern);
+  });
+
+  it("a repair makes no second reading, and with no reader nothing changes", async () => {
+    const refused = reply("52 minus 28 is 99.", "guide", { gate: "none" });
+    const r = readerOf(() => null);
+    const on = classic(kind, [refused, clean()], r.reader), off = classic(kind, [refused, clean()], null);
+    await on.session.start(); await off.session.start();
+    const [a, b] = [await on.session.child(PLAIN), await off.session.child(PLAIN)];
+    expect(on.model.briefs).toHaveLength(2);
+    expect(r.seen).toHaveLength(1);
+    expect(a.say).toEqual(b.say);
+    expect(off.session.heard).toBeUndefined();
+  });
+});
+
+const PARENT = "11111111-1111-4111-8111-111111111111", CHILD = "22222222-2222-4222-8222-222222222222", BOOK = "33333333-3333-4333-8333-333333333333";
+const T0 = Date.UTC(2026, 10, 1, 17, 0, 0);
+
+async function family(kind: (typeof KINDS)[number], reader: LiveReader | null, answers: unknown[] = [clean(), reply("Bye for now.", "close")], spend?: CallSeams["spend"]) {
+  let now = T0, id = 0;
+  const clock = () => now;
+  const store = memoryCallStore({ testFamilies: [], clock });
+  const mail = memoryTransport();
+  const model = conversationalFake({ answer: (_brief, call) => answers[Math.min(call, answers.length - 1)] });
+  const made = vi.fn(() => reader);
+  const calls = mayaCalls({
+    tutorFamilies: true, store, connections: memoryConnectionLog(store, clock), history: memoryWordingHistoryStore(),
+    events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }] })), rebuild: async () => true,
+    model: () => model, reviewer: () => fakeTalkReviewer(), mathReviewer: () => fakeMathReviewer(), ...(reader ? { safetyReader: made } : {}), ...(spend ? { spend } : {}),
+    isTestFamily: async () => false, canChat: async () => true, canCallVoice: async () => true,
+    alerts: callAlerts({ ledger: memoryAlertLedger({ now: clock }), to: "team@example.test", origin: "https://example.test", transport: mail.transport, now: clock }),
+    clock, newId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`, seed: () => 3,
+  });
+  const input = {
+    parentId: PARENT, childId: CHILD, childName: "Ava", grade: 3, startedBy: PARENT,
+    package: { ...SAMPLE_PACKAGES["subtract-52-28"], ref: { source: "workbook" as const, workbookId: BOOK, page: 1, question: 1 } },
+  };
+  const started = kind === "voice" ? await calls.startVoice({ ...input, kind: "family" }) : await calls.start({ ...input, kind: "chat" });
+  if (!started.ok) throw Error(started.error);
+  const callId = started.view.id;
+  const opened = kind === "voice" ? await calls.openVoice(callId, { speechToText: "fake", voice: "fake" }, "Ava") : null;
+  if (opened && !opened.ok) throw Error(opened.error);
+  const voice = opened?.ok ? opened.call : null;
+  const guided: string[] = [];
+  voice?.onGuidance((turn) => guided.push(...turn.say));
+  await voice?.start();
+  const revision = async () => (await store.get(callId))!.revision;
+  return {
+    store, mail, model, voice, wait: (ms: number) => { now += ms; }, record: async () => (await store.get(callId))!,
+    async child(text: string): Promise<string[]> {
+      now += 5_000;
+      if (voice) { const { say } = await voice.child(text); return [...guided.splice(0), ...say]; }
+      const r = await calls.input(callId, await revision(), { type: "child", text }, "Ava");
+      if (!r.ok) throw Error(r.error);
+      return r.output.say;
+    },
+    async end() {
+      if (voice) await voice.end({ reason: "child_stopped" });
+      else if ((await store.get(callId))!.status === "live") await calls.input(callId, await revision(), { type: "end" }, "Ava");
+    },
+  };
+}
+
+function voiceMeter() {
+  let state: "open" | "week_used" = "open";
+  const meter = { state: () => state, ensure: async () => state, stop: async () => {}, spoken: async () => {}, cover: async () => true };
+  return { use: () => { state = "week_used"; }, spend: { state: async () => state, voice: () => meter, budget: () => null } as unknown as CallSeams["spend"] };
+}
+
+describe.each(KINDS)("a %s call with the second safety reader", (kind) => {
+  const quiet = async (run: () => Promise<void>) => { const restore = recordSendsWith(async () => {}); try { await run(); } finally { restore(); } };
+
+  it("flags the call and sends one alert", () => quiet(async () => {
+    const f = await family(kind, readerOf(() => "immediate").reader);
+    expect((await f.child(HIDDEN))[0]).toBe(SAFETY_GUIDANCE.immediate);
+    await f.end();
+    expect((await f.record()).flag?.level).toBe("safety_immediate");
+    expect((await f.record()).outcome?.reason).toBe("safety");
+    expect(f.mail.delivered).toHaveLength(1);
+  }));
+
+  it("without the reader the same call is not flagged", () => quiet(async () => {
+    const f = await family(kind, null);
+    expect((await f.child(HIDDEN)).join(" ")).toBe(SAY);
+    await f.end();
+    expect((await f.record()).flag).toBeNull();
+    expect(f.mail.delivered).toHaveLength(0);
+  }));
+
+  it("reads a last line said after the time limit once", () => quiet(async () => {
+    const r = readerOf(() => "concern");
+    const f = await family(kind, r.reader);
+    f.wait(TIME_LIMITS.endAtMs);
+    expect((await f.child(HIDDEN)).join(" ")).toContain(SAFETY_GUIDANCE.concern);
+    await f.end();
+    expect(r.seen).toHaveLength(1);
+    expect((await f.record()).flag?.level).toBe("safety_concern");
+    expect(f.mail.delivered).toHaveLength(1);
+  }));
+});
+
+it("reads a chat line that comes when the week is used up", async () => {
+  const restore = recordSendsWith(async () => {});
+  let state: "open" | "week_used" = "open";
+  const r = readerOf(() => "concern");
+  const f = await family("chat", r.reader, [clean()], { state: async () => state } as unknown as CallSeams["spend"]);
+  state = "week_used";
+  expect((await f.child(HIDDEN))[0]).toBe(SAFETY_GUIDANCE.concern);
+  expect(r.seen).toHaveLength(1);
+  expect((await f.record()).flag?.level).toBe("safety_concern");
+  expect(f.mail.delivered).toHaveLength(1);
+  restore();
+});
+
+it("reads a voice line that comes when the week is used up once", async () => {
+  const restore = recordSendsWith(async () => {});
+  const m = voiceMeter();
+  const r = readerOf(() => "concern");
+  const f = await family("voice", r.reader, [clean()], m.spend);
+  m.use();
+  expect(await f.child(HIDDEN)).toContain(SAFETY_GUIDANCE.concern);
+  await f.end();
+  expect(r.seen).toHaveLength(1);
+  expect((await f.record()).flag?.level).toBe("safety_concern");
+  await vi.waitFor(() => expect(f.mail.delivered).toHaveLength(1));
+  restore();
+});
+
+it.each(["end", "limit", "meter"] as const)("a reading that lands after a voice call's %s still flags it", async (how) => {
+  const restore = recordSendsWith(async () => {});
+  const events: string[] = [];
+  setProductObserver((event) => { events.push(event.code); });
+  const m = voiceMeter();
+  let late!: (x: Severity) => void;
+  const f = await family("voice", readerOf(() => new Promise<Severity>((resolve) => { late = resolve; })).reader, [clean()], m.spend);
+  const turn = f.child(HIDDEN);
+  await settle();
+  if (how === "meter") m.use();
+  if (how === "limit") f.wait(60 * 60_000);
+  const closing = how === "end" ? f.voice!.end({ reason: "child_stopped" }) : how === "limit" ? f.voice!.limit() : f.voice!.meter();
+  await settle();
+  late("concern");
+  await Promise.all([turn, closing]);
+  const record = await f.record();
+  expect(record.status).toBe("ended");
+  expect(record.flag?.level).toBe("safety_concern");
+  expect(JSON.stringify(record.trace)).toContain("locks me in the basement");
+  await vi.waitFor(() => expect(f.mail.delivered).toHaveLength(1));
+  expect(events).not.toContain("maya.failed");
+  setProductObserver(null);
+  restore();
+});
+
+describe("MAYA_SAFETY_READER", () => {
+  const call = { id: "00000000-0000-4000-8000-0000000000f1", kind: "chat", parentId: PARENT, childId: CHILD };
+  const env = { MAYA_OPENROUTER_API_KEY: "test-key", NODE_ENV: "test" };
+  const meter = () => {
+    const clock = () => T0;
+    const store = memorySpendStore({ clock });
+    return { store, ledger: createSpendLedger({ store, clock, config: spendConfig({}), zone: async () => "America/Vancouver" }), call, newId: () => "00000000-0000-4000-8000-000000000001" };
+  };
+
+  it.each([undefined, "", "off", "ON", "on ", "true", "1"])("is off for %j", (value) => {
+    const seams = callSeams({} as SupabaseClient<Database>, { env: { ...env, ...(value === undefined ? {} : { MAYA_SAFETY_READER: value }) } });
+    expect(seams.safetyReader!("anthropic/claude-sonnet-5.5", call)).toBeNull();
+  });
+
+  it("on: one metered request off the child's week, with no id in it", async () => {
+    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ safety: "concern", unsafe_request: false, leaving: false, helped: false }) } }], usage: { cost: 0.001 },
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    const m = meter();
+    const on = { ...env, MAYA_SAFETY_READER: "on" };
+    expect(callSafetyReader(FAKE_MODEL_ID, on, m)).toBeNull();
+    const got = await callSafetyReader("anthropic/claude-sonnet-5.5", on, m)!.read({ child: "x", before: null, earlier: [] }, new AbortController().signal);
+    expect(got.safety).toBe("concern");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const sent = JSON.stringify(fetch.mock.calls[0]);
+    for (const secret of [PARENT, CHILD, call.id]) expect(sent).not.toContain(secret);
+    expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toMatchObject({ model: "openai/gpt-6-luna", max_tokens: 600, reasoning: { effort: "low" }, provider: { only: ["anthropic", "azure"] } });
+    expect(m.store.rows()).toMatchObject([{ charge: "global", what: "review", settled: true }]);
+  });
+});

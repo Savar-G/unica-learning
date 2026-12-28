@@ -16,6 +16,8 @@ import { withRequestContext } from "@/lib/maya-request-trace";
 import { modelInput, type MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
+import type { LiveReader } from "@/lib/maya-live-ai";
+import { readSafety, safetyRises } from "@/lib/maya-safety-reader";
 import { snapshotFates } from "@/lib/board-fate";
 import { createTextSession, readFateReports, withHelpLedger, type BoardFateReport, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
 import { liveReady, liveSession, LIVE_USD_PER_MINUTE, type LiveSession } from "@/lib/maya-live";
@@ -176,6 +178,7 @@ export interface CallSeams {
   model(id: string | null, call?: SpendCall, how?: CallModelOptions): MayaModel | null;
   reviewer?(modelId: string, call?: SpendCall): TalkReviewer | null;
   mathReviewer?(modelId: string, call?: SpendCall): MathReviewer | null;
+  safetyReader?(modelId: string, call: SpendCall): LiveReader | null;
   spend?: CallSpend;
   isTestFamily(parentId: string): Promise<boolean>;
   canChat?(parentId: string, childId: string): Promise<boolean>;
@@ -546,6 +549,20 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     }
   }
 
+  const withHeard = (found: SafetyFound | null, heard: Severity | null): SafetyFound | null =>
+    safetyRises(found?.severity, heard) ? { proposal: null, severity: heard, unsafe: found?.unsafe ?? false } : found;
+
+  async function lastRead(record: CallRecord, text: string, fresh?: string): Promise<SafetyFound | null> {
+    const saved = record.live?.text.session;
+    const reader = fresh && saved ? seams.safetyReader?.(record.model, spendCall(record)) : null;
+    if (!reader) return safetyRead(record, text);
+    const [found, heard] = await Promise.all([
+      safetyRead(record, text),
+      readSafety(reader, { ...saved!, turns: [...saved!.turns, { at: seams.clock(), speaker: "child", text: fresh!, state: saved!.state }] }),
+    ]);
+    return withHeard(found, heard);
+  }
+
   const replay = (record: CallRecord, proposal: unknown): MayaModel => {
     let given = false;
     return { ...idleModel(record), propose: async () => {
@@ -555,9 +572,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     } };
   };
 
-  async function heed(record: CallRecord, session: TextSession, found: SafetyFound | null, text: string): Promise<{ guidance: string[]; change: CallChange }> {
+  async function heed(record: CallRecord, session: TextSession, found: SafetyFound | null, text?: string): Promise<{ guidance: string[]; change: CallChange }> {
     if (found?.severity) {
-      await (pastClock(session.session) ? session.safety(found.severity) : session.child(text));
+      const past = pastClock(session.session);
+      const said = text && !past ? session.child(text) : null;
+      await (said && found.proposal ? said : session.safety(found.severity, !!text));
       const s = session.session.safety;
       return { guidance: s.flagged && s.severity ? [SAFETY_GUIDANCE[s.severity]] : [], change: {} };
     }
@@ -565,13 +584,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     return { guidance: [], change: flag ? { flag } : {} };
   }
 
-  async function closeAtCap(record: CallRecord, state: Exclude<SpendState, "open">, childName: string | null, extra?: (endedAt: number) => Promise<CallChange>, childText?: string, help: readonly Assistance[] = []): Promise<{ record: CallRecord; say: string[]; safetyMessage: string | null; guidance?: string } | null> {
+  async function closeAtCap(record: CallRecord, state: Exclude<SpendState, "open">, childName: string | null, extra?: (endedAt: number) => Promise<CallChange>, childText?: string, help: readonly Assistance[] = [], read: { fresh?: string; heard?: Severity | null } = {}): Promise<{ record: CallRecord; say: string[]; safetyMessage: string | null; guidance?: string } | null> {
     const live = record.live!;
-    const found = childText && !live.text.session.safety.flagged ? await safetyRead(record, childText) : null;
+    const last = childText && !live.text.session.safety.flagged ? await lastRead(record, childText, read.fresh) : null;
+    const found = safetyRises(live.text.session.safety.severity, read.heard) ? withHeard(last, read.heard!) : last;
     const session = textSession(record, live.package, found?.severity ? replay(record, found.proposal) : idleModel(record), childName, withHelpLedger(live.text, help));
     const before = session.session.safety;
     const owed = before.flagged && !before.guided && before.severity ? [SAFETY_GUIDANCE[before.severity]] : [];
-    const heeded = found ? await heed(record, session, found, childText!) : { guidance: owed, change: {} };
+    const heeded = found ? await heed(record, session, found, childText) : { guidance: owed, change: {} };
     const withFlag = async (endedAt: number): Promise<CallChange> => ({ ...(extra ? await extra(endedAt) : {}), ...heeded.change });
     const closedAlready = session.ended;
     const ended = closedAlready ? await end(record, live.package, session, {}, withFlag) : await end(record, live.package, session, { detail: SPEND_CLOSE[state].detail }, withFlag, record.startedAt === null, true);
@@ -584,7 +604,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
   async function closeAtClock(record: CallRecord, childName: string | null, text: string): Promise<{ record: CallRecord; say: string[]; safetyMessage: string | null } | null> {
     const live = record.live!;
     if (!pastClock(live.text.session) || live.text.session.safety.flagged) return null;
-    const found = await safetyRead(record, text);
+    const found = await lastRead(record, text, text);
     if (!found?.severity && !found?.unsafe) return null;
     const session = textSession(record, live.package, idleModel(record), childName, live.text);
     const heeded = await heed(record, session, found, text);
@@ -623,7 +643,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     }
   }
 
-  function textSession(record: Pick<CallRecord, "id" | "parentId" | "childId"> & { kind: CallKind; teaching?: Teaching }, pkg: QuestionPackage, model: MayaModel, childName: string | null, saved?: SavedTextSession, seed?: number, history?: WordingHistory, limitMs?: number, grade?: number, confirmWorkbook?: boolean, onGuidance?: (output: TextOutput) => void, sayHooks?: Pick<TextSessionOptions, "onSayPart" | "onSayCancel" | "onSayEnd" | "onRepairStart" | "modelRepair" | "onPreparation" | "withModelAttempt" | "persist">, spend?: SpendCall, preparing?: Pick<TextSessionOptions, "spend" | "prepareModel" | "prepareHandleId">): TextSession {
+  function textSession(record: Pick<CallRecord, "id" | "parentId" | "childId"> & { kind: CallKind; teaching?: Teaching }, pkg: QuestionPackage, model: MayaModel, childName: string | null, saved?: SavedTextSession, seed?: number, history?: WordingHistory, limitMs?: number, grade?: number, confirmWorkbook?: boolean, onGuidance?: (output: TextOutput) => void, sayHooks?: Pick<TextSessionOptions, "onSayPart" | "onSayCancel" | "onSayEnd" | "onRepairStart" | "modelRepair" | "onPreparation" | "withModelAttempt" | "persist" | "safetyReader">, spend?: SpendCall, preparing?: Pick<TextSessionOptions, "spend" | "prepareModel" | "prepareHandleId">): TextSession {
     return createTextSession({
       onGuidance, ...sayHooks, ...preparing, teaching: record.teaching,
       callId: record.id, channel: record.kind === "chat" ? "chat" : undefined, foldSaves: record.kind === "chat", package: pkg,
@@ -930,6 +950,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         onSayEnd: () => listener?.end?.(),
         onRepairStart: () => listener?.repairing?.() ?? null,
         modelRepair: false,
+        safetyReader: seams.safetyReader?.(model.id, voiceSpend),
         onPreparation: (record) => hearPreparation?.(record),
         withModelAttempt: (source, run) => withRequestContext({ source, prepareId: null, diagnosticHandleId: null }, run),
       }, voiceSpend, budget ? { spend: budget.seam, prepareHandleId, prepareModel: (handle) => seams.model(record.model, voiceSpend, { prepared: { budget, handle, diagnosticHandleId: prepareHandleId(handle) } }) } : undefined);
@@ -1045,12 +1066,17 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const stt = await sttNow();
         return stt !== "open" ? stt : budget ? budget.ensure() : "open";
       };
-      const capClose = async (state: Exclude<SpendState, "open">, said: VoiceTurn | null, childText?: string): Promise<VoiceTurn> => {
+      const withLate = async (final: TextSession, heard: Severity | null) => {
+        if (safetyRises(final.session.safety.severity, heard)) await final.safety(heard!, false);
+        return final;
+      };
+      const capClose = async (state: Exclude<SpendState, "open">, said: VoiceTurn | null, childText?: string, fresh?: string): Promise<VoiceTurn> => {
+        const heard = session.heard ? await session.heard() : null;
         let closed: Awaited<ReturnType<typeof closeAtCap>> = null;
         later(async () => {
           if (lost || record.status === "ended" || !record.live) return;
           void stopBudget();
-          closed = await closeAtCap(record, state, name, connected, childText, session.helpLedger());
+          closed = await closeAtCap(record, state, name, connected, childText, session.helpLedger(), { fresh, heard });
           if (!closed) { lose(true); }
           else record = closed.record;
         });
@@ -1081,7 +1107,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const sttStart = gate ? seams.clock() : 0;
         const stt = await sttNow(gate ? (read) => { gate.stt = read; } : undefined);
         if (gate) gate.sttMs = seams.clock() - sttStart;
-        if (stt !== "open") { report("cap"); return capClose(stt, null, unread(childText)); }
+        if (stt !== "open") { report("cap"); return capClose(stt, null, unread(childText), childText); }
         if (inactive()) { report("inactive"); return none; }
         const me: { words?: string } = { words: childText };
         inflight.add(me);
@@ -1101,14 +1127,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
                 if (gate) gate.sttMs += seams.clock() - coverageStart;
                 if (inactive()) { report("inactive"); return none; }
                 const current = meter.state();
-                if (coverage !== "open") { report("cap"); return capClose(coverage, null, unread(childText, me)); }
-                if (current !== "open") { report("cap"); return capClose(current ?? "paused", null, unread(childText, me)); }
+                if (coverage !== "open") { report("cap"); return capClose(coverage, null, unread(childText, me), childText); }
+                if (current !== "open") { report("cap"); return capClose(current ?? "paused", null, unread(childText, me), childText); }
               }
               ticket = state === "open" ? budget.admit(need) : null;
               if (!ticket) {
                 report("cap");
                 if (!childText && (inflight.size > 1 || budget.attempts() >= 1)) return none;
-                return capClose(state === "open" ? "week_used" : state, null, unread(childText, me));
+                return capClose(state === "open" ? "week_used" : state, null, unread(childText, me), childText);
               }
             }
             budget.newTurn();
@@ -1124,7 +1150,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const admitted = async (me: { words?: string }, ticket: Handle | null, run: () => Promise<TextOutput>, childText?: string, say?: VoiceSay): Promise<VoiceTurn> => {
         let input = run;
         if (childText && pastClock(session.session) && !session.session.safety.flagged) {
-          const found = await safetyRead(record, childText);
+          const found = await lastRead(record, childText, childText);
           if (found?.severity) {
             const severity = found.severity;
             input = () => session.safety(severity);
@@ -1243,10 +1269,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           live?.replied();
           flush();
           void stopBudget();
+          const heard = session.heard ? await session.heard() : null;
           later(async () => {
             if (lost || record.status === "ended" || !record.live) return;
             const close = async () => {
-              const final = textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live!.text, session.helpLedger()));
+              const final = await withLate(textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live!.text, session.helpLedger())), heard);
               await final.tick();
               return end(record, pkg, final, {}, connected, record.startedAt === null);
             };
@@ -1308,10 +1335,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           const settledBudget = stopBudget();
           await queue;
           await stopMeter();
+          const heard = session.heard ? await session.heard() : null;
           if (lost) { await settledBudget; return; }
           if (record.status === "live") {
             later(async () => {
-              const ended = await end(record, pkg, textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live!.text, session.helpLedger())), how, connected, record.startedAt === null, !!live && !!how.detail && spendCloseOf(how.detail) !== null);
+              const ended = await end(record, pkg, await withLate(textSession(record, pkg, idleModel(record), name, withHelpLedger(record.live!.text, session.helpLedger())), heard), how, connected, record.startedAt === null, !!live && !!how.detail && spendCloseOf(how.detail) !== null);
               if (!ended) { lose(true); return; }
               record = ended;
               keepAlerting(ended);
@@ -1370,7 +1398,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       if (input.type !== "end") {
         const state = await spendState(record);
         if (state !== "open") {
-          const closed = await closeAtCap(record, state, name, undefined, input.type === "child" ? input.text.trim() : undefined);
+          const closed = await closeAtCap(record, state, name, undefined, input.type === "child" ? input.text.trim() : undefined, [], input.type === "child" ? { fresh: input.text.trim() } : {});
           if (!closed) return { ok: false, error: "conflict" };
           return { ok: true, view: callView(closed.record, closed.record.trace!, await alertsOf(closed.record)), output: { say: closed.say, newBatches: 0, safetyMessage: closed.safetyMessage } };
         }
@@ -1397,7 +1425,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           return owner?.revision === record.revision && owner.status === "live";
         },
       } : undefined;
-      const session = textSession(record, pkg, model, name, saved, undefined, undefined, undefined, undefined, undefined, undefined, hear);
+      const session = textSession(record, pkg, model, name, saved, undefined, undefined, undefined, undefined, undefined, undefined, { ...hear, safetyReader: seams.safetyReader?.(model.id, spendCall(record)) });
       let out: TextOutput | null = null;
       let saved2: CallRecord | null = null;
       if (input.type === "end") {

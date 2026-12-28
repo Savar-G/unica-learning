@@ -22,6 +22,7 @@ import { mayaChatStreamEnabled } from "@/lib/maya-chat-stream-activation";
 import { conversationalMayaModel, type MayaModel } from "@/lib/maya-model";
 import { ruleConversationalModel } from "@/lib/maya-model-fake";
 import { aiTalkReviewer, REVIEW_DEFAULT_MODEL, type TalkReviewer } from "@/lib/maya-talk-review";
+import { LIVE_CHECK_MODEL, liveReader, type LiveReader } from "@/lib/maya-live-ai";
 import { aiMathReviewer, MATH_REVIEW_DEFAULT_MODEL, MATH_REVIEW_RETRY_DEFAULT_MODEL, type MathReviewer } from "@/lib/maya-math-review";
 import { wordingHistoryStore } from "@/lib/maya-wording-history-store";
 import { chargeOf, type SpendLedger } from "@/lib/maya-spend";
@@ -55,6 +56,12 @@ export function callMathReviewer(modelId: string, env: Env = process.env, metere
   const client = clientOf(env.MAYA_MATH_REVIEW_MODEL?.trim() || MATH_REVIEW_DEFAULT_MODEL);
   const retry = clientOf(env.MAYA_MATH_REVIEW_RETRY_MODEL?.trim() || MATH_REVIEW_RETRY_DEFAULT_MODEL);
   return client ? aiMathReviewer(client, undefined, retry ? { client: retry } : undefined) : null;
+}
+
+export function callSafetyReader(modelId: string, env: Env, { ledger, call, newId }: { ledger: SpendLedger; call: SpendCall; newId: () => string }): LiveReader | null {
+  if (env.MAYA_SAFETY_READER !== "on" || modelId === FAKE_MODEL_ID) return null;
+  const client = meteredClient(env, ledger, { charge: chargeOf(call), callId: call.id, budgetKey: call.budgetKey, newId, safetyRead: true }, "review", LIVE_CHECK_MODEL);
+  return client ? liveReader({ ...client, json: (request, signal) => client.json({ ...request, effort: "low" }, signal) }) : null;
 }
 
 async function isTestFamily(db: SupabaseClient<Database>, parentId: string): Promise<boolean> {
@@ -95,6 +102,7 @@ export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; or
     model: (id, call, how) => callModel(id, env, meter(call, how)),
     reviewer: (modelId, call) => callReviewer(modelId, env, meter(call)),
     mathReviewer: (modelId, call) => callMathReviewer(modelId, env, meter(call)),
+    safetyReader: (modelId, call) => callSafetyReader(modelId, env, { ledger, call, newId: () => randomUUID() }),
     spend: mayaCallSpend(ledger, () => randomUUID()),
     isTestFamily: (parentId) => isTestFamily(db, parentId),
     note: writeNoteAfterCall(db, { ledger }),
