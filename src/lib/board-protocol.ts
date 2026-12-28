@@ -630,7 +630,7 @@ export function createBoardSender(options: { sessionId: string; senderId: string
     if (!r.ok) return { ok: false, code: r.code, reason: r.reason, refusal: r.refusal };
     if (r.type !== "apply") return WRONG_ANSWER;
     if (r.state === "accepted") revision = r.revision;
-    if (r.state !== "accepted" || !states.has(r.batchId)) states.set(r.batchId, r.state);
+    states.set(r.batchId, r.state);
     return { ok: true, batchId: r.batchId, state: r.state };
   }
 
