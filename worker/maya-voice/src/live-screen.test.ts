@@ -37,12 +37,14 @@ async function boardCall() {
   const opened = await calls.openVoice(started.view.id, config.ids, "Leah", { voice: "live/marin", checker: null });
   if (!opened.ok) throw new Error(opened.error);
   const { call } = opened, live = call.live!;
-  const page = createBoardReceiver({ sessionId: call.id });
-  const line = createMemoryTransport(page);
+  let page = createBoardReceiver({ sessionId: call.id });
+  const line = createMemoryTransport({ handle: (request) => page.handle(request) });
+  let reloads = false;
   let afterRelease: BoardRequest["type"] | null = null;
   let late: { type: BoardRequest["type"]; answer: Promise<void> } | null = null;
   const sender = createBoardSender({ sessionId: call.id, senderId: "worker", retries: 0, transport: { call: async (request) => {
     if (request.type === "release" && afterRelease) { line.delayNext(afterRelease); afterRelease = null; }
+    if (request.type === "release" && reloads) { page = createBoardReceiver({ sessionId: call.id, snapshot: page.snapshot() }); reloads = false; }
     const slow = late?.type === request.type ? late.answer : null;
     const answer = await line.call(request);
     await slow;
@@ -57,6 +59,7 @@ async function boardCall() {
   return {
     line,
     failsAfterRelease(type: BoardRequest["type"]) { afterRelease = type; },
+    reloadsBeforeRelease() { reloads = true; },
     async says() { drawings.show(live.say(SAID).board); await settle(); },
     async asksAgain() { live.replied(); live.hear("Can you show me again?"); },
     async reconnect() { drawings.off(); const back = drawings.connect(); await settle(); return back; },
@@ -177,5 +180,28 @@ describe("a drawing whose answer is lost or late when the child's line drops", (
     await c.asksAgain();
     await c.says();
     expect(c.notes()).toEqual([NOTE]);
+  });
+
+  it.each([false, true])("can be drawn again when the page reloads before the second try is shown (first read after it also fails: %s)", async (unread) => {
+    const c = await boardCall();
+    c.line.delayNext("apply");
+    await c.says();
+    c.reloadsBeforeRelease();
+    c.line.delayNext("release");
+    if (unread) c.failsAfterRelease("status");
+    await c.reconnect();
+    if (unread) {
+      expect(c.knows()).toBe(true);
+      await c.reconnect();
+    }
+    expect(c.fate()).not.toBe("cancelled");
+    expect(c.notes()).toEqual([]);
+    expect(c.knows()).toBe(false);
+    await c.asksAgain();
+    await c.says();
+    c.line.deliverDelayed();
+    expect(c.notes()).toEqual([NOTE]);
+    expect(c.staged()).toBe(0);
+    expect(c.knows()).toBe(true);
   });
 });

@@ -28,6 +28,7 @@ export interface DrawingsHost {
 export class Drawings {
   private queue: Promise<void> = Promise.resolve();
   private readonly held: { batches: readonly Batch[]; again: boolean }[] = [];
+  private unsure: string[] = [];
   private here = false;
   private on = false;
   private count = 0;
@@ -57,10 +58,11 @@ export class Drawings {
     if (!board) return;
     this.queue = this.queue.then(async () => {
       if (batches.length) this.held.push({ batches, again: false });
-      if (!this.held.length || !this.here || this.host.over()) return;
+      if (!(this.held.length || this.unsure.length) || !this.here || this.host.over()) return;
       const on = this.on || await this.reach(board);
       if (!this.here) return;
       this.on = on;
+      if (on && this.unsure.length) this.host.refused(this.unsure.splice(0));
       while (this.on && this.held.length && !this.host.over()) {
         const next = this.held.shift()!;
         board.redraws(next.batches.map((b) => b.transactionId));
@@ -69,10 +71,11 @@ export class Drawings {
           if (!next.again) this.held.unshift({ ...next, again: true });
           else {
             board.redraws([]);
+            const ids = next.batches.map((b) => b.transactionId);
             if (this.releasing) {
-              this.held.unshift({ batches: [], again: true });
+              this.unsure = ids;
               this.show([]);
-            } else this.host.refused(next.batches.map((b) => b.transactionId));
+            } else this.host.refused(ids);
           }
           monitorProduct("maya.recovery_failed", { callId: this.host.callId, mode: "voice", step: "stream" });
         });
