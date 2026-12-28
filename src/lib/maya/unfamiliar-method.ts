@@ -1,20 +1,35 @@
 import type { OperationPackage } from "@/lib/question-package";
-import { childFacts, tutorKind } from "./tutor";
+import { saysStuck } from "./numbers";
+import { answerReadWhole } from "./session";
+import { childFacts } from "./tutor";
 
 export const UNFAMILIAR_METHOD = "The child has a way of working that today's checked steps do not cover, and there is no reviewed example of it. Do not guess how it works, call it wrong or move them to another way. Ask them to tell you the first thing they did. If they can't, or you still can't follow it, say so kindly and suggest a teacher or another grown-up look at it with them. Do not say the answer.";
+export const UNEXPLAINED_METHOD = "The child can't say how their own way works, and today's checked steps do not cover it. Say kindly that you can't follow it yet, and suggest a teacher or another grown-up look at it with them. Do not guess how it works, move them to another way, do a step for them or say the answer.";
 
 const TOOL = /\b(lattice|area model|bar model|tape diagram|ten[ -]frame|number bond|partial (?:sum|difference|product|quotient))s?\b/;
 const NAMED = /\b(?:(?:different|another|special|new|own) way|method|strategy|trick)\b/;
 const THEIRS = /\b(?:i|we|my|our)\b[^.!]*\b(?:us(?:e|ed|es|ing)|did|do|does|drew|made|tried|know|learned|learnt|taught|showed|shows)\b/;
-const NOT_THEIRS = /\?|\b(?:not|never|you|show me|teach me|want|help)\b|n't\b/;
+const ASKS = /\?|\b(?:you|show me|teach me|want|help)\b/;
+const NOT_THEIRS = /\b(?:not|never)\b|n't\b/;
 const COVERED = /\b(?:borrow|carr[iy]|trad(?:e|ing)|regroup|column|stack|round|count|split|number line|ones\b|tens\b|times table|long (?:division|multiplication)|multiples)/;
+const plain = (text: string) => text.toLowerCase().replace(/[’]/g, "'");
 
-export function unfamiliarMethod(pkg: OperationPackage, said: string): string[] {
-  const text = said.toLowerCase().replace(/[’]/g, "'");
-  const tool = TOOL.exec(text)?.[1];
-  if (!(tool || NAMED.test(text)) || !THEIRS.test(text) || NOT_THEIRS.test(text) || COVERED.test(text)) return [];
-  if (childFacts(pkg, said).some((fact) => / [+−×÷] /.test(fact))) return [];
-  const kind = tutorKind(pkg);
-  const taught = JSON.stringify([kind.steps(pkg), kind.notes?.(pkg), kind.drawings(pkg)]).toLowerCase();
-  return tool && taught.includes(tool) ? [] : [UNFAMILIAR_METHOD];
+function checkedWork(pkg: OperationPackage, line: string): boolean {
+  const question = ` ${pkg.text.replace(/[-–]/g, "−")} `;
+  return childFacts(pkg, line, (n) => answerReadWhole(pkg, line, n, true)).some((fact) => {
+    const sum = fact.replace("The child said ", "").split(/ [=≠] |: /)[0];
+    return /[:;] right for/.test(fact) || (/ [+−×÷] /.test(sum) && !question.includes(` ${sum} `));
+  });
 }
+
+export function unfamiliarMethod(pkg: OperationPackage, said: string, childLines: readonly string[] = []): string[] {
+  const stuck = saysStuck(said);
+  const line = stuck ? childLines.findLast((x) => !saysStuck(x)) ?? "" : said;
+  const text = plain(line);
+  const tool = TOOL.exec(text)?.[1];
+  if (ASKS.test(plain(said)) || ASKS.test(text) || !(tool || NAMED.test(text)) || !THEIRS.test(text) || NOT_THEIRS.test(text) || COVERED.test(text)) return [];
+  if (tool === "partial product" && pkg.steps.some((s) => s.kind === "partial-product")) return [];
+  return checkedWork(pkg, line) ? [] : [stuck ? UNEXPLAINED_METHOD : UNFAMILIAR_METHOD];
+}
+
+export const withoutCause = (fact: string) => fact.replace(/: a likely mistake: .*?\.(?= |$)/, ".");
