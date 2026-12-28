@@ -22,6 +22,7 @@ import {
   type PlanItem,
   type VoiceUnderTest,
 } from "./listening-test";
+import { markingSheet, probeFile, probePlan, PROBES, voicesSheet, writeProbeFolders } from "./listening-probes";
 
 interface Key {
   seed: number;
@@ -55,6 +56,16 @@ function readKey(dir: string): Key {
   return JSON.parse(readFileSync(path, "utf8")) as Key;
 }
 
+function setup() {
+  const candidates = option("candidates")?.split(",").map(s => s.trim()).filter(Boolean);
+  const config = kitConfig(process.env, { fake: flag("fake"), candidates });
+  if (!config.ok) return fail(`refused, nothing was sent:\n- ${config.problems.join("\n- ")}\nUse --fake to run the kit with no key.`);
+  const seed = option("seed") ? Number(option("seed")) : randomInt(1, 2 ** 31);
+  if (!Number.isSafeInteger(seed)) fail("--seed must be a whole number");
+  const timeoutMs = option("timeout-ms") ? Number(option("timeout-ms")) : 30_000;
+  return { config, seed, timeoutMs };
+}
+
 async function make() {
   const dir = folder();
   if (existsSync(dir) && readdirSync(dir).length) {
@@ -63,13 +74,7 @@ async function make() {
   }
   const problems = sentenceProblems();
   if (problems.length) fail(`the sentences are not Maya's lines any more:\n${problems.join("\n")}`);
-  const candidates = option("candidates")?.split(",").map(s => s.trim()).filter(Boolean);
-  const config = kitConfig(process.env, { fake: flag("fake"), candidates });
-  if (!config.ok) fail(`refused, nothing was sent:\n- ${config.problems.join("\n- ")}\nUse --fake to run the kit with no key.`);
-  if (!config.ok) return;
-  const seed = option("seed") ? Number(option("seed")) : randomInt(1, 2 ** 31);
-  if (!Number.isSafeInteger(seed)) fail("--seed must be a whole number");
-  const timeoutMs = option("timeout-ms") ? Number(option("timeout-ms")) : 30_000;
+  const { config, seed, timeoutMs } = setup();
   const plan = blindPlan(config.voices, seed);
   const measures: Measure[] = [];
   const clips: Clip[] = [];
@@ -106,6 +111,38 @@ async function make() {
   const errors = measures.filter(m => m.error).length;
   console.log(`\n${plan.length} files${config.fake ? " (fake voice)" : ""}.\nGive listeners only ${listener}.\nKeep ${operator} from them until they are done.${errors ? `\n${errors} files had errors; see operator-report.md.` : ""}`);
   if (errors) process.exitCode = 1;
+}
+
+async function probe() {
+  const dir = folder();
+  if (existsSync(dir) && readdirSync(dir).length) fail(`${dir} is not empty; use an empty folder`);
+  const { config, seed, timeoutMs } = setup();
+  const plan = probePlan(config.voices, seed);
+  const clips: Clip[] = [];
+  const failed: string[] = [];
+  for (const v of config.voices) {
+    const voice = await makeVoice(v, config);
+    try {
+      for (const item of plan.filter(p => p.voice === v.key)) {
+        const file = probeFile(item);
+        const r = await renderLine(voice, PROBES.find(p => p.id === item.probe)!.sent, { timeoutMs });
+        const error = r.error ?? (r.samples.length ? null : "no audio");
+        if (error) failed.push(file);
+        else clips.push({ file, samples: r.samples, sampleRate: r.sampleRate });
+        process.stdout.write(error ? `\n${file} error: ${error}\n` : ".");
+      }
+    } finally {
+      await voice.close();
+    }
+  }
+  const voices = config.voices.map(v => ({ ...v, name: CANDIDATES.find(c => c.id === v.candidate)!.name }));
+  const operator = join(dir, "operator");
+  mkdirSync(operator, { recursive: true });
+  writeProbeFolders(dir, plan, clips, new Date("2026-01-01T00:00:00Z"));
+  writeFileSync(join(operator, "1-how-to-mark.md"), markingSheet(plan, { fake: config.fake, failed }));
+  writeFileSync(join(operator, "2-voices-open-last.md"), voicesSheet(plan, voices, { seed, fake: config.fake, failed }));
+  console.log(`\n${clips.length} clips${config.fake ? " (fake voice)" : ""} in ${config.voices.length} listener folders.\nGive each listener a copy of one listener folder only.\nKeep ${operator} from them.${failed.length ? `\nNot made: ${failed.join(", ")}.` : ""}`);
+  if (failed.length) process.exitCode = 1;
 }
 
 interface Letters {
@@ -183,6 +220,7 @@ function scoreCommand() {
 
 initializeLogger({ pretty: true, level: "warn" });
 if (command === "make") await make();
+else if (command === "probe") await probe();
 else if (command === "record") await record();
 else if (command === "score") scoreCommand();
-else fail("usage: npm run voice:listen -- make|record|score --dir <folder> [options] (see worker/maya-voice/src/listening-cli.ts)");
+else fail("usage: npm run voice:listen -- make|probe|record|score --dir <folder> [options] (see worker/maya-voice/src/listening-cli.ts)");

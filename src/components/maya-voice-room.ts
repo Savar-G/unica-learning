@@ -23,6 +23,9 @@ export const PREJOIN_LIFE_MS = 4.5 * 60_000;
 
 export const PREJOIN_WAIT_MS = 10_000;
 
+// External (livekit-client): a healthy resume can take about 3.5 s (up to 0.5 s retry jitter, then 3 s waiting for ICE evidence).
+export const RECONNECT_SLOW_MS = 4_000;
+
 const READ_MS = 8_000;
 const READ_WHEN_TOLD_MS = 30_000;
 
@@ -112,7 +115,7 @@ export interface MayaVoiceRoomOptions {
   getTicket(): Promise<Pick<VoiceTicket, "url" | "token">>;
   onUpdate(): Promise<void>;
   onLines?(more: NewLines, revision: number): boolean;
-  onEnded(): Promise<void>;
+  onEnded(callId: string): Promise<void>;
   onBoard?(snapshot: BoardSnapshot, restored: boolean): void;
 }
 
@@ -120,6 +123,17 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   const { callId } = options;
   const [phase, setPhase] = useState<CallPhase>("ready");
   const [maya, setMaya] = useState<MayaState>(null);
+  const [reconnectSlow, setReconnectSlow] = useState(false);
+  const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setLinkDown = useCallback((down: boolean) => {
+    if (down) {
+      slowTimer.current ??= setTimeout(() => setReconnectSlow(true), RECONNECT_SLOW_MS);
+      return;
+    }
+    if (slowTimer.current) clearTimeout(slowTimer.current);
+    slowTimer.current = null;
+    setReconnectSlow(false);
+  }, []);
   const [error, setError] = useState<VoiceErrorCode | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [fakeSpeech, setFakeSpeech] = useState(false);
@@ -202,12 +216,15 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     markOwned("component_close");
     invalidate();
     void room.current?.disconnect();
+    setLinkDown(false);
     leave();
-  }, [leave, invalidate, markOwned]);
+  }, [leave, invalidate, markOwned, setLinkDown]);
 
   useEffect(() => {
     if (previousCall.current === callId) return;
     previousCall.current = callId;
+    setSeconds(0);
+    setLinkDown(false);
     invalidate();
     const early = prepared.current;
     if (early && early.callId !== callId) dropPrepared(early, "other_call");
@@ -219,7 +236,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     agent.current = null;
     liveSince.current = null;
     void r.disconnect();
-  }, [callId, invalidate, dropPrepared]);
+  }, [callId, invalidate, dropPrepared, setLinkDown]);
 
   useEffect(() => {
     if (phase !== "live") return;
@@ -232,7 +249,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   }, [phase, read]);
 
   const build = useCallback(({ Room, RoomEvent, Track, ParticipantKind }: LiveKit, attempt: string): BuiltRoom => {
-    const onEnded = () => latest.current.onEnded();
+    const onEnded = () => latest.current.onEnded(callId);
     const r = new Room({ adaptiveStream: false, dynacast: false });
     let terminal = false;
     let closed = false;
@@ -256,9 +273,11 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       const n = raw === undefined || raw === "" ? -1 : Number(raw);
       return Number.isSafeInteger(n) && n >= 0 ? n : -1;
     };
+    const reconnecting = () => ["reconnecting", "signalReconnecting"].includes(String(r.state));
+    const readLink = () => { if (room.current === r) setLinkDown(reconnecting()); };
     const mayaGone = () => {
       if (room.current !== r || terminal || liveSince.current === null) return;
-      if (["reconnecting", "signalReconnecting"].includes(String(r.state))) return;
+      if (reconnecting()) return;
       if ([...r.remoteParticipants.values()].some((p) => isMaya(p) && segmentOf(p) >= newestSegment)) return;
       liveSince.current = null;
       setError("disconnected");
@@ -363,9 +382,9 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     const roomMark = (event: VoiceStartEvent, detail?: VoiceStartDetail) => {
       try { voiceStartTrace().mark(callId, attempt, event, detail); } catch {}
     };
-    r.on(RoomEvent.Reconnecting, () => roomMark("sdk_reconnecting"));
-    r.on(RoomEvent.SignalReconnecting, () => roomMark("sdk_signal_reconnecting"));
-    r.on(RoomEvent.Reconnected, () => { roomMark("sdk_reconnected"); readMaya(); });
+    r.on(RoomEvent.Reconnecting, () => { roomMark("sdk_reconnecting"); readLink(); });
+    r.on(RoomEvent.SignalReconnecting, () => { roomMark("sdk_signal_reconnecting"); readLink(); });
+    r.on(RoomEvent.Reconnected, () => { roomMark("sdk_reconnected"); readLink(); readMaya(); });
     r.on(RoomEvent.Disconnected, reason => {
       roomMark("sdk_disconnected", { disconnectReason: voiceDisconnectReason(reason) });
       closed = true;
@@ -378,6 +397,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
       agent.current = null;
       liveSince.current = null;
       setMaya(null);
+      setLinkDown(false);
       setLine([]);
       if (terminal) return;
       setPhase("failed");
@@ -392,6 +412,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
         room.current = r;
         roomCall.current = callId;
         roomAttempt.current = attempt;
+        readLink();
         told.current = { at: 0, on: false };
         endNotification.current = { room: r, notify: refreshEnded };
         changed(true);
@@ -418,7 +439,7 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
         }, MAYA_JOIN_MS);
       },
     };
-  }, [callId, setLine, dropPrepared, invalidate, read]);
+  }, [callId, setLine, setLinkDown, dropPrepared, invalidate, read]);
 
   const prepare = useCallback(async () => {
     if ((room.current && roomCall.current === callId) || prepared.current) return;
@@ -507,6 +528,10 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
     setLine([]);
     liveSince.current = null;
     agent.current = null;
+    const old = room.current;
+    room.current = null;
+    roomCall.current = null;
+    void old?.disconnect();
     const fail = (e: unknown) => {
       if (!current()) return;
       setError(e instanceof Error ? e.message || "failed" : "failed");
@@ -651,5 +676,5 @@ export function useMayaVoiceRoom(options: MayaVoiceRoomOptions) {
   }, [sending]);
 
   const hearing = heardText(heard);
-  return { phase, maya, error, seconds, fakeSpeech, sending, hearing, audioHost, prepare, leave, connect, hangUp, say, markTap };
+  return { phase, maya, reconnectSlow, error, seconds, fakeSpeech, sending, hearing, audioHost, prepare, leave, connect, hangUp, say, markTap };
 }

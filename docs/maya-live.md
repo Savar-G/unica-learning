@@ -44,8 +44,19 @@ To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and r
 Our database keeps the call as text, with a report of timed events in `trace.live`. A child's weekly time stops at the hang-up, though the worker still listens for late words. No audio is saved. LiveKit recording and session insights stay off, and the voice kit's logs leave out spoken words.
 
 - **Admin, Maya calls:** 30 days of speed, math, teaching and problem numbers, how late the child's words reach the safety check, and the calls to read first.
+  - "Easier question right, in calls with help" counts clear first tries alone, right or wrong, in calls where the child got the workbook answer and help was recorded at some point. The help may have come after the answer or the offer. The line under it shows how many of those calls had an offer, and what happened to offers without such a try. "No answer attempt recorded" includes a child who only said "let me think" or a true step. A call about a question the same child had in an earlier spoken call is left out, because the easier question is the same one. So are offers in calls with no recorded help. The try comes in the same call, on an easier question, so it does not show lasting learning. For that, open the child's teaching page in admin.
 - **Admin, one call:** speed, each moment worth reading, the text and the board replay.
 - **Sentry:** `maya.live_report` with numbers only, plus `maya.wrong_math` and voice service failures.
+
+## Check how a voice says numbers
+
+```sh
+npm run voice:listen -- probe --dir <empty folder> --candidates cartesia --fake
+```
+
+This is free: `--fake` uses silent clips, needs no keys and sends nothing. Removing `--fake` makes 16 paid voice requests for each candidate.
+
+It makes an extra listening check of 8 made-up sentences with decimals, dollars, times and two steps. Listeners write down what they hear without seeing the words, and the `operator` folder says how to mark it. It is separate from the main listening test (`make`). Neither one covers the live voice, GPT-Live.
 
 ## Practise a call
 
