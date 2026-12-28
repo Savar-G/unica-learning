@@ -48,6 +48,16 @@ Our database keeps the call as text, with a report of timed events in `trace.liv
 - **Admin, one call:** speed, each moment worth reading, the text and the board replay.
 - **Sentry:** `maya.live_report` with numbers only, plus `maya.wrong_math` and voice service failures.
 
+## Check how a voice says numbers
+
+```sh
+npm run voice:listen -- probe --dir <empty folder> --candidates cartesia --fake
+```
+
+This is free: `--fake` uses silent clips, needs no keys and sends nothing. Removing `--fake` makes 16 paid voice requests for each candidate.
+
+It makes an extra listening check of 8 made-up sentences with decimals, dollars, times and two steps. Listeners write down what they hear without seeing the words, and the `operator` folder says how to mark it. It is separate from the main listening test (`make`). Neither one covers the live voice, GPT-Live.
+
 ## Practise a call
 
 ```sh
