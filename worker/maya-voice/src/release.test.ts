@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { initializeLogger, type JobContext } from "@livekit/agents";
 import { TrackSource } from "@livekit/rtc-node";
+import * as Sentry from "@sentry/node";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { templateSkills } from "@/lib/assessment";
 import { createBoardReceiver } from "@/lib/board-protocol";
@@ -13,6 +14,7 @@ import { callAlerts } from "@/lib/maya-call-alert";
 import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { sweepAbandonedCalls, sweepSeams } from "@/lib/maya-call-sweep";
+import type { MailTransport } from "@/lib/email-delivery";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { callSpend, createSpendLedger, spendConfig } from "@/lib/maya-spend";
@@ -47,21 +49,28 @@ const PKG = { ...SAMPLE_PACKAGES["add-27-39"], id: `${TEST}:s1-4`, ref: { source
 const START = Date.UTC(2026, 10, 1, 16);
 const LOUD = new Int16Array(480).fill(4000);
 const systemFetch = globalThis.fetch;
+const offline = vi.fn<typeof fetch>(async () => { throw new Error("no network in this test"); });
 type Voice = { run: LiveCallRun; said: string[]; closedAt: number };
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], now: START });
   now.voices.length = now.classic.length = 0;
-  for (const [name, value] of Object.entries({ SUPABASE_URL: "https://fake.invalid", SUPABASE_SECRET_KEY: "fake", LIVEKIT_API_KEY: "fake", LIVEKIT_API_SECRET: "fake", MAYA_STT: "inference", MAYA_TTS: "inference", INWORLD_API_KEY: "fake", MAYA_VOICE: "fake", MAYA_VOICE_PRIVACY_CONFIRMED: "livekit-inference-zdr,inworld-retention,child-use-approved" })) vi.stubEnv(name, value);
+  globalThis.fetch = offline;
+  for (const [name, value] of Object.entries({ MAYA_VOICE_MONITORING: "", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: "", SUPABASE_URL: "https://fake.invalid", SUPABASE_SECRET_KEY: "fake", LIVEKIT_API_KEY: "fake", LIVEKIT_API_SECRET: "fake", MAYA_STT: "inference", MAYA_TTS: "inference", INWORLD_API_KEY: "fake", MAYA_VOICE: "fake", MAYA_VOICE_PRIVACY_CONFIRMED: "livekit-inference-zdr,inworld-retention,child-use-approved" })) vi.stubEnv(name, value);
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
-afterEach(() => { globalThis.fetch = systemFetch; vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterEach(() => {
+  const asked = offline.mock.calls.length, monitored = Sentry.getClient();
+  globalThis.fetch = systemFetch; vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); offline.mockClear();
+  expect(asked).toBe(0);
+  expect(monitored).toBeUndefined();
+});
 
 async function release() {
   const store = memoryCallStore({ testFamilies: [PARENT], clock: Date.now }), connections = memoryConnectionLog(store, Date.now), money = memorySpendStore({ clock: Date.now });
   const events = memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [{ id: TEST, childId: CHILD }] });
   const newId = () => crypto.randomUUID();
-  const mail = vi.fn(async () => ({ status: "sent" as const, emailId: "fake" }));
+  const mail = vi.fn<MailTransport["send"]>(async () => ({ status: "sent", emailId: "fake" }));
   const seams: CallSeams = {
     store, connections, history: memoryWordingHistoryStore(), events: learningEvents(events), rebuild: async () => true, model: () => ({ ...ruleMayaModel(), output: 3 as const }), isTestFamily: async () => true,
     alerts: callAlerts({ ledger: memoryAlertLedger(), to: "team@example.invalid", origin: "https://fake.invalid", transport: { send: mail } }),
@@ -101,7 +110,7 @@ async function release() {
     await vi.advanceTimersByTimeAsync(100);
     return done;
   };
-  return { work, cleanUp, store, stops: allStops, row: () => store.rows()[0], money, events, mail };
+  return { work, cleanUp, store, connections, stops: allStops, row: () => store.rows()[0], money, events, mail };
 }
 
 const never = () => new Promise<never>(() => {});
@@ -163,24 +172,88 @@ it("starts a new call on the classic voice after a rollback", async () => {
   await stop();
 });
 
-it.each([["was killed", "inworld"], ["was killed", "fake"], ["is still running", "fake"]])("ends a call that began live, and flags the words nobody checked, when the old worker %s and MAYA_TTS is now %s", async (how, tts) => {
+const LEASE = CONNECTION_LEASE_MS + 100;
+
+it.each(["inworld", "fake"])("ends a call that began live, and flags the words nobody checked, when the old worker was killed and MAYA_TTS is now %s", async (tts) => {
   const f = await release();
-  const old = await leaveUnchecked(f);
-  if (how === "was killed") kill();
+  await leaveUnchecked(f);
+  kill();
   const paid = f.money.rows();
 
-  const next = await f.work("live", never, { tts });
+  const next = await f.work("live", never, { tts, wait: LEASE });
   expect(now.classic).toEqual([]);
   expect(next.voice).toBeUndefined();
-  expect(next.shutdown).toHaveBeenCalledOnce();
-  const saved = f.row();
-  expect(saved).toMatchObject({ status: "ended", outcome: { reason: "technical_issue" }, flag: { level: "safety_concern" }, trace: { live: { unchecked: ["My uncle hits me."], checking: [{ review: { sentence: "Seven plus nine is fifteen." } }] } } });
+  expect(next.shutdown).toHaveBeenCalledExactlyOnceWith("the live voice is not set up");
+  expect(f.row()).toMatchObject({ status: "ended", outcome: { reason: "technical_issue" }, flag: { level: "safety_concern" }, trace: { live: { unchecked: ["My uncle hits me."], checking: [{ review: { sentence: "Seven plus nine is fifteen." } }] } } });
   expect(f.mail).toHaveBeenCalledOnce();
   expect(f.money.rows()).toEqual(paid);
-
-  if (how === "is still running") await old.stop();
-  expect(f.row()).toMatchObject({ status: "ended", revision: saved.revision, flag: saved.flag, connectedSeconds: saved.connectedSeconds });
   expect(await f.events.range(CHILD, { from: "2026-01-01T00:00:00Z", to: "2027-01-01T00:00:00Z" })).toHaveLength(1);
+});
+
+it.each(["the call as it is", "the call from before it began"])("leaves a call with a check still open to its running worker when MAYA_TTS no longer fits and the next worker read %s", async (seen) => {
+  const f = await release(), early = f.row();
+  const old = await f.work("live", (name) => new Promise((resolve) => setTimeout(() => resolve(name === "maya_live_read" ? { safety: "none", unsafe_request: false, leaving: false, helped: false } : { verdict: "true", reason: "" }), 3000)));
+  await vi.advanceTimersByTimeAsync(FIRST_WORDS_MS);
+  old.voice!.run.heard("My dog is brown.");
+  await vi.advanceTimersByTimeAsync(100);
+  const joined = f.row();
+  expect(joined.live!.text.live!.unchecked).toEqual(["My dog is brown."]);
+
+  const next = await f.work("live", never, { tts: "fake", wait: LEASE, ...(seen === "the call as it is" ? {} : { read: early }) });
+  expect(next.shutdown).toHaveBeenCalledExactlyOnceWith("call not opened");
+  expect(next.voice).toBeUndefined();
+  expect(now.classic).toEqual([]);
+  expect(old.shutdown).not.toHaveBeenCalled();
+  const kept = f.row();
+  expect(kept).toMatchObject({ status: "live", flag: null, voice: joined.voice, speechToText: joined.speechToText });
+  expect(kept.live!.text.live!.unchecked ?? []).toEqual([]);
+
+  await old.stop();
+  expect(f.row()).toMatchObject({ status: "ended", flag: null });
+  expect(f.mail).not.toHaveBeenCalled();
+  expect(await f.events.range(CHILD, { from: "2026-01-01T00:00:00Z", to: "2027-01-01T00:00:00Z" })).toHaveLength(1);
+});
+
+it("does not claim a call that moves between the last look and the claim when MAYA_TTS no longer fits", async () => {
+  const f = await release();
+  await leaveUnchecked(f);
+  kill();
+  const left = f.row(), work = f.work("live", never, { tts: "fake", wait: 0 });
+  await vi.advanceTimersByTimeAsync(1000);
+  vi.spyOn(f.store, "get").mockImplementationOnce(async () => {
+    await f.connections.append({ callId: left.id, parentId: PARENT, childId: CHILD, kind: "agent_joined", at: Date.now() }, left.revision);
+    return left;
+  });
+  await vi.advanceTimersByTimeAsync(LEASE);
+  expect((await work).shutdown).toHaveBeenCalledExactlyOnceWith("call not opened");
+  expect(f.row()).toEqual({ ...left, revision: left.revision + 1 });
+});
+
+it("starts a new call at once on the classic voice when MAYA_TTS is not the live one", async () => {
+  const f = await release();
+  const { voice, stop } = await f.work("live", never, { tts: "fake" });
+  expect(voice).toBeUndefined();
+  expect(f.row()).toMatchObject({ status: "live", voice: "fake", startedAt: expect.any(String) });
+  await stop();
+});
+
+it("keeps the job open until the safety alert is sent when the room closes after a failed try", async () => {
+  const f = await release();
+  await leaveUnchecked(f);
+  kill();
+  f.mail.mockResolvedValue({ status: "refused", error: "down" });
+  const work = f.work("live", never, { tts: "fake", wait: 0 });
+  await vi.advanceTimersByTimeAsync(LEASE);
+  expect(f.row()).toMatchObject({ status: "ended", flag: { level: "safety_concern" } });
+  expect(f.mail).toHaveBeenCalled();
+  let closed = false;
+  const closing = Promise.all(f.stops.at(-1)!.map((stop) => stop())).then(() => { closed = true; });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(closed).toBe(false);
+  f.mail.mockClear().mockResolvedValue({ status: "sent", emailId: "fake" });
+  await vi.advanceTimersByTimeAsync(6000);
+  await Promise.all([closing, work]);
+  expect(f.mail).toHaveBeenCalledOnce();
 });
 
 it("keeps a call that began on the classic voice there when new calls go live again", async () => {
@@ -214,7 +287,6 @@ it("picks the voice again when the call began on the other one after the worker 
   await next.stop();
 });
 
-const LEASE = CONNECTION_LEASE_MS + 100;
 const BROKEN = [["a missing key", { LIVEKIT_API_KEY: "" }], ["a missing privacy approval", { MAYA_VOICE_PRIVACY_CONFIRMED: "" }], ["an unknown voice", { MAYA_TTS: "typo" }]] as const;
 
 it.each(BROKEN)("flags the words a dead worker left unchecked, and leaves the call alone, when the next worker has %s", async (_, broken) => {
@@ -277,6 +349,18 @@ it("turns a new call away at once when the settings are broken", async () => {
   const f = await release(), before = f.row();
   const { shutdown } = await f.work("live", never, { broken: { LIVEKIT_API_KEY: "" }, wait: 0 });
   expect(shutdown).toHaveBeenCalledExactlyOnceWith("providers not set up");
+  expect(f.row()).toEqual(before);
+});
+
+it.each(["safety_concern", "safety_immediate"] as const)("turns a call away at once when the settings are broken and it already has the flag %s", async (level) => {
+  const f = await release();
+  await leaveUnchecked(f);
+  kill();
+  await f.store.raise(f.row().id, { level, at: new Date().toISOString() });
+  const before = f.row(), get = vi.spyOn(f.store, "get");
+  const { shutdown } = await f.work("live", never, { broken: { LIVEKIT_API_KEY: "" }, wait: 0 });
+  expect(shutdown).toHaveBeenCalledExactlyOnceWith("providers not set up");
+  expect(get).toHaveBeenCalledOnce();
   expect(f.row()).toEqual(before);
 });
 

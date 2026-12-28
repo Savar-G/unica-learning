@@ -344,7 +344,7 @@ export interface TextSay { part(sentence: string, index: number, board?: Batch[]
 export interface MayaCalls {
   start(input: StartInput): Promise<CallResult>;
   startVoice(input: StartInput): Promise<CallResult>;
-  openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null | Promise<string | null>, live?: { voice: string; checker: string | null }, seen?: CallRecord): Promise<OpenVoiceResult>;
+  openVoice(id: string, providers: { speechToText: string; voice: string }, childName: string | null | Promise<string | null>, live?: { voice: string; checker: string | null }, seen?: CallRecord, onlyAbandoned?: boolean): Promise<OpenVoiceResult>;
   flagUnread(id: string): Promise<void>;
   input(id: string, revision: number, input: CallInput, childName: string | null, say?: TextSay): Promise<CallResult>;
   appendInk(id: string, owner: InkOwner, from: unknown, events: unknown): Promise<{ ok: true; held: number } | { ok: false; error: "invalid_input" | "not_found" | "not_this_desk" | "busy" | "closed" | "gap"; held: number }>;
@@ -457,7 +457,7 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
   };
 }
 
-const rank = (flag: CallFlag | null) => (flag ? FLAG_LEVELS.indexOf(flag.level) : -1);
+const rank = (flag: Pick<CallFlag, "level"> | null) => (flag ? FLAG_LEVELS.indexOf(flag.level) : -1);
 
 function flagOf(session: TextSession, unsafe: FlagLevel | null): CallFlag | null {
   const safety = session.session.safety;
@@ -609,6 +609,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       }
     },
   });
+
+  async function abandoned(seen: CallRecord): Promise<CallRecord | null> {
+    await new Promise<void>((resolve) => { after(CONNECTION_LEASE_MS, resolve); });
+    const now = await store.get(seen.id);
+    return now?.status === "live" && now.revision === seen.revision ? now : null;
+  }
 
   async function alert(record: CallRecord) {
     return !record.flag || (await seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag: record.flag })) !== false;
@@ -888,11 +894,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       return result(made.record, made.session.trace(), null);
     },
 
-    async openVoice(id, providers, childName, liveWith, seen) {
+    async openVoice(id, providers, childName, liveWith, seen, onlyAbandoned = false) {
       const log = seams.connections;
       if (!log) return { ok: false, error: "unavailable" };
-      const found = seen ?? await store.get(id);
-      if (!found) return { ok: false, error: "not_found" };
+      const first = seen ?? await store.get(id);
+      if (!first) return { ok: false, error: "not_found" };
+      const found = onlyAbandoned ? await abandoned(first) : first;
+      if (!found) return { ok: false, error: "conflict" };
       if (found.mode !== "voice") return { ok: false, error: "not_voice" };
       if (found.status !== "live" || !found.live) return { ok: false, error: "ended" };
       if ((engineBegun(found) ?? (liveWith ? "live" : "classic")) !== (liveWith ? "live" : "classic")) return { ok: false, error: "other_engine" };
@@ -907,7 +915,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const restored = structuredClone(found.live.text);
       const name = savedName(restored) ?? (await childName)?.trim() ?? null;
       const claim: CallChange = { speechToText: providers.speechToText, voice: providers.voice, live: { ...found.live, text: restored } };
-      if (!(await store.update(found.id, found.revision, claim))) return seen ? this.openVoice(id, providers, childName, liveWith) : { ok: false, error: "conflict" };
+      if (!(await store.update(found.id, found.revision, claim))) return seen && !onlyAbandoned ? this.openVoice(id, providers, childName, liveWith) : { ok: false, error: "conflict" };
       let record: CallRecord = { ...found, ...claim, revision: found.revision + 1 };
       const pkg = found.live.package;
       const meter: VoiceMeter | null = seams.spend ? seams.spend.voice(voiceSpend, talksLive ? LIVE_USD_PER_MINUTE : undefined) : null;
@@ -1333,14 +1341,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     },
 
     async flagUnread(id) {
-      const owed = (r: CallRecord | null) => r?.mode === "voice" && r.status === "live" && needsReading(r.live?.text.live?.unchecked ?? []);
+      const level = "safety_concern";
+      const owed = (r: CallRecord | null): r is CallRecord => r?.mode === "voice" && r.status === "live" && rank(r.flag) < rank({ level }) && needsReading(r.live?.text.live?.unchecked ?? []);
       const seen = await store.get(id);
       if (!owed(seen)) return;
-      await new Promise<void>((resolve) => { after(CONNECTION_LEASE_MS, resolve); });
-      const left = await store.get(id);
-      if (!left || !owed(left) || left.revision !== seen!.revision) return;
-      const flag = risen(left.flag, { level: "safety_concern", at: iso(seams.clock()) });
-      if (!flag) return;
+      const left = await abandoned(seen);
+      if (!owed(left)) return;
+      const flag: CallFlag = { level, at: iso(seams.clock()) };
       const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: id, step: "safety" }) });
       if (!(await safety.untilStored(async () => { await store.raise(id, flag); }))) return;
       monitorCallChange(left, { flag });

@@ -22,7 +22,7 @@ import { configureDelivery } from "./voice-delivery";
 import { referenceJob, referenceRoomName } from "@/lib/maya-workbook-speech";
 import { runWorkbookReference } from "./workbook-reference";
 import { monitoredVoiceJob } from "./monitoring";
-import { runLiveCall } from "./live-job";
+import { endLiveCall, NOT_SET_UP, runLiveCall } from "./live-job";
 import { LIVE_CHECK_MODEL } from "@/lib/maya-live-ai";
 import { LIVE_MODEL, LIVE_VOICE, liveReady } from "@/lib/maya-live";
 import { monitorProduct } from "@/lib/product-monitoring";
@@ -97,24 +97,26 @@ export default defineAgent({
     const marks: Record<string, number> = {};
     const mark = (name: string) => { marks[name] = Date.now() - childAt; };
     const calls = mayaCalls(callSeams(db));
+    const fitsLive = providers.voice.provider === "inference";
     const open = (seen: CallRecord) => {
       const engine = engineBegun(seen) ?? (seen.live && liveReady(seen.live.text.session) ? voiceEngine(process.env, providers.voice) : "classic");
       return engine === "live"
-        ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, seen)
+        ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, seen, !fitsLive)
         : calls.openVoice(callId, providers.ids, childName, undefined, seen);
     };
-    const [opened] = await Promise.all([
-      open(record).then(async (first) => {
-        const now = !first.ok && first.error === "other_engine" ? await store.get(callId) : null;
-        return now ? open(now) : first;
-      }),
-      ctx.connect(),
-    ]);
+    const opening = open(record).then(async (first) => {
+      const now = !first.ok && first.error === "other_engine" ? await store.get(callId) : null;
+      return now ? open(now) : first;
+    });
+    const ending = fitsLive ? null : opening.then((o) => (o.ok && o.call.live ? endLiveCall(o.call, monitoring) : undefined));
+    if (ending) ctx.addShutdownCallback(() => ending);
+    const [opened] = await Promise.all([opening, ctx.connect(), ending]);
     if (!opened.ok) {
       log("the call could not be opened", callId, opened.error);
       return ctx.shutdown("call not opened");
     }
     mark("opened");
+    if (opened.call.live && ending) return ctx.shutdown(NOT_SET_UP);
     if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => store.get(callId).then((now) => !!now && now.status !== "live") });
     const made = await makeProviders(providers, { keyterms: callKeyterms(opened.call.session.package) });
     mark("providers");

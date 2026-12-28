@@ -23,6 +23,17 @@ import { makeProviders } from "./providers";
 const CANCEL_POLL_MS = 5000;
 const log = (...a: unknown[]) => console.log("[maya live]", ...a);
 
+export const NOT_SET_UP = "the live voice is not set up";
+
+export async function endLiveCall(call: VoiceCall, monitoring: { flush(): Promise<unknown> }): Promise<void> {
+  log(NOT_SET_UP, call.id);
+  monitorProduct("maya.voice_provider_failed", { callId: call.id, mode: "voice" });
+  try {
+    await call.end({ detail: NOT_SET_UP });
+    await call.kept?.();
+  } finally { await Promise.all([flushAiUsage(), monitoring.flush()]); }
+}
+
 export async function runLiveCall({ ctx, call, providers, facts, identity, monitoring, cancelled, practice }: {
   ctx: JobContext;
   call: VoiceCall;
@@ -33,16 +44,7 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   cancelled(): Promise<boolean>;
   practice?: LiveService;
 }): Promise<void> {
-  if (!call.live) throw new Error("the live voice is not set up");
-  if (providers.voice.provider !== "inference") {
-    const detail = "the live voice is not set up";
-    log(detail, call.id);
-    monitorProduct("maya.voice_provider_failed", { callId: call.id, mode: "voice" });
-    await call.end({ detail });
-    await call.kept?.();
-    await Promise.all([flushAiUsage(), monitoring.flush()]);
-    return ctx.shutdown(detail);
-  }
+  if (!call.live || providers.voice.provider !== "inference") throw new Error(NOT_SET_UP);
   keepWordsOutOfLogs();
   const { apiKey, apiSecret } = providers.voice;
   const service = practice ?? livekitService({ apiKey, apiSecret });
