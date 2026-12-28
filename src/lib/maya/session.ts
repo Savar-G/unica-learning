@@ -2395,6 +2395,7 @@ function stepTurnHeard(s: Session, step: WorkedStep, value: AnswerValue, earlier
   if (workSteps(pkg).find((st) => !behind(s).includes(st.id) && !earlier.includes(st.id))?.id !== step.id) return false;
   const copy = shownStep(s, step);
   if (step.kind === "add-column") {
+    if (s.tutor && onlyAnswersOtherDigit(s, step)) return false;
     const total = saidAs(number(step.total), value);
     const body = stepTurnBody(s.turn.text, step.carryOut);
     const yes = body === null ? null : wholeYes(body);
@@ -2415,6 +2416,26 @@ function stepTurnHeard(s: Session, step: WorkedStep, value: AnswerValue, earlier
     if (asked?.step === step.id && saidAs(number(asked.value), value) && askedStepSaid(s, step, asked.value, earlier)) return true;
   }
   return ownTurn(s, step, value, { earlier }) === null;
+}
+
+const DIGIT_ASKED = /\b(?:write|put|goes?|belongs?|digit|number|left|how many)\b/i;
+const columnsNamed = (text: string): string[] =>
+  [...text.toLowerCase().matchAll(new RegExp(`(\\b(?:to|from)\\s+(?:the\\s+)?)?\\b(${COLUMN_WORDS})\\b`, "g"))].flatMap((m) => (m[1] ? [] : [m[2]]));
+
+function onlyAnswersOtherDigit(s: Session, step: Extract<WorkedStep, { kind: "add-column" }>): boolean {
+  const at = s.turns.findLastIndex((t) => t.speaker === "maya" && t.text.includes("?"));
+  if (at === -1) return false;
+  const last = s.turns.findLastIndex((t) => t.speaker === "maya");
+  if (s.turns.slice(at + 1, last).some((t) => t.speaker === "child" && spokenNumbers(t.text).length > 0)) return false;
+  const question = sentencesOf(s.turns[at].text).findLast((x) => /\?\s*$/.test(x)) ?? "";
+  const says = (text: string, needed: readonly number[]) => {
+    const said = spokenNumbers(text);
+    return needed.every((n) => said.includes(n) && said.splice(said.indexOf(n), 1).length > 0);
+  };
+  const operands = [...step.digits, ...(step.carryIn > 0 ? [step.carryIn] : [])];
+  const asked = columnsNamed(question);
+  if (!DIGIT_ASKED.test(question) || asked.length === 0 || asked.includes(step.place) || says(question, operands)) return false;
+  return !columnsNamed(s.turn!.text).includes(step.place) && !says(s.turn!.text, [...operands, step.total]);
 }
 
 function stepForm(pkg: OperationPackage, step: Extract<WorkedStep, { kind: "add-column" }>, value: AnswerValue, body: string): "total" | "claim" | null {
