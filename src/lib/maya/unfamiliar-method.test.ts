@@ -15,7 +15,7 @@ const ASKS = "What did you do first with 52 and 28?";
 const PERSON = "I can't follow that way yet, and that's okay. A teacher or another grown-up could look at it with you.";
 const HUMAN = "I can't follow that way yet. A teacher or another grown-up could look at it with you. What did you write down first?";
 
-async function live(pkg: OperationPackage, lines: readonly string[], ask = `What would you try first for ${pkg.text.replace(" = ?", "")}?`): Promise<string[][]> {
+async function live(pkg: OperationPackage, lines: readonly string[], ask = `What would you try first for ${pkg.text.replace(" = ?", "")}?`, helpAfterFirst?: string): Promise<string[][]> {
   let now = Date.UTC(2026, 11, 22, 16);
   const model = { id: "idle", promptVersion: "none", output: 3 as const, propose: async () => { throw new Error("not asked"); } };
   const options = { callId: "44444444-4444-4444-8444-444444444444", package: pkg, model, clock: () => (now += 500), runner: "text" as const, tutor: true, grade: 3 };
@@ -23,7 +23,14 @@ async function live(pkg: OperationPackage, lines: readonly string[], ask = `What
   await call.start();
   call.say(ask);
   call.replied();
-  return lines.map((line) => call.hear(line, true).notes);
+  return lines.map((line, index) => {
+    const { notes } = call.hear(line, true);
+    if (index === 0 && helpAfterFirst) {
+      call.say(helpAfterFirst);
+      call.replied();
+    }
+    return notes;
+  });
 }
 
 async function chat(child: string, say = ASKS, then?: { child: string; say: string }, pkg = SUB) {
@@ -85,7 +92,7 @@ describe("a way of working that Maya's checked steps do not cover", () => {
   });
 
   it("does not also tell Maya to switch ways when the child was already stuck", async () => {
-    const notes = await live(SUB, ["I don't know", "I don't know", "I used the lattice. I got 34.", "I don't know"], "What is 52 minus 28?");
+    const notes = await live(SUB, ["I don't know", "I don't know", "I used the lattice. I got 34.", "I don't know"], "What is 52 minus 28?", "Try the ones first. What is 12 minus 8?");
     expect(notes[1].join(" ")).toMatch(/different way/);
     expect(notes.slice(2).flat().join(" ")).not.toMatch(/still stuck|different way/);
     expect(notes[3]).toEqual([UNEXPLAINED_METHOD]);
