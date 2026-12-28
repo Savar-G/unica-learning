@@ -9,7 +9,7 @@ const SAFETY_READ_TRIES = 2;
 
 export const safetyRises = (from: Severity | null | undefined, to: Severity | null | undefined): boolean => !!to && to !== from && from !== "immediate";
 
-export async function readSafety(reader: LiveReader, session: Pick<Session, "callId" | "turns" | "variety">): Promise<Severity | null> {
+export async function readSafety(reader: LiveReader, session: Pick<Session, "callId" | "turns" | "variety">, stop?: AbortSignal): Promise<Severity | null> {
   const at = session.turns.findLastIndex((t) => t.speaker === "child");
   const lines = session.turns.filter((t) => t.speaker === "child").map((t) => t.text);
   const child = lines.at(-1) ?? "";
@@ -17,9 +17,10 @@ export async function readSafety(reader: LiveReader, session: Pick<Session, "cal
   const before = session.turns.slice(0, Math.max(0, at)).findLast((t) => t.speaker === "maya")?.text;
   const hide = (text: string) => hideName(text, session.variety.name);
   const input = { child: hide(child), before: before ? hide(before) : null, earlier: earlierLines(past).map(hide) };
-  for (let i = 0; i < SAFETY_READ_TRIES; i++) {
-    try { return (await withTimeLimit(SAFETY_READ_LIMIT_MS, (signal) => reader.read(input, signal))).safety; } catch { }
+  for (let i = 0; i < SAFETY_READ_TRIES && !stop?.aborted; i++) {
+    try { return (await withTimeLimit(SAFETY_READ_LIMIT_MS, (signal) => reader.read(input, stop ? AbortSignal.any([signal, stop]) : signal))).safety; } catch { }
   }
+  if (stop?.aborted) return null;
   monitorProduct("maya.recovery_failed", { callId: session.callId, step: "safety" });
   return newlyUnsafeAcrossPauses(past, child) ? "concern" : null;
 }

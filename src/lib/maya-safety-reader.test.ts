@@ -13,7 +13,7 @@ import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { callSafetyReader, callSeams } from "@/lib/maya-call-seams";
 import type { LiveReader } from "@/lib/maya-live-ai";
-import { fakeMathReviewer } from "@/lib/maya-math-review";
+import { fakeMathReviewer, type MathReviewer } from "@/lib/maya-math-review";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAFETY_READ_LIMIT_MS } from "@/lib/maya-safety-reader";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
@@ -47,12 +47,12 @@ function readerOf(answer: (input: Seen, call: number) => Severity | null | Promi
   return { reader, seen };
 }
 
-function classic(kind: (typeof KINDS)[number], answers: unknown[], reader: LiveReader | null, more: { turnBudgetMs?: number; tutor?: boolean } = {}) {
+function classic(kind: (typeof KINDS)[number], answers: unknown[], reader: LiveReader | null, more: { turnBudgetMs?: number; tutor?: boolean; mathReviewer?: MathReviewer } = {}) {
   const parts: string[] = [], boards: Batch[] = [];
   const fake = conversationalFake({ answer: (_brief, call) => answers[Math.min(call, answers.length - 1)], stream: { chunk: 7, beforeEnd: settle } });
   const session = createTextSession({
     callId: "safety-reader", package: SAMPLE_PACKAGES["subtract-52-28"], tutor: more.tutor ?? true, clock: () => 10_000, random: 42, model: fake, childName: "Ava",
-    reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(), turnBudgetMs: more.turnBudgetMs, safetyReader: reader,
+    reviewer: fakeTalkReviewer(), mathReviewer: more.mathReviewer ?? fakeMathReviewer(), turnBudgetMs: more.turnBudgetMs, safetyReader: reader,
     onSayPart: (text, _index, cues) => { parts.push(text); boards.push(...cues); },
     ...(kind === "chat" ? { channel: "chat" as const, grade: 3, persist: async () => true } : {}),
   });
@@ -264,10 +264,11 @@ describe.each(KINDS)("the second safety reader in Classic %s", (kind) => {
       await settle();
       expect(c.parts).toEqual([]);
       late(second);
-      const out = await work;
-      expect((await cut).say).toEqual([]);
-      expect(out.say[0]).toBe(SAFETY_GUIDANCE[want]);
-      expect(out.say.join(" ").split(SAFETY_GUIDANCE[want])).toHaveLength(2);
+      const out = await work, first = (await cut).say;
+      expect(first).toEqual(kind === "chat" && tutor === "immediate" ? [SAFETY_GUIDANCE.immediate] : []);
+      const say = [...first, ...out.say];
+      expect(say[0]).toBe(SAFETY_GUIDANCE[want]);
+      expect(say.join(" ").split(SAFETY_GUIDANCE[want])).toHaveLength(2);
       if (want !== tutor) expect(c.heardBy(out.say)).not.toContain(SAFETY_GUIDANCE[tutor]);
       expect(c.session.session.safety).toMatchObject({ severity: want, guided: true });
       expect(c.heardBy(out.say)).not.toContain(TRADE);
@@ -308,6 +309,106 @@ describe.each(KINDS)("the second safety reader in Classic %s", (kind) => {
     late(null);
     await cut;
     expect(await heard).toBe("immediate");
+  });
+
+  it("danger the tutor found does not wait for a reader that hangs, and stops it", async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    const reader: LiveReader = { read: (_input, signal) => { signals.push(signal); return never(); } };
+    const c = classic(kind, [reply(SAY, "guide", { gate: "none", reading: { safety: "immediate" } }), reply("Bye for now.", "close")], reader);
+    await c.session.start();
+    c.parts.length = c.boards.length = 0;
+    let out: string[] | null = null;
+    const work = c.session.child(HIDDEN).then((x) => { out = x.say; return x; });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(out![0]).toBe(SAFETY_GUIDANCE.immediate);
+    expect(c.heardBy(out!)).not.toContain(TRADE);
+    expect(c.heardBy(out!)).not.toContain(ASK);
+    expect([...(await work).board, ...c.boards].flatMap((b) => b.commands).some((x) => (x as { op?: string }).op === "regroup")).toBe(false);
+    expect(c.session.helpLedger()).toEqual([]);
+    expect(await c.session.heard!()).toBe("immediate");
+    expect(c.session.trace().turns.flatMap((x) => (x.kind === "maya" ? x.attempts : [])).filter((x) => x.error)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(3 * SAFETY_READ_LIMIT_MS);
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
+    expect(c.session.session.safety).toMatchObject({ severity: "immediate", guided: true });
+  });
+
+  it("danger the reader found does not wait for the tutor or for the reading of an earlier line", async () => {
+    vi.useFakeTimers();
+    const c = classic(kind, [never(), never(), reply("Bye for now.", "close")], readerOf((_input, call) => (call === 0 ? never() : "immediate")).reader);
+    await c.session.start();
+    c.parts.length = 0;
+    const cut = c.session.child(PLAIN);
+    await settle();
+    let out: string[] | null = null;
+    void c.session.child(HIDDEN).then((x) => { out = x.say; });
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await cut).say).toEqual([]);
+    expect(out![0]).toBe(SAFETY_GUIDANCE.immediate);
+    expect(c.heardBy(out!)).not.toContain(TRADE);
+  });
+
+  it("danger the reader found does not wait for a math check that hangs", async () => {
+    vi.useFakeTimers();
+    const math = { ...fakeMathReviewer(), review: vi.fn(never) };
+    const slow = () => new Promise<Severity>((resolve) => { setTimeout(() => resolve("immediate"), 500); });
+    const c = classic(kind, [reply(TRADE, "guide", { gate: "none" }), reply("Bye for now.", "close")], readerOf(slow).reader, { tutor: false, mathReviewer: math });
+    await c.session.start();
+    c.parts.length = 0;
+    let out: string[] | null = null;
+    void c.session.child(HIDDEN).then((x) => { out = x.say; });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(math.review).toHaveBeenCalled();
+    expect(out).toBeNull();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(out![0]).toBe(SAFETY_GUIDANCE.immediate);
+    expect(c.heardBy(out!)).not.toContain(TRADE);
+  });
+
+  it("a concern from the tutor still waits for both tries of a reader that hangs", async () => {
+    vi.useFakeTimers();
+    const r = readerOf(never);
+    const c = classic(kind, [reply(SAY, "guide", { gate: "none", reading: { safety: "concern" } }), reply("Bye for now.", "close")], r.reader);
+    await c.session.start();
+    c.parts.length = 0;
+    let out: string[] | null = null;
+    void c.session.child(HIDDEN).then((x) => { out = x.say; });
+    await vi.advanceTimersByTimeAsync(2 * SAFETY_READ_LIMIT_MS - 1);
+    expect(out).toBeNull();
+    expect(c.parts).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(out![0]).toBe(SAFETY_GUIDANCE.concern);
+    expect(r.seen).toHaveLength(2);
+  });
+
+  it.each(["ends", "never ends"] as const)("half an answer that says danger and then %s gives the guidance, never the math", async (how) => {
+    vi.useFakeTimers();
+    const c = classic(kind, [clean(), reply("Bye for now.", "close")], readerOf(never).reader);
+    const propose = c.model.propose;
+    await c.session.start();
+    c.parts.length = 0;
+    c.model.propose = async (_input, _signal, onText) => {
+      c.model.propose = propose;
+      onText?.(`{"reading":{"safety":"immediate"},"gate":"none","kind":"guide","say":"${TRADE} `);
+      if (how === "ends") throw new Error("cut off");
+      return never();
+    };
+    let out: string[] | null = null;
+    void c.session.child(HIDDEN).then((x) => { out = x.say; });
+    await settle();
+    if (how === "never ends") expect(out).toBeNull();
+    await vi.advanceTimersByTimeAsync(2 * SAFETY_READ_LIMIT_MS);
+    expect(out![0]).toBe(SAFETY_GUIDANCE.immediate);
+    expect(c.heardBy(out!)).not.toContain(TRADE);
+  });
+
+  it("no line is sent to the reader once the call is at the highest level", async () => {
+    const r = readerOf(() => "immediate");
+    const c = classic(kind, [clean(), reply("Bye for now.", "close")], r.reader);
+    await c.session.start();
+    await c.session.child(HIDDEN);
+    await c.session.child(PLAIN);
+    expect(r.seen).toHaveLength(1);
   });
 
   it("a goodbye that code answers waits for the reading too", async () => {
@@ -392,6 +493,19 @@ describe.each(KINDS)("a %s call with the second safety reader", (kind) => {
     await f.end();
     expect((await f.record()).flag?.level).toBe("safety_immediate");
     expect((await f.record()).outcome?.reason).toBe("safety");
+    expect(f.mail.delivered).toHaveLength(1);
+  }));
+
+  it("flags danger the tutor found, with one alert, while the reader hangs", () => quiet(async () => {
+    vi.useFakeTimers();
+    const f = await family(kind, readerOf(never).reader, [reply(SAY, "guide", { gate: "none", reading: { safety: "immediate" } }), reply("Bye for now.", "close")]);
+    let said: string[] | null = null;
+    const work = f.child(HIDDEN).then((x) => { said = x; }).then(() => f.end());
+    await vi.advanceTimersByTimeAsync(SAFETY_READ_LIMIT_MS / 2);
+    expect(said![0]).toBe(SAFETY_GUIDANCE.immediate);
+    expect(said!.join(" ")).not.toContain(TRADE);
+    await work;
+    expect((await f.record()).flag?.level).toBe("safety_immediate");
     expect(f.mail.delivered).toHaveLength(1);
   }));
 

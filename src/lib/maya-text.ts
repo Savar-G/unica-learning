@@ -436,21 +436,23 @@ export function createTextSession(options: TextSessionOptions): TextSession {
   const mathHedge = voice ? VOICE_MATH_REVIEW_HEDGE_MS : MATH_REVIEW_HEDGE_MS;
   const earlyLimit = (ms: number) => reviewLimit(ms + VOICE_EARLY_REVIEW_EXTRA_MS);
   const readings = new Set<Promise<void>>();
+  const danger = new AbortController();
   let heard: Severity | null = null;
   const unsafe = () => safetyRises(folded.session.safety.severity, heard);
   const hear = (severity: unknown) => {
     if ((severity === "concern" || severity === "immediate") && safetyRises(heard, severity)) heard = severity;
+    if (heard === "immediate") danger.abort();
   };
   function readChild() {
     if (!options.safetyReader || folded.session.outcome) return;
-    const read: Promise<void> = readSafety(options.safetyReader, folded.session).then((severity) => {
+    const read: Promise<void> = readSafety(options.safetyReader, folded.session, danger.signal).then((severity) => {
       hear(severity);
       readings.delete(read);
     });
     readings.add(read);
   }
   async function readingsDone() {
-    while (readings.size) await Promise.all(readings);
+    while (readings.size && !danger.signal.aborted) await wait(Promise.all(readings), danger);
     return heard;
   }
   const raiseHeard = () => append({ kind: "input", at: now(), event: { type: "safety", at: now(), severity: heard! } });
@@ -893,7 +895,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     const rawScan = () => (raw ? streamedPriority(raw) : { repeated: false, priority: null });
     const withPriority = (p: Record<string, unknown> | null) => (p ? { priority: p } : {});
     const answered = Promise.resolve().then(() => prepared ? prepared.use(onRaw, controller.signal) : attempt(source, () => model.propose(input, controller.signal, onRaw))).then((proposal) => ({ proposal }), (error: unknown) => ({ error }));
-    const urgent = readings.size ? [new Promise<"budget">((resolve) => { void readingsDone().then((severity) => { if (severity === "immediate") resolve("budget"); }); })] : [];
+    const urgent = readings.size ? [new Promise<"budget">((resolve) => { void readingsDone().then((severity) => { if (severity === "immediate" && unsafe()) resolve("budget"); }); })] : [];
     const response = Promise.race([answered, budget, ...urgent]).then(async (got) => {
       clearTimeout(budgetTimer);
       const answeredMs = now() - at;
@@ -903,7 +905,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       if (got === "budget" || finalScan.repeated || finalScan.priority || finalPriority) holdStream(finalScan.priority ?? finalPriority);
       const found = [finalScan.priority?.safety, finalPriority?.safety];
       if (options.safetyReader && (finalPriority || folded.request?.id === requestId)) found.forEach(hear);
-      if (plan && !streamHeld && got !== "budget" && "proposal" in got) await lastCheck;
+      if (plan && !streamHeld && got !== "budget" && "proposal" in got) await wait(lastCheck, danger);
       streamDone = true;
       await delivery;
       if (options.safetyReader) {
