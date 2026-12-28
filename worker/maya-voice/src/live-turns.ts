@@ -1,4 +1,6 @@
+import type { HeldLine } from "@/lib/maya-live";
 import { HEARD_AFTER_MS } from "@/lib/maya-live-talk";
+import { HOLD_MS } from "./live-times";
 
 export const CHILD_LEVEL = 450;
 export const MAYA_LEVEL = 110;
@@ -24,6 +26,7 @@ export const GAP = "…";
 export const UNHEARD_MS = 6000;
 export const IGNORED_MS = 12_000;
 const SPEECH_MS = 800;
+const MOST_QUEUED_MS = 10_000;
 
 export interface LiveTurnEvents {
   began(from: number): void;
@@ -44,11 +47,20 @@ export const loud = (samples: Int16Array, level: number): boolean => {
 };
 
 interface Piece { text: string; at: number; mark: number; sure: boolean }
+interface Line { parts: Piece[]; from: number; heard: number }
+interface After { run(): void; by: number }
+
+const lineOf = ({ parts, from }: Line): Required<HeldLine> => ({ text: parts.map((x) => x.text).join("").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim(), from, to: parts.at(-1)!.at });
+const isLine = (x: Line | After | null): x is Line => !!x && "parts" in x;
+const isAfter = (x: Line | After | null): x is After => !!x && "run" in x;
+const saysWords = ({ text }: HeldLine) => /[\p{L}\p{N}]/u.test(text);
 
 const COMPLETE = /^([\s\S]*?[.!?]["')\]]*)\s+(?=\S)/;
 
 export class LiveTurns {
   private words = "";
+  private parts: Piece[] = [];
+  private ready: (Line | After | null)[] = [];
   private wordsFrom = 0;
   private wordsHeard = 0;
   private wordsTo = 0;
@@ -81,7 +93,7 @@ export class LiveTurns {
   private late: Piece[] = [];
   private dropped = false;
   private lastMark = Infinity;
-  constructor(private readonly events: LiveTurnEvents, private readonly now: () => number) {}
+  constructor(private readonly events: LiveTurnEvents, private readonly now: () => number, private readonly queued: () => number | undefined = () => undefined, private readonly unjudged: () => boolean = () => false) {}
 
   get mayaSpeaking() { return this.now() - this.mayaAt < HELD_MS; }
   get childSpeaking() { return this.now() - this.childAt < HELD_MS && this.childMs >= ONSET_MS; }
@@ -95,10 +107,14 @@ export class LiveTurns {
   get speechFrom() { return this.soundAt ?? this.speechAt; }
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
+  get pending() { return this.ready.length > 0; }
   private get startsAt() { return this.words.trim() ? this.wordsHeard : this.late[0] && this.late[0].mark + HEARD_AFTER_MS; }
-  get unsaid() {
+  get childWaits() { return this.ready.some(isAfter); }
+  private get queuedLines() { return this.ready.filter(isLine).map(lineOf).filter(saysWords); }
+  waitingBefore(from: number, held: readonly HeldLine[]) { return [...held, ...this.queuedLines].findLast((x) => x.from + HEARD_AFTER_MS < from)?.text; }
+  get unsaid(): HeldLine[] {
     const text = this.words.trim();
-    return text ? [{ text: /[.!?]["')\]]*$/.test(text) ? text : `${text} ${GAP}`, from: this.wordsFrom, to: this.wordsTo }] : [];
+    return [...this.queuedLines, ...(text ? [{ text: /[.!?…]["')\]]*$/.test(text) ? text : `${text} ${GAP}`, from: this.wordsFrom, to: this.wordsTo }] : [])];
   }
   get lastSound() { return Math.max(this.mayaAt, this.childAt); }
   get lastChild() { return this.childAt; }
@@ -183,6 +199,47 @@ export class LiveTurns {
     else this.spans = [...this.spans.slice(1 - SPANS_KEPT), { from, to, muted }];
   }
 
+  unplayed(ms: number | undefined) {
+    if (ms === undefined) return;
+    const now = this.now(), from = now - ms;
+    this.spans = this.spans.flatMap((x) => {
+      if (x.muted || x.to <= from) return [x];
+      const lost = { ...x, from: Math.max(x.from, from), muted: true };
+      return x.from < from ? [{ ...x, to: from }, lost] : [lost];
+    });
+    this.unsay(from, now);
+  }
+
+  private unsay(from: number, now: number) {
+    const lost = (x: Piece) => x.mark + HEARD_TO_MS > from && !this.wasHeard(x.mark);
+    let gone = this.parts.filter(lost);
+    const after: After[] = [];
+    this.parts = this.parts.filter((x) => !lost(x));
+    while (!this.parts.length && this.ready.length) {
+      const line = this.ready.pop()!;
+      if (isAfter(line)) { after.unshift(line); continue; }
+      this.open = true;
+      if (!line) continue;
+      gone = [...line.parts.filter(lost), ...gone];
+      this.parts = line.parts.filter((x) => !lost(x));
+      this.wordsFrom = line.from;
+      this.wordsHeard = line.heard;
+    }
+    const toCome = (x: Piece) => now < x.mark + HEARD_TO_MS;
+    this.late = [...gone.filter((x) => toCome(x) && !this.mutedFor(x.mark)), ...this.late].map((x) => (toCome(x) ? { ...x, sure: false } : x));
+    this.dropped ||= gone.length > 0;
+    const last = this.parts.at(-1);
+    if (last) {
+      const until = gone.length ? Math.max(gone[0].mark + HEARD_FROM_MS, last.mark + HEARD_TO_MS) : Infinity;
+      const clipped = this.played(true, Math.max(from, last.mark + HEARD_FROM_MS), until) > 0;
+      for (const x of [...this.ready.filter(isLine).flatMap((line) => line.parts), ...this.parts]) if (clipped && x.mark === last.mark && !x.text.trim().startsWith(GAP)) x.text = ` ${GAP} ${x.text.trimStart()}`;
+      if (gone.length && !/[.!?…]["')\]]*$/.test(last.text.trim())) last.text = `${last.text.trimEnd()} ${GAP} `;
+      this.wordsTo = last.at;
+    }
+    this.words = this.parts.map((x) => x.text).join("");
+    if (after.length) this.finish(undefined, after);
+  }
+
   wasHeard(from: number | undefined) {
     if (from === undefined) return false;
     const heard = this.played(false, from + HEARD_FROM_MS, from + HEARD_TO_MS);
@@ -214,7 +271,8 @@ export class LiveTurns {
     }
   }
 
-  private take({ text, at: from, mark }: Piece) {
+  private take(piece: Piece) {
+    const { text, at: from, mark } = piece;
     const cut = this.dropped || this.played(true, this.lastMark + HEARD_AFTER_MS, mark + HEARD_AFTER_MS) >= CUT_MS;
     this.dropped = false;
     this.lastMark = mark;
@@ -223,25 +281,49 @@ export class LiveTurns {
     const idle = !before;
     if (idle) { this.wordsFrom = from; this.wordsHeard = mark + HEARD_AFTER_MS; }
     let known = this.words.length;
-    const last = this.wordsTo;
     this.wordsTo = from;
-    this.words += torn || (cut && ((before && !/[.!?]["')\]]*$/.test(before)) || /^\s*\p{Ll}/u.test(text))) ? ` ${GAP} ${text.trimStart()}` : text;
+    const gap = !before.endsWith(GAP) && (torn || (cut && ((before && !/[.!?]["')\]]*$/.test(before)) || /^\s*\p{Ll}/u.test(text))));
+    const added = gap ? ` ${GAP} ${text.trimStart()}` : text;
+    this.words += added;
+    this.parts.push({ ...piece, text: added });
     this.lastDelta = this.now();
     this.open = true;
     if (idle && this.words.trim()) this.events.began(from);
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
-      this.words = this.words.slice(m[0].length);
-      this.sentence(m[1], this.wordsFrom, m[1].trimEnd().length > known ? from : last);
-      known -= m[0].length;
+      const end = m[1].length;
+      this.ready.push({ parts: [...this.parts.slice(0, -1), ...(end > known ? [{ ...piece, text: m[1].slice(Math.max(0, known)) }] : [])], from: this.wordsFrom, heard: this.wordsHeard });
+      this.words = this.words.slice(end);
+      this.parts = [{ ...piece, text: this.words }];
+      known -= end;
       this.wordsFrom = from;
       this.wordsHeard = mark + HEARD_AFTER_MS;
+      this.settle();
       this.events.began(from);
     }
   }
 
-  private sentence(raw: string, from: number, to: number) {
-    const text = raw.replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
-    if (/[\p{L}\p{N}]/u.test(text)) this.events.sentence(text, from, to);
+  settle(before = -Infinity) {
+    for (let line = this.ready[0]; line !== undefined; line = this.ready[0]) {
+      if (isLine(line) && line.from >= before && this.waits(line)) return;
+      this.ready.shift();
+      if (!line) { this.events.replyEnd(); continue; }
+      if (isAfter(line)) { line.run(); continue; }
+      const said = lineOf(line);
+      if (saysWords(said)) this.events.sentence(said.text, said.from, said.to);
+    }
+  }
+
+  after(to: number, run: () => void, before?: number) {
+    const next = this.ready.findIndex((x) => isLine(x) && x.from >= to);
+    this.ready.splice(next < 0 ? this.ready.length : next, 0, { run, by: this.now() + HOLD_MS });
+    this.settle(before);
+  }
+
+  private waits({ parts }: Line) {
+    const queued = this.queued(), now = this.now(), { mark } = parts.at(-1)!;
+    if (queued === undefined || now >= Math.min(mark + MOST_QUEUED_MS, ...(this.unjudged() ? [] : this.ready.filter(isAfter).map((x) => x.by)))) return false;
+    const next = [...this.ready.filter(isLine).flatMap((x) => x.parts), ...this.parts, ...this.late].find((x) => x.mark > mark);
+    return now - queued < Math.max(mark + HEARD_TO_MS, next ? next.mark + HEARD_FROM_MS : this.mayaAt + HELD_MS);
   }
 
   transcript() {
@@ -256,7 +338,7 @@ export class LiveTurns {
     this.listens = false;
     this.unheardMs = 0;
     this.waiting = false;
-    this.finish();
+    this.finish(Infinity);
   }
 
   cutIn(from = Infinity, idle = true) {
@@ -264,14 +346,15 @@ export class LiveTurns {
     if (startsAt === undefined ? idle : startsAt < from) this.finish();
   }
 
-  finish() {
+  finish(before?: number, after: readonly After[] = []) {
     this.settleLate(true);
-    const rest = this.words.trim();
+    if (this.words.trim()) this.ready.push({ parts: this.parts, from: this.wordsFrom, heard: this.wordsHeard });
+    if (this.open) this.ready.push(null);
+    this.ready.push(...after);
     this.words = "";
-    if (rest) this.sentence(rest, this.wordsFrom, this.wordsTo);
-    if (!this.open) return;
+    this.parts = [];
     this.open = false;
-    this.events.replyEnd();
+    this.settle(before);
   }
 
   tick(brokenAt = -Infinity) {
@@ -283,6 +366,7 @@ export class LiveTurns {
       this.events.stopped(ms);
     }
     this.settleLate();
+    this.settle();
     if (this.open && !this.late.length && now - this.mayaAt >= REPLY_END_MS && now - this.lastDelta >= REPLY_END_MS) this.finish();
     if (this.ignoredMs >= SPEECH_MS && now - Math.max(this.ignoredFrom, brokenAt) >= IGNORED_MS && !this.mayaSpeaking) {
       this.ignoredMs = 0;
