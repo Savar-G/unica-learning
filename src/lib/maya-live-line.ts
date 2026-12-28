@@ -6,6 +6,9 @@ export const unfinished = (text: string) => UNFINISHED.test(text.replace(/[’]/
 const TENS = "(?:twen|thir|for|fif|six|seven|eigh|nine)ty";
 const UNIT = "(?:one|two|three|four|five|six|seven|eight|nine)";
 const DASH_APART = new RegExp(`\\b(${TENS})( +- *|- +)(?=${UNIT}\\b)`, "gi");
+const TENS_APART = new RegExp(`\\b(${TENS})[\\s\u2011-]+(?=${UNIT}\\b)`, "gi");
+const LONE_ONE = new RegExp(`(?<!\\b(?:${TENS}-|(?:hundred|thousand) (?:and )?))\\bone\\b(?! (?:hundred|thousand)\\b)`, "gi");
+export const compoundOnly = (text: string) => text.replace(TENS_APART, "$1-").replace(LONE_ONE, "");
 const WORTH = `(?:\\d[\\d,]*(?:\\.\\d+)?|${TENS}(?:[ -]${UNIT})?|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|${UNIT})`;
 const LEFT = new RegExp(`^(${UNIT})[,.]? (?:(?:so|and) )?(?:is(?: equal to)?|that's|that is|would be|makes|equals|leaves|gives(?: you)?|=) (${WORTH})(?: (plus|\\+|minus|-|less than|more than) (${WORTH}))?(?=$|[.!?;,](?!\\d)| (?:so|and|which|because|then)\\b)`, "i");
 function takesAway(tens: string, rest: string): boolean {

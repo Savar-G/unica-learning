@@ -291,6 +291,8 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
   return out;
 }
 
+export { shuffle };
+
 export type Part = "voice" | "math";
 
 export interface PlanItem {

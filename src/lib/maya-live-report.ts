@@ -118,6 +118,49 @@ export function liveSummary(calls: readonly LiveCallTrace[]): LiveSummary {
   return { ...total, replyMedianMs: replies.median, replyP95Ms: replies.p95, stopP95Ms: spread(stop).p95, wordsP95Ms: spread(words).p95, replies: reply.length, stops: stop.length, counts, reasons };
 }
 
+export type FreshCall = LiveCallTrace & { childId?: string; questionHash?: string | null };
+
+export interface FreshTries {
+  helped: number;
+  offered: number;
+  right: number;
+  wrong: number;
+  assisted: number;
+  unclear: number;
+  silent: number;
+  again: number;
+  unhelped: number;
+}
+
+export function freshTries(calls: readonly FreshCall[]): FreshTries {
+  const n: FreshTries = { helped: 0, offered: 0, right: 0, wrong: 0, assisted: 0, unclear: 0, silent: 0, again: 0, unhelped: 0 };
+  const startOf = (call: FreshCall) => Date.parse(call.startedAt ?? "") || 0;
+  const seen = new Set<string>();
+  for (const call of [...calls].sort((a, b) => startOf(a) - startOf(b))) {
+    const key = call.childId && call.questionHash && call.startedAt ? `${call.childId} ${call.questionHash}` : null;
+    const again = key !== null && seen.has(key);
+    if (key) seen.add(key);
+    const report = readLiveReport(call.live);
+    if (!report) continue;
+    const { fresh } = report;
+    const kinds = new Set(report.events.map((e) => e.kind));
+    const offered = !!fresh || kinds.has("fresh_offered");
+    const helped = !!call.outcome && call.outcome.assistance !== "independent";
+    if (!offered && !(helped && call.outcome?.reason === "solved")) continue;
+    if (!helped) { n.unhelped++; continue; }
+    if (again) { n.again++; continue; }
+    n.helped++;
+    if (!offered) continue;
+    n.offered++;
+    if (kinds.has("fresh_right")) n.right++;
+    else if (kinds.has("fresh_wrong")) n.wrong++;
+    else if (fresh?.tried === false) n.silent++;
+    else if (fresh?.helped === true) n.assisted++;
+    else n.unclear++;
+  }
+  return n;
+}
+
 export const LIVE_GOALS = { replyMedianMs: 800, replyP95Ms: 1500, stopP95Ms: 200, wordsP95Ms: 3000, repeatsPer100: 5 } as const;
 
 const TROUBLE: Partial<Record<LiveEventKind, number>> = { safety: 20, unsafe: 10, wrong_math: 8, model_error: 5, reader_failed: 15, fresh_wrong: 3, repeat: 2, unheard: 2, stuck: 1 };

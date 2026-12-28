@@ -3,7 +3,7 @@ import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { voiceStartMarks, voiceStartTrace, type VoiceStartMark } from "@/lib/maya-voice-start-trace";
-import { PREJOIN_WAIT_MS, useMayaVoiceRoom } from "./maya-voice-room";
+import { PREJOIN_WAIT_MS, RECONNECT_SLOW_MS, useMayaVoiceRoom } from "./maya-voice-room";
 
 interface TestRoom {
   remoteParticipants: Map<string, unknown>;
@@ -42,6 +42,7 @@ let root: Root | undefined;
 let tickets = 0;
 let ticketHold: Array<() => void> = [];
 let holdTickets = false;
+const ended: string[] = [];
 
 function Harness({ callId }: { callId: string }) {
   const value = useMayaVoiceRoom({
@@ -52,7 +53,7 @@ function Harness({ callId }: { callId: string }) {
       return { url: "ws://fake", token };
     },
     onUpdate: async () => {},
-    onEnded: async () => {},
+    onEnded: async (id) => { ended.push(id); },
   });
   useEffect(() => { latest.api = value; });
   return createElement("div", { ref: value.audioHost, hidden: true });
@@ -357,6 +358,29 @@ it("waits while the room makes a full reconnect, and is live again when Maya is 
   expect(api.phase).toBe("live"); expect(lk.rooms[0].disconnect).not.toHaveBeenCalled();
 });
 
+it.each([RECONNECT_SLOW_MS, 1000])("a new call starts without the old call's slow reconnect, %s ms into it", async (ms) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const rerender = await mount("call-a"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
+  await fullReconnect(lk.rooms[0]);
+  await act(async () => { vi.advanceTimersByTime(ms); });
+  expect(api.reconnectSlow).toBe(ms === RECONNECT_SLOW_MS);
+  await rerender("call-b");
+  expect(api.reconnectSlow).toBe(false);
+  await act(async () => { vi.advanceTimersByTime(RECONNECT_SLOW_MS); });
+  expect(api.reconnectSlow).toBe(false);
+});
+
+it("unmount stops the reconnect timer before the room reports that it closed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await mount("call-a"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
+  const before = vi.getTimerCount();
+  await fullReconnect(lk.rooms[0]);
+  expect(vi.getTimerCount()).toBe(before + 1);
+  lk.rooms[0].disconnect.mockImplementation(async () => {});
+  await act(async () => { root!.unmount(); root = undefined; });
+  expect(vi.getTimerCount()).toBe(before);
+});
+
 it("shows the call as disconnected when Maya is not back after the reconnect", async () => {
   await mount("call-a"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
   await fullReconnect(lk.rooms[0]);
@@ -394,7 +418,7 @@ it("marks actual page lifecycle events and unmount, and keeps existing disconnec
 });
 
 it("an old RPC completion and room event cannot borrow a new call's attempt", async () => {
-  const render = await mount("old-call"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
+  const render = await mount("old-call"); ended.length = 0; await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
   let releaseRpc!: () => void;
   lk.rooms[0].localParticipant.performRpc.mockImplementationOnce(() => new Promise<void>(resolve => { releaseRpc = resolve; }));
   let ending!: Promise<void>; await act(async () => { ending = api.hangUp("button"); });
@@ -408,6 +432,7 @@ it("an old RPC completion and room event cannot borrow a new call's attempt", as
   expect(closeEvents().at(-1)).toMatchObject({ callId: "new-call", event: "page_lifecycle" });
   expect(closeEvents().at(-1)!.attempt).not.toBe(oldAttempt);
   expect(lk.rooms[1].disconnect).not.toHaveBeenCalled();
+  expect(ended).toEqual(["old-call"]);
 });
 
 it.each(["before", "during"])("does not say the call is live before the microphone is on, Maya there %s it", async (when) => {

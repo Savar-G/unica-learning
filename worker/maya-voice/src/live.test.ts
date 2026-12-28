@@ -3138,6 +3138,50 @@ describe("a check Maya promises", () => {
   });
 });
 
+describe("a child who asks for time", () => {
+  it.each([
+    ["Wait, let me think.", "Sure, I'll give you a minute."],
+    ["Hold on, I'm writing it down.", "Just take a moment."],
+    ["Um, I need to work it out.", "I'll let you think."],
+    ["Can you wait?", "Yes, I'll wait while you think."],
+    ["I'm still thinking.", "I’ll be quiet for a minute."],
+    ["Wait.", "Let me know when you're ready to check."],
+    ["Let me write it.", "I'll give you a few more seconds to think."],
+    ["I'm not done yet.", "Let's take a minute."],
+    ["Let me think.", "Let's give you a minute to think."],
+  ])("is left to think after %s and %s", async (child, line) => {
+    const c = await liveCall();
+    await c.join();
+    await c.child(child);
+    const before = c.said("reply").length;
+    await c.maya(line);
+    await c.clock.advance(CHECK_IN_MS - 4000);
+    expect(c.said("reply").slice(before)).toEqual([]);
+    await c.clock.advance(5000);
+    expect(c.said("reply").slice(before)).toEqual([expect.stringMatching(/no rush/)]);
+  });
+
+  it("still gets the check Maya promises after the wait", async () => {
+    const c = await liveCall();
+    await c.join();
+    await c.child("Wait, let me think.");
+    await c.maya("I'll give you a minute.");
+    await c.clock.advance(8000);
+    await c.child("It's 66.");
+    const before = c.said("reply").length;
+    await c.maya("Let me check that.");
+    expect(c.said("reply").slice(before)).toEqual([expect.stringMatching(/whether what they said is right/)]);
+  });
+
+  it.each(["Let me check, then I'll let you know.", "I'll let you know in a second.", "Just give me a minute.", "I'll give you a hint in a second.", "I'll give you help in a second.", "I'll give you that in a moment.", "Let me look at what you did."])("still gets an answer after %s", async (line) => {
+    const c = await liveCall();
+    await c.join();
+    await c.child("It's 66.");
+    const before = c.said("reply").length;
+    await c.maya(line);
+    expect(c.said("reply").slice(before)).toEqual([expect.stringMatching(/whether what they said is right/)]);
+  });
+});
 describe("what a live call costs", () => {
   const spending = () => {
     const store = { at: () => 0 as number };
