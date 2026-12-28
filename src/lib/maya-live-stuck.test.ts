@@ -156,3 +156,38 @@ describe("a line that is not a second miss", () => {
     expect(said("I don't get it", 9000)).toMatch(STUCK);
   });
 });
+
+const HINT = "Maya: Count on from 9. What is 7 plus 9?";
+const WHOLE_HINT = "Maya: Look at the ones first. What is 27 plus 39?";
+const TAKE = "Maya: What is 52 minus 28?";
+
+describe("what counts as a miss, and as help", () => {
+  it.each<[boolean, "subtract-52-28" | "add-27-39", string[]]>([
+    [true, "add-27-39", [WHOLE, "39 plus 27 is 56", WHOLE_HINT, "39 plus 27 is 65"]],
+    [true, "add-27-39", [WHOLE, "56", "Maya: Look at the ones first. What is 39 plus 27?", "I don't know"]],
+    [true, "subtract-52-28", [TAKE, "52 minus 28 is 36", "Maya: Look at the ones first. What is 52 minus 28?", "52 minus 28 is 34"]],
+    [false, "subtract-52-28", [TAKE, "28 minus 52 is 36", "Maya: Look at the ones first. What is 52 minus 28?", "28 minus 52 is 34"]],
+    ...["You said 15. How did you get that?", "You said 15, so how did you get that?", "15, how did you get that?", "You got 15 for 7 plus 9. What makes you think that's right?", "What makes you think it's 15?", "I heard you say 15. How'd you get 15?", "You're very close.", "How did you get 15?"]
+      .map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
+    [true, "add-27-39", [ONES, "15", "Maya: You said 15, but 9 plus 6 is 15. How did you get that?", "I don't know"]],
+    [true, "add-27-39", [ONES, "15", "Maya: You said 15. Count on from 9. How did you get that?", "I don't know"]],
+    ...["Try 7 plus 9. What do you get?", "Now try 7 plus 9.", "Add 7 and 9. What do you get?"].map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "56", `Maya: ${x}`, "I don't know"]]),
+    [true, "add-27-39", [ONES, "15", "Maya: Count on from 9. Now try 7 plus 9.", "14"]],
+    [true, "add-27-39", [WHOLE, "56", "Maya: Try 7 plus 9 first. Then what is the whole answer?", "I don't know"]],
+    [false, "add-27-39", [ONES, "15", "Maya: Try 7 plus 9 later. Now look at the tens. What do you get?", "I don't know"]],
+    ...["I heard you say 7 plus 9 is 15", "I heard my friend say 7 plus 9 is 15", "7 plus 9 is 15, my friend said.", "7 plus 9 is 15, that's what you said", "7 plus 9 is 15, my mom told me"]
+      .map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", HINT, x]]),
+    [false, "add-27-39", [WHOLE, "56", WHOLE_HINT, "27 plus 39 is 65, my friend said."]],
+    ...["7 plus 9 is 15, that's what I said", "7 plus 9 is 15, my friend and I said", "I'd say 7 plus 9 is 15", "I heard you, but I say 7 plus 9 is 15", "7 plus 9 is 15, my friend said 16", "7 plus 9 is 16, my friend said, but I think 7 plus 9 is 15"]
+      .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [ONES, "15", HINT, x]]),
+    [true, "add-27-39", [WHOLE, "56", WHOLE_HINT, "27 plus 39 is 56, my friend said, but I got 65"]],
+    [true, "add-27-39", [WHOLE, "27 plus 39 is 56", WHOLE_HINT, "65"]],
+    [true, "add-27-39", ["I added the tens first", WHOLE, "56", WHOLE_HINT, "65"]],
+    ...["50", "57", "6"].map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "27 plus 39 is 56", WHOLE_HINT, x]]),
+    [false, "add-27-39", [ONES, "15", HINT, "Probably 14"]],
+    [true, "add-27-39", [ONES, "15", HINT, "Probably 14", "Maya: Picture 7 dots and 9 dots. What is 7 plus 9?", "13"]],
+    [true, "add-27-39", [ONES, "15", HINT, "14"]],
+  ])("still stuck is %s on %s: %j", async (stuck, problem, lines) => {
+    expect(STUCK.test((await play(problem, lines)).last)).toBe(stuck);
+  });
+});
