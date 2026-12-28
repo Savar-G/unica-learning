@@ -10,7 +10,7 @@ const start = () => ({
     "media-source": { track: 1, totalAudioEnergy: 1, totalSamplesDuration: 10 },
     "outbound-rtp": { track: 2, packetsSent: 500 },
     "remote-inbound-rtp": { track: 3, packetsLost: 4, roundTripTimeMeasurements: 10 },
-    "inbound-rtp": { track: 4, packetsReceived: 500, concealedSamples: 100, silentConcealedSamples: 100, totalSamplesReceived: 480_000, jitterBufferDelay: 24_000, jitterBufferEmittedCount: 480_000 },
+    "inbound-rtp": { track: 4, packetsReceived: 500, concealedSamples: 200, silentConcealedSamples: 100, totalSamplesReceived: 480_000, jitterBufferDelay: 24_000, jitterBufferEmittedCount: 480_000 },
     "media-playout": { track: 5, totalPlayoutDelay: 9600, totalSamplesCount: 480_000, synthesizedSamplesDuration: 0, totalSamplesDuration: 10 },
   },
 });
@@ -102,7 +102,7 @@ test("numbers that cannot be true are unknown, never a fault or a broken number"
   const cases = [
     ["inbound-rtp", { packetsReceived: 100, jitterBufferEmittedCount: 0, jitterBufferDelay: 1 }, maya],
     ["inbound-rtp", { jitterBufferEmittedCount: 0, jitterBufferDelay: 0 }, playback],
-    ["inbound-rtp", { jitterBufferDelay: 1e9 }, maya],
+    ["inbound-rtp", { jitterBufferDelay: 3e6 }, maya],
     ["inbound-rtp", { jitterBufferDelay: Infinity }, playback],
     ["inbound-rtp", { concealedSamples: 240_001 }, maya],
     ["inbound-rtp", { silentConcealedSamples: 10 }, maya],
@@ -112,7 +112,7 @@ test("numbers that cannot be true are unknown, never a fault or a broken number"
     ["media-playout", { synthesizedSamplesDuration: 6 }, playback],
     ["media-playout", { synthesizedSamplesDuration: NaN }, playback],
     ["media-playout", { totalSamplesCount: 0 }, playback],
-    ["media-playout", { totalPlayoutDelay: 1e9 }, playback],
+    ["media-playout", { totalPlayoutDelay: 3e6 }, playback],
     ["media-source", { totalAudioEnergy: 6 }, { microphone: "unknown" }],
     ["media-source", { totalSamplesDuration: 50 }, { microphone: "unknown" }],
     ["remote-inbound-rtp", { packetsLost: 251 }, { sending: "unknown" }],
@@ -128,6 +128,31 @@ test("numbers that cannot be true are unknown, never a fault or a broken number"
   below.stats["media-source"].totalAudioEnergy = -0.05;
   assert.deepEqual(states(after(), "me", below), { ...GOOD, microphone: "unknown" });
   for (const at of [0, -5000, NaN, Infinity]) assert.deepEqual(new Set(Object.values(states({ ...after(), at }))), new Set(["unknown"]));
+});
+
+test("totals that cannot be true are unknown even when the change between them looks fine", () => {
+  const maya = { receiving: "unknown", playback: "unknown" };
+  const cases = [
+    ["media-source", "totalAudioEnergy", 20, { microphone: "unknown" }],
+    ["inbound-rtp", "concealedSamples", 800_000, maya],
+    ["inbound-rtp", "silentConcealedSamples", 205, maya],
+    ["inbound-rtp", "jitterBufferDelay", 8e6, maya],
+    ["media-playout", "synthesizedSamplesDuration", 20, { playback: "unknown" }],
+    ["media-playout", "totalPlayoutDelay", 8e6, { playback: "unknown" }],
+    ["remote-inbound-rtp", "packetsLost", 800, { sending: "unknown" }],
+  ];
+  for (const [type, name, total, expected] of cases) {
+    const [before, next] = [start(), after()];
+    before.stats[type][name] = total;
+    next.stats[type][name] = total + FIVE_GOOD_SECONDS[type][name];
+    assert.deepEqual(states(next, "me", before), { ...GOOD, ...expected }, name);
+  }
+  const [before, next] = [start(), after()];
+  for (const sample of [before, next]) sample.stats["media-playout"].totalSamplesCount = null;
+  assert.match(judge(before, next, "me").playback.detail, /not known in the device/);
+  const corrected = start();
+  corrected.stats["remote-inbound-rtp"].packetsLost = -3;
+  assert.deepEqual(states(after({ "remote-inbound-rtp": { packetsLost: -9 } }), "me", corrected), GOOD);
 });
 
 test("two tracks active at once are unknown, but an idle old track or a line that only sends is ignored", () => {
@@ -147,7 +172,7 @@ test("two tracks active at once are unknown, but an idle old track or a line tha
   assert.deepEqual(run(split(start()), split(after())), new Set(["ok"]));
 });
 
-function openPage(numbersAt, onTime = () => {}) {
+function openPage(numbersAt, onTime = () => {}, waits = []) {
   let now = 0;
   let deviceChange;
   class FakeLine {
@@ -162,8 +187,9 @@ function openPage(numbersAt, onTime = () => {}) {
   const page = vm.createContext({
     RTCPeerConnection: FakeLine,
     navigator: { mediaDevices: { addEventListener: (_name, listener) => { deviceChange = listener; } } },
-    performance: { now: () => now },
-    setTimeout: (done, ms) => { now += ms; onTime(now, deviceChange); done(); },
+    console: new Proxy({}, { get() { throw new Error("the check used the console"); } }),
+    performance: { now: () => 70_000 + now },
+    setTimeout: (done, ms) => { now += waits.shift() ?? ms; onTime(now, deviceChange); done(); },
   }, { codeGeneration: { strings: false, wasm: false } });
   return { FakeLine, run: (code) => vm.runInContext(code, page) };
 }
@@ -173,9 +199,10 @@ const goodAt = (now) => Object.fromEntries(Object.entries(FIVE_GOOD_SECONDS).map
 
 test("the pasted check runs with no console, network or storage and shows no private details", async () => {
   const { FakeLine, run } = openPage(goodAt, (now, deviceChange) => { if (now === 10_000) deviceChange(); });
-  assert.match(run(snippet), /^Ready/);
+  assert.throws(() => run('console.log("anything")'), /used the console/);
+  assert.match(run(snippet), /^Ready\. This only means the check is on\. Now press Call Maya/);
   assert.match(run(snippet), /^Already on/);
-  assert.match(await run('audioCheck("bluetooth", "me")'), /^No call found/);
+  assert.match(await run('audioCheck("bluetooth", "me")'), /^No call found.*reload and paste this again before you press it/);
   assert.match(await run('audioCheck("My headset", "me")'), /^Use audioCheck/);
   assert.equal(new FakeLine().setLocalDescription("same"), "same");
   const text = await run('audioCheck("bluetooth", "me")');
@@ -183,6 +210,20 @@ test("the pasted check runs with no console, network or storage and shows no pri
   assert.equal(text.match(/microphone: unknown \(a device was added or removed\)/g).length, 1);
   assert.equal(text.match(/sending: ok/g).length, 4);
   assert.doesNotMatch(text, /PRIVATE|987654321|192\.0/);
+});
+
+test("each part shows and is judged by the time that really passed", async () => {
+  const partsAfter = async (waits) => {
+    const { FakeLine, run } = openPage(goodAt, undefined, waits);
+    run(snippet);
+    new FakeLine().setLocalDescription();
+    const text = await run('audioCheck("speakers", "me")');
+    assert.equal(text.match(/: ok/g).length, 16);
+    return text.match(/^\d.*/gm);
+  };
+  assert.deepEqual(await partsAfter([]), ["0-5 s", "5-10 s", "10-15 s", "15-20 s"]);
+  assert.deepEqual(await partsAfter([13_000]), ["0-13 s", "13-18 s", "18-23 s", "23-28 s"]);
+  assert.deepEqual(await partsAfter([5004, 5400]), ["0-5 s", "5-10.4 s", "10.4-15.4 s", "15.4-20.4 s"]);
 });
 
 test("the part after a missed report is unknown, because its loss covers both parts, and then readings resume", async () => {

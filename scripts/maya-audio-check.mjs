@@ -47,8 +47,8 @@ export function judge(before, after, talker, earlier) {
     for (const name of Object.keys(a)) if (known(a[name], b[name])) change[name] = b[name] - a[name];
     if (change.track || Object.entries(change).some(falls)) return { problem: "the track restarted" };
     if (a.others !== b.others || b.others?.includes("null")) return { problem: "more than one track may be active" };
-    const tooMuch = most[type]?.some(([part, whole, limit]) => change[part] > change[whole] * limit * 1.000001);
-    if (tooMuch || change.totalSamplesDuration > seconds * 1.2 || Object.entries(a).some(falls)) return { problem: "the numbers do not add up" };
+    const tooMuch = (numbers) => most[type]?.some(([part, whole, limit]) => known(numbers[part], numbers[whole]) && numbers[part] > numbers[whole] * limit * 1.000001);
+    if ([a, b, change].some(tooMuch) || change.totalSamplesDuration > seconds * 1.2 || Object.entries(a).some(falls)) return { problem: "the numbers do not add up" };
     return change;
   };
   const say = (state, detail) => ({ state, detail });
@@ -82,7 +82,8 @@ export function judge(before, after, talker, earlier) {
     if (back.roundTripTimeMeasurements === 0) return say("unknown", "no report came back in this part");
     if (missedBefore) return say("unknown", "the part before had no report, so the loss covers more than this part");
     const lost = back.packetsLost / out.packetsSent;
-    if (Math.abs(lost) > 1 || lost <= -0.05) return say("unknown", "the numbers do not add up");
+    const lostMoreThanSent = [before, after].some(({ stats }) => stats["remote-inbound-rtp"].packetsLost > stats["outbound-rtp"].packetsSent);
+    if (lostMoreThanSent || Math.abs(lost) > 1 || lost <= -0.05) return say("unknown", "the numbers do not add up");
     return say(lost >= 0.05 ? "choppy" : "ok", `${percent(Math.max(0, lost))} lost`);
   })();
 
@@ -132,21 +133,23 @@ function install(readNumbers, judge) {
   };
   globalThis.audioCheck = async (route, talker) => {
     if (!["speakers", "wired", "bluetooth"].includes(route) || !["me", "maya"].includes(talker)) return help;
-    if (!lines.some((line) => line.connectionState !== "closed")) return "No call found. Reload, paste this again, then start the call.";
+    if (!lines.some((line) => line.connectionState !== "closed")) return "No call found. If Call Maya was pressed before this was pasted, end that try, reload and paste this again before you press it.";
     const rows = [`${route}, ${talker} talking`];
     let earlier;
     let before = await sample();
+    const first = before.at;
+    const time = ({ at }) => Number(((at - first) / 1000).toFixed(1));
     for (let part = 1; part <= 4; part++) {
       await new Promise((done) => setTimeout(done, 5000));
       const after = await sample();
-      rows.push(`${part * 5 - 5}-${part * 5} s`);
+      rows.push(`${time(before)}-${time(after)} s`);
       for (const [name, { state, detail }] of Object.entries(judge(before, after, talker, earlier))) rows.push(`  ${name}: ${state} (${detail})`);
       earlier = before;
       before = after;
     }
     return rows.join("\n");
   };
-  return `Ready. Start the call. ${help}`;
+  return `Ready. This only means the check is on. Now press Call Maya, then Start the call. ${help}`;
 }
 
 export const snippet = `(${install})(${readNumbers}, ${judge})`;
