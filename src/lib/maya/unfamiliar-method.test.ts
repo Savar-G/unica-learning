@@ -11,6 +11,7 @@ import { UNEXPLAINED_METHOD, UNFAMILIAR_METHOD, unfamiliarMethod } from "./unfam
 
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const ADD = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
+const STICKERS = { ...SUB, id: "stickers-52-28", text: "Ada has 52 stickers. She gives away 28 stickers. How many stickers are left?" } as OperationPackage;
 const ASKS = "What did you do first with 52 and 28?";
 const PERSON = "I can't follow that way yet, and that's okay. A teacher or another grown-up could look at it with you.";
 const HUMAN = "I can't follow that way yet. A teacher or another grown-up could look at it with you. What did you write down first?";
@@ -41,6 +42,14 @@ async function chat(child: string, say = ASKS, then?: { child: string; say: stri
   let out = await session.child(child);
   if (then) { next = then.say; out = await session.child(then.child); }
   return { out, briefs: model.briefs as unknown as TutorBrief[] };
+}
+
+async function chatAll(lines: readonly string[], pkg = SUB) {
+  const model = conversationalFake({ answer: () => reply(ASKS, "guide") });
+  const session = createTextSession({ callId: "method", package: pkg, model, clock: () => Date.now(), random: 3, tutor: true, reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(), channel: "chat" });
+  await session.start();
+  for (const line of lines) await session.child(line);
+  return model.briefs as unknown as TutorBrief[];
 }
 
 const UNFAMILIAR = [
@@ -91,6 +100,27 @@ describe("a way of working that Maya's checked steps do not cover", () => {
     expect(out.say).toEqual([PERSON]);
   });
 
+  it.each([["Um.", "I'm stuck."], ["I don't know. Sorry.", "Um, I don't know."]])("still suggests a person after a pause or a sorry: %s %s", async (between, last) => {
+    expect((await live(SUB, [UNFAMILIAR[0], between, last]))[2]).toEqual([UNEXPLAINED_METHOD]);
+    expect((await chatAll([UNFAMILIAR[0], between, last])).at(-1)!.notes).toEqual([UNEXPLAINED_METHOD]);
+  });
+
+  it.each(["I used a bar model for 52 minus 28.", "I used a bar model. 52 minus 28 is 34."])("reads a word problem's own sum like the printed sum: %s", async (line) => {
+    for (const pkg of [SUB, STICKERS]) {
+      const notes = await live(pkg, [line, "I don't know"], "What is 52 minus 28?");
+      expect([notes[0].at(-1), notes[1]]).toEqual([UNFAMILIAR_METHOD, [UNEXPLAINED_METHOD]]);
+      expect((await chatAll([line, "I don't know"], pkg)).map((b) => b.notes)).toEqual([[UNFAMILIAR_METHOD], [UNEXPLAINED_METHOD]]);
+    }
+  });
+
+  it("puts the child's way before the not-quite rule when their number fits nothing", async () => {
+    const { briefs, out } = await chat("I don't know", "What is 12 minus 8?", { child: "I used the lattice. I got 34.", say: ASKS });
+    expect(briefs[1]).toMatchObject({ asked: { fits: "none" }, notes: [UNFAMILIAR_METHOD] });
+    expect(out.say).toEqual([ASKS]);
+    const rule = TUTOR_PROMPT.split("\n").find((x) => x.includes("such as a lattice"))!;
+    expect(rule).toMatch(/comes before [^.]*rule 6 when "fits" is "none".*It ends when "childAnswer" is "right"/);
+  });
+
   it("does not also tell Maya to switch ways when the child was already stuck", async () => {
     const notes = await live(SUB, ["I don't know", "I don't know", "I used the lattice. I got 34.", "I don't know"], "What is 52 minus 28?", "Try the ones first. What is 12 minus 8?");
     expect(notes[1].join(" ")).toMatch(/different way/);
@@ -131,6 +161,18 @@ describe("what stays as it was", () => {
     const notes = await live(SUB, [first, then], "What is 12 minus 8?");
     expect(notes[1]).not.toContain(UNEXPLAINED_METHOD);
     expect((await chat(first, ASKS, { child: then, say: ASKS })).briefs[1].notes).not.toContain(UNEXPLAINED_METHOD);
+  });
+
+  it.each(["I don't know. I counted up.", "I don't know. I borrowed.", "I'm stuck. I used the number line.", "I don't know. I tried the tens.", "I don't know. Show me."])("lets go of the unfamiliar way once the child says something else: %s", async (then) => {
+    const lines = ["I used the lattice.", then, "I don't know."];
+    expect((await live(SUB, lines)).slice(1).flat()).not.toContain(UNEXPLAINED_METHOD);
+    expect((await chatAll(lines)).slice(1).flatMap((b) => b.notes)).not.toContain(UNEXPLAINED_METHOD);
+  });
+
+  it.each(["I used a trick, 52 minus 2.", "I used a bar model. 12 minus 8 is 4.", "I used a bar model. 52 minus 28 is 24."])("keeps a word problem's checked steps and right answer as they were: %s", async (line) => {
+    const notes = [...(await live(STICKERS, [line, "I don't know"])).flat(), ...(await chatAll([line, "I don't know"], STICKERS)).flatMap((b) => b.notes)];
+    expect(notes).not.toContain(UNFAMILIAR_METHOD);
+    expect(notes).not.toContain(UNEXPLAINED_METHOD);
   });
 
   it("keeps the note about the steps they have shown", async () => {
