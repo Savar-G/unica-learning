@@ -254,6 +254,7 @@ import { emittedHelpKind, type Assistance } from "@/lib/maya/session";
 import type { LiveReport } from "@/lib/maya-live-report";
 import { readFromFence } from "@/lib/ai-fenced";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
+import { waitsForSafety } from "@/lib/maya-live-safety";
 import { boardFateCounts, classifyError, packageHash, redactText, redactTrace, traceCounts, TRACE_KIND, TRACE_VERSION, type MayaTrace, type TraceBoardBatch, type TraceTurn, type TraceObligation } from "@/lib/maya-trace";
 
 export const MAX_MAYA_TURNS = 8;
@@ -644,7 +645,8 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       const stop = new AbortController();
       return { stop, signal: AbortSignal.any([controller.signal, turnReviews.signal, requestStop.signal, stop.signal]) };
     };
-    const plan = model.output === 3 && options.onSayPart && !folded.session.tutor && !folded.sent?.length && folded.pending.length === 0 ? read(() => streamPlan(folded.session)) : null;
+    const streams = model.output === 3 && options.onSayPart && !waitsForSafety(folded.session.turns);
+    const plan = streams && !folded.session.tutor && !folded.sent?.length && folded.pending.length === 0 ? read(() => streamPlan(folded.session)) : null;
     const session = folded.session;
     let streamDone = false;
     let words = 0;
@@ -714,7 +716,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
         emit(next.sentence);
       }
     };
-    const tutor = model.output === 3 && options.onSayPart && !folded.sent?.length && folded.pending.length === 0 ? read(() => tutorStream(folded.session)) : null;
+    const tutor = streams && !folded.sent?.length && folded.pending.length === 0 ? read(() => tutorStream(folded.session)) : null;
     const passes = (r: TalkReviewResult, sentence: string) => r.verdict === "pass" || (r.verdict === "fail" && r.rules.length > 0 && r.rules.every((id) => TUTOR_REVIEW_IGNORED.includes(id)) && !bindingReview(sentence, tutor?.wordAnswer, tutor?.stance));
     const flushTutor = () => {
       while (queue.length && queue[0].state !== "pending" && live()) {

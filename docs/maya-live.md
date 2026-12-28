@@ -13,6 +13,7 @@ To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and r
 
 - **Safety:** a reader model checks everything the child says, with the few lines before it. A word list also silences Maya as soon as a worrying phrase appears.
   - Maya stays silent until every worrying line is cleared.
+  - Speech that Maya made before the worry but that has not played yet is thrown away too, also after a reconnect or a failed check (`worker/maya-voice/src/live-queue.ts`). Before, up to 0.2 seconds of it still played, and more when the voice service sent sound faster than it plays. The fixed safety message does not wait behind it. This is not a check before she speaks: sound that has already left the worker, and anything she says before the child's words or the reader's answer arrive, can still be heard.
   - If the reader finds a concern, the worker plays the fixed safety message, flags the call and alerts the team.
   - If the reader fails twice, the worker treats a worrying phrase as a concern. For any other words, it ends the call as a technical problem.
   - When a call ends for any reason, it waits for the child's last words and checks them all before it closes. It waits 20 seconds when the child hung up, the line dropped or the worker is stopping, or when the child spoke and the words have not come yet. Otherwise it waits at least 6 seconds. A quiet voice counts too, and so do words that arrive while it waits. If the child speaks while the last checks run, the wait starts again. "Spoke and the words have not come yet" compares the end of the child's last sound with the end of the last word that came back, so a short sentence right after "Bye" is waited for too. When the worker is told to stop, the voice line stays open until this is done.
@@ -65,8 +66,39 @@ It makes an extra listening check of 8 made-up sentences with decimals, dollars,
 node --conditions=react-server worker/maya-voice/rehearse.mjs --credits-checked
 ```
 
-This runs five spoken calls through LiveKit, two at a time, with a computer voice on macOS. Four at once made the child's words arrive 5 to 20 seconds late on LiveKit's Build plan, against 2 seconds for one call, so raise that plan's limit before many families call at the same time. It spends LiveKit credits, needs the `LIVEKIT_*` keys and `MAYA_VOICE_PRIVACY_CONFIRMED`, and writes `traces/maya-live/live-rehearsal.json`, which git ignores. It exits with 1 if a call does not end as planned, if the child was not heard, or if the voice line or the safety reader failed. Add `--room` to run the real call job in a real LiveKit room, with results in `live-rehearsal-room.json`, or `--only=safety` for one call. It does not test a real child's voice or a phone speaker.
+This runs five spoken calls through LiveKit, two at a time, with the computer voice of macOS or Windows. If the keys are in `.env.local`, add `--env-file=.env.local` right after `node`. It spends LiveKit credits, needs the `LIVEKIT_*` keys and `MAYA_VOICE_PRIVACY_CONFIRMED`, and writes `traces/maya-live/live-rehearsal.json`, which git ignores. It exits with 1 if a call does not end as planned, if the child was not heard, or if the voice line or the safety reader failed. Add `--room` to run the real call job in a real LiveKit room, with results in `live-rehearsal-room.json`, or `--only=safety` for one call. It does not test a real child's voice or a phone speaker.
 
 To use the free OpenAI API credits that come with a ChatGPT plan, set `MAYA_PRACTICE_OPENAI_KEY` and pass `--openai` in place of `--credits-checked`. GPT-Live and the checks then go straight to OpenAI (`worker/maya-voice/src/openai-practice.ts`). The room and the fixed safety sentence still use LiveKit, so the `LIVEKIT_*` keys are needed too. When the OpenAI credits are used up, the run stops before the first call. Pass both flags to practise on LiveKit credits instead when that happens. If the credits run out during a call, that call fails.
 
 **Never send a real child's call this way.** OpenAI does not allow data of children under 13 on an account without zero data retention, and this account keeps data for up to 30 days. A test checks that the worker families reach does not contain this code. Calls on LiveKit can sound or time slightly differently, so do the last practice run before a release with `--credits-checked`.
+
+### Many calls at the same time
+
+In one run, four calls at once made the child's words arrive 5 to 20 seconds late on LiveKit's Build plan, against 2 seconds for one call. So measure again, and raise that plan's limit, before many families call at the same time.
+
+```sh
+node --conditions=react-server worker/maya-voice/rehearse.mjs --load --plan
+node --conditions=react-server worker/maya-voice/rehearse.mjs --load --rounds=4 --credits-checked
+```
+
+The first line only shows how many calls the run makes and about what they cost. The second makes them. Every call uses the same five made-up lines about 27 plus 39. The calls of one level start together, say their last line together, and hang up right after it.
+
+| Option | What it does |
+|---|---|
+| `--load` | Runs the levels in place of the five calls above. Nothing else turns it on. |
+| `--levels=1,2,4,8` | How many calls at once. The default is 1, 2 and 4. The most is 16. |
+| `--rounds=4` | Repeats all levels, up to 10 times. One run makes at most 100 calls. |
+| `--plan` | Shows the calls and the cost, and spends nothing. |
+| `--room` | Runs the real call job in LiveKit rooms, all on this computer. |
+
+`--credits-checked`, `--openai`, the keys and the privacy setting work as above. When a call cannot open or ends as a technical problem, the rest of the run is left out. The results go to `traces/maya-live/load-rehearsal-<time>.md`, and everything measured goes in a `.json` file next to it.
+
+All times start when the last sound of the child's line was sent:
+
+- **Maya's first sound:** what a child waits for. It is not a safety number.
+- **Words reach safety:** the last word of the line reached the worker. The word list looks at it then. A line has no time if its last word is missing or misheard.
+- **Safety check done:** the reader model gave a usable answer for that line. A second try counts from the same start.
+
+The table counts only lines said while all calls of the level were open. Late, lost and unchecked lines, lines with a missing word and lines that Maya did not answer count as problems even when fewer calls were open. A line is late after 3 seconds, the goal on the admin page. "Missing or misheard" compares the words with the script, so a small speech-to-text mistake counts too.
+
+The run exits with 1 if a level had a problem or was not really tested. A clean run does not prove that a number of calls is safe. The report says how often things could still go wrong with so few lines, and it is even less sure than that, because lines of one call are alike. It gives the "19 in 20 are faster" time only from 20 lines on, which takes four rounds for one call. `--openai` says nothing about LiveKit's limits. The script has no worrying line, so it does not test the safety message: use `--only=safety` for that.
