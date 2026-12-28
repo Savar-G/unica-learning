@@ -6,7 +6,7 @@ It shows only the lines below, never sound, words, device names or network addre
 
 ## Where you may use it
 
-- Only in a separate test tab, signed in as a test user, with no other call open. Never in a real family's account or a tab you use for anything else.
+- Only in a separate test tab, signed in as a test user, with no other call open. Start the call from that test user's desk only, never from an admin page. Never in a real family's account or a tab you use for anything else.
 - Only on a made-up call that Savar approved first. Calls use paid voice credits.
 - If the browser warns about pasting or blocks it, stop. Do not get around the warning. Tell Savar the check could not run.
 
@@ -27,7 +27,7 @@ You need Chrome or Edge on a computer.
    node scripts/maya-audio-check.mjs | clip
    ```
 
-2. Open the call page in the test tab. **Before you start the call**, press F12, open Console, paste and press Enter. It says "Ready".
+2. In the test tab, open the call page from the test user's desk. **Before you start the call**, press F12, open Console, paste and press Enter. It says "Ready".
 3. Start the call. Count out loud without stopping and run this. It takes 20 seconds:
 
    ```js
@@ -52,9 +52,9 @@ Each run has four parts of 5 seconds. Look for a result that shows in two parts 
 | microphone | `soft` | The sound is very quiet. It cannot tell a soft voice from room noise. |
 | sending | `choppy` or `stopped` | Some or all of your sound did not get out. The connection is one possible reason. |
 | receiving | `choppy` | The browser filled holes in Maya's sound. The connection is one possible reason. |
-| playback | `delayed` | The browser counts a wait of 0.3 seconds or more, before playing ("waiting for the line") or while playing ("in the device"). The second is the browser's own estimate. |
+| playback | `delayed` | Two waits add up to 0.3 seconds or more: before playing ("waiting for the line") and while playing ("in the device"). The second is the browser's own estimate. |
 | playback | `gaps` | The browser put filler into 3% or more of what it played. |
-| any | `unknown` | A number is missing or cannot be true, a track restarted, more than one track may be active, a device changed or too little was said. It is not a pass. One missing report on `sending` is normal. |
+| any | `unknown` | A number is missing or cannot be true, a track restarted, more than one track may be active, a device changed or too little was said. It is not a pass. One missing report on `sending` is normal, and it makes the next part unknown too. |
 
 ## What it cannot show
 

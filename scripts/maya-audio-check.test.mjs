@@ -147,17 +147,14 @@ test("two tracks active at once are unknown, but an idle old track or a line tha
   assert.deepEqual(run(split(start()), split(after())), new Set(["ok"]));
 });
 
-test("the pasted check runs with no console, network or storage and shows no private details", async () => {
+function openPage(numbersAt, onTime = () => {}) {
   let now = 0;
   let deviceChange;
   class FakeLine {
     connectionState = "connected";
     setLocalDescription(value) { return value; }
     async getStats() {
-      const stats = Object.entries(FIVE_GOOD_SECONDS).map(([type, good]) => {
-        const grown = Object.fromEntries(Object.entries(good).map(([name, added]) => [name, start().stats[type][name] + added * now / 5000]));
-        return { type, kind: "audio", id: `PRIVATE-${type}`, trackIdentifier: "PRIVATE-track", ssrc: 987654321, ...grown };
-      });
+      const stats = Object.entries(numbersAt(now)).map(([type, numbers]) => ({ type, kind: "audio", id: `PRIVATE-${type}`, trackIdentifier: "PRIVATE-track", ssrc: 987654321, ...numbers }));
       stats.push({ type: "remote-candidate", id: "PRIVATE-candidate", address: "192.0.2.7" });
       return new Map(stats.map((stat) => [stat.id, stat]));
     }
@@ -166,9 +163,16 @@ test("the pasted check runs with no console, network or storage and shows no pri
     RTCPeerConnection: FakeLine,
     navigator: { mediaDevices: { addEventListener: (_name, listener) => { deviceChange = listener; } } },
     performance: { now: () => now },
-    setTimeout: (done, ms) => { now += ms; if (now === 10_000) deviceChange(); done(); },
+    setTimeout: (done, ms) => { now += ms; onTime(now, deviceChange); done(); },
   }, { codeGeneration: { strings: false, wasm: false } });
-  const run = (code) => vm.runInContext(code, page);
+  return { FakeLine, run: (code) => vm.runInContext(code, page) };
+}
+
+const goodAt = (now) => Object.fromEntries(Object.entries(FIVE_GOOD_SECONDS).map(([type, good]) =>
+  [type, Object.fromEntries(Object.entries(good).map(([name, added]) => [name, start().stats[type][name] + added * now / 5000]))]));
+
+test("the pasted check runs with no console, network or storage and shows no private details", async () => {
+  const { FakeLine, run } = openPage(goodAt, (now, deviceChange) => { if (now === 10_000) deviceChange(); });
   assert.match(run(snippet), /^Ready/);
   assert.match(run(snippet), /^Already on/);
   assert.match(await run('audioCheck("bluetooth", "me")'), /^No call found/);
@@ -179,4 +183,38 @@ test("the pasted check runs with no console, network or storage and shows no pri
   assert.equal(text.match(/microphone: unknown \(a device was added or removed\)/g).length, 1);
   assert.equal(text.match(/sending: ok/g).length, 4);
   assert.doesNotMatch(text, /PRIVATE|987654321|192\.0/);
+});
+
+test("the part after a missed report is unknown, because its loss covers both parts, and then readings resume", async () => {
+  const sendingLines = async (sent, lost, reports, mute = false) => {
+    const { FakeLine, run } = openPage((now) => {
+      const part = now / 5000;
+      const numbers = goodAt(now);
+      numbers["outbound-rtp"].packetsSent = sent[part];
+      numbers["remote-inbound-rtp"] = { packetsLost: lost[part], roundTripTimeMeasurements: reports[part] };
+      if (mute) numbers["media-source"].totalSamplesDuration = 10;
+      return numbers;
+    });
+    run(snippet);
+    new FakeLine().setLocalDescription();
+    const text = await run('audioCheck("wired", "me")');
+    assert.equal(text.match(/(receiving|playback): ok/g).length, 8);
+    assert.equal(text.match(/microphone: ok/g)?.length ?? 0, mute ? 0 : 4);
+    return text.match(/(?<=sending: ).*/g);
+  };
+  const missed = "unknown (no report came back in this part)";
+  const mixed = "unknown (the part before had no report, so the loss covers more than this part)";
+  const steady = [1000, 1250, 1500, 1750, 2000];
+  assert.deepEqual(await sendingLines(steady, [0, 0, 15, 15, 40], [10, 10, 14, 18, 22]), [missed, mixed, "ok (0.0% lost)", "choppy (10.0% lost)"]);
+  assert.deepEqual(await sendingLines(steady, [0, 0, 0, 30, 30], [10, 10, 10, 14, 18]), [missed, missed, mixed, "ok (0.0% lost)"]);
+  assert.deepEqual(await sendingLines(steady, [0, 15, 15, 15, 15], [10, 14, 18, 22, 26]), ["choppy (6.0% lost)", ...Array(3).fill("ok (0.0% lost)")]);
+  const cut = [1000, 1250, 1250, 1500, 1750];
+  assert.deepEqual(await sendingLines(cut, [0, 0, 0, 0, 0], [10, 10, 14, 18, 22]), [missed, "stopped (the browser has microphone sound but sent none)", "ok (0.0% lost)", "ok (0.0% lost)"]);
+  assert.equal((await sendingLines(cut, [0, 0, 0, 0, 0], [10, 10, 14, 18, 22], true))[1], "unknown (too little sound was sent)");
+});
+
+test("missing filler numbers are named, and the known waits still show", () => {
+  const next = after();
+  delete next.stats["media-playout"].synthesizedSamplesDuration;
+  assert.deepEqual(judge(start(), next, "me").playback, { state: "unknown", detail: "60 ms waiting for the line, 20 ms in the device, filler not known" });
 });

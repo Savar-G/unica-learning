@@ -29,7 +29,7 @@ export function readNumbers(reports, seen) {
   }));
 }
 
-export function judge(before, after, talker) {
+export function judge(before, after, talker, earlier) {
   const seconds = (after.at - before.at) / 1000;
   const known = (...values) => values.every(Number.isFinite);
   const falls = ([name, value]) => value < 0 && name !== "packetsLost";
@@ -72,12 +72,15 @@ export function judge(before, after, talker) {
   const sending = (() => {
     const out = between("outbound-rtp");
     const back = between("remote-inbound-rtp");
+    const [older, old] = [earlier, before].map((sample) => sample?.stats["remote-inbound-rtp"]);
+    const missedBefore = older && older.track === old?.track && older.roundTripTimeMeasurements === old.roundTripTimeMeasurements;
     if (out.problem || !known(out.packetsSent)) return say("unknown", out.problem ?? "this browser did not report it");
     if (out.packetsSent === 0 && ["ok", "soft"].includes(microphone.state)) return say("stopped", "the browser has microphone sound but sent none");
     if (out.packetsSent < 50) return say("unknown", "too little sound was sent");
     if (back.problem) return say("unknown", back.problem);
     if (!known(back.packetsLost, back.roundTripTimeMeasurements)) return say("unknown", "this browser did not report it");
     if (back.roundTripTimeMeasurements === 0) return say("unknown", "no report came back in this part");
+    if (missedBefore) return say("unknown", "the part before had no report, so the loss covers more than this part");
     const lost = back.packetsLost / out.packetsSent;
     if (Math.abs(lost) > 1 || lost <= -0.05) return say("unknown", "the numbers do not add up");
     return say(lost >= 0.05 ? "choppy" : "ok", `${percent(Math.max(0, lost))} lost`);
@@ -104,7 +107,7 @@ export function judge(before, after, talker) {
     const detail = `${ms(waiting)} waiting for the line, ${ms(device)} in the device`;
     if (gaps >= 0.03) return say("gaps", `${percent(gaps)} of playback was filler`);
     if ((waiting || 0) + (device || 0) >= 300) return say("delayed", detail);
-    if (!known(waiting, device, gaps)) return say("unknown", out.problem ?? detail);
+    if (!known(waiting, device, gaps)) return say("unknown", out.problem ?? (known(gaps) ? detail : `${detail}, filler not known`));
     return say("ok", detail);
   })();
 
@@ -131,12 +134,14 @@ function install(readNumbers, judge) {
     if (!["speakers", "wired", "bluetooth"].includes(route) || !["me", "maya"].includes(talker)) return help;
     if (!lines.some((line) => line.connectionState !== "closed")) return "No call found. Reload, paste this again, then start the call.";
     const rows = [`${route}, ${talker} talking`];
+    let earlier;
     let before = await sample();
     for (let part = 1; part <= 4; part++) {
       await new Promise((done) => setTimeout(done, 5000));
       const after = await sample();
       rows.push(`${part * 5 - 5}-${part * 5} s`);
-      for (const [name, { state, detail }] of Object.entries(judge(before, after, talker))) rows.push(`  ${name}: ${state} (${detail})`);
+      for (const [name, { state, detail }] of Object.entries(judge(before, after, talker, earlier))) rows.push(`  ${name}: ${state} (${detail})`);
+      earlier = before;
       before = after;
     }
     return rows.join("\n");
