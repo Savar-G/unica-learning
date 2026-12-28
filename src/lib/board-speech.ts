@@ -40,13 +40,14 @@ export function cueReport(samples: readonly CueMeasurement[]) {
   });
 }
 
-export function createBoardSpeech(options: { sender: BoardSender; now(): number; measure?(sample: CueMeasurement): void; observe?(snapshot: BoardSnapshot): Promise<void> }) {
+export function createBoardSpeech(options: { sender: BoardSender; now(): number; measure?(sample: CueMeasurement): void; observe?(snapshot: BoardSnapshot, redrawing: readonly string[]): Promise<void> }) {
   const { sender } = options;
   let generation = 0;
   let plannedScope: SpeechScope | null = null;
   let deliveryScope: SpeechScope | null = null;
   let cancellation: ReturnType<BoardSender["interrupt"]> | null = null;
   let retired = false;
+  let redrawing: readonly string[] = [];
   let active: { scope: SpeechScope; id: string; cues: BoardCue[]; timings: { word: number; audioMs: number; source: CueSource; reachedAt?: number }[]; position: number | null; playedAt: number; anchorAt?: number; generation: number } | null = null;
   let observation: Promise<unknown> = Promise.resolve();
   let stagedObservation: Promise<unknown> = Promise.resolve();
@@ -68,7 +69,7 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       const result = await sender.release(cue.batch.transactionId, a.scope);
       check(result);
       const acknowledgedAt = options.now();
-      await options.observe?.(sender.snapshot());
+      await options.observe?.(sender.snapshot(), redrawing);
       if (result.ok) options.measure?.({ utteranceId: a.id, batchId: cue.batch.transactionId, source: timing.source,
         audioMs: timing.audioMs, reachedAt, acknowledgedAt, acknowledgementMs: acknowledgedAt - reachedAt, state: result.state });
     }
@@ -83,7 +84,7 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       check(await sender.connect());
       deliveryScope = null;
       cancellation = null;
-      await options.observe?.(sender.snapshot());
+      await options.observe?.(sender.snapshot(), redrawing);
     });
   };
   return {
@@ -91,6 +92,8 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       return plannedScope?.utteranceId === utteranceId && !retired ? { ...plannedScope } : null;
     },
     owns,
+    redraws(batchIds: readonly string[]) { redrawing = [...batchIds]; },
+    unsent(batchIds: readonly string[]) { return batchIds.filter(id => sender.batchState(id) === undefined); },
     stage(id: string, cues: readonly BoardCue[]) {
       const gen = ++generation;
       const scope: SpeechScope = { utteranceId: id, generation: gen };
@@ -137,7 +140,7 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
         }
       });
       const observed = sent.then(async (): Promise<StageResult> => {
-        if (changed) await options.observe?.(sender.snapshot());
+        if (changed) await options.observe?.(sender.snapshot(), redrawing);
         return { refused };
       });
       stagedObservation = observed.catch(() => {});
@@ -155,7 +158,7 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
         const last = on.at(-1);
         if (!last) return;
         check(await sender.release(last.batch.transactionId, a.scope));
-        await options.observe?.(sender.snapshot());
+        await options.observe?.(sender.snapshot(), redrawing);
       });
     },
     sent(scope: SpeechScope): Promise<void> {
@@ -193,7 +196,7 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       cancellation = stopping;
       const observed = stopping.then(async result => {
         check(result);
-        await serial(async () => { check({ ok: await sender.sync() }); await options.observe?.(sender.snapshot()); });
+        await serial(async () => { check({ ok: await sender.sync() }); await options.observe?.(sender.snapshot(), redrawing); });
       });
       observation = observed;
       void observed.catch(() => {});
