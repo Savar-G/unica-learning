@@ -43,6 +43,7 @@
     "maya:demo-child": "node scripts/maya-demo-child.mjs",
     "maya:practice": "node scripts/maya-practice.mjs",
     "maya:family-review": "node scripts/maya-family-review.mjs",
+    "maya:incident": "node scripts/maya-incident.mjs",
     "voice:build": "node worker/maya-voice/build.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "agent:eval": "node scripts/agent-eval/run.mjs",
