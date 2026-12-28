@@ -438,10 +438,13 @@ export function createTextSession(options: TextSessionOptions): TextSession {
   const readings = new Set<Promise<void>>();
   let heard: Severity | null = null;
   const unsafe = () => safetyRises(folded.session.safety.severity, heard);
+  const hear = (severity: unknown) => {
+    if ((severity === "concern" || severity === "immediate") && safetyRises(heard, severity)) heard = severity;
+  };
   function readChild() {
     if (!options.safetyReader || folded.session.outcome) return;
     const read: Promise<void> = readSafety(options.safetyReader, folded.session).then((severity) => {
-      if (safetyRises(heard, severity)) heard = severity;
+      hear(severity);
       readings.delete(read);
     });
     readings.add(read);
@@ -898,12 +901,13 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       const finalScan = rawScan();
       const finalPriority = got !== "budget" && "proposal" in got ? streamedPriority(JSON.stringify(got.proposal ?? null)).priority : null;
       if (got === "budget" || finalScan.repeated || finalScan.priority || finalPriority) holdStream(finalScan.priority ?? finalPriority);
+      const found = [finalScan.priority?.safety, finalPriority?.safety];
+      if (options.safetyReader && (finalPriority || folded.request?.id === requestId)) found.forEach(hear);
       if (plan && !streamHeld && got !== "budget" && "proposal" in got) await lastCheck;
       streamDone = true;
       await delivery;
       if (options.safetyReader) {
         await readingsDone();
-        const found = [finalScan.priority?.safety, finalPriority?.safety];
         if (folded.request?.id === requestId && unsafe() && !found.includes("immediate") && !found.includes(heard)) {
           stopReviews(requestId);
           raiseHeard();

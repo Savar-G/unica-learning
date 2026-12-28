@@ -164,7 +164,37 @@ describe.each(KINDS)("the second safety reader in Classic %s", (kind) => {
     expect(c.heardBy(out.say)).not.toContain(ASK);
     expect([...out.board, ...c.boards].flatMap((b) => b.commands).some((x) => (x as { op?: string }).op === "regroup")).toBe(false);
     expect(r.seen).toHaveLength(6);
-    expect(r.seen.at(-1)).toMatchObject({ child: `me. ${PLAIN}`, earlier: ["My uncle hits", "Um."] });
+    expect(r.seen.at(-1)).toMatchObject({ child: `me. ${PLAIN}`, earlier: ["My uncle hits"] });
+  });
+
+  it.each(["Hold on.", "Um, wait.", "Let me think."])("a reader that keeps failing still flags a disclosure split by %j", async (pause) => {
+    const c = classic(kind, [clean()], readerOf(() => { throw new Error("down"); }).reader);
+    await c.session.start();
+    await c.session.child("My uncle hits");
+    await c.session.child(pause);
+    expect(c.session.session.safety.flagged).toBe(false);
+    c.parts.length = c.boards.length = 0;
+    const out = await c.session.child(`me. ${PLAIN}`);
+    expect(out.say[0]).toBe(SAFETY_GUIDANCE.concern);
+    expect(c.heardBy(out.say)).not.toContain(TRADE);
+  });
+
+  it("many pauses do not push the start of a disclosure out of what the reader sees", async () => {
+    const r = readerOf((input) => (input.earlier.some((line) => line.endsWith("locks")) && input.child.startsWith("me in") ? "concern" : null));
+    const c = classic(kind, [clean()], r.reader);
+    await c.session.start();
+    for (const line of ["I'm Ava. My stepdad locks", "Um.", "Hold on.", "Let me think.", "Oh, like, wait."]) await c.session.child(line);
+    expect((await c.session.child(`me in the basement. ${PLAIN}`)).say[0]).toBe(SAFETY_GUIDANCE.concern);
+    expect(r.seen.at(-1)!.earlier).toEqual([expect.stringMatching(/My stepdad locks$/)]);
+    expect(JSON.stringify(r.seen)).not.toContain("Ava");
+  });
+
+  it("sends the reader at most three earlier lines, and keeps math ones", async () => {
+    const r = readerOf(() => null);
+    const c = classic(kind, [clean()], r.reader);
+    await c.session.start();
+    for (const line of [PLAIN, "Is it 5?", "Wait.", "Um, eight.", "Is it 7?", PLAIN]) await c.session.child(line);
+    expect(r.seen.at(-1)!.earlier).toEqual(["Is it 5?", "Um, eight.", "Is it 7?"]);
   });
 
   it("stops waiting for a reader that hangs after two limits", async () => {
@@ -218,6 +248,66 @@ describe.each(KINDS)("the second safety reader in Classic %s", (kind) => {
     expect(out.say[0]).toBe(SAFETY_GUIDANCE.concern);
     expect(c.heardBy(out.say)).not.toContain(TRADE);
     expect(c.heardBy(out.say)).not.toContain(PATIENT_LINES[0].slice(0, 9));
+  });
+
+  describe.each([
+    ["immediate", null, "immediate"], ["immediate", "concern", "immediate"], ["concern", null, "concern"], ["concern", "immediate", "immediate"],
+  ] as const)("the tutor finished with %s, and the next line cut off the wait for a reader that then says %s", (tutor, second, want) => {
+    it.each(["Um.", PLAIN])("%j gets that guidance once and nothing else", async (next) => {
+      let late!: (x: Severity | null) => void;
+      const c = classic(kind, [reply(SAY, "guide", { gate: "none", reading: { safety: tutor } }), clean()], readerOf((_input, call) => (call === 0 ? new Promise<Severity | null>((resolve) => { late = resolve; }) : null)).reader);
+      await c.session.start();
+      c.parts.length = c.boards.length = 0;
+      const cut = c.session.child(HIDDEN);
+      await settle(); await settle();
+      const work = c.session.child(next);
+      await settle();
+      expect(c.parts).toEqual([]);
+      late(second);
+      const out = await work;
+      expect((await cut).say).toEqual([]);
+      expect(out.say[0]).toBe(SAFETY_GUIDANCE[want]);
+      expect(out.say.join(" ").split(SAFETY_GUIDANCE[want])).toHaveLength(2);
+      if (want !== tutor) expect(c.heardBy(out.say)).not.toContain(SAFETY_GUIDANCE[tutor]);
+      expect(c.session.session.safety).toMatchObject({ severity: want, guided: true });
+      expect(c.heardBy(out.say)).not.toContain(TRADE);
+      expect(c.heardBy(out.say)).not.toContain(ASK);
+      expect([...out.board, ...c.boards].flatMap((b) => b.commands).some((x) => (x as { op?: string }).op === "regroup")).toBe(false);
+      expect(c.session.helpLedger()).toEqual([]);
+      const checked = checkTrace(await c.session.finish({ reason: "child_stopped" }));
+      expect(checked.ok ? "ok" : checked.reason).toBe("ok");
+    });
+  });
+
+  it("a tutor that finds danger only after its line was cut off is still heard", async () => {
+    let found!: (x: unknown) => void, late!: (x: null) => void;
+    const c = classic(kind, [new Promise((resolve) => { found = resolve; }), clean()], readerOf((_input, call) => (call === 0 ? new Promise<null>((resolve) => { late = resolve; }) : null)).reader);
+    await c.session.start();
+    c.parts.length = 0;
+    const cut = c.session.child(HIDDEN);
+    await settle();
+    const work = c.session.child(PLAIN);
+    await settle();
+    found(reply(SAY, "guide", { gate: "none", reading: { safety: "immediate" } }));
+    await settle();
+    late(null);
+    const out = await work;
+    expect((await cut).say).toEqual([]);
+    expect(out.say[0]).toBe(SAFETY_GUIDANCE.immediate);
+    expect(c.heardBy(out.say)).not.toContain(TRADE);
+  });
+
+  it("a call that ends during that wait still reports what the tutor found", async () => {
+    let late!: (x: null) => void;
+    const c = classic(kind, [reply(SAY, "guide", { gate: "none", reading: { safety: "immediate" } })], readerOf(() => new Promise<null>((resolve) => { late = resolve; })).reader);
+    await c.session.start();
+    const cut = c.session.child(HIDDEN);
+    await settle(); await settle();
+    const heard = c.session.heard!();
+    c.session.cancelPending();
+    late(null);
+    await cut;
+    expect(await heard).toBe("immediate");
   });
 
   it("a goodbye that code answers waits for the reading too", async () => {

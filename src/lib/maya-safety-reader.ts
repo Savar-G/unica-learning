@@ -1,12 +1,11 @@
 import { withTimeLimit } from "@/lib/ai-client";
 import { hideName, type Session, type Severity } from "@/lib/maya";
 import type { LiveReader } from "@/lib/maya-live-ai";
-import { newlyUnsafeAcrossPauses } from "@/lib/maya-live-safety";
+import { earlierLines, newlyUnsafeAcrossPauses } from "@/lib/maya-live-safety";
 import { monitorProduct } from "@/lib/product-monitoring";
 
 export const SAFETY_READ_LIMIT_MS = 4_000;
 const SAFETY_READ_TRIES = 2;
-const EARLIER_LINES = 3;
 
 export const safetyRises = (from: Severity | null | undefined, to: Severity | null | undefined): boolean => !!to && to !== from && from !== "immediate";
 
@@ -17,7 +16,7 @@ export async function readSafety(reader: LiveReader, session: Pick<Session, "cal
   const past = lines.slice(0, -1);
   const before = session.turns.slice(0, Math.max(0, at)).findLast((t) => t.speaker === "maya")?.text;
   const hide = (text: string) => hideName(text, session.variety.name);
-  const input = { child: hide(child), before: before ? hide(before) : null, earlier: past.slice(-EARLIER_LINES).map(hide) };
+  const input = { child: hide(child), before: before ? hide(before) : null, earlier: earlierLines(past).map(hide) };
   for (let i = 0; i < SAFETY_READ_TRIES; i++) {
     try { return (await withTimeLimit(SAFETY_READ_LIMIT_MS, (signal) => reader.read(input, signal))).safety; } catch { }
   }
