@@ -403,7 +403,7 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const liveLeft = counting && base ? leftWhileLive(base, room.seconds) : null;
   const screen = voiceScreen({ flow, phase: room.phase, callEnded: call?.ended === true, hungUp, error: room.error });
   return {
-    enabled: initial !== null, usage, liveLeft, flow, screen, call, mic, room: { phase: room.phase, maya: room.maya, error: room.error, seconds: room.seconds, fakeSpeech: room.fakeSpeech, sending: room.sending, hearing: room.hearing, say: room.say },
+    enabled: initial !== null, usage, liveLeft, flow, screen, call, mic, room: { phase: room.phase, maya: room.maya, reconnectSlow: room.reconnectSlow, error: room.error, seconds: room.seconds, fakeSpeech: room.fakeSpeech, sending: room.sending, hearing: room.hearing, say: room.say },
     audioHost: room.audioHost, startError, board, shown,
     engaged: flow !== "idle",
     showBoard: flow === "call" || flow === "after",
@@ -495,7 +495,8 @@ export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; be
       {screen === "live" && <>
         <div className="desk-live-row">
           <span className="desk-live-chip">On the call <span className="desk-mono">{clock(room.seconds)}</span></span>
-          {room.maya && <span className={`desk-maya-state is-${room.maya}`} role="status">{MAYA_TEXT[room.maya]}</span>}
+          {room.reconnectSlow ? <span className="desk-maya-state" role="status">Connecting again…</span>
+            : room.maya && <span className={`desk-maya-state is-${room.maya}`} role="status">{MAYA_TEXT[room.maya]}</span>}
         </div>
         {left && <p className="desk-event">{left}</p>}
         {room.fakeSpeech && (
