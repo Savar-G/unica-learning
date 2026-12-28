@@ -49,6 +49,16 @@ Our database keeps the call as text, with a report of timed events in `trace.liv
 - **Cost of each follow-up solved alone:** `npm run maya:follow-up-cost -- <file>` works this out for made-up lessons, offline. With no file it runs `scripts/maya-follow-up-cost-example.json`. Only a right first answer without help in a later call counts, because nobody can check help on a paper page. Costs are in the units of `maya_spend` (millionths of a Canadian dollar). Voice costs there are a set price per minute, not the bill. Nothing records the cost of a person's review, so enter it as `human_review`. Monthly plan fees are not part of any call and are left out.
 - **Sentry:** `maya.live_report` with numbers only, plus `maya.wrong_math` and voice service failures.
 
+## Check how a voice says numbers
+
+```sh
+npm run voice:listen -- probe --dir <empty folder> --candidates cartesia --fake
+```
+
+This is free: `--fake` uses silent clips, needs no keys and sends nothing. Removing `--fake` makes 16 paid voice requests for each candidate.
+
+It makes an extra listening check of 8 made-up sentences with decimals, dollars, times and two steps. Listeners write down what they hear without seeing the words, and the `operator` folder says how to mark it. It is separate from the main listening test (`make`). Neither one covers the live voice, GPT-Live.
+
 ## Practise a call
 
 ```sh
