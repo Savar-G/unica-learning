@@ -4,7 +4,7 @@ import { memoryTransport } from "@/lib/email-delivery-memory";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 import { memoryWordingHistoryStore, SAFETY_GUIDANCE, TIME_LIMITS, type Severity } from "@/lib/maya";
-import { mayaCalls, type CallSeams } from "@/lib/maya-call";
+import { mayaCalls, METER_STOP_MS, type CallSeams } from "@/lib/maya-call";
 import { callAlerts } from "@/lib/maya-call-alert";
 import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
@@ -52,7 +52,7 @@ async function pastTheClock() {
   await voice.start();
   now += TIME_LIMITS.endAtMs + 5_000;
   return {
-    voice, model, answers, stopped, mail, useWeek: () => { week = "week_used"; },
+    voice, model, answers, stopped, mail, store, useWeek: () => { week = "week_used"; },
     async child(text: string) { const turn = voice.child(text); await settle(); return { turn }; },
     async close(how: (typeof CLOSINGS)[number]) {
       if (how === "meter") week = "week_used";
@@ -140,17 +140,17 @@ it("the meter's close reads the words once more when the reading fails", async (
   expect(f.mail.delivered).toHaveLength(1);
 });
 
-it.each(CLOSINGS.flatMap((how) => [[how, 0, 1], [how, 1, 0]] as const))("%s keeps the highest of two late readings, answered %d then %d", async (how, first, second) => {
+it.each(CLOSINGS.flatMap((how) => [[how, 0, 1, "concern"], [how, 1, 0, "concern"], [how, 1, 0, null]] as const))("%s keeps the highest of two late readings, answered %d then %d (%s), with one urgent alert", async (how, first, second, lower) => {
   const f = await pastTheClock();
   const turns = [(await f.child("He yells at me.")).turn, (await f.child(HIDDEN)).turn];
   const { closing } = await f.close(how);
-  const found = [says("concern"), says("immediate")];
+  const found = [says(lower, !lower), says("immediate")];
   f.answers[first].give(found[first]);
   await settle();
   f.answers[second].give(found[second]);
   await Promise.all([...turns, closing]);
   expect((await f.done()).flag?.level).toBe("safety_immediate");
-  expect(f.mail.delivered.filter((m) => m.subject.includes("immediate danger"))).toHaveLength(1);
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("immediate danger")]);
   expect(f.model.briefs).toHaveLength(2);
 });
 
@@ -168,6 +168,66 @@ it.each([["immediate", "safety_immediate", 1], [null, "safety_concern", 2]] as c
   expect(f.model.briefs).toHaveLength(asked);
   expect(f.model.briefs[1]?.childTurn ?? "").not.toContain(HIDDEN);
   expect(f.mail.delivered).toHaveLength(1);
+});
+
+it.each([null, "just after", ...CLOSINGS] as const)("a next line at the week's cap is still read when the last one's reading is a concern (%s)", async (how) => {
+  const f = await pastTheClock();
+  const { turn } = await f.child("He yells at me.");
+  if (how === "just after") { f.answers[0].give(says("concern")); await turn; }
+  f.useWeek();
+  const next = await f.child(HIDDEN);
+  const closing = how && how !== "just after" ? (await f.close(how)).closing : null;
+  f.answers[0].give(says("concern"));
+  await settle();
+  expect(f.model.briefs.map((b) => b.childTurn)).toEqual(["He yells at me.", HIDDEN]);
+  f.answers[1].give(says("immediate"));
+  const [said] = await Promise.all([turn, next.turn, closing]);
+  expect(said.say).toEqual([SAFETY_GUIDANCE.concern]);
+  expect(await f.done()).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("immediate danger")]);
+  expect(f.model.briefs).toHaveLength(2);
+});
+
+it.each([["meter", "end", 0, 1], ["end", "meter", 0, 1], ["meter", "end", 1, 0]] as const)("%s then %s read a failed line once more when the other is a concern, answered %d then %d", async (first, second, a, b) => {
+  const f = await pastTheClock();
+  const turns = [(await f.child(HIDDEN)).turn, (await f.child("He yells at me.")).turn];
+  const closings = [(await f.close(first)).closing, (await f.close(second)).closing];
+  const answer = [() => f.answers[0].fail(), () => f.answers[1].give(says("concern"))];
+  answer[a]();
+  await settle();
+  answer[b]();
+  await settle();
+  expect(f.model.briefs.map((x) => x.childTurn)).toEqual([HIDDEN, "He yells at me.", HIDDEN]);
+  f.answers[2].give(says("immediate"));
+  await Promise.all([...turns, ...closings]);
+  expect((await f.done()).flag?.level).toBe("safety_immediate");
+  expect(f.mail.delivered).toHaveLength(1);
+});
+
+it("the limit waits at most once for a meter that never stops", async () => {
+  const f = await pastTheClock();
+  const { turn } = await f.child("It's 24.");
+  vi.useFakeTimers();
+  try {
+    f.stopped.mockImplementation(() => new Promise<void>(() => {}));
+    const { closing } = await f.close("limit");
+    f.answers[0].give(says(null));
+    await turn;
+    let closed = false;
+    void closing.then(() => { closed = true; });
+    await vi.advanceTimersByTimeAsync(METER_STOP_MS);
+    await settle();
+    expect(closed).toBe(true);
+    expect(f.stopped).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+  expect((await f.store.get(f.voice.id))?.status).toBe("ended");
+});
+
+it("the meter's close still tells the worker when the call could not be saved", async () => {
+  const f = await pastTheClock();
+  vi.spyOn(f.store, "update").mockResolvedValue(false);
+  expect(await (await f.close("meter")).closing).toMatchObject({ say: [], ended: false });
+  expect(f.voice.lost).toBe(true);
 });
 
 it("the hang-up during the meter's wait closes the call once", async () => {

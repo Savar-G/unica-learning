@@ -1030,12 +1030,33 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let closing = false;
       const inflight = new Set<Inflight>();
       const owed: string[] = [];
-      const unread = (own?: string, me?: object): string | undefined => {
-        const words = [...(own ? [own] : []), ...owed.splice(0), ...[...inflight].filter((t) => t !== me && t.words).map((t) => t.words!)];
+      const unread = (me?: object): string | undefined => {
+        const words = [...owed.splice(0), ...[...inflight].filter((t) => t !== me && t.words).map((t) => t.words!)];
         return words.length ? words.join(" ") : undefined;
       };
-      const reading = () => [...inflight].find((t) => t.reading)?.reading;
-      const lastReads = async () => { for (let next = reading(); next; next = reading()) await next; };
+      const raiseLate = async (found: SafetyFound | null) => {
+        const level = found?.severity ? safetyLevel(found.severity) : found?.unsafe ? unsafe : null;
+        if (!level) return;
+        later(async () => {
+          const flag = risen(record.flag, { level, at: iso(seams.clock()) });
+          if (lost || record.status === "ended" || !flag || !risen(flagOf(session, unsafe), flag)) return;
+          if (!(await store.update(record.id, record.revision, { flag }))) { lose(true); return; }
+          monitorCallChange(record, { flag });
+          record = { ...record, flag, revision: record.revision + 1 };
+          await alert(record);
+        });
+        await queue;
+      };
+      const nextRead = (): Promise<void> | undefined => {
+        const now = [...inflight].find((t) => t.reading)?.reading;
+        const mayRise = session.ended && pastClock(session.session) && session.session.safety.severity === "concern" && record.flag?.level !== "safety_immediate";
+        if (now || !owed.length || !mayRise || inactive()) return now;
+        const me: Inflight = {};
+        inflight.add(me);
+        me.reading = safetyRead(record, owed.splice(0).join(" ")).then(raiseLate).finally(() => { inflight.delete(me); });
+        return me.reading;
+      };
+      const lastReads = async () => { for (let next = nextRead(); next; next = nextRead()) await next; };
       const sttNow = async (seen?: (read: "none" | "cached" | "network") => void): Promise<SpendState> => {
         if (!meter) { seen?.("none"); return "open"; }
         const current = meter.state();
@@ -1054,13 +1075,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       };
       const capClose = async (state: Exclude<SpendState, "open">, said: VoiceTurn | null, own?: string, me?: Inflight): Promise<VoiceTurn> => {
         closing = true;
-        if (reading()) {
-          if (own) owed.unshift(own);
-          own = undefined;
+        if (own) owed.unshift(own);
+        if (nextRead()) {
           await lastReads();
-          if (session.ended) return said ?? none;
+          if (inactive() || session.ended) return said ?? none;
         }
-        const childText = unread(own, me);
+        const childText = unread(me);
         let closed: Awaited<ReturnType<typeof closeAtCap>> = null;
         later(async () => {
           if (lost || record.status === "ended" || !record.live) return;
@@ -1143,17 +1163,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           me.reading = new Promise((done) => { me.heard = () => { me.reading = undefined; done(); }; });
           const found = await safetyRead(record, childText);
           const severity = found?.severity;
-          const level = severity ? (session.ended ? safetyLevel(severity) : null) : found?.unsafe ? unsafe : null;
-          if (level) {
-            later(async () => {
-              const flag = risen(record.flag, { level, at: iso(seams.clock()) });
-              if (lost || record.status === "ended" || !flag) return;
-              if (!(await store.update(record.id, record.revision, { flag }))) { lose(true); return; }
-              monitorCallChange(record, { flag });
-              record = { ...record, flag, revision: record.revision + 1 };
-              await alert(record);
-            });
-            await queue;
+          if (severity ? session.ended : found?.unsafe) {
+            await raiseLate(found);
             if (inactive()) return none;
           }
           if (severity) input = () => session.safety(severity);
@@ -1265,8 +1276,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           flush();
           void stopBudget();
           closing = true;
-          if (reading()) {
-            await stopMeter();
+          const stopped = nextRead() && stopMeter();
+          if (stopped) {
+            await stopped;
             await lastReads();
           }
           later(async () => {
@@ -1282,7 +1294,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             keepAlerting(ended);
           });
           await queue;
-          await stopMeter();
+          await (stopped ?? stopMeter());
         },
         async connection(kind, when) {
           if (kind === "child_left" && when !== undefined) leftAt = when;
@@ -1306,12 +1318,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           const state = await meter.ensure();
           if (state === "open" || inactive() || session.ended) return null;
           if (live) return { ...none, say: [SPEND_CLOSE[state].line], ended: true, detail: SPEND_CLOSE[state].detail };
-          if (reading()) {
-            closing = true;
-            await lastReads();
-            if (inactive() || session.ended) return null;
-          }
-          return capClose(state, null);
+          const closed = await capClose(state, null);
+          return closed.ended || lost ? closed : null;
         },
         raise(severity) {
           const flag: CallFlag = { level: safetyLevel(severity), at: iso(seams.clock()) };
@@ -1340,7 +1348,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           closing = true;
           await queue;
           await stopMeter();
-          if (reading()) {
+          if (nextRead()) {
             await lastReads();
             await queue;
           }
