@@ -1,6 +1,6 @@
 import { asSaid } from "@/lib/maya-live-line";
 import type { LiveCheck, Spot } from "@/lib/maya-live-math";
-import { placed, readMarks, readSaid, type Said, type Swap, type TalkMarks } from "@/lib/maya-live-talk";
+import { placed, readMarks, readSaid, swapsOf, type Said, type Swap, type TalkMarks } from "@/lib/maya-live-talk";
 import type { MayaTrace, TraceTurn } from "@/lib/maya-trace";
 
 export const LIVE_EVENTS = [
@@ -38,6 +38,10 @@ export interface LiveReport {
 
 export const MAX_LIVE_EVENTS = 400;
 export const newLiveReport = (model: string, voice: string, checker: string | null): LiveReport => ({ v: 1, model, voice, checker, events: [], dropped: 0 });
+export function withSwaps(report: LiveReport): LiveReport {
+  const swaps = report.marks && !report.swaps ? swapsOf(report.marks.child, report.marks.maya) : [];
+  return swaps.length ? { ...report, swaps } : report;
+}
 
 export interface LiveSummary {
   calls: number;

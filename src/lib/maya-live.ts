@@ -14,7 +14,7 @@ import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib
 import { openMistakes } from "@/lib/maya-live-mistakes";
 import { holdNote, settledLine } from "@/lib/maya-live-settled";
 import { standsAlone } from "@/lib/maya-live-sums";
-import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
+import { MAX_LIVE_EVENTS, newLiveReport, withSwaps, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
 import { answerText, ASKS_HELP, askWhy, bothWays, CODE_LABEL, GUESSED, JUDGES, NEUTRAL_CUT, NOT_THE_STEP, ONE_MORE, PART_MORE, PLAIN, PRAISES, UNSURE_FACT, words } from "@/lib/maya-live-words";
 import type { HeldLine, LiveHeard, LiveSaid, OwedWords } from "@/lib/maya-live-types";
 import { createTextSession, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
@@ -64,7 +64,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const turns: TraceTurn[] = structuredClone(resume.turns);
   const board = structuredClone(resume.board);
   const obligations = structuredClone(resume.obligations ?? []);
-  const report: LiveReport = structuredClone(resume.live ?? newLiveReport(LIVE_MODEL, options.voice ?? LIVE_VOICE, options.checker ?? null));
+  const report: LiveReport = withSwaps(structuredClone(resume.live ?? newLiveReport(LIVE_MODEL, options.voice ?? LIVE_VOICE, options.checker ?? null)));
   let scene = createScene();
   for (const b of board) {
     const applied = applyBatch(scene, b as Batch);

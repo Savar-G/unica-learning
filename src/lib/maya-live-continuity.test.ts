@@ -84,6 +84,19 @@ describe("a call that drops late in a long lesson", () => {
     expect((await dropped()).uncorrected()).toHaveLength(owed);
   });
 
+  it.each([
+    ...["No, I carry one.", "Actually, one", "I got one.", "One.", "I write one", "No, I carry 1.", "I got twenty one", "It’s one", "No wait, I should carry one.", "I carry one instead", "So I put one on top.", "I think it's one, not two"].map((line) => [line, 0] as const),
+    ...["I carry two", "I need another one.", "One second, please", "Which one?", "No one.", "No one told me", "Can I get one?", "Did you get one?", "I don't get this one", "I got one more pencil", "One more time?", "I have one", "I want that one.", "The last one", "Okay, one minute"].map((line) => [line, 1] as const),
+  ])("tells the number one from the word one after false praise of two: %s", async (line, owed) => {
+    const { live, smallTalk, dropped } = await lesson();
+    live.hear("I carry two");
+    live.reviewed(live.say("That's right!").spot, { verdict: "false", reason: "7 plus 9 is 16, so carry 1 ten." });
+    live.replied();
+    live.hear(line);
+    smallTalk();
+    expect((await dropped()).uncorrected()).toHaveLength(owed);
+  });
+
   it("asks for at most six corrections, the newest ones", async () => {
     const { live, smallTalk, dropped } = await lesson();
     for (let i = 1; i <= 9; i++) { live.reviewed(live.say(`${i} plus 1 is 20.`).spot, { verdict: "false", reason: `${i} plus 1 is ${i + 1}.` }); live.replied(); }
@@ -138,6 +151,46 @@ describe("a call that drops late in a long lesson", () => {
     praise();
     live.hear(line, true, { from: 6000, steps: [{ text: "65", to: 6600 }, { text: line, to: 12_000 }] });
     expect((await dropped()).uncorrected()).toHaveLength(owed);
+  });
+
+  it.each([["one, no, two", 0], ["one, um, okay", 1], ["One second, please", 0]])("reads a spoken one that Maya's praise fell into by what came after it: %s", async (line, owed) => {
+    const { live, praise, dropped } = await asked();
+    live.hear("65", true, at("65", 3000));
+    praise();
+    live.hear(line, true, { from: 6000, steps: [{ text: "one", to: 6600 }, { text: line, to: 12_000 }] });
+    live.hear("One.", true, at("One.", 15_000));
+    expect((await dropped()).uncorrected()).toHaveLength(owed);
+  });
+
+  it.each([["nothing more", 1], ["Actually 66", 0]])("finds the order of late words again in a save from before swaps were kept, then %s", async (line, owed) => {
+    const { live, praise, chat, dropped } = await asked();
+    praise();
+    live.hear("65", true, { from: 6000, steps: [{ text: "65", to: 6500 }] });
+    if (!owed) live.hear(line, true, { from: 12_000, steps: [{ text: line, to: 12_500 }] });
+    const saved = await live.saved();
+    const { swaps, ...older } = saved.live!;
+    expect(swaps).toHaveLength(1);
+    const back = await dropped({ ...live, saved: async () => ({ ...saved, live: older }) });
+    expect(back.uncorrected()).toHaveLength(owed);
+    expect(back.report.swaps).toEqual(swaps);
+    chat(back, 20_000);
+    const again = await dropped(back);
+    expect(again.uncorrected()).toHaveLength(owed);
+    expect(again.report.swaps).toEqual(swaps);
+  });
+
+  it("adds no order to a save whose words came in order or lost their times", async () => {
+    const inOrder = await asked();
+    inOrder.live.hear("65", true, at("65", 6000));
+    inOrder.praise();
+    expect((await inOrder.dropped()).report.swaps).toBeUndefined();
+    const late = await asked();
+    late.praise();
+    late.live.hear("65", true, at("65", 6000));
+    const saved = await late.live.saved();
+    const { events, model: voiceModel, voice, checker, dropped: lost } = saved.live!;
+    const back = await late.dropped({ ...late.live, saved: async () => ({ ...saved, live: { v: 1, events, model: voiceModel, voice, checker, dropped: lost } }) });
+    expect(back.report.swaps).toBeUndefined();
   });
 
   it("drops false praise whose own words arrive after the child's next answer", async () => {
