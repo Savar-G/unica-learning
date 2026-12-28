@@ -91,6 +91,63 @@ describe("a call that drops late in a long lesson", () => {
     expect((await dropped()).uncorrected().map((x) => x.reason[0])).toEqual(["4", "5", "6", "7", "8", "9"]);
   });
 
+  it("keeps the older open mistakes when the newest of seven is put right", async () => {
+    const { live, dropped } = await lesson();
+    const spots = [1, 2, 3, 4, 5, 6, 7].map((i) => { const { spot } = live.say(`${i} plus 1 is 20.`); live.reviewed(spot, { verdict: "false", reason: `${i} plus 1 is ${i + 1}.` }); return spot; });
+    live.reviewed(live.say("Actually, 7 plus 1 is 8.").spot, { verdict: "true", reason: "all true", corrects: [`${spots[6].turn}.${spots[6].line}`] });
+    expect((await dropped()).uncorrected().map((x) => x.reason[0])).toEqual(["1", "2", "3", "4", "5", "6"]);
+  });
+
+  const at = (text: string, from: number) => ({ from, steps: [{ text, to: from + 600 }] });
+  const asked = async () => {
+    const made = await lesson();
+    made.live.say("What is 27 plus 39?", 1000);
+    made.live.replied();
+    const praise = () => { made.live.reviewed(made.live.say("That's right!", 9000).spot, { verdict: "false", reason: "27 plus 39 is 66." }); made.live.replied(); };
+    const chat = (live: LiveSession, from: number) => { for (const [i, [child, maya]] of SMALL_TALK.entries()) { live.hear(child, true, at(child, from + i * 4000)); live.say(maya, from + i * 4000 + 2000); live.replied(); } };
+    return { ...made, praise, chat };
+  };
+
+  it.each(["before the drop", "after the drop"])("still owes false praise when the answer it judged is written down late, %s", async (when) => {
+    const { live, praise, chat, dropped } = await asked();
+    praise();
+    const call = when === "before the drop" ? live : await dropped();
+    call.hear("I got 65", true, at("I got 65", 6000));
+    expect(call.uncorrected()).toHaveLength(1);
+    chat(call, 20_000);
+    const back = await dropped(call);
+    expect(back.uncorrected()).toHaveLength(1);
+    back.hear("Actually, 66", true, at("Actually, 66", 200_000));
+    expect(back.uncorrected()).toEqual([]);
+  });
+
+  it.each([["Actually, 66", 0], ["Yes, 65", 1], ["I like my pencil", 1]])("owes false praise of 65 right after \"%s\" only if it still fits, and always owes a false sum", async (line, owed) => {
+    const { live, praise, dropped } = await asked();
+    live.hear("65", true, at("65", 6000));
+    praise();
+    live.reviewed(live.say("7 plus 9 is 15.", 10_000).spot, { verdict: "false", reason: "7 plus 9 is 16." });
+    live.replied();
+    live.hear(line, true, at(line, 12_000));
+    const back = await dropped();
+    expect(back.uncorrected().map((x) => x.wrong)).toEqual([...(owed ? ["That's right!"] : []), "7 plus 9 is 15."]);
+    expect(back.recap().includes("27 plus 39 is 66.")).toBe(owed === 1);
+  });
+
+  it.each([["65, no, 66", 0], ["65, um, okay", 1]])("reads a line that Maya's praise fell into by what came after it: %s", async (line, owed) => {
+    const { live, praise, dropped } = await asked();
+    praise();
+    live.hear(line, true, { from: 6000, steps: [{ text: "65", to: 6600 }, { text: line, to: 12_000 }] });
+    expect((await dropped()).uncorrected()).toHaveLength(owed);
+  });
+
+  it("drops false praise whose own words arrive after the child's next answer", async () => {
+    const { live, praise, dropped } = await asked();
+    live.hear("65", true, at("65", 6000));
+    live.hear("Actually, 66", true, at("Actually, 66", 12_000));
+    praise();
+    expect((await dropped()).uncorrected()).toEqual([]);
+  });
+
   it("claims no step that only Maya said or the child got wrong", async () => {
     const { live, say, smallTalk, dropped } = await lesson();
     say("How would you start 27 plus 39?");

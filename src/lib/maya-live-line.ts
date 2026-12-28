@@ -28,6 +28,7 @@ export const isUnsure = (text: string) => text.includes(UNSURE);
 
 const numberAt = (x: RegExpMatchArray) => numbersIn(`${x[1]}-${x[3]}`)[0];
 export const unsureNumbers = (text: string): number[] => [...text.matchAll(DASHES)].map(numberAt);
+export const answersIn = (text: string) => numbersIn(compoundOnly(asSaid(text)));
 
 const MOST_DASHES = 4;
 export interface Words { sentence: string; talk: string[]; before: string[] }

@@ -9,7 +9,7 @@ import { aboutEarlier, bareAnswer, changesAnswer, changesNew, cleanAnswer, gives
 import { changesParts, childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, readable, saidJustBefore, statesWhole, triedBeforeHelp } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNumbers } from "@/lib/maya-live-line";
-import { earliest, endOf, hearing, keepMarks, mayStart, recoverMoments, talkBefore, type Said } from "@/lib/maya-live-talk";
+import { earliest, endOf, hearing, keepMarks, mayStart, recoverMoments, swapsOf, talkBefore, type Said, type TalkMarks } from "@/lib/maya-live-talk";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
 import { openMistakes } from "@/lib/maya-live-mistakes";
 import { holdNote, settledLine } from "@/lib/maya-live-settled";
@@ -175,12 +175,18 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const spelling = (text: string, turn: number, line?: number) => report.dashes?.[line === undefined ? String(turn) : spotId({ turn, line })] ?? text;
   const mayaLines = (turn: number) => { const t = turns[turn]; return t?.kind === "maya" ? t.output?.say ?? [] : []; };
   const marks = () => report.marks ?? { child: [], maya: [] };
+  const mark = (child: TalkMarks["child"], maya: TalkMarks["maya"]) => {
+    const old = marks();
+    const swaps = [...swapsOf(child, old.maya), ...swapsOf(old.child, maya)];
+    if (swaps.length) report.swaps = [...(report.swaps ?? []), ...swaps];
+    report.marks = keepMarks({ child: [...old.child, ...child], maya: [...old.maya, ...maya] });
+  };
   const talkOf = (spot: Spot, open: readonly Said[] = []) => talkBefore(turns, spelling, spot, marks(), open.map(hidden), hide);
   const checkOf = (sentence: string, spot: Spot, open: readonly Said[] = []): LiveCheck => {
     const facts = mathReviewInput(session, sentence);
     const example = facts.easierExample;
     const { talk, before, other } = talkOf(spot, open);
-    const owed = openFixes(spot).map((x) => ({ id: spotId(x.spot), said: hide(x.wrong), truth: hide(x.reason) }));
+    const owed = openFixes(spot, RECAP_TURNS).map((x) => ({ id: spotId(x.spot), said: hide(x.wrong), truth: hide(x.reason) }));
     moments.set(spotId(spot), JSON.stringify([talk, before, other]));
     return {
       question: facts.question, answer: facts.answer, steps: facts.steps,
@@ -228,7 +234,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   };
   const checks = (turn: number) => { const t = turns[turn]; return t?.kind === "maya" ? t.attempts[0]?.math ?? [] : []; };
   const verdictAt = (spot: Spot) => checks(spot.turn).find((m) => m.line === spot.line);
-  const openFixes = (until: Spot = { turn: turns.length, line: 0 }): MathFix[] => openMistakes(turns, until, RECAP_TURNS).map((x) => fixFor(x.spot, x.sentence, x.reason));
+  const openFixes = (until: Spot = { turn: turns.length, line: 0 }, recentTurns = 0): MathFix[] => openMistakes(turns, until, recentTurns, report.swaps).map((x) => fixFor(x.spot, x.sentence, x.reason));
   const offeredAt = () => report.fresh?.at ?? turns.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)));
   const triedFresh = () => turns.slice(turns.findIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)))).some((t) => t.kind === "child" && numbersIn(t.text).length > 0);
   const takeBack = (fresh: NonNullable<LiveReport["fresh"]>, kind: LiveEventKind = "fresh_right") => {
@@ -294,7 +300,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     childSaid = numbersIn(newest);
     const last = marks().child.at(-1);
     const goesOn = !apart || (!!said && !!last && !marks().maya.some((x) => x.from > last.from && hearing(x, said.from) === "all"));
-    if (said) report.marks = keepMarks({ child: [...marks().child, { ...hidden(said), turn: turns.length }], maya: marks().maya });
+    if (said) mark([{ ...hidden(said), turn: turns.length }], []);
     keepDashes(String(turns.length), dashed);
     turns.push({ kind: "child", at, text: line });
     const leaving = (clearStop(heard) && words(heard) !== "stop") || (session.solved === "child" && doneReply(heard));
@@ -418,7 +424,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       }
       Object.assign(spot, { turn: turns.indexOf(turn), line: turn.output!.say.length });
       unreadCut(text, spot);
-      if (from !== undefined) report.marks = keepMarks({ child: marks().child, maya: [...marks().maya, { spot, from, ...(to === undefined ? {} : { to }) }] });
+      if (from !== undefined) mark([], [{ spot, from, ...(to === undefined ? {} : { to }) }]);
       keepDashes(spotId(spot), spelled(sentence.trim()));
       const review = checkable(text) ? checkOf(text, spot, open) : null;
       reply.push(text);

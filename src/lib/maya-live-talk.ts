@@ -1,6 +1,6 @@
 import { reuseRead } from "@/lib/maya/read-reuse";
 import { numbersIn as parseNumbers } from "@/lib/maya-live-board";
-import { asSaid, twoHalves } from "@/lib/maya-live-line";
+import { answersIn, asSaid, twoHalves } from "@/lib/maya-live-line";
 import { spotId, type Spot } from "@/lib/maya-live-math";
 import type { TraceTurn } from "@/lib/maya-trace";
 
@@ -51,6 +51,24 @@ function growing(steps: readonly Step[], i: number, numbersIn: NumbersIn): boole
   return now.length > 0 && now.length === next.length && now.at(-1) !== next.at(-1);
 }
 
+const lastBy = (steps: readonly Step[], until: number, numbersIn: NumbersIn, maybe: boolean): number => {
+  let last = steps.findLastIndex((x) => (maybe ? x.early ?? x.to : x.to) <= until);
+  while (last >= 0 && growing(steps, last, numbersIn)) last++;
+  return last;
+};
+
+export interface Swap { turn: number; spot: Spot }
+export const swapsOf = (child: TalkMarks["child"], maya: readonly MayaMark[]): Swap[] => child.flatMap(({ turn, steps }) => {
+  const numbersAt = (i: number) => (i < 0 ? [] : answersIn(steps[i].text));
+  const all = numbersAt(steps.length - 1);
+  if (!all.length) return [];
+  return maya.flatMap(({ spot, from }) => {
+    const before = numbersAt(lastBy(steps, mayStart(from), parseNumbers, true));
+    const after = all.slice(Math.max(0, before.length - 1)).some((n) => n !== before.at(-1));
+    return after === turn > spot.turn ? [] : [{ turn, spot }];
+  });
+});
+
 export type Spelled = (text: string, turn: number, line?: number) => string;
 function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, marks: TalkMarks, open: readonly Said[], numbersIn: NumbersIn, until: number, late = false, maybe = false): Item[] {
   const items: Item[] = [];
@@ -58,9 +76,8 @@ function heardBy(turns: readonly TraceTurn[], spelled: Spelled, spot: Spot, mark
   const froms = new Map<Item, number>();
   let at = -Infinity;
   const said = (mark: Said, turn: number, whole?: string) => {
-    let last = mark.steps.findLastIndex((x) => (maybe ? x.early ?? x.to : x.to) <= until);
+    const last = lastBy(mark.steps, until, numbersIn, maybe);
     if (last < 0) return;
-    while (growing(mark.steps, last, numbersIn)) last++;
     at = answeredAt(mark, last, numbersIn);
     items.push({ child: true, text: last === mark.steps.length - 1 && whole ? whole : mark.steps[last].text, at, turn });
     froms.set(items.at(-1)!, mark.from);
