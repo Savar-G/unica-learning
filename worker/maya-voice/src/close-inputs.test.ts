@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
-import { initializeLogger, type JobContext } from "@livekit/agents";
+import { initializeLogger, log, type JobContext } from "@livekit/agents";
 import { DisconnectReason, RoomEvent } from "@livekit/rtc-node";
 import { childIdentity, voiceRoom } from "@/lib/maya-voice";
 
@@ -61,4 +61,23 @@ it("accepts only the bound child's RPC and forwards the actual protocol reason w
   j.room.emit(RoomEvent.ParticipantDisconnected, { identity: j.identity, disconnectReason: DisconnectReason.SIGNAL_CLOSE });
   expect(f.childLeft.mock.calls).toEqual([["hang_up", DisconnectReason.CLIENT_INITIATED], ["dropped", DisconnectReason.SIGNAL_CLOSE]]);
   await j.stop(); expect(f.shutdown).toHaveBeenCalledOnce();
+});
+
+it("keeps spoken words and names out of the voice kit's logs in a Classic call", async () => {
+  const wrote: string[] = [];
+  const out = vi.spyOn(process.stdout, "write").mockImplementation((line) => { wrote.push(String(line)); return true; });
+  initializeLogger({ pretty: false, level: "info" });
+  try {
+    const early = log().child({ part: "speech-to-text" });
+    await job();
+    early.warn({ "lk.pii.user_input": "my name is Zofia Testperson" }, "skipping user input, speech scheduling is paused");
+    log().info({ speech_id: "speech_1", "lk.pii.message": "Nice work, Zofia." }, "playout completed without interruption");
+  } finally {
+    out.mockRestore();
+    initializeLogger({ pretty: false, level: "silent" });
+  }
+  const lines = wrote.join("");
+  expect(lines).toContain("skipping user input");
+  expect(lines).toContain('"speech_id":"speech_1"');
+  expect(lines).not.toMatch(/Zofia|Testperson|lk[.]pii/);
 });
