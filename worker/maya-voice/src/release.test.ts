@@ -214,6 +214,63 @@ it.each(["the call as it is", "the call from before it began"])("leaves a call w
   expect(await f.events.range(CHILD, { from: "2026-01-01T00:00:00Z", to: "2027-01-01T00:00:00Z" })).toHaveLength(1);
 });
 
+it("keeps a call whose worker is still hanging up from the next worker when MAYA_TTS no longer fits, and saves how the call really ended", async () => {
+  const f = await release(), old = await f.work("live", never);
+  await vi.advanceTimersByTimeAsync(FIRST_WORDS_MS);
+  const hungAt = Date.now(), childAt = f.connections.rows().find((x) => x.kind === "child_joined")!.at;
+  void old.voice!.run.hangUp();
+  const next = await f.work("live", never, { tts: "fake", wait: LEASE });
+  expect(next.shutdown).toHaveBeenCalledExactlyOnceWith("call not opened");
+  expect(next.voice).toBeUndefined();
+  expect(f.row()).toMatchObject({ status: "live", flag: null });
+
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(old.shutdown).toHaveBeenCalledExactlyOnceWith("call ended");
+  const saved = f.row(), log = f.connections.rows();
+  expect(saved).toMatchObject({ status: "ended", outcome: { reason: "child_stopped" }, flag: null, connectedSeconds: Math.round((hungAt - childAt) / 1000) });
+  expect(log.filter((x) => x.at > hungAt).map((x) => x.kind)).toEqual(["child_left", "agent_left"]);
+  expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(f.row()).toEqual(saved);
+  expect(f.connections.rows()).toEqual(log);
+  expect(await f.events.range(CHILD, { from: "2026-01-01T00:00:00Z", to: "2027-01-01T00:00:00Z" })).toHaveLength(1);
+});
+
+it("does not say Maya joined again after a hang-up that came while she was joining", async () => {
+  const f = await release(), append = f.connections.append.bind(f.connections);
+  let hung = false;
+  vi.spyOn(f.connections, "append").mockImplementation(async (event, revision) => {
+    if (event.kind === "agent_joined" && !hung) { hung = true; void (now.voices[0] as Voice).run.hangUp(); }
+    return append(event, revision);
+  });
+  const work = f.work("live", never);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await work;
+  expect(f.connections.rows().filter((x) => x.kind === "agent_joined")).toHaveLength(1);
+  expect(f.connections.rows().at(-1)!.kind).toBe("agent_left");
+  expect(f.row()).toMatchObject({ status: "ended", outcome: { reason: "child_stopped" } });
+  expect(vi.getTimerCount()).toBe(0);
+});
+it.each(["was killed", "lost the call"])("does not hold a call, or write to it, after the worker that was hanging up %s", async (how) => {
+  const f = await release(), old = await f.work("live", never);
+  void old.voice!.run.hangUp();
+  await vi.advanceTimersByTimeAsync(7000);
+  if (how === "was killed") {
+    kill();
+    const next = await f.work("live", never, { tts: "fake", wait: LEASE });
+    expect(next.shutdown).toHaveBeenCalledExactlyOnceWith("the live voice is not set up");
+    return expect(f.row()).toMatchObject({ status: "ended", outcome: { reason: "technical_issue" } });
+  }
+  const next = await f.work("live", never);
+  expect(next.voice).toBeDefined();
+  await next.stop();
+  const saved = f.row(), update = vi.spyOn(f.store, "update");
+  expect(saved.status).toBe("ended");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(old.shutdown).toHaveBeenCalledOnce();
+  expect(f.row()).toEqual(saved);
+  expect(update).not.toHaveBeenCalled();
+});
 it("does not claim a call that moves between the last look and the claim when MAYA_TTS no longer fits", async () => {
   const f = await release();
   await leaveUnchecked(f);
