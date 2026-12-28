@@ -3,7 +3,7 @@ import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { voiceStartMarks, voiceStartTrace, type VoiceStartMark } from "@/lib/maya-voice-start-trace";
-import { PREJOIN_WAIT_MS, useMayaVoiceRoom } from "./maya-voice-room";
+import { PREJOIN_WAIT_MS, RECONNECT_SLOW_MS, useMayaVoiceRoom } from "./maya-voice-room";
 
 interface TestRoom {
   remoteParticipants: Map<string, unknown>;
@@ -356,6 +356,29 @@ it("waits while the room makes a full reconnect, and is live again when Maya is 
   await act(async () => { lk.rooms[0].emit("Reconnected"); });
   await settle();
   expect(api.phase).toBe("live"); expect(lk.rooms[0].disconnect).not.toHaveBeenCalled();
+});
+
+it.each([RECONNECT_SLOW_MS, 1000])("a new call starts without the old call's slow reconnect, %s ms into it", async (ms) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const rerender = await mount("call-a"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
+  await fullReconnect(lk.rooms[0]);
+  await act(async () => { vi.advanceTimersByTime(ms); });
+  expect(api.reconnectSlow).toBe(ms === RECONNECT_SLOW_MS);
+  await rerender("call-b");
+  expect(api.reconnectSlow).toBe(false);
+  await act(async () => { vi.advanceTimersByTime(RECONNECT_SLOW_MS); });
+  expect(api.reconnectSlow).toBe(false);
+});
+
+it("unmount stops the reconnect timer before the room reports that it closed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await mount("call-a"); await act(async () => { await api.connect(); }); await addAgent(lk.rooms[0]);
+  const before = vi.getTimerCount();
+  await fullReconnect(lk.rooms[0]);
+  expect(vi.getTimerCount()).toBe(before + 1);
+  lk.rooms[0].disconnect.mockImplementation(async () => {});
+  await act(async () => { root!.unmount(); root = undefined; });
+  expect(vi.getTimerCount()).toBe(before);
 });
 
 it("shows the call as disconnected when Maya is not back after the reconnect", async () => {
