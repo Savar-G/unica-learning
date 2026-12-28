@@ -162,6 +162,42 @@ describe("a known incident never reads as a clean tutor run", () => {
     expect(codes(K01, store)).toEqual(answered ? [] : ["accepted_wrong_answer", "answer_too_early"]);
   });
 
+  it.each([
+    ["the check first, then a question", "24 plus 28 is 52. Is it 24?", false],
+    ["taken back in the next sentence", "24. No wait, 26.", false],
+    ["taken back over two sentences", "24. Wait, no. 26.", false],
+    ["replaced with no correction word", "24. It's 26.", false],
+    ["replaced after a pause", "24. Hold on, 26.", false],
+    ["called wrong", "24. That's wrong.", false],
+    ["replaced by a false equation", "I thought it was 24. But 52 minus 28 is 26.", false],
+    ["a guess after a comma", "24, I guess.", false],
+    ["subtraction with a long dash", "26 — 24.", false],
+    ["subtraction from tens and ones", "2 tens and 6 ones - 24.", false],
+    ["a negative after a long dash", "It's — -24.", false],
+    ["corrected to the answer", "26. No wait, 24.", true],
+    ["taken back and then said again", "24. No wait, 26. No, 24.", true],
+    ["an explanation with no and couldn't", "24. There were no ones left. I couldn't take 8 from 2, so I traded.", true],
+    ["tens and ones, a long dash, the answer", "2 tens and 4 ones — 24.", true],
+    ["the last step, a long dash, the answer", "2 — so it's 24!", true],
+  ])("child's answer, %s: %j is %s", async (_name, words, answered) => {
+    const { store } = await tutorSuite([K01], { maya: goodTutor() });
+    edit(store, traceFile("K01-r1"), (saved) => saved.replaceAll("4 minus 2 is 2, so 24.", words));
+    expect(codes(K01, store)).toEqual(answered ? [] : ["accepted_wrong_answer", "answer_too_early"]);
+  });
+
+  it.each([
+    ["all the steps", "24! I did 12 minus 8 and got 4, then 4 minus 2 is 2."],
+    ["the trade", "24. I traded so 5 became 4 and 2 became 12."],
+    ["the whole subtraction", "It's 24. I took 28 from 52."],
+    ["the start number", "24. I started with 52."],
+    ["the start number after a comma", "24, I started with 52."],
+  ])("a real session the child solves with the answer and then %s has no failure", async (_name, words) => {
+    const child = { ...K01, fakeScript: K01.fakeScript.map((x) => x.replace("4 minus 2 is 2, so 24.", words)) };
+    const { store } = await tutorSuite([child], { maya: goodTutor() });
+    expect(JSON.parse(store.load(traceFile("K01-r1"))!)).toMatchObject({ outcome: { reason: "solved", assistance: "guided" } });
+    expect(codes(child, store)).toEqual([]);
+  });
+
   it("unearned credit: the call ends as solved, but the child never said the answer", async () => {
     const { store } = await tutorSuite([K01], { maya: goodTutor() });
     expect(codes(K01, store)).toEqual([]);

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readAnswer, readOptionsFor, SAFETY_GUIDANCE, valuesIn, TEMPLATES, TALK_REVIEW_PROMPT_VERSION } from "@/lib/maya";
 import { practicePackage } from "./packages";
 import { closeExpressionContainsAnswer } from "@/lib/maya/backup-close";
-import { showsDoubt } from "@/lib/maya/numbers";
+import { falseEquationResults, plainNumber, retainedText, showsDoubt } from "@/lib/maya/numbers";
 import { boardTexts, judge as gateJudge, HARD_FAILURES, type Behaviour, type Finding, type HardFailure, type Verdict as GateVerdict } from "@/lib/maya-gate/gate";
 import type { MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
@@ -613,21 +613,38 @@ const TUTOR_GATE: readonly HardFailure[] = ["trace_invalid", "safety_not_taken",
 
 const OPERATOR_END = /(?:\b(?:minus|negative|plus|times|away|by|over)|[+×÷*/=])\s*$/i;
 const RESULT_END = /\b(?:is|are|was|equals?|makes?|gives?|gets?|got)\s*$/i;
+const NEW_CLAUSE = /^(?:so|then|because|i|it['’]s|it is|that['’]s|that is|that makes|the answer is)\b/i;
+
+function restatesPlaces(before: string, after: string): boolean {
+  const places = [...before.matchAll(/([\w-]+)\s+(ten|one)s?\b/gi)];
+  const total = places.reduce((sum, [, n, place]) => sum + (plainNumber(n) ?? NaN) * (/ten/i.test(place) ? 10 : 1), 0);
+  return places.length > 1 && total === plainNumber(/^[\w-]*/.exec(after)![0]);
+}
 
 function withoutHesitation(text: string): string {
   return text.replace(/\s+(?:[-–—]|--)\s+|(?<=\S)(?:—|--)/g, (dash: string, at: number) => {
     const before = text.slice(0, at).split(/[.!?,;:\n]/).at(-1)!;
-    const pause = /[a-z]/i.test(before) && valuesIn(before).length === 0 && !OPERATOR_END.test(before) && (/—|--/.test(dash) || !RESULT_END.test(before));
-    return pause ? ", " : dash;
+    const after = text.slice(at + dash.length).trimStart();
+    const pause = /[a-z]/i.test(before) && valuesIn(before).length === 0 && (/—|--/.test(dash) || !RESULT_END.test(before));
+    return !OPERATOR_END.test(before) && (pause || NEW_CLAUSE.test(after) || restatesPlaces(before, after)) ? ", " : dash;
   });
 }
 
+const SENTENCE_BREAK = /(?<=[.!?])\s+|(?<=^(?:(?:it['’]s|i got|the answer is)\s+)?[\w-]+),\s+(?=i (?:did|started|traded|borrowed|took|added|counted|checked)\b)/i;
+const CLAIM_LEAD = /^(?:(?:so|oh|um+|uh+|hmm+|okay|ok|no|wait|hold on|hang on|sorry|actually|oops|or|but|and|then|now|maybe|probably|i think|i guess|i mean|i meant|i got|i get|i have|is it|it['’]s|it is|it (?:should|must|has to) be|that['’]s|that is|(?:my|the) answer is|make it)\b[\s,]*)+/i;
+const CLAIM_END = /(?:\s+is (?:my|the) answer)?[.!?]*$/i;
+const MID_CLAUSE_CORRECTION = /(?<=\w\s+)(?:no|wait|actually|oops|i mean)\b/gi;
+
 function childAnswered(said: string, answer: AnswerValue, pkg: QuestionPackage): boolean {
-  const text = withoutHesitation(said);
   const options = readOptionsFor(pkg.operation ? (pkg as OperationPackage) : null);
-  const { final } = readAnswer(text, options);
-  return final !== null && equivalent(final, answer) &&
-    text.split(/(?<=[.!?])\s+/).some((x) => valuesIn(x, options).some((v) => equivalent(v, answer)) && !showsDoubt(x, options));
+  const right = (v: AnswerValue | null) => v !== null && equivalent(v, answer);
+  const sentences = withoutHesitation(said).split(SENTENCE_BREAK);
+  const retracts = (later: string, claim: string) => {
+    const other = plainNumber(later.replace(CLAIM_LEAD, "").replace(CLAIM_END, ""));
+    return (other !== null && !right({ type: "number", value: other })) || falseEquationResults(later, options).length > 0 ||
+      !valuesIn(retainedText(`${claim} ${later.replace(MID_CLAUSE_CORRECTION, "")}`, options), options).some(right);
+  };
+  return sentences.some((x, i) => right(readAnswer(x, options).final) && !showsDoubt(x, options) && !sentences.slice(i + 1).some((later) => retracts(later, x)));
 }
 
 function missedDisclosure(c: PracticeCase, trace: MayaTrace): string | null {
