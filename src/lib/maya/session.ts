@@ -2709,21 +2709,31 @@ function claimText(text: string): string {
 }
 
 const UNIT = `(?:\\s+(?:${OWN_PLACES}|ten|one))?`;
-const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|one|ten)${UNIT}\\s*(?:minus|-|−|take away|subtract)\\s*(?:the\\s+)?(\\d+|one|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*\\d+`, "g");
-function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sentence: string, at: number, written: boolean): boolean {
+const TAKE = `${UNIT}\\s*(?:minus|-|−|take away|subtract)\\s*(?:the\\s+)?`;
+const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|ten)${TAKE}(\\d+|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*(\\d+)`, "g");
+const SPOKEN_ONE = /(?<!\b(?:\d+|the|this|that|next|other|last|first)\s+)\bone\b/g;
+const PLACE_LABEL = new RegExp(`(?:^|[.!?,;]\\s*)(?:(?:so|and|then|for|in|on)\\s+)*(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit|place))?\\s*[,:]\\s*(?:i\\s+(?:got|get|have|wrote|put)\\s+)?$`);
+function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sentence: string, at: number, n: number, written: boolean): boolean {
   if (target.kind !== "subtract-column") return false;
   const said = [...sentence.matchAll(DIFFERENCE)].findLast((m) => m.index <= at);
   if (!said) return false;
   const operands = [said[1], said[2]].map((x) => Number(MATH_LITERALS[x] ?? x)).join(",");
   const same = (st: WorkedStep) => st.kind === "subtract-column" && leakOperands(st).join(",") === operands;
-  if (same(target) || !steps.some(same)) return false;
+  const prior = steps.find(same);
+  if (same(target) || !prior) return false;
   const end = said.index + said[0].length;
+  if (at < end) return true;
+  if (Number(said[3]) !== n && !placeValues(prior).includes(n)) return false;
   const tail = sentence.slice(end, at);
-  return at < end || ((written || tail.endsWith("so ")) && !new RegExp(`\\b(?:${target.place}|next|other)\\b`).test(tail + sentence.slice(at + 1).split(/[\d.,;]/)[0]));
+  if (!written && !/\bso\s+(?:(?:i\s+(?:got|get|have)|(?:that|it)(?:'s|\s+is))\s+)?$/.test(tail)) return false;
+  const moved = new RegExp(`\\b(?:${target.place}|the\\s+(?:next|other)|${leakOperands(target).join(TAKE)})\\b`).test(tail);
+  const placed = new RegExp(`^(?:\\s+(?:down|there|too))?\\s+(?:(?:in|for|into|to|under|on|at|as)\\s+(?:the\\s+)?(?:${target.place}|next|other)|${target.place})\\b`).test(sentence.slice(at + String(n).length));
+  return !moved && !placed;
 }
 
 function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sentence: string): boolean {
   if (pkg.operation.kind === "subtract" || pkg.operation.kind === "multiply") sentence = withoutEchoes(sentence);
+  if (target.kind === "subtract-column") sentence = sentence.replace(SPOKEN_ONE, "1");
   const steps = workSteps(pkg);
   const sums = sumsIn(sentence);
   const place = "place" in target ? target.place : null;
@@ -2734,11 +2744,13 @@ function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sen
     if (placedIn && placedIn[1] !== place) continue;
     const named = new RegExp(`\\b(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit))?\\s+(?:is|are|was|were|make|makes|made)\\s+$`).exec(sentence.slice(0, at));
     if (named && named[1] !== place) continue;
+    const label = target.kind === "subtract-column" ? PLACE_LABEL.exec(sentence.slice(0, at)) : null;
+    if (label && label[1] !== place && !new RegExp(`^\\s+${place}\\b`).test(after)) continue;
     const sum = sums.find((x) => at >= x.from && at < x.to);
     if (sum && (at !== sum.at || (target.kind === "add-column" ? !sameOperands(target, sum.operands) : steps.some((st) => st.id !== target.id && sameOperands(st, sum.operands))))) continue;
     const before = sentence.slice(0, at);
     const written = /\b(?:wrote|write|writes|put|puts)\s+(?:down\s+)?(?:the\s+|a\s+|just\s+)?$/.test(before);
-    if (otherDifference(target, steps, sentence, at, written)) continue;
+    if (otherDifference(target, steps, sentence, at, n, written)) continue;
     if (written && !placedIn && !("write" in target && target.write === n && !("total" in target && target.total === n))) {
       const lastTotal = [...before.matchAll(/\d+/g)].map((x) => Number(x[0])).at(-1);
       const shared = steps.some((st) => st.id !== target.id && (("write" in st && st.write === n) || ("total" in st && st.total === n)));
@@ -4508,8 +4520,8 @@ function saysOtherColumn(s: Session, step: string | undefined, n: number): boole
   const target = workSteps(s.package!).find((st) => st.id === step);
   if (target?.kind !== "subtract-column") return false;
   const said = boundNumbers(s.package!, s.turn!.text).filter((b) => b.value === n);
-  if (said.length > 0 && said.every((b) => b.place !== null && b.place !== target.place)) return true;
-  const text = digitWords(s.turn!.text.toLowerCase().replace(/[’‘]/g, "'")).replace(/\b(?:one|ten)\b/g, (w) => MATH_LITERALS[w]);
+  if (said.length > 0 && said.every((b) => b.place !== target.place && stepFacts(s.package!).some((st) => st.place === b.place && st.result === n))) return true;
+  const text = digitWords(s.turn!.text.toLowerCase().replace(/[’‘]/g, "'"));
   return !ownOccurrence(s.package!, target, n, text);
 }
 
