@@ -14,7 +14,6 @@ import { callAlerts } from "@/lib/maya-call-alert";
 import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { sweepAbandonedCalls, sweepSeams } from "@/lib/maya-call-sweep";
-import type { MailTransport } from "@/lib/email-delivery";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { callSpend, createSpendLedger, spendConfig } from "@/lib/maya-spend";
@@ -70,7 +69,7 @@ async function release() {
   const store = memoryCallStore({ testFamilies: [PARENT], clock: Date.now }), connections = memoryConnectionLog(store, Date.now), money = memorySpendStore({ clock: Date.now });
   const events = memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [{ id: TEST, childId: CHILD }] });
   const newId = () => crypto.randomUUID();
-  const mail = vi.fn<MailTransport["send"]>(async () => ({ status: "sent", emailId: "fake" }));
+  const mail = vi.fn<NonNullable<Parameters<typeof callAlerts>[0]["transport"]>["send"]>(async () => ({ status: "sent", emailId: "fake" }));
   const seams: CallSeams = {
     store, connections, history: memoryWordingHistoryStore(), events: learningEvents(events), rebuild: async () => true, model: () => ({ ...ruleMayaModel(), output: 3 as const }), isTestFamily: async () => true,
     alerts: callAlerts({ ledger: memoryAlertLedger(), to: "team@example.invalid", origin: "https://fake.invalid", transport: { send: mail } }),
