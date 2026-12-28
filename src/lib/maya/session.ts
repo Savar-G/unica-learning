@@ -210,6 +210,7 @@ export interface TranscriptTurn {
   text: string;
   state: SessionState;
   act?: Act;
+  patient?: true;
   alternatives?: string[];
   planned?: string;
 }
@@ -1142,7 +1143,7 @@ export function step(session: Session, event: SessionEvent): StepResult {
         if (s.thinking <= 2) {
           const text = withName(PATIENT_LINES[(s.thinking - 1) % PATIENT_LINES.length], s.variety.name ?? null);
           effects.push({ kind: "say", act: "wait", text });
-          s.turns.push({ at: event.at, speaker: "maya", text, state: s.state, act: "wait" });
+          s.turns.push({ at: event.at, speaker: "maya", text, state: s.state, act: "wait", patient: true });
         }
         waitForChild(s);
       } else if (s.conversational) {
