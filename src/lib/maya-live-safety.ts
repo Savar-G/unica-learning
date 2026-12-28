@@ -13,10 +13,10 @@ export const newlyUnsafe = (earlier: readonly string[], text: string): boolean =
 };
 
 const EARLIER_LINES = 3;
-export const waitsForSafety = (turns: readonly { speaker: string; text: string }[]): boolean => {
+export const waitsForSafety = (turns: readonly { speaker: string; text: string; patient?: true }[]): boolean => {
   const childLines = (list: typeof turns) => list.filter((t) => t.speaker === "child").map((t) => t.text);
   const lines = childLines(turns);
-  const answered = childLines(turns.slice(0, turns.findLastIndex((t) => t.speaker === "maya") + 1)).length;
+  const answered = childLines(turns.slice(0, turns.findLastIndex((t) => t.speaker === "maya" && !t.patient) + 1)).length;
   return lines.some((line, i) => i >= answered && newlyUnsafe(lines.slice(Math.max(0, i - EARLIER_LINES), i), line));
 };
 

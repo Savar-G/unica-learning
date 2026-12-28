@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Batch } from "@/lib/board";
-import { SAFETY_GUIDANCE } from "@/lib/maya";
+import { PATIENT_LINES, SAFETY_GUIDANCE } from "@/lib/maya";
 import { waitsForSafety } from "@/lib/maya-live-safety";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
@@ -18,10 +18,18 @@ const late = (safety: "concern" | "immediate") => reply(SAY, "guide", { gate: "n
 function classic(kind: "voice" | "chat", answers: unknown[], tutor = true) {
   const parts: string[] = [], boards: Batch[] = [];
   let early: string[] = [], earlyBoards = 0;
-  const model = conversationalFake({
-    answer: (_brief, call) => answers[Math.min(call, answers.length - 1)],
-    stream: { beforeEnd: async () => { await settle(); early = [...parts]; earlyBoards = boards.length; } },
-  });
+  const fake = conversationalFake({ answer: (_brief, call) => answers[Math.min(call, answers.length - 1)] });
+  const model: typeof fake = {
+    ...fake,
+    propose: async (input, signal, onText) => {
+      const out = await fake.propose(input, signal);
+      const text = JSON.stringify(out);
+      for (let i = 7; i < text.length + 7; i += 7) { onText?.(text.slice(0, i)); await settle(); }
+      early = [...parts];
+      earlyBoards = boards.length;
+      return out;
+    },
+  };
   const session = createTextSession({
     callId: "safety-pause", package: SAMPLE_PACKAGES["subtract-52-28"], tutor, clock: () => 10_000, random: 42, model,
     reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(),
@@ -82,6 +90,30 @@ describe.each(["voice", "chat"] as const)("Classic %s waits for the final safety
     expect(r.say).not.toContain(TRADE);
   });
 
+  it.each(["Um.", "Wait."])("an unsafe line cut off by %s stays held past Maya's patient line", async (filler) => {
+    const c = classic(kind, [new Promise(() => {}), late("concern")]);
+    await c.session.start();
+    const cut = c.child("My uncle hits me.");
+    await settle();
+    expect((await c.child(filler)).say).toBe(PATIENT_LINES[0].replace(", {name}", ""));
+    await cut;
+    expect(c.model.briefs).toHaveLength(1);
+    const r = await c.child("I don't get 2 minus 8.");
+    expect(r.early).toEqual([]);
+    expect(r.earlyBoards).toBe(0);
+    expect(r.say.startsWith(SAFETY_GUIDANCE.concern)).toBe(true);
+    expect(`${r.say} ${r.parts.join(" ")}`).not.toContain(TRADE);
+  });
+
+  it("a line a model answered stays cleared through a later patient line", async () => {
+    const c = classic(kind, [clean()]);
+    await c.session.start();
+    expect((await c.child("This problem beats me. I don't get 2 minus 8.")).early).toEqual([]);
+    await c.child("Um.");
+    expect(c.model.briefs).toHaveLength(1);
+    expect((await c.child("I still don't get 2 minus 8.")).early[0]).toBe(TRADE);
+  });
+
   it("control: ordinary words still stream before the model ends", async () => {
     const c = classic(kind, [clean()]);
     await c.session.start();
@@ -111,6 +143,7 @@ it("a repair on a held turn stays held", async () => {
 describe("which turns wait", () => {
   const child = (text: string) => ({ speaker: "child", text });
   const maya = { speaker: "maya", text: "What is 12 minus 8?" };
+  const patient = { speaker: "maya", text: "Take your time.", act: "wait", patient: true as const };
   it.each([
     ["an unsafe line", [maya, child("My uncle hits me")], true],
     ["a line split around Maya's words", [child("my uncle hits"), maya, child("me")], true],
@@ -118,6 +151,8 @@ describe("which turns wait", () => {
     ["an unanswered line that completed a split", [child("my uncle hits"), maya, child("me"), child("It's 36")], true],
     ["a plain line after an answered one", [child("This problem beats me"), maya, child("It's 36")], false],
     ["plain words", [maya, child("It's 36")], false],
+    ["an unsafe line before only a patient line", [maya, child("My uncle hits me"), child("Um"), patient, child("It's 36")], true],
+    ["an unsafe line a model answered with a wait", [child("My uncle hits me"), { ...maya, act: "wait" }, child("It's 36")], false],
     ["no child line since Maya spoke", [child("My uncle hits me"), maya], false],
   ])("%s", (_name, turns, waits) => { expect(waitsForSafety(turns)).toBe(waits); });
 });
