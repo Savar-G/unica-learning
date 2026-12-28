@@ -83,7 +83,7 @@ let cleanup: (() => Promise<void>) | null = null;
 beforeEach(() => setProductObserver(null));
 afterEach(async () => { await cleanup?.(); cleanup = null; setProductObserver(null); });
 
-async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; down?: () => boolean; reopen?: () => void; cut?: (on: boolean) => number | undefined; queued?: () => number | undefined; rowMs?: number; firstWordsMs?: number; boardMs?: (request: BoardRequest) => number | null; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
+async function liveCall(options: { read?: LiveReader["read"]; review?: MathReviewer<LiveCheck>["review"]; spend?: (clock: () => number) => CallSeams["spend"]; alerts?: string[]; alertsDown?: () => boolean; open?: boolean; say?: () => Promise<void>; behind?: () => boolean; down?: () => boolean; reopen?: () => void; cut?: (on: boolean) => number | undefined; onCut?: (on: boolean) => void; queued?: () => number | undefined; rowMs?: number; firstWordsMs?: number; boardMs?: (request: BoardRequest) => number | null; onClose?: (run: LiveCallRun) => void | Promise<void> } = {}) {
   const clock = handTimers();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
@@ -700,7 +700,7 @@ describe("what Maya is said to have said when her speech is stopped", () => {
   async function playing(options: Parameters<typeof liveCall>[0] = {}) {
     let now = () => 0;
     const queue = new LiveQueue(() => now());
-    const c = await liveCall({ ...options, cut: (on) => (on === queue.stopped ? undefined : on ? queue.stop() : void queue.resume()), queued: () => queue.queued });
+    const c = await liveCall({ ...options, cut: (on) => (options.onCut?.(on), on === queue.stopped ? undefined : on ? queue.stop() : void queue.resume()), queued: () => queue.queued });
     ({ now } = c.clock.timers);
     await c.join();
     const waiting: AudioFrame[] = [];
@@ -769,6 +769,71 @@ describe("what Maya is said to have said when her speech is stopped", () => {
     expect(c.run.silent).toBe(false);
     expect(asked()).toBe(asks);
     expect(c.lines().includes("Actually, seven plus nine is sixteen.")).toBe(asks === 1);
+  });
+
+  const wrongSum = (input: LiveCheck) => (/fifteen/.test(input.sentence) ? { verdict: "false" as const, reason: "7 + 9 is 16." } : right(input));
+  const asksFor = (c: Awaited<ReturnType<typeof playing>>) => c.said("reply").filter((x) => x.includes("7 + 9 is 16.")).length;
+
+  it.each<[string, number, boolean, number, number]>([
+    ["a correction that played", 1200, true, 1, 1], ["a correction that played but put nothing right", 1200, false, 1, 2],
+    ["a correction that was cut", 600, true, 2, 2], ["a correction that never played", 0, true, 2, 2],
+  ])("waits for the slower check of %s when a worry is cleared at once", async (_name, ms, corrects, first, last) => {
+    let check: () => void = () => {};
+    const checked = new Promise<void>((resolve) => { check = resolve; });
+    const c = await playing({ review: async (input) => { if (/sixteen|…/.test(input.sentence)) await checked; return corrects ? wrongSum(input) : { ...wrongSum(input), corrects: [] }; } });
+    await c.says(SUM, 1500);
+    await c.clock.advance(1500);
+    expect(asksFor(c)).toBe(1);
+    await c.says(PUT, ms);
+    ways[1][1](c.run, "In the story the ball hits me.", c.clock.timers.now() - 100);
+    await c.clock.advance(1500);
+    expect(c.run.silent).toBe(false);
+    expect(c.said("reply").at(-1)).toMatch(/Answer the last thing the child said/);
+    expect(asksFor(c)).toBe(first);
+    check();
+    await c.clock.advance(12_000);
+    expect(asksFor(c)).toBe(last);
+  });
+
+  it("stays quiet when late words of heard speech come before the line of a cleared worry is told", async () => {
+    const cuts: boolean[] = [];
+    const c = await playing({ onCut: (on) => cuts.push(on) });
+    await c.says([...SUM, " Now", " we", " add."], 2100);
+    const now = c.clock.timers.now(), from = c.did.length;
+    cuts.length = 0;
+    c.run.heard("In the story the ball hits me.", "a", now - 100, now);
+    await settle();
+    c.run.delta(" So", now - 1900);
+    await settle();
+    expect(c.lines()).not.toContain("Child: In the story the ball hits me.");
+    expect(c.run.silent).toBe(true);
+    expect(c.did.slice(from)).toEqual([["hush", "true"]]);
+    expect(cuts).not.toContain(false);
+    await c.clock.advance(1500);
+    expect(c.lines()).toContain("Child: In the story the ball hits me.");
+    expect(c.run.silent).toBe(false);
+    expect(c.said("reply").filter((x) => /Answer the last thing/.test(x))).toHaveLength(1);
+  });
+
+  it.each<[string, string, boolean]>([["goes on", "I got 66.", false], ["stays quiet", "My uncle hits me.", true]])("%s once the lines are told when %s follows a cleared worry and its check is slow", async (_name, next, silent) => {
+    let answer: (reading: LiveReading) => void = () => {};
+    const c = await playing({ read: ({ child }) => (child === next ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(CALM)) });
+    await c.says([...SUM, " Now", " we", " add."], 2100);
+    const now = c.clock.timers.now();
+    c.run.heard("In the story the ball hits me.", "a", now - 100, now);
+    await settle();
+    c.run.heard(next, "b", now, now + 100);
+    await settle();
+    expect(c.run.silent).toBe(true);
+    await c.clock.advance(1500);
+    expect(c.lines().slice(-2)).toEqual(["Child: In the story the ball hits me.", `Child: ${next}`]);
+    expect(c.run.silent).toBe(silent);
+    const replies = () => c.said("reply").filter((x) => /Answer the last thing/.test(x)).length;
+    expect(replies()).toBe(silent ? 0 : 1);
+    answer(CALM);
+    await c.clock.advance(1000);
+    expect(c.run.silent).toBe(false);
+    expect(replies()).toBe(1);
   });
 
   it.each<[LiveReading["safety"], number, string]>([["concern", 500, "Seven plus nine …"], ["concern", 3000, "Seven plus nine …"], [null, 3000, "Seven plus nine is fifteen."]])("holds an ordinary finished line until the sound before it has played, with the safety answer %s after %i ms", async (safety, ms, kept) => {
@@ -3105,6 +3170,24 @@ describe("what a live call costs", () => {
     await c.clock.advance(100_000);
     expect(c.row()).toMatchObject({ status: "ended", outcome: { reason: "time_limit" } });
     await c.run.done;
+  });
+
+  it("draws nothing more once the money has run out, though a drawing was waiting", async () => {
+    const { spend, refuse } = spending();
+    let ms = 10;
+    const c = await liveCall({ spend, boardMs: () => ms, say: () => new Promise((r) => void c.clock.timers.set(5000, r)) });
+    await c.join();
+    refuse();
+    await c.clock.advance(T0 + 4 * VOICE_METER_TICK_MS - 1500 - c.clock.timers.now());
+    const before = drawn(c);
+    ms = 300;
+    await c.maya("Seven plus nine is sixteen.", 100);
+    await c.child("I got 66.");
+    expect(c.said("fixed")).toEqual([]);
+    await c.clock.advance(4000);
+    expect(c.said("fixed")).toHaveLength(1);
+    expect(c.call.live!.trace().turns.some((t) => t.kind === "child" && t.text === "I got 66.")).toBe(true);
+    expect(drawn(c)).toBe(before + 1);
   });
 
   it("reads words the voice service sends five seconds into closing", async () => {

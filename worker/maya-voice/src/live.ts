@@ -97,7 +97,7 @@ export class LiveCallRun {
       talking: () => this.talking, muted: () => this.alarmed || this.words.worrying, busy: () => this.busy, mayaAt: () => this.turns.lastMaya, childAt: () => this.turns.lastChild, unheard: () => this.unheard || this.words.open || this.turns.childWaits, brokenAt: () => this.retry.broke(), drowning: () => this.turns.listening, mutedSince: (at) => this.turns.mutedSince(at), lost: (mark) => this.turns.lost(mark), reply: (text) => options.mouth.reply(text), save: () => this.save(),
     });
     this.money = new HeldMoney(timers, () => call.cover?.());
-    this.drawings = new Drawings({ callId: call.id, segment: this.segment, board: options.board, over: () => this.finishing !== null || this.guarded !== null, refused: (ids) => call.boardRefused?.(ids) });
+    this.drawings = new Drawings({ callId: call.id, segment: this.segment, board: options.board, over: () => this.finishing !== null || this.guarding, refused: (ids) => call.boardRefused?.(ids) });
     this.captions = new Captions((more) => options.notify({ revision: call.revision, segment: this.segment, ended: false, ...more }));
     this.quietFrom = this.timers.now();
     this.turns = new LiveTurns({
@@ -349,6 +349,7 @@ export class LiveCallRun {
       this.save();
       if (here && heard.leaving) this.leave("child_stopped");
       if (!this.childOpen) this.release();
+      if (this.alarmed) this.safety();
     }, this.childHere ? undefined : to);
   }
 
@@ -405,10 +406,9 @@ export class LiveCallRun {
   }
 
   private quiet() {
-    const on = !this.opened || this.first.quiet || this.guarding || this.finishing !== null || this.words.worrying;
-    if (on !== this.hushed) this.options.mouth.hush(on);
-    this.hushed = on;
-    this.cut(this.guarding || this.words.worrying);
+    const worried = this.alarmed || this.words.worrying, on = !this.opened || this.first.quiet || this.guarding || this.finishing !== null || worried;
+    if (on !== this.hushed) this.options.mouth.hush(this.hushed = on);
+    this.cut(this.guarding || worried);
   }
 
   private cut(on: boolean) { this.turns.unplayed(this.options.mouth.cut?.(on)); }
