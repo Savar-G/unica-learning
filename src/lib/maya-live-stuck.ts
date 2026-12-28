@@ -21,6 +21,7 @@ const ASKS_BACK = new RegExp(`^(?:(?:sorry|i'm sorry|oh|oops|hmm+|ok|okay|alrigh
 const NAMES_PLACE = /\b(?:in|for|with|at|add|do|are|about|now|to|on|try|check) the (ones|tens|hundreds)\b/i;
 const OWN_WAY = /\b(?:round\w*|count\w*|split\w*|jump\w*|number line|in my head)\b/i;
 const TEN_SHOWN = /\b(?:trad(?:e|es|ed|ing)|regroup\w*|bundl\w*|loose ones|carry|carried)\b|\b(?:makes?|made|into|get) (?:a|one|1|another) (?:new )?ten\b/i;
+const REPORTED = /(?<!^|\b(?:i|we)(?:'\w+)?,? (?:[\w',]+ |(?:[\w',]+ )+(?:and|then) )?)\b(?:said|says|told|tells|thinks|thought|wrote)\b[\s,:"]*(?:(?!\b(?:and|but|so|because|i|we)\b)[^,;])*$/i;
 const plain = (text: string) => text.trim().replace(/[’]/g, "'");
 
 const STILL_STUCK = "They are still stuck. What you tried is not working. Slow down and use a different picture or a different way, or do this step with them. Don't ask the same question again.";
@@ -38,7 +39,8 @@ function showTen({ operation, steps }: OperationPackage): string | null {
 
 function falseSum(pkg: OperationPackage, heard: string): { on: string | null; value: number | null } | null {
   const unsettled = turnsBack(heard) || NOT_A_TRY.test(plain(heard));
-  const sums = sentencesOf(heard).flatMap((x) => equationsOf(x)).filter((e) => !e.negated && equationHolds(e) === false).map((e) => {
+  const own = (x: string) => equationsOf(x).filter((e) => !REPORTED.test(x.slice(0, Math.min(e.operands[0].at, e.result.at))));
+  const sums = sentencesOf(plain(heard)).flatMap(own).filter((e) => !e.negated && equationHolds(e) === false).map((e) => {
     const asks = `What is ${e.operands.map((o, i) => (i ? `${e.ops[i - 1]} ${o.key}` : o.key)).join(" ")}?`;
     return { on: unsettled ? null : asksSum(sumText(pkg), asks) ? "whole" : askedStep(pkg, asks)?.step ?? null, value: e.result.q?.[0] ?? null };
   });

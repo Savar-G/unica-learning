@@ -114,6 +114,22 @@ describe("a line that is not a second miss", () => {
     expect(heard[2]).toMatch(STUCK);
   });
 
+  const HELP = "Maya: Count on from 9. What is 7 plus 9?";
+  it.each([
+    "My friend said 7 plus 9 is 15.", "You said 7 plus 9 is 15.", "The book says 7 plus 9 is 15.", "My mom told me that seven plus nine is fifteen", "I asked my friend and she said 7 plus 9 is 15", "I think you said, 7 plus 9 is 15",
+  ])("does not count someone else's sum: %s", async (line) => {
+    expect((await play("add-27-39", [ONES, line, HELP, "14"])).last).not.toMatch(STUCK);
+    expect((await play("add-27-39", [ONES, "15", HELP, line])).last).not.toMatch(STUCK);
+  });
+
+  it.each([
+    "I said 7 plus 9 is 15", "I counted my fingers and said 7 plus 9 is 15", "My friend and I said 7 plus 9 is 15", "My friend said 7 plus 9 is 16 but I think 7 plus 9 is 15", "My friend said 16, 7 plus 9 is 15",
+    "You said 16. 7 plus 9 is 15.", "You said to count on, so 7 plus 9 is 15", "7 plus 9 is 15, but my friend said 7 plus 9 is 16",
+  ])("still counts the child's own sum: %s", async (line) => {
+    expect((await play("add-27-39", [ONES, line, HELP, "14"])).last).toMatch(STUCK);
+    expect((await play("add-27-39", [ONES, "15", HELP, line])).last).toMatch(STUCK);
+  });
+
   it("counts help that brings a new number, and a wrong word with no number", async () => {
     expect((await play("add-27-39", [ONES, "15", "Maya: How did you get 15 when 9 plus 6 is 15?", "I don't know"])).last).toMatch(STUCK);
     const stuck = stuckSteps(SAMPLE_PACKAGES["add-27-39"] as OperationPackage);
