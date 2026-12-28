@@ -94,6 +94,7 @@ describe("the cost of a follow-up solved alone", () => {
     ...["safety", "technical_issue", "no_response"].map((reason): [string, (c: Call) => Partial<Call>] => [`ended with ${reason}`, (c) => ({ outcome: { ...c.outcome!, reason } as Call["outcome"] })]),
     ["raised a safety flag", (c) => ({ outcome: { ...c.outcome!, safetyFlag: true } })],
     ["has a safety severity", (c) => ({ outcome: { ...c.outcome!, safetySeverity: "concern" } })],
+    ...(["unsafe_request", "safety_concern", "safety_immediate"] as const).map((level): [string, (c: Call) => Partial<Call>] => [`was flagged ${level} on its record`, (c) => ({ flag: { level, at: c.endedAt! } })]),
     ["had a mishearing corrected", (c) => ({ outcome: { ...c.outcome!, mishearing: { confirmations: 1, corrections: 1 } } })],
     ["has no child turn", () => ({ lines: { childTurns: 0, mayaTurns: 2 } })],
     ...[-1, 0.5, NaN].map((childTurns): [string, (c: Call) => Partial<Call>] => [`has a child turn count of ${childTurns}`, () => ({ lines: { childTurns, mayaTurns: 2 } })]),
@@ -107,6 +108,7 @@ describe("the cost of a follow-up solved alone", () => {
       Object.assign(input.calls[i], spoil(input.calls[i]));
       expect(lessonsOf(input)).toEqual({ alone: 0, right: 0, missed: 0, unknown: 0, none: 1, left: 0, ...next });
       expect(spend(input)).toEqual(spend(example()));
+      expect(spend(input).reduce((sum, g) => sum + g.ai.micros + g.review.micros, 0)).toBe(1_600_000);
     }
   });
 
@@ -119,6 +121,7 @@ describe("the cost of a follow-up solved alone", () => {
   it.each<[string, (x: SampleInput) => void]>([
     ["starts the moment the lesson's call ends", (x) => { x.calls[1].startedAt = x.calls[0].endedAt; }],
     ["comes at the start of its call", (x) => { x.evidence[1].at = x.calls[1].startedAt!; }],
+    ["has an empty flag on both records", (x) => { for (const c of x.calls.slice(0, 2)) c.flag = null; }],
     ["has a real child turn count", (x) => { for (const c of x.calls.slice(0, 2)) c.lines = { childTurns: 1, mayaTurns: 2 }; }],
     ["comes after an old call with no ending saved", (x) => {
       x.calls.push(call("old", 1, "72 - 28", { childId: "child-1", model: "sample-model", startedAt: "2025-12-01T16:00:00Z", endedAt: null, outcome: null }));
@@ -158,6 +161,16 @@ describe("the cost of a follow-up solved alone", () => {
     const live = { ...newLiveReport("m", "v", "c"), events: [{ at: 1, kind: "fresh_offered" as const }, { at: 2, kind: "fresh_right" as const }] };
     const report = run({ calls: [call("a", 1, "52 - 28", { live })], evidence: [lesson("a", 1, "52 - 28")] });
     expect(report).toMatchObject({ sameCallRight: 1, groups: [{ next: { alone: 0, none: 1 }, perAloneMicros: null }] });
+  });
+
+  it.each<[string, Partial<Call>]>([
+    ["its record", { flag: { level: "safety_immediate", at: day(1) } }],
+    ["its outcome", { outcome: { ...ended("solved")!, safetyFlag: true } }],
+  ])("does not count an easier question in a call flagged on %s, or a repeat of it", (_, flagged) => {
+    const live = { ...newLiveReport("m", "v", "c"), events: [{ at: 1, kind: "fresh_offered" as const }, { at: 2, kind: "fresh_right" as const }] };
+    const calls = [call("a", 1, "52 - 28", { live, questionHash: "q" }), call("b", 3, "52 - 28", { live, questionHash: "q" })];
+    expect(run({ calls }).sameCallRight).toBe(1);
+    expect(run({ calls: [{ ...calls[0], ...flagged }, calls[1]] }).sameCallRight).toBe(0);
   });
 
   it.each<[string, CostRow[], object]>([

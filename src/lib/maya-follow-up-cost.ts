@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import type { CallFlag } from "@/lib/maya-call";
 import { concept } from "@/lib/maya-concept";
 import { freshTries, type FreshCall } from "@/lib/maya-live-report";
 import type { Channel, Evidence } from "@/lib/maya-memory";
@@ -7,7 +8,7 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { MICROS_PER_CAD, type SpendWhat } from "@/lib/maya-spend";
 import { workedSteps, type Operation, type QuestionPackage } from "@/lib/question-package";
 
-export type CostedCall = Omit<FreshCall, "childId"> & { id: string; childId: string; channel: Channel; model: string; promptVersion: string; pkg: QuestionPackage };
+export type CostedCall = Omit<FreshCall, "childId"> & { id: string; childId: string; channel: Channel; model: string; promptVersion: string; pkg: QuestionPackage; flag?: CallFlag | null };
 export type CostRow = { id: string; callId: string | null; what: SpendWhat | "human_review"; micros: number | null };
 export interface CostInput { calls: CostedCall[]; evidence: (Evidence & { childId: string })[]; costs: CostRow[] }
 
@@ -49,9 +50,12 @@ function addCost(money: Money, rows: readonly CostRow[], needs: CostRow["what"])
   if (!rows.some((r) => r.what === needs) || rows.some((r) => r.micros === null)) money.gaps++;
 }
 
-function teaches({ startedAt, endedAt, outcome, lines }: CostedCall): boolean {
+const flagged = ({ flag, outcome }: CostedCall) => !!(flag || outcome?.safetyFlag || outcome?.safetySeverity);
+
+function teaches(call: CostedCall): boolean {
+  const { startedAt, endedAt, outcome, lines } = call;
   return !!outcome && ["solved", "child_stopped", "maya_closed", "time_limit"].includes(outcome.reason) &&
-    !outcome.safetyFlag && !outcome.safetySeverity && !outcome.mishearing?.corrections &&
+    !flagged(call) && !outcome.mishearing?.corrections &&
     (lines?.childTurns === undefined || (Number.isSafeInteger(lines.childTurns) && lines.childTurns > 0)) &&
     Date.parse(startedAt ?? "") <= Date.parse(endedAt ?? "");
 }
@@ -126,7 +130,7 @@ export function followUpCost(input: CostInput): CostReport {
     else leftOut.lessons++;
   }
   for (const g of groups.values()) if (g.next.alone) g.perAloneMicros = Math.round((g.ai.micros + g.review.micros) / g.next.alone);
-  return { groups: [...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), sameCallRight: freshTries([...calls.values()]).right, leftOut };
+  return { groups: [...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), sameCallRight: freshTries([...calls.values()].map((c) => (flagged(c) ? { ...c, live: undefined } : c))).right, leftOut };
 }
 
 const cad = (micros: number) => `CA$${(micros / MICROS_PER_CAD).toFixed(4)}`;
