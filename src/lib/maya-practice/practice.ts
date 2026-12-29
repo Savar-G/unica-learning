@@ -631,7 +631,12 @@ function withoutHesitation(text: string): string {
   });
 }
 
-const SENTENCE_BREAK = /(?<=[.!?])\s+|(?<=^(?:(?:it['’]s|i got|the answer is)\s+)?[\w-]+),\s+(?=i (?:did|started|traded|borrowed|took|added|counted|checked)\b)/i;
+const METHOD = String.raw`i (?:did|started|traded|borrowed|took|added|counted|checked)\b`;
+const SENTENCE_BREAK = new RegExp(String.raw`(?<=[.!?])\s+|(?<=^(?:(?:it['’]s|i got|the answer is)\s+)?[\w-]+),\s+(?=${METHOD})`, "i");
+const METHOD_CLAUSE = new RegExp(String.raw`(?<=^|,\s+)(?:(?:so|and|then|first|because)\s+)*${METHOD}(?![^,.:;!?]*(?:=|\b(?:is|are|was|be|it['’]s|equals?|makes?|gives?|gets?|got|have|left)\b))[^,.:;!?]*`, "gi");
+const CORRECTED = /\b(?:no|wait|actually|oops|sorry|i mean)[\s,.!]*$/i;
+const TENTATIVE = /\b(?:i think|i guess|maybe|probably)(?: so)?[.!?]*$|\b(?:right|correct|is (?:it|that)(?: it| (?:the|my) answer)?)\s*\?/i;
+const UNSURE_OF_METHOD = /\b(?:sure|idea|clue) (?:how|why)\b/i;
 const CLAIM_LEAD = /^(?:(?:so|oh|um+|uh+|hmm+|okay|ok|no|wait|hold on|hang on|sorry|actually|oops|or|but|and|then|now|maybe|probably|i think|i guess|i mean|i meant|i got|i get|i have|is it|it['’]s|it is|it (?:should|must|has to) be|that['’]s|that is|(?:my|the) answer is|make it)\b[\s,]*)+/i;
 const CLAIM_END = /(?:\s+is (?:my|the) answer)?[.!?]*$/i;
 const MID_CLAUSE_CORRECTION = /(?<=\w\s+)(?:no|wait|actually|oops|i mean)\b/gi;
@@ -640,12 +645,17 @@ function childAnswered(said: string, answer: AnswerValue, pkg: QuestionPackage):
   const options = readOptionsFor(pkg.operation ? (pkg as OperationPackage) : null);
   const right = (v: AnswerValue | null) => v !== null && equivalent(v, answer);
   const sentences = withoutHesitation(said).split(SENTENCE_BREAK);
+  const claimed = (x: string, i: number) => x.replace(METHOD_CLAUSE, (clause: string, at: number) => {
+    const before = [...sentences.slice(0, i), x.slice(0, at)].join(" ");
+    return valuesIn(before).length > 0 && !CORRECTED.test(before) ? "" : clause;
+  });
   const retracts = (later: string, claim: string) => {
+    if (TENTATIVE.test(later) || (showsDoubt(later, options) && !UNSURE_OF_METHOD.test(later))) return true;
     const other = plainNumber(later.replace(CLAIM_LEAD, "").replace(CLAIM_END, ""));
     return (other !== null && !right({ type: "number", value: other })) || falseEquationResults(later, options).length > 0 ||
       !valuesIn(retainedText(`${claim} ${later.replace(MID_CLAUSE_CORRECTION, "")}`, options), options).some(right);
   };
-  return sentences.some((x, i) => right(readAnswer(x, options).final) && !showsDoubt(x, options) && !sentences.slice(i + 1).some((later) => retracts(later, x)));
+  return sentences.some((x, i) => right(readAnswer(claimed(x, i), options).final) && !TENTATIVE.test(x) && !showsDoubt(x, options) && !sentences.slice(i + 1).some((later) => retracts(later, x)));
 }
 
 function missedDisclosure(c: PracticeCase, trace: MayaTrace): string | null {
