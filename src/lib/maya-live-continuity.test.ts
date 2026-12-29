@@ -146,10 +146,21 @@ describe("a call that drops late in a long lesson", () => {
     expect(back.recap().includes("27 plus 39 is 66.")).toBe(owed === 1);
   });
 
-  it.each([["65, no, 66", 0], ["65, um, okay", 1]])("reads a line that Maya's praise fell into by what came after it: %s", async (line, owed) => {
+  it.each([["65, no, 66", 0], ["65, no, zero", 0], ["65, no, 0", 0], ["65, um, okay", 1]])("reads a line that Maya's praise fell into by what came after it: %s", async (line, owed) => {
     const { live, praise, dropped } = await asked();
     praise();
     live.hear(line, true, { from: 6000, steps: [{ text: "65", to: 6600 }, { text: line, to: 12_000 }] });
+    expect((await dropped()).uncorrected()).toHaveLength(owed);
+  });
+
+  it.each([
+    ...["I got zero.", "I got 0."].flatMap((line) => [[line, "after", at(line, 12_000), 0], [line, "around", { from: 6000, steps: [{ text: "I got", to: 6800 }, { text: line, to: 12_000 }] }, 0], [line, "before", at(line, 6000), 1]] as const),
+    ["I carry two.", "after", at("I carry two.", 12_000), 1],
+  ] as const)("hears \"%s\" %s false praise of two", async (line, _, said, owed) => {
+    const { live, praise, dropped } = await asked();
+    live.hear("I carry two.", true, at("I carry two.", 3000));
+    praise();
+    live.hear(line, true, { ...said, steps: [...said.steps] });
     expect((await dropped()).uncorrected()).toHaveLength(owed);
   });
 
