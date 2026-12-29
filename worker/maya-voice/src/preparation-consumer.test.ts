@@ -238,6 +238,38 @@ describe("decisions, through the registry's public interface", () => {
     expect((r.t.turnClock(quiet) as { preparationSelection: string; preparations: unknown[] }).preparationSelection).toBe("unreported");
   });
 
+  it("sums up a turn's interim hint apart from an expected next step, and says nothing without its own decisions", () => {
+    const r = registry();
+    const turnWith = (...records: Record<string, unknown>[]) => {
+      const turnId = r.t.turn([r.t.final({ at: 5_000 })]);
+      r.t.runInTurn(turnId, () => records.forEach((x) => r.t.preparationDecision(rec(x))));
+      return r.t.interimHint(turnId);
+    };
+    const dropped = { status: "discarded", reason: "text" };
+    expect(turnWith(dropped, {}, dropped)).toBe("used");
+    expect(turnWith(dropped, { ...dropped, kind: "expected" })).toBe("discarded");
+    expect(turnWith(dropped, { kind: "expected" })).toBeNull();
+    expect(turnWith({ ...dropped, kind: "expected" })).toBeNull();
+    expect(turnWith()).toBeNull();
+    expect(turnWith({ leadMs: -1 })).toBeNull();
+    expect(r.t.interimHint("other-job:t9")).toBeNull();
+    expect(r.t.interimHint(null)).toBeNull();
+    r.t.hintAccepted(r.t.reserveHint());
+    r.t.preparationDecision(rec({ status: "discarded", reason: "ended" }));
+    expect(r.t.interimHints).toEqual({ prepared: 1, used: 1, discarded: 5 });
+  });
+
+  it("still counts every interim decision after the log is full, but links none to a turn whose details left", () => {
+    const r = registry();
+    const turnId = r.t.turn([r.t.final({ at: 5_000 })]);
+    r.t.runInTurn(turnId, () => r.t.preparationDecision(rec()));
+    expect(r.t.interimHint(turnId)).toBe("used");
+    for (let i = 0; i < LIMITS.events; i++) r.t.preparationDecision(rec({ status: "discarded", reason: "stale" }));
+    expect(r.t.droppedEvents).toBeGreaterThan(0);
+    expect(r.t.interimHints).toEqual({ prepared: 0, used: 1, discarded: LIMITS.events });
+    expect(r.t.interimHint(turnId)).toBeNull();
+  });
+
   it("is bounded: the kept decisions, and the log's own event limit", () => {
     const r = registry();
     for (let i = 0; i < LIMITS.decisions + 10; i++) r.t.preparationDecision(rec({ diagnosticHandleId: `job#h${i + 1}` }));
