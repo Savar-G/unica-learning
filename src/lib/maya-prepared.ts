@@ -80,7 +80,7 @@ export interface PrepareRecord {
 
 export interface PreparedReply {
   readonly key: string;
-  readonly hypotheses: (PrepareHypothesis & { at: number })[];
+  readonly hypothesis: PrepareHypothesis;
   readonly startedAt: number;
   available(): boolean;
   use(onText: ((soFar: string) => void) | undefined, signal: AbortSignal): Promise<unknown>;
@@ -96,13 +96,6 @@ export function preparedReplies(model: MayaModel, spend: SpendSeam, clock: () =>
   let open = new Map<string, Entry>();
   return {
     get: (key: string): PreparedReply | undefined => open.get(key),
-    share(key: string, hypothesis: PrepareHypothesis) {
-      const entry = open.get(key);
-      if (!entry) return;
-      const old = entry.hypotheses.findIndex((h) => h.reason === hypothesis.reason);
-      if (old >= 0) entry.hypotheses[old] = { ...hypothesis, at: clock() };
-      else entry.hypotheses.push({ ...hypothesis, at: clock() });
-    },
     start(key: string, brief: TurnBrief, hypothesis: PrepareHypothesis, handle: SpendHandle): boolean {
       let diagnosticHandleId: string | undefined;
       try { const id = idOf?.(handle); if (typeof id === "string" && DIAGNOSTIC_ID.test(id)) diagnosticHandleId = id; } catch { }
@@ -135,7 +128,7 @@ export function preparedReplies(model: MayaModel, spend: SpendSeam, clock: () =>
         end(got);
       };
       const entry: Entry = {
-        key, hypotheses: [{ ...hypothesis, at: clock() }], startedAt: clock(), ...(diagnosticHandleId !== undefined ? { diagnosticHandleId } : {}),
+        key, hypothesis: { ...hypothesis }, startedAt: clock(), ...(diagnosticHandleId !== undefined ? { diagnosticHandleId } : {}),
         available: () => !used && !expired && decision === null,
         use(onText, signal) {
           if (!entry.available() || signal.aborted) {
@@ -180,13 +173,13 @@ export function preparedReplies(model: MayaModel, spend: SpendSeam, clock: () =>
     },
     takeAll(): Map<string, PreparedReply> { const taken = open; open = new Map(); return taken; },
     used(reply: PreparedReply, finalAt: number): PrepareRecord {
-      return { kind: reply.hypotheses[0].reason, leadMs: Math.max(0, finalAt - reply.startedAt), status: "used", ...(reply.diagnosticHandleId !== undefined ? { diagnosticHandleId: reply.diagnosticHandleId } : {}) };
+      return { kind: reply.hypothesis.reason, leadMs: Math.max(0, finalAt - reply.startedAt), status: "used", ...(reply.diagnosticHandleId !== undefined ? { diagnosticHandleId: reply.diagnosticHandleId } : {}) };
     },
     discard(reply: PreparedReply, reason: NonNullable<PrepareRecord["reason"]>, at: number): PrepareRecord {
       const entry = reply as Entry;
       if (open.get(entry.key) === entry) open.delete(entry.key);
       entry.discard();
-      return { kind: entry.hypotheses[0].reason, leadMs: Math.max(0, at - entry.startedAt), status: "discarded", reason, ...(entry.diagnosticHandleId !== undefined ? { diagnosticHandleId: entry.diagnosticHandleId } : {}) };
+      return { kind: entry.hypothesis.reason, leadMs: Math.max(0, at - entry.startedAt), status: "discarded", reason, ...(entry.diagnosticHandleId !== undefined ? { diagnosticHandleId: entry.diagnosticHandleId } : {}) };
     },
   };
 }

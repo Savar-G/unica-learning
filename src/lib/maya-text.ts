@@ -464,7 +464,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     if (!plainMathTurn(copy.session) || copy.session.outcome) return false;
     const brief = copy.session.tutor ? tutorBrief(copy.session) as unknown as TurnBrief : turnBrief(copy.session);
     const key = preparedKey(copy.session, brief);
-    if (cache.get(key)) { cache.share(key, h); return false; }
+    if (cache.get(key)) return false;
     if (prepareCount >= MAX_PREPARES_PER_TURN) return false;
     const handle = options.spend!.take("speculative");
     if (!handle) return false;
@@ -490,11 +490,11 @@ export function createTextSession(options: TextSessionOptions): TextSession {
         continue;
       }
       const keyFits = keys.includes(entry.key);
-      const h = batch.generation === generation && plain && keyFits ? entry.hypotheses.find((h) => h.reason === "interim" ? sameTurn(h.text, brief.childTurn ?? "") : fitsExpected(folded.session, h.text)) : undefined;
-      if (h && !selected) {
+      const h = entry.hypothesis;
+      const fits = batch.generation === generation && plain && keyFits && (h.reason === "interim" ? sameTurn(h.text, brief.childTurn ?? "") : fitsExpected(folded.session, h.text));
+      if (fits && !selected) {
         selected = entry;
         const rec = cache.used(entry, batch.at);
-        rec.kind = h.reason;
         record(entry, rec);
         preparedOutput = { prepared: "hit", preparedLeadMs: rec.leadMs, preparedKind: h.reason };
       } else record(entry, cache.discard(entry, !plain ? "not_plain" : !keyFits ? "key" : "text", batch.at));

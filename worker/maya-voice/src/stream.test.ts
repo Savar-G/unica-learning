@@ -844,10 +844,11 @@ describe("the prepare signal (V2b)", () => {
   });
 
   describe("a child who goes on after a hint was prepared", () => {
-    const HINT = "Fifty is close. What is 7 plus 9?";
+    const hintFor = (word: string) => `${word[0].toUpperCase()}${word.slice(1)} is close. What is 7 plus 9?`;
+    const HINT = hintFor("fifty");
     const LIVE = "Let's look at the ones. What can you do there?";
 
-    async function hinted() {
+    async function hinted(word = "fifty") {
       const events: Emitted[] = [];
       setTelemetry(new CallTelemetry({ callId: "c1", scopeId: "job", sink: (e) => events.push(e) }));
       const speech = new ProbeSTT();
@@ -858,12 +859,12 @@ describe("the prepare signal (V2b)", () => {
       let hintDrawings = 0;
       const model: MayaModel = { ...rule, propose: async (input, signal, onText, onCost) => {
         const brief = input as unknown as TurnBrief;
-        if (!/^fifty/i.test(brief.childTurn ?? "")) return rule.propose(input, signal, onText, onCost);
+        if (!brief.childTurn?.toLowerCase().startsWith(word)) return rule.propose(input, signal, onText, onCost);
         asked.push(brief.childTurn!);
-        if (brief.childTurn !== "fifty") return reply(LIVE, "guide", { step: "ones", level: 0 });
+        if (brief.childTurn !== word) return reply(LIVE, "guide", { step: "ones", level: 0 });
         const draw = (brief.draw.guide ?? []).slice(0, 1).map((o) => ({ offer: o.id, place: "main" }));
         hintDrawings = draw.length;
-        const late = reply(HINT, "guide", { step: "ones", level: 0, draw });
+        const late = reply(hintFor(word), "guide", { step: "ones", level: 0, draw });
         await new Promise<void>((resolve) => { release = resolve; });
         onText?.(JSON.stringify(late));
         onCost?.(0.002);
@@ -873,10 +874,10 @@ describe("the prepare signal (V2b)", () => {
       const before = c.said().length;
       const progress = structuredClone(c.call.session.done);
       await speak(c, speech, v);
-      speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "fifty");
+      speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, word);
       await pause();
       await v.send(VADEventType.END_OF_SPEECH, 400, false, 250);
-      expect(asked).toEqual(["fifty"]);
+      expect(asked).toEqual([word]);
       expect(hintDrawings).toBe(1);
       return { c, speech, v, asked, before, progress, finishHint: () => release(), decisions: () => events.filter((e) => e.ev === "preparation_decision").filter((e) => e.kind === "interim") };
     }
@@ -920,6 +921,33 @@ describe("the prepare signal (V2b)", () => {
       const row = await saved(h);
       expect(JSON.stringify(row.trace)).not.toContain(HINT);
       expect(row.trace?.preparations?.filter((p) => p.kind === "interim")).toMatchObject([{ status: "discarded", leadMs: 800, usd: 0.002 }]);
+    });
+
+    it.each([
+      ["answers a longer number live", "Twenty-seven.", LIVE, "discarded"],
+      ["still uses the hint for its own number", "Twenty.", hintFor("twenty"), "used"],
+    ] as const)("keeps a finished hint tied to its first words when a longer number is heard next, and %s", async (_name, final, said, status) => {
+      const h = await hinted("twenty");
+      const { c, speech, v } = h;
+      h.finishHint();
+      await pause();
+      const board = JSON.stringify(c.receiver.snapshot());
+      c.clock.move(300);
+      await speak(c, speech, v);
+      speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "twenty seven");
+      await v.send(VADEventType.END_OF_SPEECH, 900, false, 250);
+      expect(h.asked).toEqual(["twenty"]);
+      speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, final);
+      speech.send(stt.SpeechEventType.END_OF_SPEECH);
+      await waitFor(() => c.samples.length === 1 && c.session.agentState === "listening", "the answer");
+      expect(c.said().slice(h.before).join(" ")).toBe(said);
+      expect(h.asked).toEqual(status === "used" ? ["twenty"] : ["twenty", final]);
+      if (status === "discarded") expect(JSON.stringify(c.receiver.snapshot())).toBe(board);
+      expect(c.call.session.done).toEqual(h.progress);
+      expect(c.samples[0]).toMatchObject({ outcome: "answered", prepares: 1, interimHint: status });
+      expect(h.decisions()).toMatchObject([{ status, ...(status === "discarded" ? { reason: "text" } : {}) }]);
+      const row = await saved(h);
+      expect(row.trace?.preparations?.filter((p) => p.kind === "interim")).toMatchObject([{ status, usd: 0.002 }]);
     });
 
     it("stops a hint already taken for the first words when the child goes on", async () => {
