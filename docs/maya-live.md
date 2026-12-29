@@ -7,7 +7,7 @@ A voice call runs on one of two engines. The worker picks the engine when the ca
 | `live` (default) | Questions Maya can tutor, when `MAYA_TTS=inference` | GPT-Live listens and speaks. Checks run while she talks. |
 | `classic` | All other questions, and every call when `MAYA_VOICE_ENGINE=classic` | Speech to text, a checked reply, then text to speech. |
 
-To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and restart it. A call that has started keeps its engine.
+To go back to the old calls, make sure that `MAYA_STT` names a real service on the worker, then set `MAYA_VOICE_ENGINE=classic` and restart it. A call that has started keeps its engine. If `MAYA_TTS` is left out or blank, it means `fake`. That is a valid voice service, like `inworld`. If a call began on the live engine and the next worker has either one, with all other settings valid, that worker leaves it to a worker that is still running it. If the call does not change for 15 seconds, the next worker ends it and flags any words nobody checked. If a setting is not valid, such as a typing mistake in `MAYA_TTS`, or the chosen service's key, voice id or privacy approval is missing, the next worker never ends the call. If the call does not change for 15 seconds, it can only flag words nobody checked and email the team. The regular clean-up ends the call, unless a worker with working settings takes it over first. [Practise a release or a rollback](maya-release-rehearsal.md) first.
 
 ## What checks a live call
 

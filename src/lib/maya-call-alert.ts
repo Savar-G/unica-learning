@@ -54,7 +54,7 @@ export function safetyAlertEmail(call: AlertCall, origin: string): { subject: st
       `Open the call: ${origin}${path}`,
       `If that page is not found, sign in as an admin here: ${origin}/sign-in?next=${encodeURIComponent(path)}`,
       "",
-      "This email leaves out the child's words on purpose. They are on the call page.",
+      "This email leaves out the child's words on purpose. Read them on the call page, but the child's final words may be missing there.",
     ].join("\n"),
   };
 }
