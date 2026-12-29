@@ -105,6 +105,12 @@ describe("a way of working that Maya's checked steps do not cover", () => {
     expect((await chatAll([UNFAMILIAR[0], between, last])).at(-1)!.notes).toEqual([UNEXPLAINED_METHOD]);
   });
 
+  it.each(["I can't remember.", "I forgot.", "I'm not sure.", "I dunno.", "I can't explain it.", "I don't remember.", "Um, I can’t remember. Sorry."])("keeps to the child's own way when they are only unsure: %s", async (line) => {
+    const lines = ["34", "I used the lattice.", line, "I don't know."];
+    expect((await live(SUB, lines)).slice(2)).toEqual([[UNEXPLAINED_METHOD], [UNEXPLAINED_METHOD]]);
+    expect((await chatAll(lines)).slice(2).map((b) => b.notes)).toEqual([[UNEXPLAINED_METHOD], [UNEXPLAINED_METHOD]]);
+  });
+
   it.each(["I used a bar model for 52 minus 28.", "I used a bar model. 52 minus 28 is 34."])("reads a word problem's own sum like the printed sum: %s", async (line) => {
     for (const pkg of [SUB, STICKERS]) {
       const notes = await live(pkg, [line, "I don't know"], "What is 52 minus 28?");
@@ -163,7 +169,7 @@ describe("what stays as it was", () => {
     expect((await chat(first, ASKS, { child: then, say: ASKS })).briefs[1].notes).not.toContain(UNEXPLAINED_METHOD);
   });
 
-  it.each(["I don't know. I counted up.", "I don't know. I borrowed.", "I'm stuck. I used the number line.", "I don't know. I tried the tens.", "I don't know. Show me."])("lets go of the unfamiliar way once the child says something else: %s", async (then) => {
+  it.each(["I don't know. I counted up.", "I don't know. I borrowed.", "I'm stuck. I used the number line.", "I don't know. I tried the tens.", "I don't know. Show me.", "I forgot. I counted up.", "I'm not sure. I tried rounding.", "I can't remember. I got 24."])("lets go of the unfamiliar way once the child says something else: %s", async (then) => {
     const lines = ["I used the lattice.", then, "I don't know."];
     expect((await live(SUB, lines)).slice(1).flat()).not.toContain(UNEXPLAINED_METHOD);
     expect((await chatAll(lines)).slice(1).flatMap((b) => b.notes)).not.toContain(UNEXPLAINED_METHOD);
