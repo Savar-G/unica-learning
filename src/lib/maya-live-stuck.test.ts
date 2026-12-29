@@ -197,6 +197,13 @@ describe("what counts as a miss, and as help", () => {
       .map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
     ...["Okay, 15. Count on from 9. What is 7 plus 9?", "Can you show me how you got 15 with your fingers?", "Did you mean 15 or 16?"]
       .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
+    ...["Can you try", "Could you add"].flatMap((x): [boolean, "add-27-39", string[]][] => [
+      [false, "add-27-39", [ONES, "15", `Maya: ${x} 2 plus 3 plus 1?`, "I don't know"]],
+      [true, "add-27-39", [ONES, "15", `Maya: ${x} 7 plus 9?`, "14"]],
+    ]),
+    ...["Can you try to say why 7 plus 9 is hard?", "Can you add 7 plus 9 is 16?", "Can you try 7 plus 9 or 2 plus 3 plus 1?", "Did you try 7 plus 9?"]
+      .map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", `Maya: ${x}`, "14"]]),
+    [true, "add-27-39", [WHOLE, "56", "Maya: Can you try 7 plus 9, then what is the whole answer?", "I don't know"]],
   ])("still stuck is %s on %s: %j", async (stuck, problem, lines) => {
     expect(STUCK.test((await play(problem, lines)).last)).toBe(stuck);
   });

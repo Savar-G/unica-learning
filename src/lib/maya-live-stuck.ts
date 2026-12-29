@@ -26,6 +26,7 @@ const TEN_SHOWN = /\b(?:trad(?:e|es|ed|ing)|regroup\w*|bundl\w*|loose ones|carry
 const REPORTED = /(?<!^|\b(?:i|we)(?:'\w+)?,? (?:[\w',]+ |(?:[\w',]+ )+(?:and|then) )?)\b(?:said|says|told|tells|thinks|thought|wrote|(?<=\bheard [\w' ]+ )say)\b[\s,:"]*(?:(?!\b(?:and|but|so|because|i|we)\b)[^,;])*$/i;
 const REPORTED_AFTER = /^[\s,"]*(?!(?:and|but|so|because)\b)(?:(?!(?:i|we)\b)[\w']+ )*(?:said|says|told|tells|thinks|thought|wrote)(?: (?:so|that|it|me|us|my \w+))*[\s"]*(?:[.,;!?]|$)/i;
 const STEP_SUM = new RegExp(`${NUMBER_MARK}(?: (?:plus|and|minus|times|divided by) ${NUMBER_MARK})+`);
+const ASKS_TRY = new RegExp(`^(?:can|could) you (?:try|add) ${STEP_SUM.source}[?]$`);
 const plain = (text: string) => text.trim().replace(/[’]/g, "'");
 
 const STILL_STUCK = "They are still stuck. What you tried is not working. Slow down and use a different picture or a different way, or do this step with them. Don't ask the same question again.";
@@ -90,7 +91,7 @@ export function stuckSteps(pkg: OperationPackage) {
       const parts = turn.flatMap((x) => x.split(BEFORE_ASK)).map((x) => x.replace(/^(?:and )?then,? /i, ""));
       const ask = parts.findLast((x) => x.includes("?")) ?? "";
       const cue = numbersIn(ask).length || WHOLE.test(ask) ? "" : parts.findLast((x) => (WHOLE.test(x) && question.includes(x)) || placeIn(x) || toldStep(pkg, x)) ?? "";
-      const asked = askedStep(pkg, ask) ?? toldStep(pkg, cue);
+      const asked = askedStep(pkg, ask) ?? toldStep(pkg, ASKS_TRY.test(marked(ask)) ? ask : cue);
       if (guesses(heard, inAsk)) return [];
       const past = [...done, ...stepsStated(pkg, lines)];
       const left = steps.flatMap((s) => (past.includes(s.id) ? [] : [s.id]));
