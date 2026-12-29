@@ -566,7 +566,7 @@ export function committedText(text: string): string {
   return parts[parts.length - 1];
 }
 
-const CORRECTED_VALUE = new RegExp(`${TAKE_BACK_FILLER.source}(?:i (?:wrote|put)\\s+)?(\\d+)(?=\\s*(?:[,.;!]|$|(?:and|so)\\b))`, "i");
+const CORRECTED_VALUE = new RegExp(`${TAKE_BACK_FILLER.source}(?:i (?:wrote|put)\\s+)?(\\d+)(?=\\s*(?:[,.;!]|$|(?:and|so|instead)\\b))`, "i");
 
 export function correctedText(text: string): string | null {
   let corrected = false;

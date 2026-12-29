@@ -2711,21 +2711,23 @@ function claimText(text: string): string {
 
 const UNIT = `(?:\\s+(?:${OWN_PLACES}|ten|one))?`;
 const TAKE = `${UNIT}\\s*(?:minus|-|−|take away|subtract)\\s*(?:the\\s+)?`;
-const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|ten)${TAKE}(\\d+|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*(\\d+)|\\b(?:did|finished|subtracted|worked\\s+out)\\s+(?:(?:the|my)\\s+)?(${OWN_PLACES})\\b(?=(?:(?:\\s+column)?,?\\s+and\\s+(?:i\\s+)?(?:got|get)\\s+(\\d+))?)`, "g");
+const LABEL = `(?:^|[.!?,;]\\s*)(?:(?:so|and|then|for|in|on)\\s+)*(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit|place))?\\s*(?:(?:[,:]|is\\b|are\\b)\\s*|(?=\\bi\\s))(?:i\\s+(?:got|get|have|wrote|put)\\s+(?:down\\s+)?)?`;
+const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|ten)${TAKE}(\\d+|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*(\\d+)|\\b(?:did|finished|subtracted|worked\\s+out)\\s+(?:(?:the|my)\\s+)?(${OWN_PLACES})\\b(?=(?:(?:\\s+column)?,?\\s+and\\s+(?:i\\s+)?(?:got|get)\\s+(\\d+))?)|${LABEL}(\\d+)\\b(?!${TAKE})`, "g");
 const SPOKEN_ONE = /(?<!\b(?:\d+|the|this|that|next|other|last|first)\s+)\bone\b/g;
 const correctedColumn = (text: string) => correctedText(digitWords(text).replace(SPOKEN_ONE, "1"));
-const PLACE_LABEL = new RegExp(`(?:^|[.!?,;]\\s*)(?:(?:so|and|then|for|in|on)\\s+)*(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit|place))?\\s*(?:[,:]\\s*|(?=\\bi\\s))(?:i\\s+(?:got|get|have|wrote|put)\\s+(?:down\\s+)?)?$`);
+const PLACE_LABEL = new RegExp(`${LABEL}$`);
 function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sentence: string, at: number, n: number, written: boolean): boolean {
   if (target.kind !== "subtract-column") return false;
   const said = [...sentence.matchAll(DIFFERENCE)].findLast((m) => m.index <= at);
   if (!said) return false;
   const operands = [said[1], said[2]].map((x) => Number(MATH_LITERALS[x] ?? x)).join(",");
-  const same = (st: WorkedStep) => st.kind === "subtract-column" && (said[4] ? st.place === said[4] : leakOperands(st).join(",") === operands);
+  const named = said[4] ?? said[6];
+  const same = (st: WorkedStep) => st.kind === "subtract-column" && (named ? st.place === named : leakOperands(st).join(",") === operands);
   const prior = steps.find(same);
   if (same(target) || !prior) return false;
   const end = said.index + said[0].length;
   if (at < end) return true;
-  if (Number(said[3] ?? said[5]) !== n && !placeValues(prior).includes(n)) return false;
+  if (Number(said[3] ?? said[5] ?? said[7]) !== n && !placeValues(prior).includes(n)) return false;
   const tail = sentence.slice(end, at);
   if (!written && !/\b(?:so|got|get|have|(?:that|it)(?:'s|\s+is))\s+$/.test(tail)) return false;
   const moved = new RegExp(`\\b(?:${target.place}|the\\s+(?:next|other|second|last|left)${written && !said[4] ? "" : "|then|now|next|after"})\\b`).test(tail) || leakOperands(target).every((x) => new RegExp(`\\b${x}\\b`).test(tail));
