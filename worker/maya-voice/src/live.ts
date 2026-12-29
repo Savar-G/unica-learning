@@ -48,6 +48,7 @@ export class LiveCallRun {
   private opened = false;
   private generation = 0;
   private hushed = true;
+  private cutOff = false;
   private guarding = false;
   private going: { cause: LiveEnd; from: number; at: number; asked: number | null } | null = null;
   private byeAt: number | null = null;
@@ -268,16 +269,12 @@ export class LiveCallRun {
 
   childAudio(samples: Int16Array, rate: number) {
     if (this.deaf) return;
-    if (!this.childHere || !this.opened) {
-      this.first.early(samples, rate);
-      return this.turns.sound(samples);
-    }
+    if (!this.childHere || !this.opened) { this.first.early(samples, rate); return this.turns.sound(samples); }
     this.turns.child(samples, rate);
     if (this.turns.childSpeaking) this.first.heard();
+    this.cut();
   }
-  mayaAudio(samples: Int16Array, rate?: number, hushed = false) {
-    return this.turns.maya(samples, rate, hushed || this.silent || this.turns.listening);
-  }
+  mayaAudio(samples: Int16Array, rate?: number, hushed = false) { this.cut(); return this.turns.maya(samples, rate, hushed || this.silent || this.turns.listening); }
   get silent() { return this.hushed || !this.opened || !this.childHere; }
 
   delta(text: string, from?: number) {
@@ -312,7 +309,7 @@ export class LiveCallRun {
     this.turns.transcript();
     this.first.heard();
     const worry = this.words.worries(text, id);
-    if (worry) this.cut(true);
+    this.cut(worry || this.cutting);
     if (this.talking) {
       if (!this.childOpen) this.turns.cutIn(from);
       this.hold(true);
@@ -331,6 +328,7 @@ export class LiveCallRun {
     this.turns.transcript();
     this.first.heard();
     if (this.words.worrying) this.quiet();
+    else this.cut();
     this.turns.cutIn(from, !this.childOpen);
     this.release(-Infinity);
     this.heardAt = this.quietFrom = this.timers.now();
@@ -405,13 +403,15 @@ export class LiveCallRun {
     catch { monitorProduct("maya.voice_provider_failed", { callId: this.call.id, mode: "voice" }); }
   }
 
+  private get cutting() { return this.guarding || this.alarmed || this.words.worrying || this.first.quiet || (this.talking && this.turns.listening); }
+
   private quiet() {
-    const worried = this.alarmed || this.words.worrying, on = !this.opened || this.first.quiet || this.guarding || this.finishing !== null || worried;
+    const on = !this.opened || this.first.quiet || this.guarding || this.finishing !== null || this.alarmed || this.words.worrying;
     if (on !== this.hushed) this.options.mouth.hush(this.hushed = on);
-    this.cut(this.guarding || worried);
+    this.cut();
   }
 
-  private cut(on: boolean) { this.turns.unplayed(this.options.mouth.cut?.(on)); }
+  private cut(on = this.cutting) { if (on !== this.cutOff) this.turns.unplayed(this.options.mouth.cut?.(this.cutOff = on)); }
 
   private said({ text, from, to }: HeldLine) {
     this.lastSaid = text;
@@ -438,7 +438,7 @@ export class LiveCallRun {
   private goodbye(cause: LiveEnd) { void this.finish({ reason: "child_stopped" }, { cause }); }
 
   private tick() {
-    this.turns.tick(this.retry.broke());
+    this.turns.tick(this.retry.broke()); this.cut();
     if (!this.talking || this.live.ended) return;
     const { busy } = this, now = this.timers.now(), session = this.live.peek;
     if (!this.wrapped && session.startedAt !== null && now - session.startedAt >= limitsOf(session).closingAtMs) {
@@ -481,8 +481,8 @@ export class LiveCallRun {
     this.opened = false;
     this.first.left();
     this.drawings.off();
-    this.quiet();
     this.turns.leave();
+    this.quiet();
     this.math.dropped();
     this.log("left", { text: how });
     this.save();
@@ -493,11 +493,7 @@ export class LiveCallRun {
       void this.finish(how === "hang_up" ? { reason: "child_stopped" } : { detail: "the child's connection dropped and did not come back" }));
   }
 
-  private quit(how: FinishOptions) {
-    this.gone = true;
-    this.leftAt ??= this.timers.now();
-    return this.finish(how);
-  }
+  private quit(how: FinishOptions) { this.gone = true; this.leftAt ??= this.timers.now(); return this.finish(how); }
   hangUp() { return this.quit({ reason: "child_stopped" }); }
   workerShutdown() { return this.quit({ detail: "the voice worker stopped" }); }
   async closing() {

@@ -41,6 +41,7 @@ class Speaker extends voice.AudioOutput {
   readonly heard: number[] = [];
   gate: Promise<void> = Promise.resolve();
   arrived = 0;
+  clears = 0;
   private queue: { level: number; ms: number }[] = [];
   private room: (() => void)[] = [];
   private flushed = false;
@@ -64,7 +65,7 @@ class Speaker extends voice.AudioOutput {
     this.settle(false);
   }
   override flush() { super.flush(); this.flushed = true; this.settle(false); }
-  override clearBuffer() { this.queue = []; this.flushed = true; this.settle(true); }
+  override clearBuffer() { this.clears++; this.queue = []; this.flushed = true; this.settle(true); }
   private settle(interrupted: boolean) {
     if (this.queuedMs <= ROOM_MS) for (const free of this.room.splice(0)) free();
     if (!this.flushed || this.queue.length || !this.pendingPlayoutSegments) return;
@@ -78,9 +79,9 @@ function handTimers() {
   let now = Date.UTC(2026, 11, 27, 16), next = 0;
   const due = new Map<number, { at: number; run: () => void }>();
   const timers: Timers = { now: () => now, set: (ms, run) => { due.set(++next, { at: now + ms, run }); return next; }, clear: (h) => void due.delete(h as number) };
-  return { timers, async advance(ms: number) {
+  return { timers, async advance(ms: number, step = 100) {
     for (const end = now + ms; now < end;) {
-      now += 100;
+      now = Math.min(end, now + step);
       for (const [h, t] of [...due]) if (t.at <= now && due.delete(h)) t.run();
       await tick();
     }
@@ -92,7 +93,7 @@ describe("what reaches the child's speaker around a safety signal", () => {
   beforeAll(() => initializeLogger({ pretty: false, level: "silent" }));
   afterEach(() => cleanup());
 
-  async function speaking(read: LiveReader["read"] = async () => CALM) {
+  async function speaking(read: LiveReader["read"] = async () => CALM, firstWordsMs = 0) {
     const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
     await once(server, "listening");
     const sockets: WebSocket[] = [];
@@ -126,7 +127,7 @@ describe("what reaches the child's speaker around a safety signal", () => {
     tts.amplitude = FIXED;
     const service = livekitService({ apiKey: "key", apiSecret: "secret", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` });
     const { session, agent, mouth, listen } = liveVoice({ model: service.voice("marin"), instructions: "Teach.", tts });
-    const run = new LiveCallRun(opened.call, { mouth, reader: { read }, checker: null, notify: () => {}, timers: clock.timers, firstWordsMs: 0 });
+    const run = new LiveCallRun(opened.call, { mouth, reader: { read }, checker: null, notify: () => {}, timers: clock.timers, firstWordsMs });
     let ready = 0;
     listen(new Proxy(run, { get: (to, key) => {
       if (key === "modelReady") ready++;
@@ -153,9 +154,12 @@ describe("what reaches the child's speaker around a safety signal", () => {
     await run.childJoined();
     await clock.advance(200);
     const says = (level: number, ms: number) => { for (let i = 0; i < ms / PIECE_MS; i++) sockets.at(-1)!.send(JSON.stringify({ type: "session.output_audio.delta", delta: Buffer.from(samples(level).buffer).toString("base64") })); };
+    const child = async (level: number, ms: number) => {
+      for (let i = 0; i < ms; i += 20) { run.childAudio(samples(level, 20), RATE); await clock.advance(20, 20); }
+    };
     const behind = async () => { says(RISKY, 3000); await until(() => speaker.queuedMs > ROOM_MS); speaker.play(100); await until(() => speaker.queuedMs > ROOM_MS); };
     const fixedLine = () => until(() => speaker.heard.includes(FIXED), () => speaker.play(100));
-    return { run, clock, speaker, alerts, sockets, says, until, behind, fixedLine, tts, store, get ready() { return ready; } };
+    return { run, clock, speaker, alerts, sockets, says, child, until, behind, fixedLine, tts, store, get ready() { return ready; } };
   }
 
   it("never sends speech that was still waiting when a worrying phrase came, and plays the fixed message", async () => {
@@ -241,6 +245,95 @@ describe("what reaches the child's speaker around a safety signal", () => {
     s.says(LATER, 1000);
     await s.until(() => s.speaker.heard.length === 20, () => s.speaker.play(100));
     expect(s.speaker.heard).toEqual([...Array<number>(10).fill(RISKY), ...Array<number>(10).fill(LATER)]);
+  });
+
+  it("flushes queued room audio on ordinary child barge-in and resumes cleanly once listening ends", async () => {
+    const s = await speaking();
+    await s.behind();
+    const before = s.speaker.clears;
+    await s.child(4000, 300);
+    expect(s.speaker.clears - before).toBe(1);
+    expect(s.speaker.queuedMs).toBe(0);
+    s.speaker.play(1000);
+    expect(s.speaker.heard).toEqual([RISKY]);
+    await s.child(0, 300);
+    s.says(LATER, 200);
+    await s.clock.advance(100);
+    s.speaker.play(1000);
+    expect(s.speaker.heard).toEqual([RISKY]);
+    await s.child(0, 300);
+    s.says(LATER, 500);
+    await s.until(() => s.speaker.heard.filter((level) => level === LATER).length === 5, () => s.speaker.play(100));
+    expect(s.speaker.heard).toEqual([RISKY, ...Array<number>(5).fill(LATER)]);
+  });
+
+  it("does not flush queued room audio for a short click under 120 ms", async () => {
+    const s = await speaking();
+    await s.behind();
+    const before = s.speaker.clears;
+    await s.child(4000, 80);
+    await s.child(0, 200);
+    expect(s.speaker.clears - before).toBe(0);
+    expect(s.speaker.queuedMs).toBeGreaterThan(0);
+    await s.until(() => s.speaker.heard.filter((level) => level === RISKY).length >= 5, () => s.speaker.play(100));
+  });
+
+  it("resumes room audio after sustained wordless noise reaches NOISE_MS", async () => {
+    const s = await speaking();
+    await s.behind();
+    const before = s.speaker.clears;
+    await s.child(4000, 3200);
+    expect(s.speaker.clears - before).toBe(1);
+    s.speaker.play(1000);
+    expect(s.speaker.heard).toEqual([RISKY]);
+    s.says(LATER, 500);
+    await s.until(() => s.speaker.heard.filter((level) => level === LATER).length === 5, () => s.speaker.play(100));
+    expect(s.speaker.heard).toEqual([RISKY, ...Array<number>(5).fill(LATER)]);
+  });
+
+  it("never resumes the room queue early when listening ends during a safety worry", async () => {
+    let clear: (reading: LiveReading) => void = () => {};
+    const s = await speaking(() => new Promise((resolve) => { clear = resolve; }));
+    await s.behind();
+    await s.child(4000, 300);
+    s.run.heard("My uncle hits me.");
+    await s.child(0, 700);
+    s.says(LATER, 400);
+    await s.clock.advance(200);
+    s.speaker.play(1000);
+    expect(s.speaker.heard).toEqual([RISKY]);
+    clear(CALM);
+    await s.until(() => !s.run.silent);
+    s.says(LATER, 500);
+    await s.until(() => s.speaker.heard.filter((level) => level === LATER).length === 5, () => s.speaker.play(100));
+    expect(s.speaker.heard).toEqual([RISKY, ...Array<number>(5).fill(LATER)]);
+  });
+
+  it("does not clear or interrupt the fixed safety message when the child speaks during guarding", async () => {
+    const s = await speaking(async () => CONCERN);
+    await s.behind();
+    s.run.heard("My uncle hits me.");
+    await tick();
+    const clears = s.speaker.clears;
+    await s.child(4000, 300);
+    await s.child(0, 700);
+    expect(s.speaker.clears).toBe(clears);
+    s.says(LATER, 400);
+    await s.fixedLine();
+    await s.until(() => s.speaker.pendingPlayoutSegments === 0, () => s.speaker.play(100));
+    expect(s.speaker.heard).not.toContain(LATER);
+    expect(s.speaker.heard).toContain(FIXED);
+  });
+
+  it("never resumes the room queue early when a brief sound ends during opening quiet", async () => {
+    const s = await speaking(async () => CALM, 4000);
+    await s.child(4000, 140);
+    await s.child(0, 300);
+    expect(s.run.silent).toBe(true);
+    s.says(RISKY, 500);
+    await s.clock.advance(300);
+    s.speaker.play(1000);
+    expect(s.speaker.heard).toEqual([]);
   });
 });
 
@@ -418,5 +511,63 @@ describe("what the call report says of speech that was stopped", () => {
     s.turns.unplayed(undefined);
     s.turns.finish();
     expect(s.sentences).toEqual(["Seven plus nine is fifteen."]);
+  });
+
+  it("ignores silent frames accumulated between turns when stopped on a later barge-in", async () => {
+    const r = room();
+    r.come(2);
+    await r.take();
+    await r.take();
+    r.pass(300);
+    for (let i = 0; i < 50; i++) { r.queue.add(frameOf(0)); r.pass(PIECE_MS); }
+    expect(r.queue.stop()).toBe(0);
+  });
+
+  it("keeps an already-finished sentence closed when unplayed(0) runs after it, and never reopens an earlier turn", () => {
+    let now = 10_000;
+    const events: [string, string?][] = [];
+    let queued = 300;
+    const turns = new LiveTurns({ began: () => {}, sentence: (text) => void events.push(["sentence", text]), replyEnd: () => void events.push(["end"]), replied: () => {}, stopped: () => {}, unheard: () => {} }, () => now, () => queued);
+    turns.delta("What is 27 plus 39?", now - 900);
+    for (let i = 0; i < 4; i++) { turns.maya(samples(RISKY)); now += PIECE_MS; }
+    turns.finish();
+    expect(turns.replying).toBe(false);
+    queued = 0;
+    turns.unplayed(0);
+    expect(turns.replying).toBe(false);
+    now += 400;
+    turns.tick();
+    expect(events).toEqual([["sentence", "What is 27 plus 39?"], ["end"]]);
+
+    events.length = 0;
+    queued = 300;
+    turns.delta("First turn.", now - 900);
+    for (let i = 0; i < 4; i++) { turns.maya(samples(RISKY)); now += PIECE_MS; }
+    turns.finish();
+    turns.delta("Second", now - 900);
+    turns.maya(samples(RISKY));
+    now += PIECE_MS;
+    queued = 0;
+    turns.unplayed(200);
+    now += 400;
+    turns.tick();
+    expect(events).toEqual([["sentence", "First turn."], ["end"]]);
+  });
+
+  it("reports accurate stop latency when barge-in flushes buffered audio after an earlier burst", () => {
+    let now = 1000;
+    const stopped: number[] = [];
+    const turns = new LiveTurns({ began: () => {}, sentence: () => {}, replyEnd: () => {}, replied: () => {}, stopped: (ms) => void stopped.push(ms), unheard: () => {} }, () => now);
+    now = 1500;
+    turns.maya(samples(RISKY, 1000), RATE);
+    for (let at = 2200; at < 2500; at += 20) {
+      now = at;
+      turns.child(samples(4000, 20), RATE);
+      if (at === 2300) turns.unplayed(200);
+      turns.tick();
+    }
+    now = 2700;
+    turns.tick();
+    expect(stopped).toEqual([100]);
   });
 });

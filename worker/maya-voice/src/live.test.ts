@@ -912,6 +912,30 @@ describe("what Maya is said to have said when her speech is stopped", () => {
     expect(c.report()).toContain("unsafe");
     expect(c.call.live!.helpLedger()).not.toEqual([]);
   });
+
+  it("drops unheard wrong-math words flushed by an ordinary child barge-in and logs unread_math instead of wrong_math", async () => {
+    const c = await playing({ review: async (input) => wrongSum(input) });
+    await c.says(SUM, 900);
+    for (let i = 0; i < 15; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    for (let i = 0; i < 40; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(2000);
+    expect(c.lines()).toEqual(["Seven plus nine …"]);
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).toContain("unread_math");
+  });
+
+  it("does not count a math correction flushed by an ordinary child barge-in as completed, and asks again", async () => {
+    const c = await playing({ review: async (input) => wrongSum(input) });
+    await c.says(SUM, 1500);
+    await c.clock.advance(1500);
+    expect(asksFor(c)).toBe(1);
+    await c.says(PUT, 600);
+    for (let i = 0; i < 15; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    for (let i = 0; i < 40; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(6000);
+    expect(c.lines()).not.toContain("Actually, seven plus nine is sixteen.");
+    expect(asksFor(c)).toBe(2);
+  });
 });
 
 describe("words that are easy to lose", () => {

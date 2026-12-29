@@ -67,6 +67,7 @@ export class LiveTurns {
   private lastDelta = -Infinity;
   private mayaFrom = -Infinity;
   private mayaAt = -Infinity;
+  private cutAt = -Infinity;
   private childFrom = -Infinity;
   private childAt = -Infinity;
   private childMs = 0;
@@ -148,7 +149,8 @@ export class LiveTurns {
     if (this.childMs < ONSET_MS) return;
     this.waiting = true;
     this.listens = true;
-    if (before < ONSET_MS && this.over === null && this.childFrom - this.mayaAt < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
+    const last = Math.max(this.mayaAt, this.cutAt);
+    if (before < ONSET_MS && this.over === null && this.childFrom - last < HELD_MS && this.childFrom > this.mayaFrom) this.over = this.childFrom;
   }
 
   private giveWay(talking: boolean, ms: number) {
@@ -207,10 +209,12 @@ export class LiveTurns {
       const lost = { ...x, from: Math.max(x.from, from), muted: true };
       return x.from < from ? [{ ...x, to: from }, lost] : [lost];
     });
+    if (ms > 0 && this.listening && this.spans.some((x) => !x.muted && from - x.to <= YIELD_END_MS)) this.cutAt = Math.max(this.cutAt, now);
     this.unsay(from, now);
   }
 
   private unsay(from: number, now: number) {
+    const wasOpen = this.open;
     const lost = (x: Piece) => x.mark + HEARD_TO_MS > from && !this.wasHeard(x.mark);
     let gone = this.parts.filter(lost);
     const after: After[] = [];
@@ -218,8 +222,12 @@ export class LiveTurns {
     while (!this.parts.length && this.ready.length) {
       const line = this.ready.pop()!;
       if (isAfter(line)) { after.unshift(line); continue; }
+      if (!line) {
+        if (this.open) { this.ready.push(line); break; }
+        this.open = true;
+        continue;
+      }
       this.open = true;
-      if (!line) continue;
       gone = [...line.parts.filter(lost), ...gone];
       this.parts = line.parts.filter((x) => !lost(x));
       this.wordsFrom = line.from;
@@ -237,7 +245,7 @@ export class LiveTurns {
       this.wordsTo = last.at;
     }
     this.words = this.parts.map((x) => x.text).join("");
-    if (after.length) this.finish(undefined, after);
+    if (after.length || (!wasOpen && this.open)) this.finish(undefined, after);
   }
 
   wasHeard(from: number | undefined) {
@@ -282,13 +290,14 @@ export class LiveTurns {
     if (idle) { this.wordsFrom = from; this.wordsHeard = mark + HEARD_AFTER_MS; }
     let known = this.words.length;
     this.wordsTo = from;
-    const gap = !before.endsWith(GAP) && (torn || (cut && ((before && !/[.!?]["')\]]*$/.test(before)) || /^\s*\p{Ll}/u.test(text))));
+    const cont = cut && /^\s*\p{Ll}/u.test(text);
+    const gap = !before.endsWith(GAP) && (torn || (cut && before && !/[.!?]["')\]]*$/.test(before)) || cont);
     const added = gap ? ` ${GAP} ${text.trimStart()}` : text;
     this.words += added;
     this.parts.push({ ...piece, text: added });
     this.lastDelta = this.now();
     this.open = true;
-    if (idle && this.words.trim()) this.events.began(from);
+    if (idle && !cont && this.words.trim()) this.events.began(from);
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
       const end = m[1].length;
       this.ready.push({ parts: [...this.parts.slice(0, -1), ...(end > known ? [{ ...piece, text: m[1].slice(Math.max(0, known)) }] : [])], from: this.wordsFrom, heard: this.wordsHeard });
@@ -336,6 +345,7 @@ export class LiveTurns {
   leave() {
     this.yields = false;
     this.listens = false;
+    this.cutAt = -Infinity;
     this.unheardMs = 0;
     this.waiting = false;
     this.finish(Infinity);
@@ -360,9 +370,11 @@ export class LiveTurns {
   tick(brokenAt = -Infinity) {
     const now = this.now();
     if (now - brokenAt < NOISE_END_MS) this.wordlessMs = 0;
-    if (this.over !== null && now - this.mayaAt >= HELD_MS) {
-      const ms = Math.max(0, this.mayaAt - this.over);
+    const last = Math.max(this.mayaAt, this.cutAt);
+    if (this.over !== null && now - last >= HELD_MS) {
+      const ms = Math.max(0, last - this.over);
       this.over = null;
+      this.cutAt = -Infinity;
       this.events.stopped(ms);
     }
     this.settleLate();
