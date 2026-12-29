@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allLineTexts, createSession, SAFETY_GUIDANCE } from "@/lib/maya";
+import { allLineTexts, createSession, SAFETY_GUIDANCE, speechWords, turnWordLimit } from "@/lib/maya";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
 import { liveInstructions, liveSession } from "@/lib/maya-live";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
@@ -90,7 +90,7 @@ describe("a child who asks for another language", () => {
 });
 
 describe("a comparison in the standard chat, where code writes every word", () => {
-  const [LINE, SHORT] = ENGLISH_ONLY_LINES;
+  const [LINE, COMPACT, SHORT, BRIEF] = ENGLISH_ONLY_LINES;
   const NUMERATORS = "The fractions have the same denominator. Compare the numerators: 5 and 3. Which is greater?";
   const EVEN = "Which numbers on the die are even? How many are there?";
   const compare = (name: "COMPARE_FRACTIONS" | "COMPARE_DIE" | "COMPARE_AREAS", answer: unknown, extra: { grade?: number; stream?: boolean } = {}) => {
@@ -115,7 +115,46 @@ describe("a comparison in the standard chat, where code writes every word", () =
     expect(session.session).toMatchObject({ done: [], solved: null, lastResult: null, assistance: [], hints: 0, ladder: { step } });
   });
 
-  it.each([[4, LINE], [3, SHORT]] as const)("answers the math first in grade %i, and stays inside the word limit", async (grade, line) => {
+  it.each([
+    [4, "Can you use Spanish?", LINE], [4, "Can you explain the whole thing in French?", LINE], [4, "Can we do it in Malay?", LINE],
+    [3, "Can you use Spanish?", COMPACT], [3, "Can you explain the whole thing in French?", COMPACT], [3, "Can we do it in Malay?", COMPACT], [3, ASK, COMPACT],
+  ] as const)("says the limit and offers shorter steps in grade %i: %s", async (grade, text, line) => {
+    const { session, parts } = compare("COMPARE_FRACTIONS", other("compare"), { grade, stream: true });
+    await session.start();
+    parts.length = 0;
+    const said = await session.child(text);
+    expect(said).toMatchObject({ say: [`${line} ${NUMERATORS}`], board: [], ended: null });
+    expect(parts.join(" ")).toBe(said.say[0]);
+    expect(session.session).toMatchObject({ done: [], solved: null, lastResult: null, assistance: [], hints: 0, ladder: { step: "compare" } });
+  });
+
+  it("still says the limit, without the offer, when a long die question leaves almost no room", async () => {
+    const { session } = compare("COMPARE_DIE", other("left-count", { offTopic: true }, "redirect"), { grade: 3 });
+    await session.start();
+    const heard = new Set<string>();
+    for (let i = 0; i < 6; i++) {
+      const [say] = (await session.child("Can we do it in Malay?")).say;
+      const line = [SHORT, BRIEF].find((x) => say.startsWith(x));
+      expect(line, say).toBeDefined();
+      expect(say).not.toContain("shorter steps");
+      expect(say).toContain("Which is more likely on a die numbered 1 to 6: even or less than 2?");
+      expect(speechWords(say)).toBeLessThanOrEqual(turnWordLimit({ grade: 3 }));
+      heard.add(line!);
+    }
+    expect(heard).toEqual(new Set([BRIEF, SHORT]));
+    expect(session.session).toMatchObject({ done: [], solved: null });
+  });
+
+  it("offers no more steps once the comparison is solved", async () => {
+    const { session } = compare("COMPARE_FRACTIONS", {}, { grade: 3 });
+    await session.start();
+    await session.child("5 is greater than 3.");
+    await session.child("The answer is true.");
+    expect(session.session.solved).toBe("child");
+    expect((await session.child("Can you use Spanish?")).say).toEqual([`${SHORT} Please circle true on your page.`]);
+  });
+
+  it.each([[4, LINE], [3, COMPACT]] as const)("answers the math first in grade %i, and stays inside the word limit", async (grade, line) => {
     const { session } = compare("COMPARE_AREAS", other("left-area", { answers: [{ value: { type: "number", value: 42 }, step: "left-area", problem: "target", verdict: "right" }] }), { grade });
     await session.start();
     expect((await session.child("42. Can you say it in French?")).say).toEqual([`That area is 42 squares. ${line} Find the second area: 5 × 6. What is it?`]);
@@ -139,7 +178,7 @@ describe("a comparison in the standard chat, where code writes every word", () =
     await session.start();
     const { say } = await session.child(ASK);
     expect(say.length).toBeGreaterThan(0);
-    expect(say.join(" ")).not.toContain(SHORT);
+    expect(say.join(" ")).not.toContain("only speak English");
     if (exact) expect(say[0]).toBe(exact);
   });
 
@@ -148,11 +187,11 @@ describe("a comparison in the standard chat, where code writes every word", () =
     expect(allLineTexts(PKG as OperationPackage)).not.toContain(LINE);
   });
 
-  it.each([ASK, "can you speak spanish", "Do you speak Punjabi?", "I don't get it. Can you say that again in Mandarin please?", "Explain it in my language", "I want you to talk to me in Arabic", "Can you translate this to Korean?", "French please", "8, can you help me with this in Hindi because I don't understand?"])("hears a request: %s", (text) => {
+  it.each([ASK, "can you speak spanish", "Do you speak Punjabi?", "I don't get it. Can you say that again in Mandarin please?", "Explain it in my language", "I want you to talk to me in Arabic", "Can you translate this to Korean?", "French please", "Can you use Spanish?", "Can you explain the whole thing in French?", "Can we do it in Malay?", "8, can you help me with this in Hindi because I don't understand?"])("hears a request: %s", (text) => {
     expect(asksOtherLanguage(text)).toBe(true);
   });
 
-  it.each(["I speak French at home", "I don't speak English good", "Can you do my French homework?", "Can you help me with my French?", "Can you explain in English?", "Don't explain in French", "We did this in French class", "How do you say half in French?", "Je ne comprends pas", "5 is more bigger", "I don't understand"])("does not guess from: %s", (text) => {
+  it.each(["I speak French at home", "I don't speak English good", "Can you do my French homework?", "Can you help me with my French?", "Can you explain in English?", "Don't explain in French", "We did this in French class", "How do you say half in French?", "Can you use French fries?", "We use Spanish at home", "Can we do it in Malaysia?", "Can you explain the whole thing?", "Je ne comprends pas", "5 is more bigger", "I don't understand"])("does not guess from: %s", (text) => {
     expect(asksOtherLanguage(text)).toBe(false);
   });
 });

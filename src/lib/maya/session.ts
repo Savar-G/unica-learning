@@ -1617,7 +1617,7 @@ function propose(base: Session, p: Proposal, effects: Effect[], reviews: readonl
   if (s.conversational && !s.tutor && comparisonOf(pkg) && s.turn && !s.turn.uncertain && asksOtherLanguage(s.turn.text) &&
       (ENGLISH_ONLY_ACTS.includes(p.act) || (p.act === "redirect" && spoken.chosen.every((o) => o.line === "redirect.back")))) {
     const room = turnWordLimit(s) - speechWords(spoken.segments.map((x) => x.text).join(" "));
-    const line = ENGLISH_ONLY_LINES.slice(s.solved === null ? 0 : 1).find((x) => speechWords(x) <= room);
+    const line = ENGLISH_ONLY_LINES.slice(s.solved === null ? 0 : 2).find((x) => speechWords(x) <= room);
     const verdicts = spoken.chosen.filter((o) => ["check.right_step", "check.not_yet"].includes(o.line)).flatMap((o) => o.texts);
     const at = spoken.segments.findLastIndex((x) => verdicts.includes(x.text)) + 1;
     if (line) spoken.segments.splice(at, 0, { kind: "plain", text: line });
