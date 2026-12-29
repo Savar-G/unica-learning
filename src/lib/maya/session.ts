@@ -2711,31 +2711,35 @@ function claimText(text: string): string {
 
 const UNIT = `(?:\\s+(?:${OWN_PLACES}|ten|one))?`;
 const TAKE = `${UNIT}\\s*(?:minus|-|−|take away|subtract)\\s*(?:the\\s+)?`;
-const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|ten)${TAKE}(\\d+|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*(\\d+)`, "g");
+const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|ten)${TAKE}(\\d+|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*(\\d+)|\\b(?:did|finished|subtracted|worked\\s+out)\\s+(?:(?:the|my)\\s+)?(${OWN_PLACES})\\b(?=(?:(?:\\s+column)?,?\\s+and\\s+(?:i\\s+)?(?:got|get)\\s+(\\d+))?)`, "g");
 const SPOKEN_ONE = /(?<!\b(?:\d+|the|this|that|next|other|last|first)\s+)\bone\b/g;
-const PLACE_LABEL = new RegExp(`(?:^|[.!?,;]\\s*)(?:(?:so|and|then|for|in|on)\\s+)*(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit|place))?\\s*[,:]\\s*(?:i\\s+(?:got|get|have|wrote|put)\\s+)?$`);
+const PLACE_LABEL = new RegExp(`(?:^|[.!?,;]\\s*)(?:(?:so|and|then|for|in|on)\\s+)*(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit|place))?\\s*(?:[,:]\\s*|(?=\\bi\\s))(?:i\\s+(?:got|get|have|wrote|put)\\s+(?:down\\s+)?)?$`);
 function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sentence: string, at: number, n: number, written: boolean): boolean {
   if (target.kind !== "subtract-column") return false;
   const said = [...sentence.matchAll(DIFFERENCE)].findLast((m) => m.index <= at);
   if (!said) return false;
   const operands = [said[1], said[2]].map((x) => Number(MATH_LITERALS[x] ?? x)).join(",");
-  const same = (st: WorkedStep) => st.kind === "subtract-column" && leakOperands(st).join(",") === operands;
+  const same = (st: WorkedStep) => st.kind === "subtract-column" && (said[4] ? st.place === said[4] : leakOperands(st).join(",") === operands);
   const prior = steps.find(same);
   if (same(target) || !prior) return false;
   const end = said.index + said[0].length;
   if (at < end) return true;
-  if (Number(said[3]) !== n && !placeValues(prior).includes(n)) return false;
+  if (Number(said[3] ?? said[5]) !== n && !placeValues(prior).includes(n)) return false;
   const tail = sentence.slice(end, at);
-  if (!written && !/\bso\s+(?:(?:i\s+(?:got|get|have)|(?:that|it)(?:'s|\s+is))\s+)?$/.test(tail)) return false;
-  const moved = new RegExp(`\\b(?:${target.place}|the\\s+(?:next|other)|${leakOperands(target).join(TAKE)})\\b`).test(tail);
+  if (!written && !/\b(?:so|got|get|have|(?:that|it)(?:'s|\s+is))\s+$/.test(tail)) return false;
+  const moved = new RegExp(`\\b(?:${target.place}|the\\s+(?:next|other|second|last|left)${written && !said[4] ? "" : "|then|now|next|after"})\\b`).test(tail) || leakOperands(target).every((x) => new RegExp(`\\b${x}\\b`).test(tail));
   const placed = new RegExp(`^(?:\\s+(?:down|there|too))?\\s+(?:(?:in|for|into|to|under|on|at|as)\\s+(?:the\\s+)?(?:${target.place}|next|other)|${target.place})\\b`).test(sentence.slice(at + String(n).length));
   return !moved && !placed;
 }
 
 function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sentence: string): boolean {
   if (pkg.operation.kind === "subtract" || pkg.operation.kind === "multiply") sentence = withoutEchoes(sentence);
-  if (target.kind === "subtract-column") sentence = sentence.replace(SPOKEN_ONE, "1");
   const steps = workSteps(pkg);
+  if (target.kind === "subtract-column") {
+    sentence = sentence.replace(SPOKEN_ONE, "1");
+    const prior = steps[steps.findIndex((st) => st.id === target.id) - 1];
+    if (prior && "place" in prior) sentence = sentence.replace(new RegExp(`\\bbefore\\s+(?:(?:i|did|do|doing|the)\\s+)*(?:${target.place}|next|other|${leakOperands(target).join(TAKE)})(?:\\s+(?:column|part|digit|place|one))?(?=\\s+(?:i|and)\\b|\\s*(?:[,.;]|$))`, "g"), `in the ${prior.place}`);
+  }
   const sums = sumsIn(sentence);
   const place = "place" in target ? target.place : null;
   for (const m of sentence.matchAll(new RegExp(`(?<![\\d.])${n}(?!\\d|\\.\\d)`, "g"))) {
