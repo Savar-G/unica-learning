@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSession } from "@/lib/maya";
+import { allLineTexts, createSession, SAFETY_GUIDANCE } from "@/lib/maya";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
 import { liveInstructions, liveSession } from "@/lib/maya-live";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
@@ -8,6 +8,8 @@ import { conversationalFake, reply } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { createTextSession } from "@/lib/maya-text";
+import type { OperationPackage } from "@/lib/question-package";
+import { asksOtherLanguage, ENGLISH_ONLY_LINES } from "./english-only";
 import { TUTOR_PROMPT } from "./tutor-prompt";
 
 const PKG = SAMPLE_PACKAGES["subtract-52-28"];
@@ -84,5 +86,73 @@ describe("a child who asks for another language", () => {
     call.replied();
     expect(call.session).toMatchObject({ package: PKG, done: [], solved: null });
     expect(call.hear("24", true).notes.join(" ")).toMatch(/right whole answer/);
+  });
+});
+
+describe("a comparison in the standard chat, where code writes every word", () => {
+  const [LINE, SHORT] = ENGLISH_ONLY_LINES;
+  const NUMERATORS = "The fractions have the same denominator. Compare the numerators: 5 and 3. Which is greater?";
+  const EVEN = "Which numbers on the die are even? How many are there?";
+  const compare = (name: "COMPARE_FRACTIONS" | "COMPARE_DIE" | "COMPARE_AREAS", answer: unknown, extra: { grade?: number; stream?: boolean } = {}) => {
+    const parts: string[] = [];
+    const session = createTextSession({ callId: "english", package: FIXTURES[name], model: conversationalFake({ answer: () => answer, ...(extra.stream ? { stream: { chunk: 5 } } : {}) }), clock: () => 10_000, random: 3, tutor: false, reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(), channel: "chat",
+      ...(extra.grade ? { grade: extra.grade } : {}), onSayPart: (text) => parts.push(text) });
+    return { session, parts };
+  };
+  const other = (step: string, reading = {}, act: "guide" | "redirect" | "close" = "guide") => ({ ...reply("Oui! 5 is greater. I will draw it for you.", act, { step, reading }), kind: "other" });
+
+  it.each([
+    ["COMPARE_FRACTIONS", "compare", NUMERATORS, false], ["COMPARE_FRACTIONS", "compare", NUMERATORS, true],
+    ["COMPARE_DIE", "left-count", EVEN, false], ["COMPARE_DIE", "left-count", EVEN, true],
+  ] as const)("says the English limit before the same step: %s %s", async (name, step, question, stream) => {
+    const { session, parts } = compare(name, other(step), { stream });
+    await session.start();
+    parts.length = 0;
+    const said = await session.child(ASK);
+    expect(said).toMatchObject({ say: [`${LINE} ${question}`], board: [], ended: null });
+    expect(parts.join(" ")).toBe(said.say[0]);
+    expect(session.session.turns.at(-1)?.text).toBe(said.say[0]);
+    expect(session.session).toMatchObject({ done: [], solved: null, lastResult: null, assistance: [], hints: 0, ladder: { step } });
+  });
+
+  it.each([[4, LINE], [3, SHORT]] as const)("answers the math first in grade %i, and stays inside the word limit", async (grade, line) => {
+    const { session } = compare("COMPARE_AREAS", other("left-area", { answers: [{ value: { type: "number", value: 42 }, step: "left-area", problem: "target", verdict: "right" }] }), { grade });
+    await session.start();
+    expect((await session.child("42. Can you say it in French?")).say).toEqual([`That area is 42 squares. ${line} Find the second area: 5 × 6. What is it?`]);
+    expect(session.session).toMatchObject({ done: ["left-area"], solved: null });
+  });
+
+  it("keeps the limit when the turn is read as off topic", async () => {
+    const { session } = compare("COMPARE_FRACTIONS", other("compare", { offTopic: true }, "redirect"));
+    await session.start();
+    expect((await session.child(ASK)).say[0]).toMatch(new RegExp(`^${LINE} .*5/6 > 3/6`));
+  });
+
+  it.each([
+    ["safety", { safety: "concern" }, "guide", SAFETY_GUIDANCE.concern],
+    ["a stop", { stop: true }, "close", null],
+    ["an unsafe request", { unsafeRequest: true }, "redirect", null],
+    ["outside work", { outsideScope: "outside_work" }, "redirect", "I help with your Unica workbook. We can pick a question from it."],
+    ["an identity question", { aboutMaya: "identity" }, "redirect", null],
+  ] as const)("puts %s first", async (_, reading, act, exact) => {
+    const { session } = compare("COMPARE_FRACTIONS", other("compare", reading, act));
+    await session.start();
+    const { say } = await session.child(ASK);
+    expect(say.length).toBeGreaterThan(0);
+    expect(say.join(" ")).not.toContain(SHORT);
+    if (exact) expect(say[0]).toBe(exact);
+  });
+
+  it("registers the words as code's own for a comparison only", () => {
+    expect(allLineTexts(FIXTURES.COMPARE_DIE as OperationPackage)).toEqual(expect.arrayContaining([...ENGLISH_ONLY_LINES]));
+    expect(allLineTexts(PKG as OperationPackage)).not.toContain(LINE);
+  });
+
+  it.each([ASK, "can you speak spanish", "Do you speak Punjabi?", "I don't get it. Can you say that again in Mandarin please?", "Explain it in my language", "I want you to talk to me in Arabic", "Can you translate this to Korean?", "French please", "8, can you help me with this in Hindi because I don't understand?"])("hears a request: %s", (text) => {
+    expect(asksOtherLanguage(text)).toBe(true);
+  });
+
+  it.each(["I speak French at home", "I don't speak English good", "Can you do my French homework?", "Can you help me with my French?", "Can you explain in English?", "Don't explain in French", "We did this in French class", "How do you say half in French?", "Je ne comprends pas", "5 is more bigger", "I don't understand"])("does not guess from: %s", (text) => {
+    expect(asksOtherLanguage(text)).toBe(false);
   });
 });
