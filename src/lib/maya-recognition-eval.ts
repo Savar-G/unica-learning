@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readAnswer } from "@/lib/maya";
+import { showsDoubt } from "@/lib/maya/numbers";
 import { spread } from "@/lib/maya-live-report";
 import { callKeyterms, childTurnFrom, INFERENCE_STT_MODELS, type Heard, type InferenceSttModel } from "@/lib/maya-voice";
 import type { AnswerValue } from "@/lib/question-package";
@@ -124,7 +125,8 @@ export type Outcome = (typeof OUTCOMES)[number];
 export function outcomeOf(key: KeyClip, result: ClipResult): Outcome {
   const turn = childTurnFrom(result.finals.map((f) => f.alternatives));
   if (!turn) return "no words";
-  const value = turn.uncertain ? null : readAnswer(turn.text, { fractions: true }).final;
+  const options = { fractions: key.right.type === "fraction" };
+  const value = turn.uncertain || showsDoubt(turn.text, options) ? null : readAnswer(turn.text, options).final;
   if (same(value, key.meant)) return "as meant";
   if (value === null) return "needless check";
   return same(value, key.right) ? "false right answer" : "other wrong reading";

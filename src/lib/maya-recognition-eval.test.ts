@@ -50,6 +50,10 @@ describe("the outcome of one clip", () => {
     ["c14", "Fifty.", "other wrong reading"],
     ["c16", "2/6", "as meant"],
     ["c19", "Something else.", "needless check"],
+    ["c01", "Fifty sixths.", "needless check"],
+    ["c01", "A fifth.", "needless check"],
+    ["c08", "Negative five.", "as meant"],
+    ["c09", "Minus six.", "as meant"],
     ["c20", "It's sixteen.", "false right answer"],
     ["c21", "Um, I don't know.", "as meant"],
     ["c21", "", "no words"],
@@ -59,6 +63,17 @@ describe("the outcome of one clip", () => {
 
   it("counts a right but unsure reading as a needless check, as Maya does", () => {
     expect(outcome("c01", "", { finals: [{ alternatives: [{ text: "It's sixty.", confidence: 0.4 }] }] })).toBe("needless check");
+  });
+});
+
+describe("an asked answer heard with high confidence", () => {
+  it.each([
+    ["c01", "Is it sixteen?", "needless check"],
+    ["c20", "Is it sixteen?", "as meant"],
+    ["c20", "Is it sixteen", "as meant"],
+    ["c20", "It's sixteen.", "false right answer"],
+  ])("%s heard as %j is %j", (id, text, expected) => {
+    expect(outcome(id, "", { finals: [{ alternatives: [{ text, confidence: 0.96 }] }] })).toBe(expected);
   });
 });
 

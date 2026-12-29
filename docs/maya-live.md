@@ -63,7 +63,7 @@ Running a service on the clips costs money and needs separate approval. This rep
 - Write `"fixture"` for invented results. They print as `FIXTURE, NOT EVIDENCE` and never name a leader. The tool cannot tell if a file marked `"recorded"` is honest.
 - A clip missing from one file is left out for both, and then nobody leads. Repeated clips, changed sound or different hint words stop the comparison.
 - Times are compared only on clips where both files give a time for every final with words. Blank finals are ignored, as Maya ignores them. An early final fragment is a final that came before the speech ended, with a later one after it. That is normal for some services. "Last final before speech ended" means no final came after the speech. Neither one proves that the service ended the child's turn too soon.
-- A false right answer is the worst mistake: Maya would credit something the child did not say. A needless check means Maya would have to ask again. The reading uses Maya's own number reader and confidence limit, not a whole call.
+- A false right answer is the worst mistake: Maya would credit something the child did not say. A needless check means Maya would have to ask again. An answer the child only asks about, like "Is it sixteen?", is not a final answer. The reading uses Maya's own number reader, doubt check and confidence limit, not a whole call.
 - Real Classic calls also send hint words made from the question, with its answer and common wrong answers. This test leaves those out, so it does not measure them. Real calls also set pause lengths for AssemblyAI but not for Flux, so write down the settings used. A file without settings is refused.
 - One computer voice and 21 clips can rule a service out. They cannot approve one for children.
 
