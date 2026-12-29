@@ -33,7 +33,7 @@ import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALL
 import { SAFETY_GUIDANCE } from "./safety-guidance";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
 import { neutralTalk } from "./neutral-talk";
-import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, countsMultiples, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
+import { kindOf, writtenFractions, claimWordsOnly, committedText, correctedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, countsMultiples, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps, isFractionQuestion } from "./fractions";
 import { otherRemainder, partOfRemainder } from "./remainder-answer";
 import { isMixedOperation, mixedView, partialResults, reversedPart } from "./mixed";
@@ -2713,6 +2713,7 @@ const UNIT = `(?:\\s+(?:${OWN_PLACES}|ten|one))?`;
 const TAKE = `${UNIT}\\s*(?:minus|-|−|take away|subtract)\\s*(?:the\\s+)?`;
 const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|ten)${TAKE}(\\d+|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*(\\d+)|\\b(?:did|finished|subtracted|worked\\s+out)\\s+(?:(?:the|my)\\s+)?(${OWN_PLACES})\\b(?=(?:(?:\\s+column)?,?\\s+and\\s+(?:i\\s+)?(?:got|get)\\s+(\\d+))?)`, "g");
 const SPOKEN_ONE = /(?<!\b(?:\d+|the|this|that|next|other|last|first)\s+)\bone\b/g;
+const correctedColumn = (text: string) => correctedText(digitWords(text).replace(SPOKEN_ONE, "1"));
 const PLACE_LABEL = new RegExp(`(?:^|[.!?,;]\\s*)(?:(?:so|and|then|for|in|on)\\s+)*(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit|place))?\\s*(?:[,:]\\s*|(?=\\bi\\s))(?:i\\s+(?:got|get|have|wrote|put)\\s+(?:down\\s+)?)?$`);
 function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sentence: string, at: number, n: number, written: boolean): boolean {
   if (target.kind !== "subtract-column") return false;
@@ -2855,7 +2856,8 @@ function ownTurn(s: Session, target: WorkedStep | null, value: AnswerValue, opti
     const ats = [...plain.matchAll(new RegExp(`(?<![\\d.])${value.value}(?!\\d|\\.\\d)`, "g"))];
     if (ats.length > 0 && ats.every((m) => /(?:\+|plus|add|added to|and|minus|-|−|dash|subtract|take away|times|x|×|multiplied by|divided by|less)\s*$/.test(plain.slice(0, m.index ?? 0)) || /^\s*(?:to the|squared|cubed)\b/.test(plain.slice((m.index ?? 0) + m[0].length)))) return "not_said";
   }
-  if (target && value.type === "number" && !ownOccurrence(pkg, target, value.value, digitWords((formToo ? statements : sentences).join(" ").replace(/\?/g, ".")))) return "not_said";
+  const corrected = target?.kind === "subtract-column" ? correctedColumn(lower) : null;
+  if (target && value.type === "number" && !ownOccurrence(pkg, target, value.value, corrected ?? digitWords((formToo ? statements : sentences).join(" ").replace(/\?/g, ".")))) return "not_said";
   const joined = opts.fractions ? text : (/\bpoint\b/.test(kept) ? kept : digitWords(joinCompounds(kept))).replace(MATH_PAUSE, " ");
   if (!target && value.type === "number" && !opts.fractions) {
     const sumText = joined;
@@ -4526,8 +4528,8 @@ function saysOtherColumn(s: Session, step: string | undefined, n: number): boole
   if (target?.kind !== "subtract-column") return false;
   const said = boundNumbers(s.package!, s.turn!.text).filter((b) => b.value === n);
   if (said.length > 0 && said.every((b) => b.place !== target.place && stepFacts(s.package!).some((st) => st.place === b.place && st.result === n))) return true;
-  const text = digitWords(s.turn!.text.toLowerCase().replace(/[’‘]/g, "'"));
-  return !ownOccurrence(s.package!, target, n, text);
+  const text = s.turn!.text.toLowerCase().replace(/[’‘]/g, "'");
+  return !ownOccurrence(s.package!, target, n, correctedColumn(text) ?? digitWords(text));
 }
 
 function saysNextStep(s: Session, n: number): boolean {
