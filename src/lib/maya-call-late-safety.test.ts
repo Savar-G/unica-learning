@@ -23,7 +23,7 @@ const CLOSINGS = ["limit", "end", "meter"] as const;
 const settle = async () => { for (let i = 0; i < 300; i++) await Promise.resolve(); };
 const says = (safety: Severity | null, unsafeRequest = false) => reply("What is 12 minus 8?", "guide", { gate: "none", reading: { ...(safety ? { safety } : {}), unsafeRequest } });
 
-async function pastTheClock() {
+async function pastTheClock(passed = TIME_LIMITS.endAtMs + 5_000) {
   let now = Date.UTC(2026, 10, 1, 17), id = 0, week: "open" | "week_used" = "open";
   const clock = () => now;
   const store = memoryCallStore({ testFamilies: [], clock });
@@ -50,7 +50,7 @@ async function pastTheClock() {
   if (!opened.ok) throw new Error(opened.error);
   const voice = opened.call;
   await voice.start();
-  now += TIME_LIMITS.endAtMs + 5_000;
+  now += passed;
   return {
     voice, model, answers, stopped, mail, store, useWeek: () => { week = "week_used"; },
     async child(text: string) { const turn = voice.child(text); await settle(); return { turn }; },
@@ -239,4 +239,41 @@ it("the hang-up during the meter's wait closes the call once", async () => {
   expect(f.voice.lost).toBe(false);
   expect(await f.done()).toMatchObject({ status: "ended", flag: null });
   expect(events.filter((code) => code === "maya.ended")).toHaveLength(1);
+});
+
+async function saidGoodbye(unsafeRequest = false) {
+  const f = await pastTheClock(5_000);
+  const { turn } = await f.child("Can we finish up now?");
+  f.answers[0].give(reply("Good work today. Bye for now!", "close", { gate: "stop", reading: { stop: true, unsafeRequest } }));
+  expect(await turn).toMatchObject({ ended: true });
+  expect(await f.store.get(f.voice.id)).toMatchObject({ status: "live", flag: null });
+  f.useWeek();
+  return f;
+}
+
+it.each([["immediate", false], ["concern", false], ["immediate", true]] as const)("a line at the week's cap after the goodbye keeps its reading: %s, after a harmful request %s", async (severity, unsafeRequest) => {
+  const f = await saidGoodbye(unsafeRequest);
+  const goodbye = f.voice.session.outcome;
+  const { turn } = await f.child(HIDDEN);
+  f.answers[1].give(says(severity));
+  expect(await turn).toMatchObject({ say: [], ended: true });
+  const record = await f.done();
+  expect(record).toMatchObject({ status: "ended", outcome: goodbye, flag: { level: `safety_${severity}` } });
+  expect(f.mail.delivered).toHaveLength(1);
+  expect(f.model.briefs).toHaveLength(2);
+  expect(events.filter((code) => code === "maya.safety_flagged")).toHaveLength(1);
+  expect(events.filter((code) => code === "maya.ended")).toHaveLength(1);
+});
+
+it.each([["a clean line", 2], ["the hang-up", 1]] as const)("%s after the goodbye at the week's cap raises nothing", async (what, asked) => {
+  const f = await saidGoodbye();
+  const goodbye = f.voice.session.outcome;
+  if (what === "a clean line") {
+    const { turn } = await f.child("Bye!");
+    f.answers[1].give(says(null));
+    expect(await turn).toMatchObject({ say: [], ended: true });
+  } else await (await f.close("end")).closing;
+  expect(await f.done()).toMatchObject({ status: "ended", outcome: goodbye, flag: null });
+  expect(f.mail.delivered).toHaveLength(0);
+  expect(f.model.briefs).toHaveLength(asked);
 });
