@@ -7,7 +7,7 @@ import type { TutorDrawing, TutorStepFact } from "./tutor-kind";
 import { unfamiliarMethod, withoutCause } from "./unfamiliar-method";
 import { valueText } from "@/lib/question-package";
 
-export const TUTOR_PROMPT_VERSION = "maya-tutor-15";
+export const TUTOR_PROMPT_VERSION = "maya-tutor-16";
 
 const TUTOR_TRANSCRIPT_TURNS = 10;
 
