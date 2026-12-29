@@ -473,3 +473,92 @@ it("still flags the words when the room closes while a worker with broken settin
   await Promise.all([closing, work]);
   expect(f.row().flag).toMatchObject({ level: "safety_concern" });
 });
+
+it("overlaps room connect with call load, open, and spend reservation on cold start, while keeping spend before voice start", async () => {
+  const f = await release();
+  const id = f.row().id, identity = childIdentity(CHILD);
+  const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  const get = f.store.get.bind(f.store);
+  const update = f.store.update.bind(f.store);
+  const reserve = f.money.reserve.bind(f.money);
+  const events: [string, number][] = [];
+  const mark = (name: string) => events.push([name, Date.now() - START]);
+  vi.spyOn(f.store, "get").mockImplementation(async (callId) => { await delay(50); mark("get"); return get(callId); });
+  vi.spyOn(f.store, "update").mockImplementation(async (callId, rev, change) => { await delay(50); mark("open"); return update(callId, rev, change); });
+  vi.spyOn(f.money, "reserve").mockImplementation(async (req) => { await delay(50); mark("reserve"); return reserve(req); });
+  vi.stubEnv("MAYA_VOICE_ENGINE", "live");
+  vi.stubEnv("MAYA_TTS", "inference");
+  now.checks = { model: "check", json: async () => ({ safety: "none", unsafe_request: false, leaving: false, helped: false }) };
+  const stops: (() => Promise<void>)[] = [];
+  const child = { identity, attributes: { [ATTR.call]: id, [ATTR.parent]: PARENT, [ATTR.child]: CHILD }, trackPublications: new Map([["mic", { source: TrackSource.SOURCE_MICROPHONE }]]) };
+  const page = createBoardReceiver({ sessionId: id, clock: Date.now });
+  const board = boardRpcHandler(page, { allowed: () => true, changed: () => {} });
+  const room = Object.assign(new EventEmitter(), {
+    name: voiceRoom(id),
+    remoteParticipants: new Map([[identity, child]]),
+    localParticipant: { setAttributes: async () => { mark("attributes"); }, registerRpcMethod() {}, publishData: async () => {}, performRpc: async ({ payload }: { payload: string }) => board("worker", payload) },
+  });
+  const ctx = {
+    job: { id: crypto.randomUUID(), room: { name: room.name }, metadata: JSON.stringify({ callId: id }) },
+    room,
+    connect: async () => { await delay(200); mark("connect"); },
+    shutdown: vi.fn(),
+    addShutdownCallback: (stop: () => Promise<void>) => stops.push(stop),
+  };
+  const entered = main.entry(ctx as unknown as JobContext);
+  await vi.advanceTimersByTimeAsync(250);
+  await entered;
+  const at = (name: string) => events.find(([k]) => k === name)?.[1];
+  expect(at("get")).toBe(50);
+  expect(at("open")).toBe(100);
+  expect(at("reserve")).toBe(150);
+  expect(at("connect")).toBe(200);
+  expect(at("attributes")).toBe(200);
+  expect(f.money.rows().filter((x) => x.what === "speech_to_text")).toHaveLength(1);
+  const done = Promise.all(stops.map((stop) => stop()));
+  await vi.advanceTimersByTimeAsync(60_000);
+  await done;
+});
+
+it("settles a pre-reserved spend block when room connect fails, and skips live voice when spend is capped", async () => {
+  const f = await release();
+  const id = f.row().id, identity = childIdentity(CHILD);
+  vi.stubEnv("MAYA_VOICE_ENGINE", "live");
+  vi.stubEnv("MAYA_TTS", "inference");
+  const room = Object.assign(new EventEmitter(), { name: voiceRoom(id), remoteParticipants: new Map(), localParticipant: { setAttributes: async () => {}, registerRpcMethod() {}, publishData: async () => {} } });
+  const failing = {
+    job: { id: crypto.randomUUID(), room: { name: room.name }, metadata: JSON.stringify({ callId: id }) },
+    room,
+    connect: async () => { await new Promise<void>((r) => setTimeout(r, 100)); throw new Error("connect failed"); },
+    shutdown: vi.fn(),
+    addShutdownCallback: () => {},
+  };
+  const failed = main.entry(failing as unknown as JobContext);
+  const settled = failed.catch((e: Error) => e.message);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(await settled).toBe("connect failed");
+  expect(f.money.rows().filter((x) => x.what === "speech_to_text").every((x) => x.settled)).toBe(true);
+
+  const f2 = await release();
+  const id2 = f2.row().id;
+  const origReserve = f2.money.reserve.bind(f2.money);
+  vi.spyOn(f2.money, "reserve").mockImplementation(async (row) => (row.force ? origReserve(row) : { ok: false, over: "week" }));
+  const setAttributes = vi.fn(async () => {});
+  const room2 = Object.assign(new EventEmitter(), {
+    name: voiceRoom(id2),
+    remoteParticipants: new Map([[identity, { identity, attributes: { [ATTR.call]: id2, [ATTR.parent]: PARENT, [ATTR.child]: CHILD }, trackPublications: new Map([["mic", { source: TrackSource.SOURCE_MICROPHONE }]]) }]]),
+    localParticipant: { setAttributes, registerRpcMethod() {}, publishData: async () => {} },
+  });
+  const ctx2 = {
+    job: { id: crypto.randomUUID(), room: { name: room2.name }, metadata: JSON.stringify({ callId: id2 }) },
+    room: room2,
+    connect: async () => {},
+    shutdown: vi.fn(),
+    addShutdownCallback: () => {},
+  };
+  const capped = main.entry(ctx2 as unknown as JobContext);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await capped;
+  expect(setAttributes).not.toHaveBeenCalled();
+  expect(f2.row()).toMatchObject({ status: "ended", outcome: { reason: "time_limit" } });
+});

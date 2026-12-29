@@ -26,7 +26,8 @@ import { aiMathReviewer, MATH_REVIEW_DEFAULT_MODEL, MATH_REVIEW_RETRY_DEFAULT_MO
 import { wordingHistoryStore } from "@/lib/maya-wording-history-store";
 import { chargeOf, type SpendLedger } from "@/lib/maya-spend";
 import { profileAi } from "@/lib/maya-spend-ai";
-import { mayaCallSpend, mayaSpendLedger, meteredClient, preparedClient } from "@/lib/maya-spend-server";
+import { mayaCallSpend, mayaSpendLedger, familyZoneLookup, meteredClient, preparedClient } from "@/lib/maya-spend-server";
+import type { FamilyZone } from "@/lib/family-time";
 import { teachingReader } from "@/lib/maya-memory-server";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -78,9 +79,11 @@ async function rebuild(db: SupabaseClient<Database>, env: Env, ledger: SpendLedg
   }
 }
 
-export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; origin?: string; rebuild?: CallSeams["rebuild"]; transport?: MailTransport } = {}): CallSeams & { alerts: OwedAlerts } {
+export function callSeams(db: SupabaseClient<Database>, options: { env?: Env; origin?: string; rebuild?: CallSeams["rebuild"]; transport?: MailTransport; zone?: (parentId: string) => Promise<FamilyZone>; warmZone?: string } = {}): CallSeams & { alerts: OwedAlerts } {
   const env = options.env ?? process.env;
-  const ledger = mayaSpendLedger(db, { env });
+  const zone = options.zone ?? familyZoneLookup(db);
+  if (options.warmZone) void zone(options.warmZone).catch(() => {});
+  const ledger = mayaSpendLedger(db, { env, zone });
   const meter = (call: SpendCall | undefined, how?: CallModelOptions) => (call ? { ledger, call, newId: () => randomUUID(), ...how } : undefined);
   return {
     tutorFamilies: env.MAYA_TUTOR_FAMILIES === "on",

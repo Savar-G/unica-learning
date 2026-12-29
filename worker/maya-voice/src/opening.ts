@@ -1,7 +1,7 @@
 import { PAUSES, type Session } from "@/lib/maya";
 
 const NOISE_MS = 6_000;
-const NOISE_PAUSE_MS = 2_500;
+const NOISE_PAUSE_MS = 1_000;
 
 export const childOpens = (session: Session): boolean => !!session.package && session.startedAt === null && session.conversational === true;
 

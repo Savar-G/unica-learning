@@ -833,15 +833,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     if ((input.kind === "chat" || input.kind === "family") && pkg.ref.source !== "workbook") return { ok: false, error: "invalid_question" };
     const id = input.id ?? seams.newId();
     const call: SpendCall = { id, kind: input.kind, parentId: input.parentId, childId: input.childId };
-    if (seams.spend) {
-      const state = await seams.spend.state(call);
-      if (state !== "open") return { ok: false, error: state };
-    }
+    const [state, history, teaching] = await Promise.all([
+      seams.spend ? seams.spend.state(call) : Promise.resolve("open" as const),
+      readHistory(input.childId),
+      readTeaching(input.parentId, input.childId, pkg, input.kind),
+    ]);
+    if (state !== "open") return { ok: false, error: state };
     const model = seams.model(null, call);
     if (!model) return { ok: false, error: "model_unavailable" };
-    const [history, teaching] = await Promise.all([
-      readHistory(input.childId), readTeaching(input.parentId, input.childId, pkg, input.kind),
-    ]);
     const session = textSession({ id, kind: input.kind, parentId: input.parentId, childId: input.childId, teaching }, pkg, model, input.childName, undefined, seams.seed(), history, input.limitMs, input.grade, input.confirmWorkbook);
     const empty = session.trace();
     const record: CallRecord = {

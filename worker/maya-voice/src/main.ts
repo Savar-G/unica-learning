@@ -85,8 +85,11 @@ export default defineAgent({
     }
     const db = database();
     const store = mayaCallStore(db);
+    const connecting = ctx.connect();
+    connecting.catch(() => {});
     const record = await store.get(callId);
     if (!record || record.mode !== "voice" || record.status !== "live") {
+      await connecting.catch(() => {});
       log("no live voice call", callId);
       return ctx.shutdown("no live voice call");
     }
@@ -98,29 +101,41 @@ export default defineAgent({
     let childAt = Date.now();
     const marks: Record<string, number> = {};
     const mark = (name: string) => { marks[name] = Date.now() - childAt; };
-    const calls = mayaCalls(callSeams(db));
+    const calls = mayaCalls(callSeams(db, { warmZone: record.kind === "family" ? record.parentId : undefined }));
     const fitsLive = providers.voice.provider === "inference";
-    const open = (seen: CallRecord) => {
-      const engine = engineBegun(seen) ?? (seen.live && liveReady(seen.live.text.session) ? voiceEngine(process.env, providers.voice) : "classic");
-      return engine === "live"
-        ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, seen, !fitsLive)
-        : calls.openVoice(callId, providers.ids, childName, undefined, seen);
-    };
+    const engineOf = (seen: CallRecord) => engineBegun(seen) ?? (seen.live && liveReady(seen.live.text.session) ? voiceEngine(process.env, providers.voice) : "classic");
+    const expected = engineOf(record);
+    const prebuiltLive = expected === "live" && fitsLive ? makeProviders({ speechToText: { provider: "fake" }, voice: providers.voice }) : null;
+    prebuiltLive?.catch(() => {});
+    const prebuiltClassic = expected === "classic" && record.live ? makeProviders(providers, { keyterms: callKeyterms(record.live.text.session.package) }) : null;
+    prebuiltClassic?.catch(() => {});
+    const open = (seen: CallRecord) => engineOf(seen) === "live"
+      ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, seen, !fitsLive)
+      : calls.openVoice(callId, providers.ids, childName, undefined, seen);
     const opening = open(record).then(async (first) => {
       const now = !first.ok && first.error === "other_engine" ? await store.get(callId) : null;
-      return now ? open(now) : first;
+      const resolved = now ? await open(now) : first;
+      if (fitsLive && resolved.ok && resolved.call.live) void resolved.call.meter().catch(() => {});
+      return resolved;
     });
     const ending = fitsLive ? null : opening.then((o) => (o.ok && o.call.live ? endLiveCall(o.call, monitoring) : undefined));
     if (ending) ctx.addShutdownCallback(() => ending);
-    const [opened] = await Promise.all([opening, ctx.connect(), ending]);
+    let opened: Awaited<typeof opening>;
+    try {
+      [opened] = await Promise.all([opening, connecting, ending]);
+    } catch (error) {
+      const o = await opening.catch(() => null);
+      if (fitsLive && o?.ok && o.call.live) await o.call.release?.().catch(() => {});
+      throw error;
+    }
     if (!opened.ok) {
       log("the call could not be opened", callId, opened.error);
       return ctx.shutdown("call not opened");
     }
     mark("opened");
     if (opened.call.live && ending) return ctx.shutdown(NOT_SET_UP);
-    if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => store.get(callId).then((now) => !!now && now.status !== "live") });
-    const made = await makeProviders(providers, { keyterms: callKeyterms(opened.call.session.package) });
+    if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => store.get(callId).then((now) => !!now && now.status !== "live"), ...(prebuiltLive ? { prebuilt: prebuiltLive } : {}) });
+    const made = await (prebuiltClassic ?? makeProviders(providers, { keyterms: callKeyterms(opened.call.session.package) }));
     mark("providers");
     const { tuning } = providers;
     const session = voiceSession(made, made.fake ? {} : { turn: tuning });

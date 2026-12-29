@@ -22,8 +22,10 @@ export class FirstWords {
   left() { this.earlyMs = 0; }
 
   wait(quietMs: number, wordless: boolean, unclear: boolean) {
+    const waitMs = this.host.waitMs();
+    const dueMs = waitMs > 0 && this.state === "heard" && wordless ? Math.max(waitMs, NOISE_END_MS) : waitMs;
     const noisy = wordless && this.host.now() - quietMs - this.heardAt >= UNHEARD_MS && quietMs >= NOISE_END_MS;
-    if (noisy || (quietMs >= this.host.waitMs() && !unclear)) this.host.invite();
+    if (noisy || (quietMs >= dueMs && !unclear)) this.host.invite();
   }
 
   private go(state: "quiet" | "heard" | null) {

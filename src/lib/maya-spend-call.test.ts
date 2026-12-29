@@ -905,4 +905,28 @@ describe("the admission interval of a voice turn (latency audit 2026-11-14)", ()
     const turn = await opened.call.child("I got 66.", undefined, { admission: () => { throw new Error("log failed"); } });
     expect(turn.say.length).toBeGreaterThan(0);
   });
+
+  it("overlaps spend state, wording history, and teaching reads when starting a voice call, while still refusing capped families", async () => {
+    const t = setup({ voiceIsTheChilds: true });
+    const waiting: string[] = [], go = Promise.withResolvers<void>();
+    const origState = t.seams.spend!.state.bind(t.seams.spend!);
+    const origHistory = t.seams.history.read.bind(t.seams.history);
+    const calls = mayaCalls({
+      ...t.seams,
+      canCallVoice: async () => true,
+      spend: { ...t.seams.spend!, state: async (call) => { waiting.push("spend"); await go.promise; return origState(call); } },
+      history: { ...t.seams.history, read: async (childId) => { waiting.push("history"); await go.promise; return origHistory(childId); } },
+      teaching: async () => { waiting.push("teaching"); await go.promise; return undefined; },
+    });
+    const starting = calls.startVoice({ kind: "family", parentId: PARENT, childId: CHILD, childName: "Leah", package: CHAT_PKG, startedBy: PARENT });
+    await vi.waitFor(() => expect(waiting).toHaveLength(3));
+    expect(waiting.sort()).toEqual(["history", "spend", "teaching"]);
+    go.resolve();
+    expect((await starting).ok).toBe(true);
+
+    t.leave(0);
+    const refused = await calls.startVoice({ kind: "family", parentId: PARENT, childId: CHILD, childName: "Leah", package: CHAT_PKG, startedBy: PARENT });
+    expect(refused).toEqual({ ok: false, error: "week_used" });
+    expect(t.store.rows()).toHaveLength(1);
+  });
 });

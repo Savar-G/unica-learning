@@ -18,7 +18,7 @@ import { LiveCallRun } from "./live";
 import { liveVoice } from "./live-mouth";
 import { livekitService, type LiveService } from "./live-service";
 import { keepWordsOutOfLogs } from "./log-privacy";
-import { makeProviders } from "./providers";
+import { makeProviders, type Providers } from "./providers";
 
 const CANCEL_POLL_MS = 5000;
 const log = (...a: unknown[]) => console.log("[maya live]", ...a);
@@ -34,7 +34,7 @@ export async function endLiveCall(call: VoiceCall, monitoring: { flush(): Promis
   } finally { await Promise.all([flushAiUsage(), monitoring.flush()]); }
 }
 
-export async function runLiveCall({ ctx, call, providers, facts, identity, monitoring, cancelled, practice }: {
+export async function runLiveCall({ ctx, call, providers, facts, identity, monitoring, cancelled, practice, prebuilt }: {
   ctx: JobContext;
   call: VoiceCall;
   providers: Extract<ProvidersResult, { ok: true }>;
@@ -43,12 +43,13 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
   monitoring: { flush(): Promise<unknown> };
   cancelled(): Promise<boolean>;
   practice?: LiveService;
+  prebuilt?: Promise<Providers>;
 }): Promise<void> {
   if (!call.live || providers.voice.provider !== "inference") throw new Error(NOT_SET_UP);
   keepWordsOutOfLogs();
   const { apiKey, apiSecret } = providers.voice;
   const service = practice ?? livekitService({ apiKey, apiSecret });
-  const { tts } = await makeProviders({ speechToText: { provider: "fake" }, voice: providers.voice });
+  const { tts } = await (prebuilt ?? makeProviders({ speechToText: { provider: "fake" }, voice: providers.voice }));
   const { session, agent, mouth, listen } = liveVoice({ model: service.voice(LIVE_VOICE), instructions: liveInstructions(call.live.session), tts });
   const local = ctx.room.localParticipant!;
   const encoder = new TextEncoder();
@@ -83,8 +84,8 @@ export async function runLiveCall({ ctx, call, providers, facts, identity, monit
 
   if (!(await run.reserve())) return void await run.done;
   await session.start({ agent, room: ctx.room, inputOptions: { participantIdentity: identity, textEnabled: false, closeOnDisconnect: false }, record: false });
-  await local.setAttributes({ "maya.speech": "live", "maya.segment": String(run.segment) });
   tts.prewarm();
+  await local.setAttributes({ "maya.speech": "live", "maya.segment": String(run.segment) });
   let poll: ReturnType<typeof setInterval> | null = null;
   const gone = new Promise<"cancelled">((resolve) => {
     poll = setInterval(() => void cancelled().then((yes) => { if (yes) resolve("cancelled"); }, () => {}), CANCEL_POLL_MS);

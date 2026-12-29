@@ -50,7 +50,7 @@ export function spendAlertEmail(month: string, alertMicros: number): { subject: 
   };
 }
 
-export function mayaSpendLedger(db: SupabaseClient<Database>, options: { env?: Env; transport?: MailTransport; clock?: () => number } = {}): SpendLedger {
+export function mayaSpendLedger(db: SupabaseClient<Database>, options: { env?: Env; transport?: MailTransport; clock?: () => number; zone?: (parentId: string) => Promise<FamilyZone> } = {}): SpendLedger {
   const env = options.env ?? process.env;
   const config = spendConfig(env);
   const to = env.SIGNUP_NOTIFY_EMAIL?.trim() || null;
@@ -58,7 +58,7 @@ export function mayaSpendLedger(db: SupabaseClient<Database>, options: { env?: E
     store: mayaSpendStore(db),
     clock: options.clock ?? Date.now,
     config,
-    zone: familyZoneLookup(db),
+    zone: options.zone ?? familyZoneLookup(db),
     async alert(month) {
       if (!to) return console.error("[maya spend] the month's alert amount is reached; SIGNUP_NOTIFY_EMAIL is not set");
       const sent = await sendEmail({ sender: { to: "savar" }, to, ...spendAlertEmail(month, config.monthlyAlertMicros), log: { kind: "maya_spend_alert" } }, { transport: options.transport ?? resendTransport() });
