@@ -63,7 +63,7 @@ export const swapsOf = (child: TalkMarks["child"], maya: readonly MayaMark[]): S
   const all = numbersAt(steps.length - 1);
   if (!all.length) return [];
   return maya.flatMap(({ spot, from }) => {
-    const before = numbersAt(lastBy(steps, mayStart(from), parseNumbers, true));
+    const before = steps.slice(0, lastBy(steps, mayStart(from), parseNumbers, true) + 1).map((_, i) => numbersAt(i)).findLast((x) => x.length) ?? [];
     const after = all.slice(Math.max(0, before.length - 1)).some((n) => n !== before.at(-1));
     return after === turn > spot.turn ? [] : [{ turn, spot }];
   });

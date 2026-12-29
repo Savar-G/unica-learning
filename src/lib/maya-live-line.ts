@@ -28,11 +28,14 @@ export const isUnsure = (text: string) => text.includes(UNSURE);
 
 const numberAt = (x: RegExpMatchArray) => numbersIn(`${x[1]}-${x[3]}`)[0];
 export const unsureNumbers = (text: string): number[] => [...text.matchAll(DASHES)].map(numberAt);
-const ONE_LEAD = "(?:(?:no|nope|yes|yeah|wait|oh|um|uh|ok|okay|well|so|and|but|then|actually|maybe|i (?:think|guess|mean|meant|said)) )*";
-const ONE_VERB = "(?:(?:(?:i|we|you) )?(?:should |just |only )?(?:carry|carried|write|wrote|put)|i (?:just |only )?(?:get|got)|it's|it is|is it|that's|that is|(?:the |my )?answer(?: is|'s)|equals|makes)";
-const ONE_END = "(?=\\s*(?:[.,!?;:…—]|$)| (?:instead|not)\\b| (?:in|to|on|above) (?:top|the (?:top|ones|tens|hundreds))\\b)";
-const ONE_ANSWER = new RegExp(`((?:^|[.,!?;:…—])\\s*${ONE_LEAD}(?:${ONE_VERB} )?)(?<!\\bno )one\\b${ONE_END}`, "gi");
-export const answersIn = (text: string) => numbersIn(compoundOnly(asSaid(text).replace(/[’]/g, "'").replace(ONE_ANSWER, (_, lead: string) => `${lead}1`)));
+const ONE_LEAD = "(?:^|(?<!\\b(?<!\\bi )(?:say|says|said))[.,!?;:…—])\\s*(?:(?:no|nope|yes|yeah|wait|oh|um|uh|ok|okay|well|so|and|but|then|actually|maybe|i (?:think|guess|mean|meant|said)) )*";
+const ONE_WHO = "(?:(?:i|we|you) )?(?:should |just |only )?";
+const ONE_VERB = `(?:${ONE_WHO}(?:carry|carried|write|wrote|put)|i (?:just |only )?(?:get|got)|it's|it is|is it|that's|that is|(?:the |my )?answer(?: is|'s)|equals|makes)`;
+const ONE_WHY = "because (?:(?:i|we|you) )?regroup(?:ed|ing)?(?: the (?:ones|tens|hundreds))?\\s*(?:[.,!?;:…—]|$)";
+const ONE_END = `(?=\\s*(?:[.,!?;:…—]|$)| (?:instead|not)\\b| ${ONE_WHY}| (?:in|to|on|above) (?:top|the (?:top|ones|tens|hundreds))\\b)`;
+const CARRY_OVER = new RegExp(`(${ONE_LEAD}${ONE_WHO}(?:carry|carried) ${WORTH}) over${ONE_END}`, "gi");
+const ONE_ANSWER = new RegExp(`(${ONE_LEAD}(?:${ONE_VERB} )?)(?<!\\bno )one\\b${ONE_END}`, "gi");
+export const answersIn = (text: string) => numbersIn(compoundOnly(asSaid(text).replace(/[’]/g, "'").replace(CARRY_OVER, "$1").replace(ONE_ANSWER, (_, lead: string) => `${lead}1`)));
 
 const MOST_DASHES = 4;
 export interface Words { sentence: string; talk: string[]; before: string[] }

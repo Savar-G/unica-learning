@@ -85,8 +85,8 @@ describe("a call that drops late in a long lesson", () => {
   });
 
   it.each([
-    ...["No, I carry one.", "Actually, one", "I got one.", "One.", "I write one", "No, I carry 1.", "I got twenty one", "It’s one", "No wait, I should carry one.", "I carry one instead", "So I put one on top.", "I think it's one, not two"].map((line) => [line, 0] as const),
-    ...["I carry two", "I need another one.", "One second, please", "Which one?", "No one.", "No one told me", "Can I get one?", "Did you get one?", "I don't get this one", "I got one more pencil", "One more time?", "I have one", "I want that one.", "The last one", "Okay, one minute"].map((line) => [line, 1] as const),
+    ...["No, I carry one.", "Actually, one", "I got one.", "One.", "I write one", "No, I carry 1.", "I got twenty one", "It’s one", "No wait, I should carry one.", "I carry one instead", "So I put one on top.", "I think it's one, not two", "No, I carry one over.", "No, I carry 1 over.", "I carry one because I regrouped.", "One because I regrouped.", "I carry one over to the tens."].map((line) => [line, 0] as const),
+    ...["I carry two", "I need another one.", "One second, please", "Which one?", "No one.", "No one told me", "Can I get one?", "Did you get one?", "I don't get this one", "I got one more pencil", "One more time?", "I have one", "I want that one.", "The last one", "Okay, one minute", "I carry two over.", "I carry one over there", "I carry one over to my desk", "I don't carry one over", "No one because I regrouped", "That one because I regrouped", "I got one because I was good", "One because I regrouped my toys", "You said, I carry one over.", 'You said "I carry 1 over."', "You said, one because I regrouped."].map((line) => [line, 1] as const),
   ])("tells the number one from the word one after false praise of two: %s", async (line, owed) => {
     const { live, smallTalk, dropped } = await lesson();
     live.hear("I carry two");
@@ -160,6 +160,13 @@ describe("a call that drops late in a long lesson", () => {
     live.hear(line, true, { from: 6000, steps: [{ text: "one", to: 6600 }, { text: line, to: 12_000 }] });
     live.hear("One.", true, at("One.", 15_000));
     expect((await dropped()).uncorrected()).toHaveLength(owed);
+  });
+
+  it.each(["I carry one because I regrouped.", "I carry one over to the tens."])("still owes praise that fell inside the answer it judged: %s", async (line) => {
+    const { live, praise, dropped } = await asked();
+    praise();
+    live.hear(line, true, { from: 6000, steps: [{ text: "I carry one", to: 6600 }, { text: line.split(" ").slice(0, 5).join(" "), to: 8000 }, { text: line, to: 12_000 }] });
+    expect((await dropped()).uncorrected()).toHaveLength(1);
   });
 
   it.each([["nothing more", 1], ["Actually 66", 0]])("finds the order of late words again in a save from before swaps were kept, then %s", async (line, owed) => {
