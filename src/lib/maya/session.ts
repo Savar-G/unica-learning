@@ -2420,7 +2420,11 @@ function stepTurnHeard(s: Session, step: WorkedStep, value: AnswerValue, earlier
 }
 
 const DIGIT_ASKED = /\b(?:write|written|put|keep|stays?|goes?|belongs?|digit|left)\b/i;
-const FINISHED_CLAUSE = /\b(?:now that|after|once|since|if (?:we|you|i) carry)\b[^,?]*|^(?:(?:so|okay|ok|now|yes|right|good|great)[,\s]+)*(?:we|you|the)\b[^,?]*,/gi;
+const ASKING = "(?:what|which|how|where)";
+const ASK = new RegExp(`\\b${ASKING}\\b.*`, "i");
+const SIDE_CLAUSE = new RegExp(`\\b(?:now that|before|after|once|since|if (?:we|you|i) carry)\\b(?:[^,?]*,(?=.*\\b${ASKING}\\b)|.*?(?=[,?]|\\b${ASKING}\\b|$))|^(?:(?:so|okay|ok|now|yes|right|good|great)[,\\s]+)*(?:we|you|the)\\b[^,?]*,`, "gi");
+const NEXT_SUM = /\b(?:get|add) next\b/i;
+const PAUSE = /\b\w+ (?:more )?(?:sec|second|minute|moment)s?\b/gi;
 const TRY_AGAIN = /\b(?:try (?:it |that )?again|another try|which one|are you sure|more time)\b/i;
 const columnsNamed = (text: string): string[] =>
   [...text.toLowerCase().matchAll(new RegExp(`(\\b(?:to|into|onto|from|after)\\s+(?:the\\s+)?)?\\b(${COLUMN_WORDS})\\b`, "g"))].flatMap((m) => (m[1] ? [] : [m[2]]));
@@ -2434,10 +2438,18 @@ function saysColumnSum(text: string, column: AddColumn, total = false): boolean 
 const otherColumns = (s: Session, step: AddColumn) => workSteps(s.package!).filter((st): st is AddColumn => st.kind === "add-column" && st.id !== step.id);
 
 function otherColumnAsked(s: Session, step: AddColumn, text: string): { column: AddColumn; answers: number[] } | null {
-  const question = text.replace(FINISHED_CLAUSE, (clause) => (/\badd/i.test(clause) || spokenNumbers(clause).some((n) => n > 9) ? clause : " "));
-  const named = columnsNamed(question);
-  if (named.includes(step.place) || /\bnext (?:column|place)\b/i.test(question) || saysColumnSum(question, step)) return null;
   const others = otherColumns(s, step);
+  const next = NEXT_SUM.test(text);
+  const question = text.replace(/\bnext (?:column|place)\b/gi, step.place).replace(SIDE_CLAUSE, (clause) => {
+    const adds = /\badd/i.test(clause);
+    if (/^before\b/i.test(clause)) return adds && columnsNamed(clause).includes(step.place) ? ` ${others.findLast((st) => behind(s).includes(st.id))?.place ?? ""} ` : " ";
+    return (adds && !next) || spokenNumbers(clause).some((n) => n > 9) ? clause : " ";
+  });
+  const ask = ASK.exec(question)?.[0] ?? question;
+  const inAsk = columnsNamed(ask).slice(0, 1);
+  const named = inAsk.length > 0 ? inAsk : columnsNamed(question);
+  if (named.includes(step.place) || saysColumnSum(inAsk.length > 0 ? ask : question, step)) return null;
+  if (next && inAsk.length === 0 && !spokenNumbers(question).some((n) => n > 9)) return null;
   const column = others.find((st) => named.includes(st.place));
   if (column) return { column, answers: DIGIT_ASKED.test(question) ? [column.write] : [column.write, column.total] };
   const again = others.find((st) => behind(s).includes(st.id) && saysColumnSum(question, st));
@@ -2459,18 +2471,21 @@ function onlyAnswersOtherDigit(s: Session, step: AddColumn): boolean {
   if (ownColumnWork(text, step)) return false;
   if (otherColumns(s, step).some((st) => st.carryOut === 0 && behind(s).includes(st.id) && saysColumnSum(text, st, true))) return true;
   const questionOf = (t: Session["turns"][number]) => (t.speaker === "maya" ? sentencesOf(t.text).findLast((x) => /\?\s*$/.test(x)) : undefined);
+  const retries = (question: string) => TRY_AGAIN.test(question) && columnsNamed(question).length === 0 && spokenNumbers(question.replace(TRY_AGAIN, "")).length === 0;
   const at = s.turns.findLastIndex((t) => {
     const question = questionOf(t);
-    return !!question && !(TRY_AGAIN.test(question) && columnsNamed(question).length === 0 && spokenNumbers(question.replace(TRY_AGAIN, "")).length === 0);
+    return !!question && !retries(question);
   });
   const asked = at === -1 ? null : otherColumnAsked(s, step, questionOf(s.turns[at])!);
   if (!asked) return false;
   const { column, answers } = asked;
   const known = [...column.digits, column.carryIn, column.carryOut, column.total, column.write];
   const last = s.turns.findLastIndex((t) => t.speaker === "maya");
-  return !s.turns.slice(at + 1, last + 1).some((t) => {
+  return !s.turns.slice(at + 1, last + 1).some((t, i, since) => {
     if (t.speaker === "maya") return saysColumnSum(t.text, step) || new RegExp(`\\b(?:now|next)\\b[^.!?]*\\b${step.place}\\b`, "i").test(t.text);
-    const said = spokenNumbers(t.text);
+    const reply = since.slice(i + 1).find((x) => x.speaker === "maya");
+    if (/\bor\b/i.test(t.text) || (reply && retries(questionOf(reply) ?? ""))) return false;
+    const said = spokenNumbers(t.text.replace(PAUSE, " "));
     return said.some((n) => answers.includes(n)) && said.every((n) => known.includes(n));
   });
 }
@@ -3652,7 +3667,7 @@ export const PATIENT_LINES = ["Take your time, {name}.", "No rush. I'm here when
 export function fillerTurn(text: string): boolean {
   const t = text.toLowerCase().replace(/[’]/g, "'").trim();
   if (t === "" || /\d|\?/.test(t) || valuesOf(t).length > 0) return false;
-  const rest = t.replace(/\b(?:u+m+|u+h+|h+m+|e+r+m*|well|okay|ok|so|wait|hold on|hang on|one sec(?:ond)?|just a (?:sec(?:ond)?|minute|moment)|give me a (?:sec(?:ond)?|minute|moment)|a sec|let me think|i'?m thinking|i am thinking|thinking|still thinking|i'?m still thinking|maya|please)\b/g, " ");
+  const rest = t.replace(/\b(?:u+m+|u+h+|h+m+|e+r+m*|well|okay|ok|so|wait|hold on|hang on|one sec(?:ond)?|just a (?:sec(?:ond)?|minute|moment)|give me (?:a|one) (?:sec(?:ond)?|minute|moment)|a sec|let me think|i'?m thinking|i am thinking|thinking|still thinking|i'?m still thinking|maya|please)\b/g, " ");
   return rest.replace(/[\s.,!…-]+/g, "") === "";
 }
 
