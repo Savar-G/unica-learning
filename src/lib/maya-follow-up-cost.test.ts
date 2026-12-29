@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { followUpCost, renderFollowUpCost, sampleInput, type CostRow, type SampleInput } from "@/lib/maya-follow-up-cost";
 import { newLiveReport } from "@/lib/maya-live-report";
+import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import type { Operation } from "@/lib/question-package";
 
 type Call = SampleInput["calls"][number];
 type Row = SampleInput["evidence"][number];
@@ -236,11 +238,91 @@ describe("the cost of a follow-up solved alone", () => {
     expect(show({ costs })).toContain("solved alone: at least CA$0.");
   });
 
-  it("says not known when there are no costs, and needs the voice charge for a voice call", () => {
+  it("says not known when there are no costs", () => {
     expect(show({ costs: [] })).toContain("solved alone: not known\n");
-    const calls = base().calls.map((c) => ({ ...c, channel: "voice" as const }));
-    expect(run({ calls }).groups[0].ai.gaps).toBe(2);
-    expect(run({ calls, costs: [...base().costs, paid("a", 1, "speech_to_text"), paid("b", 1, "speech_to_text")] }).groups[0].ai.gaps).toBe(0);
+  });
+
+  const report = newLiveReport("m", "v", "c");
+  it.each<[string, Partial<Call>, CostRow["what"][], number]>([
+    ["a Classic call with all three charges", { engine: "classic" }, ["speech_to_text", "model", "voice"], 0],
+    ["a Classic call with no speech_to_text", { engine: "classic" }, ["model", "voice"], 1],
+    ["a Classic call with no model", { engine: "classic" }, ["speech_to_text", "voice"], 1],
+    ["a Classic call with no voice", { engine: "classic" }, ["speech_to_text", "model"], 1],
+    ["a Classic call with only a side charge", { engine: "classic" }, ["review"], 1],
+    ["a call with no known engine", {}, ["speech_to_text"], 1],
+    ["a call with no known engine and all three charges", {}, ["speech_to_text", "model", "voice"], 0],
+    ["a Live call", { engine: "live" }, ["speech_to_text"], 0],
+    ["a Live call with no speech_to_text", { engine: "live" }, ["model", "voice"], 1],
+    ["a call with a Live report", { live: report }, ["speech_to_text"], 0],
+    ["a Classic call with a Live report", { engine: "classic", live: report }, ["speech_to_text"], 1],
+  ])("keeps every known voice charge and counts at most one gap for %s", (_, more, whats, gaps) => {
+    const costs = [...whats.map((what) => paid("a", 10, what)), paid("a", 5, "human_review")];
+    const { groups } = run({ calls: [call("a", 1, "52 - 28", { channel: "voice", ...more })], evidence: [], costs });
+    expect(groups).toMatchObject([{ ai: { micros: 10 * whats.length, gaps }, review: { micros: 5, gaps: 0 } }]);
+  });
+
+  const solo = { outcome: ended("solved", "independent") };
+  const offered = (at = 1): Partial<Call> => ({ live: { ...report, events: [{ at, kind: "fresh_offered" }] } });
+  const nextOf = (calls: Call[], evidence: Row[]) => Object.fromEntries(Object.entries(run({ calls, evidence, costs: [] }).groups[0].next).filter(([, n]) => n));
+
+  it.each<[string, Partial<Call>, boolean]>([
+    ["an offer event", offered(), true],
+    ["a fresh record", { live: { ...report, fresh: { helped: false, tried: false, right: false } } }, true],
+    ["a Live report with no offer", { live: report }, false],
+    ["no Live report", {}, false],
+  ])("takes 18 + 5 after 27 + 39 as a repeat only when it was offered: %s", (_, more, repeat) => {
+    const calls = [call("a", 1, "27 + 39", more), call("b", 3, "18 + 5", solo), call("c", 5, "37 + 25")];
+    const evidence = [lesson("a", 1, "27 + 39"), lesson("b", 3, "18 + 5", alone), lesson("c", 5, "37 + 25", { result: "wrong" })];
+    expect(nextOf(calls.slice(0, 1), evidence.slice(0, 1))).toEqual({ none: 1 });
+    expect(nextOf(calls.slice(0, 2), evidence.slice(0, 2))).toEqual(repeat ? { none: 1 } : { alone: 1 });
+    expect(nextOf(calls, evidence)).toEqual(repeat ? { missed: 1 } : { alone: 1 });
+    expect(nextOf(calls, [evidence[0], evidence[2]])).toEqual(repeat ? { missed: 1 } : { unknown: 1 });
+  });
+
+  it.each<[string, Partial<Call>, object]>([
+    ["earlier, in a call that failed", { outcome: ended("technical_issue") }, { none: 1 }],
+    ["to another child", { childId: "other" }, { alone: 1 }],
+    ["only later", { startedAt: day(6), endedAt: day(6) }, { alone: 1 }],
+    ["in a call that never started", { startedAt: null, endedAt: null }, { alone: 1 }],
+  ])("keeps offers to their own child and time: %s", (_, more, next) => {
+    const calls = [call("x", 1, "27 + 39", { ...offered(), ...more }), call("a", 2, "47 + 26"), call("b", 3, "18 + 5", solo)];
+    expect(nextOf(calls, [lesson("a", 2, "47 + 26"), lesson("b", 3, "18 + 5", alone)])).toEqual(next);
+  });
+
+  it("uses the time of the offer inside a call", () => {
+    const minute = (n: number) => `2026-01-01T16:0${n}:00Z`;
+    const evidence = [lesson("a", 1, "27 + 39", { at: minute(1) }), lesson("page", 1, "18 + 5", { at: minute(3), channel: "scan", result: "independent" })];
+    const next = (at: string) => nextOf([call("a", 1, "27 + 39", { ...offered(Date.parse(at)), endedAt: minute(5) })], evidence);
+    expect(next(minute(2))).toEqual({ none: 1 });
+    expect(next(minute(4))).toEqual({ right: 1 });
+  });
+
+  it.each(["a/call", "a/call/call"])("does not lose a lesson with the ID %s to calls with no saved lesson", (id) => {
+    const lost = ["a", "a/call"].filter((x) => x !== id).map((x) => call(x, 5, "72 - 28"));
+    const calls = [call("first", 1, "52 - 28"), call(id, 3, "62 - 28", solo), ...lost];
+    expect(nextOf(calls, [lesson("first", 1, "52 - 28"), lesson(id, 3, "62 - 28", alone)])).toEqual({ alone: 1 });
+  });
+
+  it("does not take an item for used because it is named like a call with no saved lesson", () => {
+    const { calls, evidence } = base();
+    const before = "2025-12-30T16:00:00Z";
+    const input = sampleInput({ calls: [call("x", 1, "72 - 28", { startedAt: before, endedAt: before }), ...calls], evidence, costs: [] });
+    input.evidence[1].item = "x/call";
+    expect(followUpCost(input).groups[0].next).toMatchObject({ alone: 1, none: 0 });
+  });
+
+  it("knows one calculation with its properties in another order, but keeps the order of its numbers", () => {
+    const [x, y] = [{ type: "fraction", numerator: 3, denominator: 4 }, { type: "fraction", numerator: 1, denominator: 8 }] as const;
+    const [xTurned, yTurned] = [{ denominator: 4, numerator: 3, type: "fraction" }, { denominator: 8, numerator: 1, type: "fraction" }] as const;
+    const next = (operation: Operation) => {
+      const input = sampleInput({ ...base(), costs: [] });
+      const pkg = SAMPLE_PACKAGES["add-fractions-3-4-1-8"];
+      for (const row of [input.calls[0], input.evidence[0]]) row.pkg = pkg;
+      for (const row of [input.calls[1], input.evidence[1]]) row.pkg = { ...pkg, operation };
+      return followUpCost(input).groups[0].next;
+    };
+    expect(next({ operands: [xTurned, yTurned], kind: "fraction-add" })).toMatchObject({ alone: 0, none: 1 });
+    expect(next({ kind: "fraction-add", operands: [y, x] })).toMatchObject({ alone: 1, none: 0 });
   });
 
   it("counts a repeated record once and stops when two copies disagree", () => {

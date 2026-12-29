@@ -3,7 +3,7 @@
     { "id": "call-1", "childId": "child-1", "question": "52 - 28", "channel": "chat", "model": "sample-model", "promptVersion": "1", "startedAt": "2026-01-01T16:00:00Z", "endedAt": "2026-01-01T16:05:00Z", "outcome": { "reason": "solved", "assistance": "hint" } },
     { "id": "call-2", "childId": "child-1", "question": "62 - 28", "channel": "chat", "model": "sample-model", "promptVersion": "1", "startedAt": "2026-01-03T16:00:00Z", "endedAt": "2026-01-03T16:02:00Z", "outcome": { "reason": "solved", "assistance": "independent" } },
     { "id": "call-3", "childId": "child-2", "question": "52 - 28", "channel": "chat", "model": "sample-model", "promptVersion": "1", "startedAt": "2026-01-02T16:00:00Z", "endedAt": "2026-01-02T16:03:00Z", "outcome": { "reason": "child_stopped", "assistance": "hint" } },
-    { "id": "call-4", "childId": "child-2", "question": "52 - 28", "channel": "voice", "model": "sample-voice", "promptVersion": "1", "startedAt": null, "endedAt": null, "outcome": null }
+    { "id": "call-4", "childId": "child-2", "question": "52 - 28", "channel": "voice", "engine": "classic", "model": "sample-voice", "promptVersion": "1", "startedAt": null, "endedAt": null, "outcome": null }
   ],
   "evidence": [
     { "id": "call-1", "childId": "child-1", "question": "52 - 28", "at": "2026-01-01T16:05:00Z", "channel": "chat", "result": "assisted", "turns": [] },
@@ -16,6 +16,9 @@
     { "id": "cost-3", "callId": "call-2", "what": "model", "micros": 100000 },
     { "id": "cost-4", "callId": "call-2", "what": "human_review", "micros": 0 },
     { "id": "cost-5", "callId": "call-3", "what": "model", "micros": 200000 },
-    { "id": "cost-6", "callId": "call-3", "what": "review", "micros": null }
+    { "id": "cost-6", "callId": "call-3", "what": "review", "micros": null },
+    { "id": "cost-7", "callId": "call-4", "what": "speech_to_text", "micros": 0 },
+    { "id": "cost-8", "callId": "call-4", "what": "model", "micros": 0 },
+    { "id": "cost-9", "callId": "call-4", "what": "voice", "micros": 0 }
   ]
 }

@@ -1,14 +1,15 @@
 import { isDeepStrictEqual } from "node:util";
 import type { CallFlag } from "@/lib/maya-call";
 import { concept } from "@/lib/maya-concept";
-import { freshTries, type FreshCall } from "@/lib/maya-live-report";
+import { freshTries, readLiveReport, type FreshCall } from "@/lib/maya-live-report";
 import type { Channel, Evidence } from "@/lib/maya-memory";
 import { learningKey, measureLearning, type FollowUp } from "@/lib/maya-outcomes";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { MICROS_PER_CAD, type SpendWhat } from "@/lib/maya-spend";
+import type { VoiceEngine } from "@/lib/maya-voice";
 import { workedSteps, type Operation, type QuestionPackage } from "@/lib/question-package";
 
-export type CostedCall = Omit<FreshCall, "childId"> & { id: string; childId: string; channel: Channel; model: string; promptVersion: string; pkg: QuestionPackage; flag?: CallFlag | null };
+export type CostedCall = Omit<FreshCall, "childId"> & { id: string; childId: string; channel: Channel; model: string; promptVersion: string; pkg: QuestionPackage; engine?: VoiceEngine | null; flag?: CallFlag | null };
 export type CostRow = { id: string; callId: string | null; what: SpendWhat | "human_review"; micros: number | null };
 export interface CostInput { calls: CostedCall[]; evidence: (Evidence & { childId: string })[]; costs: CostRow[] }
 
@@ -46,9 +47,23 @@ function accessOf({ startedAt, outcome }: CostedCall): Access {
   return outcome.reason === "solved" ? "solved" : outcome.reason === "technical_issue" ? "technical" : "stopped";
 }
 
-function addCost(money: Money, rows: readonly CostRow[], needs: CostRow["what"]) {
+function addCost(money: Money, rows: readonly CostRow[], needs: readonly CostRow["what"][]) {
   for (const row of rows) money.micros += row.micros ?? 0;
-  if (!rows.some((r) => r.what === needs) || rows.some((r) => r.micros === null)) money.gaps++;
+  if (!needs.every((what) => rows.some((r) => r.what === what)) || rows.some((r) => r.micros === null)) money.gaps++;
+}
+
+function aiNeeds({ channel, engine, live }: CostedCall): SpendWhat[] {
+  if (channel === "chat") return ["model"];
+  return (engine ? engine === "live" : readLiveReport(live)) ? ["speech_to_text"] : ["speech_to_text", "model", "voice"];
+}
+
+function easierOffer({ childId, pkg, live, startedAt, endedAt }: CostedCall) {
+  const operation = pkg.easierExample?.operation;
+  const report = readLiveReport(live);
+  const event = report?.events.find((e) => e.kind === "fresh_offered");
+  const start = Date.parse(startedAt ?? "");
+  if (!operation || !(report?.fresh || event) || !Number.isFinite(start) || isDeepStrictEqual(operation, pkg.operation)) return [];
+  return [{ childId, operation, at: event && event.at <= Date.parse(endedAt ?? "") ? Math.max(start, event.at) : start }];
 }
 
 const flagged = ({ flag, outcome }: CostedCall) => !!(flag || outcome?.safetyFlag || outcome?.safetySeverity);
@@ -101,14 +116,15 @@ export function followUpCost(input: CostInput): CostReport {
     groupOf.set(call.id, group);
     group.calls++;
     group.access[accessOf(call)]++;
-    addCost(group.ai, rows.filter((r) => r.what !== "human_review"), call.channel === "voice" ? "speech_to_text" : "model");
-    addCost(group.review, rows.filter((r) => r.what === "human_review"), "human_review");
+    addCost(group.ai, rows.filter((r) => r.what !== "human_review"), aiNeeds(call));
+    addCost(group.review, rows.filter((r) => r.what === "human_review"), ["human_review"]);
   }
 
   const matched = new Set(evidence.filter((e) => matches(e, calls.get(e.id))).map((e) => e.id));
   const mismatched = (e: Evidence) => e.channel !== "scan" && !matched.has(e.id);
   const span = (at: number, call?: CostedCall) => ({ from: Date.parse(call?.startedAt ?? ""), until: Math.max(at, Date.parse(call?.endedAt ?? "") || at) });
   const savedAt = new Map(evidence.filter((e) => e.channel !== "scan").map((e) => [e.id, e.at]));
+  const taken = new Set(evidence.flatMap((e) => [e.id, e.item]));
   const placed = [
     ...evidence.map((e) => {
       const { from, until } = span(e.at, e.channel === "scan" ? undefined : calls.get(e.id));
@@ -118,12 +134,22 @@ export function followUpCost(input: CostInput): CostReport {
       const at = savedAt.get(call.id) ?? Date.parse(call.startedAt ?? "");
       if (matched.has(call.id) || !Number.isFinite(at)) return [];
       const { from, until } = span(at, call);
-      const id = `${call.id}/call`;
+      let id = `${call.id}/call`;
+      while (taken.has(id)) id += "/call";
+      taken.add(id);
       return [{ id, item: id, childId: call.childId, pkg: call.pkg, channel: call.channel, at: from || at, from, until, result: "unknown" as const, turns: [] }];
     }),
   ];
+  const operations: QuestionPackage["operation"][] = [];
+  for (const row of placed) {
+    const same = operations.find((o) => isDeepStrictEqual(o, row.pkg.operation));
+    if (same) row.pkg = { ...row.pkg, operation: same };
+    else operations.push(row.pkg.operation);
+  }
+  const offers = [...calls.values()].flatMap(easierOffer);
   const followUps = new Map<string, FollowUp>();
-  for (const rows of Map.groupBy(placed, (e) => e.childId).values()) {
+  for (const [childId, rows] of Map.groupBy(placed, (e) => e.childId)) {
+    const seen = (row: Evidence) => offers.some((o) => o.childId === childId && o.at <= row.at && isDeepStrictEqual(o.operation, row.pkg.operation));
     const similar = (a: Evidence, b: Evidence) => learningKey(a.pkg) === learningKey(b.pkg) && !isDeepStrictEqual(a.pkg.operation, b.pkg.operation);
     const overlapped = (lesson: Evidence) => {
       const end = Date.parse(calls.get(lesson.id)?.endedAt ?? "");
@@ -131,7 +157,7 @@ export function followUpCost(input: CostInput): CostReport {
     };
     const result = (r: Evidence) => [mismatched(r), r.result, r.turns];
     const disputed = (lesson: Evidence, by: Evidence) => rows.some((r) => r.at === by.at && similar(r, lesson) && !isDeepStrictEqual(result(r), result(by)));
-    measureLearning(rows, Infinity, (lesson, next, by) => followUps.set(lesson.id, (by && (mismatched(by) || disputed(lesson, by))) || overlapped(lesson) ? "unknown" : next));
+    measureLearning(rows, Infinity, (lesson, next, by) => followUps.set(lesson.id, (by && (mismatched(by) || disputed(lesson, by))) || overlapped(lesson) ? "unknown" : next), seen);
   }
   for (const [id, next] of followUps) {
     const group = matched.has(id) ? groupOf.get(id) : undefined;

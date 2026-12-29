@@ -45,7 +45,7 @@ function approach(row: Evidence) {
   return { channel: row.channel, move: last.move, step: last.step, help: last.help, result: last.result };
 }
 
-function measureGroup(key: string, rows: Evidence[], onFollowUp?: OnFollowUp) {
+function measureGroup(key: string, rows: Evidence[], onFollowUp?: OnFollowUp, seen?: (row: Evidence) => boolean) {
   const last = rows[rows.length - 1];
   const firstTry = empty(), independent = empty(), followUp = empty(), transfer = empty();
   const retention = retentionDays.map(empty);
@@ -59,7 +59,7 @@ function measureGroup(key: string, rows: Evidence[], onFollowUp?: OnFollowUp) {
   for (const row of rows) {
     const context = row.review;
     const calculation = JSON.stringify(row.pkg.operation);
-    const fresh = !items.has(row.item) && !calculations.has(calculation);
+    const fresh = !items.has(row.item) && !calculations.has(calculation) && !seen?.(row);
     items.add(row.item);
     calculations.add(calculation);
     const format = row.pkg.item?.format ?? "write-number";
@@ -159,7 +159,7 @@ function measureGroup(key: string, rows: Evidence[], onFollowUp?: OnFollowUp) {
 
 export type SkillOutcomes = ReturnType<typeof measureGroup>;
 
-export function measureLearning(rows: Evidence[], now: number, onFollowUp?: OnFollowUp): SkillOutcomes[] {
+export function measureLearning(rows: Evidence[], now: number, onFollowUp?: OnFollowUp, seen?: (row: Evidence) => boolean): SkillOutcomes[] {
   const groups = new Map<string, Evidence[]>();
   const current = [...new Map(rows.map(r => [r.id, r])).values()].filter(r => Number.isFinite(r.at) && r.at <= now);
   current.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
@@ -170,7 +170,7 @@ export function measureLearning(rows: Evidence[], now: number, onFollowUp?: OnFo
     group.push(row);
     groups.set(key, group);
   }
-  return [...groups].map(([key, group]) => measureGroup(key, group, onFollowUp)).sort((a, b) => b.lastAt - a.lastAt);
+  return [...groups].map(([key, group]) => measureGroup(key, group, onFollowUp, seen)).sort((a, b) => b.lastAt - a.lastAt);
 }
 
 export function reviewCandidates(groups: SkillOutcomes[], now: number) {
