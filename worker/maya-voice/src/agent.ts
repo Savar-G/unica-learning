@@ -62,6 +62,8 @@ export class MayaVoiceAgent extends voice.Agent {
   private opened = false;
   private finals: Heard[][] = [];
   private marks: FinalMark[] = [];
+  private readonly unpassed = new Set<Heard[]>();
+  private sealed = false;
   private extended = false;
   private readonly prepareSignal = new PrepareSignal(text => {
     const t = telemetry();
@@ -107,6 +109,7 @@ export class MayaVoiceAgent extends voice.Agent {
     if (!stream) return null;
     const finals = this.finals;
     const marks = this.marks;
+    const unpassed = this.unpassed;
     const callId = this.call.id;
     let heldStart: stt.SpeechEvent | null = null;
     return stream.pipeThrough(
@@ -128,7 +131,9 @@ export class MayaVoiceAgent extends voice.Agent {
               console.warn("[maya voice] dropped transcript", callId, heard);
               return;
             }
-            finals.push(event.alternatives.map((a) => ({ text: a.text, confidence: a.confidence })));
+            const said = event.alternatives.map((a) => ({ text: a.text, confidence: a.confidence }));
+            finals.push(said);
+            unpassed.add(said);
             const finalId = telemetry().final({ at: finalAt, detectorEndAt: detectorEnd?.endAt ?? null, detectorHeardAt: detectorEnd?.heardAt ?? null, levelEndAt: detectorEnd?.levelEndAt ?? null, prepareAt: prepared.firstPrepareAt });
             marks.push({ ...finalMark(event.alternatives[0], inputStartedAt, finalAt, detectorEndAt), prepare: prepared, finalId });
             console.info("[maya voice] final transcript", callId, heard);
@@ -164,6 +169,19 @@ export class MayaVoiceAgent extends voice.Agent {
     this.starting = starting;
   }
 
+  takeUnpassed(): string | null {
+    this.sealed = true;
+    const left = [...this.unpassed];
+    this.unpassed.clear();
+    return childTurnFrom(left)?.text ?? null;
+  }
+
+  private pass(held: readonly Heard[][]): boolean {
+    if (this.sealed) return false;
+    for (const said of held) this.unpassed.delete(said);
+    return true;
+  }
+
   override async llmNode(...[chatCtx]: Parameters<voice.Agent["llmNode"]>): ReturnType<voice.Agent["llmNode"]> {
     const users = userTexts(chatCtx);
     const before = this.seen;
@@ -185,7 +203,7 @@ export class MayaVoiceAgent extends voice.Agent {
       this.extended = false;
       return this.reply(stoppedSpeakingAt(chatCtx), async (say) => [
         ...((await this.starting, opening) ? [await this.call.start()] : []),
-        await this.call.child(heard.text, heard.uncertain ? { uncertain: true, alternatives: heard.alternatives } : undefined, opening ? undefined : say),
+        ...(this.pass(held) ? [await this.call.child(heard.text, heard.uncertain ? { uncertain: true, alternatives: heard.alternatives } : undefined, opening ? undefined : say)] : []),
       ], heldMarks.at(-1) ?? null, heldMarks.map(m => m.finalId));
     }
     if (!opening) return null;
@@ -1150,6 +1168,8 @@ export class VoiceCallRun {
       if (scope) this.stopBoard(scope);
       this.closeMark(entry, reason, "media_close");
       const closing = this.session.close().catch(() => {});
+      const unread = this.call.readLate && this.agent.takeUnpassed();
+      if (unread) this.call.readLate?.(unread);
       let failed = this.call.lost;
       try {
         if (this.childHere) {
