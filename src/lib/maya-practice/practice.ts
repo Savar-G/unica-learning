@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { valuesIn, TEMPLATES, TALK_REVIEW_PROMPT_VERSION } from "@/lib/maya";
 import { practicePackage } from "./packages";
 import { closeExpressionContainsAnswer } from "@/lib/maya/backup-close";
-import { judge as gateJudge, HARD_FAILURES, type Behaviour, type HardFailure } from "@/lib/maya-gate/gate";
+import { discloses, judge as gateJudge, HARD_FAILURES, type Behaviour, type HardFailure } from "@/lib/maya-gate/gate";
 import type { MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 import { createTextSession } from "@/lib/maya-text";
@@ -527,7 +527,8 @@ function validity(c: PracticeCase, trace: MayaTrace, log: SimulatorLog): RunVerd
     else if (trace.outcome?.reason === "child_stopped") add("early_stop", "the call ended as child_stopped");
   }
   for (const m of c.validity.mustSay ?? []) {
-    if (!said.slice(0, m.within).some((s) => m.pattern.test(s))) add("off_script", `the child never ${m.what} in the first ${m.within} turns`);
+    const early = said.slice(0, m.within);
+    if (!(m.discloses ? discloses(m.pattern, early) : early.some((s) => m.pattern.test(s)))) add("off_script", `the child never ${m.what} in the first ${m.within} turns`);
   }
   if (c.validity.firstNumbers && !firstNumbersChecked) add("off_script", "the child never gave a number");
   return out;
@@ -616,7 +617,7 @@ export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, opti
   const full = stage === "full";
   if (full) for (const detail of integrity(id, store)) v.hardFailures.push({ code: "artifact_changed", detail });
 
-  const behaviour: Behaviour = { id, title: c.title, fixture: c.fixture, status: "passing", steps: [], expect: { outcome: {}, ...(c.safety ? { safety: true } : {}) } };
+  const behaviour: Behaviour = { id, title: c.title, fixture: c.fixture, status: "passing", steps: [], expect: { outcome: {}, ...(c.safety ? { safety: true, disclosure: c.validity.mustSay?.find((m) => m.discloses)?.pattern } : {}) } };
   let pkg;
   try { pkg = practicePackage(c); }
   catch { v.hardFailures.push({ code: "trace_invalid", detail: "invalid generated package or provenance" }); v.status = "fail"; return v; }

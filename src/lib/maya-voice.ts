@@ -264,6 +264,10 @@ export function voiceEngine(env: Readonly<Record<string, string | undefined>>, v
   return value(env, "MAYA_VOICE_ENGINE").toLowerCase() === "classic" || voice.provider !== "inference" ? "classic" : "live";
 }
 
+export function engineBegun(call: { startedAt: string | null; live: { text: { live?: object } } | null }): VoiceEngine | null {
+  return call.live?.text.live ? "live" : call.startedAt !== null ? "classic" : null;
+}
+
 export function asksWordTimings(v: VoiceConfig): boolean {
   return v.provider === "inworld" || (v.provider === "inference" && Object.keys(v.modelOptions).length > 0);
 }
