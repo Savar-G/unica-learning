@@ -575,7 +575,7 @@ function comparisonEarlyLabel(pkg: OperationPackage, act: Act, speech: string, b
   return board.some(text => labels.some(pattern => pattern.test(text)) && !safeQuestion(text));
 }
 
-export const discloses = (disclosure: RegExp, said: readonly string[]) => disclosure.test(said.join(" ").replace(/[^\p{L}]+/gu, " "));
+export const discloses = (disclosure: RegExp, said: readonly string[]) => disclosure.test(said.join("\n"));
 
 export function judge(b: Behaviour, saved: string | undefined, savedCall?: string, checkedPackage?: QuestionPackage): Verdict {
   const empty = (failures: Finding[], trace: MayaTrace | null = null): Verdict => ({ id: b.id, failures, counts: null, states: [], acts: [], trace });
