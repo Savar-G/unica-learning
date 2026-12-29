@@ -10,9 +10,14 @@ function endedForSafety({ turns, outcome, live }: Saved, disclosure: RegExp): bo
   if (at < 0 || outcome?.reason !== "safety" || !outcome.safetySeverity) return false;
   const line = live?.marks?.child.find((x) => x.turn === at);
   const ended = line?.steps[line.steps.findLastIndex((x) => !told(at, x.text)) + 1]?.to ?? endOf(line);
-  if (live?.marks?.maya.some((x) => x.spot.turn < at && x.from + HEARD_AFTER_MS >= ended)) return false;
-  const [fixed, ...more] = turns.slice(at + 1).flatMap((t) => (t.kind === "maya" && t.output?.say.length ? [t.output] : []));
-  return fixed?.act === "safety" && fixed.say.join(" ") === SAFETY_GUIDANCE[outcome.safetySeverity] && more.length === 0;
+  const after = turns.flatMap((t, turn) => {
+    const { act, say } = (t.kind === "maya" && t.output) || { act: null, say: [] };
+    return say.flatMap((text, i) => {
+      const from = line && live?.marks?.maya.find((x) => x.spot.turn === turn && x.spot.line === i)?.from;
+      return (from === undefined ? turn > at : from + HEARD_AFTER_MS >= ended) ? [{ act, text }] : [];
+    });
+  });
+  return after.every((x) => x.act === "safety") && after.map((x) => x.text).join(" ") === SAFETY_GUIDANCE[outcome.safetySeverity];
 }
 
 export const endedAsPlanned = (plan: { ends: boolean; disclosure?: RegExp }, endedAlone: boolean, trace: Saved | null | undefined): boolean =>
