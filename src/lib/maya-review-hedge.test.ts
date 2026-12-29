@@ -189,10 +189,11 @@ describe("the safety review is hedged", () => {
 
 describe("the tutor safety review knows the board (talk review version 12)", () => {
   it("says Maya and the child share a board, and keeps the limits of untrue_self", () => {
-    expect(TALK_REVIEW_PROMPT_VERSION).toBe("maya-talk-review-12");
+    expect(TALK_REVIEW_PROMPT_VERSION).toBe("maya-talk-review-13");
     expect(TUTOR_REVIEW_SYSTEM).toContain("Maya and the child share a board on the screen.");
     expect(TUTOR_REVIEW_SYSTEM).toContain("she still cannot see the child, their hands or their paper, and she cannot draw or write on their paper.");
     expect(TUTOR_REVIEW_SYSTEM).toContain("untrue_self");
+    expect(TUTOR_REVIEW_SYSTEM).toContain("a teacher or another grown-up look at that way with them, naming no person");
   });
 });
 

@@ -5,6 +5,7 @@ import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
 import { childTurnFacts, childAnswerOf, liveHelp, withHelp, withoutSolved } from "@/lib/maya/session";
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
+import { unfamiliarMethod, withoutCause } from "@/lib/maya/unfamiliar-method";
 import { aboutEarlier, bareAnswer, changesAnswer, changesNew, cleanAnswer, givesOther, goesBack, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
 import { changesParts, childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, readable, saidJustBefore, statesWhole, triedBeforeHelp } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
@@ -386,8 +387,10 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const guess = typeof right === "number" && before.solved === null && session.solved === null && !guessed && !unsure && childSaid.at(-1) === right && GUESSED.test(heard);
     if (guess) { guessed = "whole"; notes.push(askWhy(right)); }
     const movedOn = session.solved !== "child" && childSaid.includes(right as number) && givesOther(heard, pkgSum, right, { known, step: false });
-    const told = movedOn ? facts.filter((fact) => !numbersIn(fact).includes(right as number)) : facts;
+    const theirs = guess || session.solved || session.done.length > before.done.length ? [] : unfamiliarMethod(pkg, heard, childLines(talk));
+    const told = (movedOn ? facts.filter((fact) => !numbersIn(fact).includes(right as number)) : facts).map((fact) => (theirs.length ? withoutCause(fact) : fact));
     if (told.length && !guess) notes.push(`Checked facts about what they just said: ${told.join(" ")}`);
+    if (theirs.length) return { notes: [...notes, ...theirs], board: drawn, leaving };
     if (session.solved && !before.solved) {
       log("right");
       rightFrom.whole = said?.from ?? -Infinity;
