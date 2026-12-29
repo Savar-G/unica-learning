@@ -1057,10 +1057,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         });
         await queue;
       };
+      const mayRise = () => session.ended && pastClock(session.session) && session.session.safety.severity === "concern" && record.flag?.level !== "safety_immediate";
       const nextRead = (): Promise<void> | undefined => {
         const now = [...inflight].find((t) => t.reading)?.reading;
-        const mayRise = session.ended && pastClock(session.session) && session.session.safety.severity === "concern" && record.flag?.level !== "safety_immediate";
-        if (now || !owed.length || !mayRise || inactive()) return now;
+        if (now || !owed.length || !mayRise() || inactive()) return now;
         const me: Inflight = {};
         inflight.add(me);
         me.reading = safetyRead(record, owed.splice(0).join(" ")).then(raiseLate).finally(() => { inflight.delete(me); });
@@ -1182,6 +1182,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             if (!found) owed.push(childText);
             return none;
           } else me.heard?.();
+        } else if (childText && mayRise()) {
+          owed.push(childText);
+          await lastReads();
+          if (inactive()) return none;
         }
         const seen = refusals;
         const before = session.trace().turns.length;
