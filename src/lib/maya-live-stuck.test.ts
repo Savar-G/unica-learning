@@ -187,6 +187,16 @@ describe("what counts as a miss, and as help", () => {
     [false, "add-27-39", [ONES, "15", HINT, "Probably 14"]],
     [true, "add-27-39", [ONES, "15", HINT, "Probably 14", "Maya: Picture 7 dots and 9 dots. What is 7 plus 9?", "13"]],
     [true, "add-27-39", [ONES, "15", HINT, "14"]],
+    ...["Try 2 plus 3 plus 1, what do you get?", "Try 7 plus 9 later, now look at the tens, what do you get?", "Try 7 plus 9 and then 2 plus 3 plus 1, what do you get?", "Try 7 plus 9, then what is 2 plus 3 plus 1?"]
+      .map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
+    [true, "add-27-39", [ONES, "15", "Maya: Try 7 plus 9, what do you get?", "14"]],
+    [false, "add-27-39", [WHOLE, "56", "Maya: Try 7 plus 9, what do you get?", "I don't know"]],
+    ...["Try 7 plus 9, then what is the whole answer?", "Try 7 plus 9, then what is 27 plus 39?", "Try 7 plus 9 first. What is the final answer, and how do you know?"]
+      .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "56", `Maya: ${x}`, "I don't know"]]),
+    ...[...["Okay", "Ok", "Alright", "Oh", "Got it", "I see", "Okay so"].map((x) => `${x}, 15. How did you get that?`), "Okay so 15. How did you get that?", "Can you show me how you got 15?", "Can you explain how you got 15?", "What did you do to get 15?", "How did you come up with 15?", "So your answer is 15.", "Did you mean 15?"]
+      .map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
+    ...["Okay, 15. Count on from 9. What is 7 plus 9?", "Can you show me how you got 15 with your fingers?", "Did you mean 15 or 16?"]
+      .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
   ])("still stuck is %s on %s: %j", async (stuck, problem, lines) => {
     expect(STUCK.test((await play(problem, lines)).last)).toBe(stuck);
   });

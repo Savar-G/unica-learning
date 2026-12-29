@@ -14,11 +14,13 @@ const NOT_A_TRY = new RegExp([
   "\\b(?:can't|cannot|couldn't|didn't) hear\\b|\\b(?:don't|do not|no|without|not) (?:need |want |any |your )*help\\b",
 ].join("|"), "i");
 const ONLY_JUDGES = /^(?:(?:that's|it's|isn't|you're|that|this|it|you|is|not|quite|right|yet|there|almost|very|so|close|no|wrong|good|nice|try|again|hmm+)\b\W*)+$/i;
-const ASKS_BACK = new RegExp(`^(?:(?:sorry|i'm sorry|oh|oops|hmm+|ok|okay|alright|so|and|well|that)[,.]? )*(?:(?:${[
-  "how(?:'d| did| do) you (?:get|know|find|work out|figure out)", "what (?:makes|made) you (?:think|say|pick|choose)", "why (?:do|did) you (?:think|say|pick|choose)", "(?:can you )?tell me how you got",
-  "i (?:didn't|did not|couldn't|can't) (?:hear|catch)", "(?:(?:can|could) you )?(?:please )?(?:say|repeat)", "(?:what )?did you say", "you(?:'ve)? (?:said|say|got|think|thought)", "i heard",
+const ASKS_BACK = new RegExp(`^(?:(?:sorry|i'm sorry|oh|ah|oops|hmm+|ok|okay|alright|all right|got it|i see|so|and|well|that)[,.]? )*(?:(?:${[
+  "how(?:'d| did| do) you (?:get|know|find|work out|figure out|come up with)", "what did you do to get", "what (?:makes|made) you (?:think|say|pick|choose)", "why (?:do|did) you (?:think|say|pick|choose)", "(?:(?:can|could) you )?(?:please )?(?:(?:tell|show) me|explain(?: to me)?) how you (?:got|found|came up with|worked out|figured out)",
+  "i (?:didn't|did not|couldn't|can't) (?:hear|catch)", "(?:(?:can|could) you )?(?:please )?(?:say|repeat)", "(?:what )?did you say", "you(?:'ve)? (?:said|say|got|think|thought)", "i heard", "(?:is )?your answer", "(?:did |do )?you mean(?:t)?", "that(?=[?.!, ]*$)",
 ].join("|")})(?:,? (?:(?:that|it)(?:'s)?|this|so|but|okay|is|are|was|be|right|the|answer|your|you(?! say)|for|from|and|plus|minus|times|out|again|please(?! say| repeat)))*[?.!, ]*)+$`, "i");
 const NAMES_PLACE = /\b(?:in|for|with|at|add|do|are|about|now|to|on|try|check) the (ones|tens|hundreds)\b/i;
+const WHOLE = /\b(?:whole|final)\b/i;
+const BEFORE_ASK = /(?:,\s+|\s+(?=(?:and\s+)?(?:then|now)\b))(?=[^?]*\b(?:what|how)\b[^?]*\?)/i;
 const OWN_WAY = /\b(?:round\w*|count\w*|split\w*|jump\w*|number line|in my head)\b/i;
 const TEN_SHOWN = /\b(?:trad(?:e|es|ed|ing)|regroup\w*|bundl\w*|loose ones|carry|carried)\b|\b(?:makes?|made|into|get) (?:a|one|1|another) (?:new )?ten\b/i;
 const REPORTED = /(?<!^|\b(?:i|we)(?:'\w+)?,? (?:[\w',]+ |(?:[\w',]+ )+(?:and|then) )?)\b(?:said|says|told|tells|thinks|thought|wrote|(?<=\bheard [\w' ]+ )say)\b[\s,:"]*(?:(?!\b(?:and|but|so|because|i|we)\b)[^,;])*$/i;
@@ -83,19 +85,21 @@ export function stuckSteps(pkg: OperationPackage) {
       const says = talk.flatMap((t) => (t.kind === "maya" && t.output?.say.length ? [t.output.say] : []));
       const lines = says.flat();
       const turn = says.findLast((say) => say.some((x) => x.includes("?") || placeIn(x) || toldStep(pkg, x))) ?? [];
-      const ask = turn.findLast((x) => x.includes("?")) ?? "";
-      const inAsk = numbersIn(ask);
-      const cue = inAsk.length || /\b(?:whole|final)\b/i.test(ask) ? "" : turn.findLast((x) => placeIn(x) || toldStep(pkg, x)) ?? "";
+      const question = turn.findLast((x) => x.includes("?")) ?? "";
+      const inAsk = numbersIn(question);
+      const parts = turn.flatMap((x) => x.split(BEFORE_ASK)).map((x) => x.replace(/^(?:and )?then,? /i, ""));
+      const ask = parts.findLast((x) => x.includes("?")) ?? "";
+      const cue = numbersIn(ask).length || WHOLE.test(ask) ? "" : parts.findLast((x) => (WHOLE.test(x) && question.includes(x)) || placeIn(x) || toldStep(pkg, x)) ?? "";
       const asked = askedStep(pkg, ask) ?? toldStep(pkg, cue);
       if (guesses(heard, inAsk)) return [];
       const past = [...done, ...stepsStated(pkg, lines)];
       const left = steps.flatMap((s) => (past.includes(s.id) ? [] : [s.id]));
-      const place = turn.map(placeIn).findLast((x) => x);
+      const place = parts.map(placeIn).findLast((x) => x);
       const named = asked?.step ?? steps.find((s) => s.place === place)?.id;
       const step = named && left.includes(named) ? named : left[0] ?? "end";
 
       const sinceMaya = childLines(talk, talk.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.length) + 1);
-      const whole = asksAll(pkg, ask);
+      const whole = asksAll(pkg, question) || asksAll(pkg, ask);
       const wanted = whole && pkg.answer.value.type === "number" ? { step: "whole", value: pkg.answer.value.value } : asked?.step === step ? asked : null;
       const off = lone !== null && wanted && lone !== wanted.value && !(lone < 10 && wanted.value >= 10) && bareAnswer(heard) && sinceMaya.every(onlyChat);
       const sum = falseSum(pkg, heard);
@@ -111,7 +115,7 @@ export function stuckSteps(pkg: OperationPackage) {
       });
       if (last && !helped && !(since.length && value !== null && value !== last.value)) return [];
 
-      const asksWhole = whole || (!named && !inAsk.length && !!last?.whole);
+      const asksWhole = whole || (!named && (!inAsk.length || WHOLE.test(ask)) && !!last?.whole);
       const on = miss ? [miss.on] : asksWhole ? ["whole", step] : [step];
       last = { lines: lines.length, value: value ?? last?.value ?? null, whole: on[0] === "whole" };
       for (const x of on) misses.set(x, (misses.get(x) ?? 0) + 1);
