@@ -173,7 +173,7 @@ it("starts a new call on the classic voice after a rollback", async () => {
 
 const LEASE = CONNECTION_LEASE_MS + 100;
 
-it.each(["inworld", "fake"])("ends a call that began live, and flags the words nobody checked, when the old worker was killed and MAYA_TTS is now %s", async (tts) => {
+it.each(["inworld", "fake", ""])("ends a call that began live, and flags the words nobody checked, when the old worker was killed and MAYA_TTS is now %j", async (tts) => {
   const f = await release();
   await leaveUnchecked(f);
   kill();
