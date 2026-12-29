@@ -45,9 +45,9 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
       wrote(id);
       return true;
     },
-    async raise(id, flag) {
+    async raise(id, flag, revision) {
       const r = rows.get(id);
-      if (!r || (r.flag && FLAG_LEVELS.indexOf(r.flag.level) >= FLAG_LEVELS.indexOf(flag.level))) return false;
+      if (!r || (revision !== undefined && r.revision !== revision) || (r.flag && FLAG_LEVELS.indexOf(r.flag.level) >= FLAG_LEVELS.indexOf(flag.level))) return false;
       rows.set(id, { ...r, flag: copy(flag) });
       wrote(id);
       return true;

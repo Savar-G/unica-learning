@@ -163,7 +163,7 @@ export class LiveCallRun {
       if (this.call.lost) return this.finish({ detail: "the connection lease could not be saved" });
       renew();
     })());
-    renew();
+    if (!this.finishing) renew();
     if (!this.clocks.has("meter")) await this.charge();
     if (!this.finishing) this.clocks.every("tick", TICK_MS, () => this.tick(), () => !this.finishing);
   }
@@ -537,8 +537,9 @@ export class LiveCallRun {
   }
 
   finish(how: FinishOptions, more: { limit?: boolean; cause?: LiveEnd } = {}): Promise<void> {
-    this.finishing ??= Promise.resolve().then(async () => {
+    return this.finishing ??= Promise.resolve().then(async () => {
       this.clocks.stopAll();
+      this.clocks.every("lease", CONNECTION_RENEW_MS, () => void this.call.save?.(), () => !this.call.lost);
       this.quiet();
       this.turns.finish();
       this.money.keep();
@@ -556,7 +557,7 @@ export class LiveCallRun {
       this.live.owes(this.words.unchecked);
       let failed = this.call.lost;
       try {
-        await within(this.timers, CLOSE_LIMIT_MS, this.drawings.settled(this.childHere), undefined);
+        await within(this.timers, CLOSE_LIMIT_MS, this.drawings.settled(this.childHere), undefined).finally(() => this.clocks.stop("lease"));
         if (this.childHere) await this.call.connection("child_left", this.leftAt);
         await this.call.connection("agent_left");
         if (more.limit && !this.live.ended) await this.call.limit();
@@ -569,8 +570,7 @@ export class LiveCallRun {
       await Promise.all([closing, safe]);
       await this.call.kept?.();
       await this.options.closed?.();
-    });
-    return this.finishing;
+    }).finally(() => this.clocks.stop("lease"));
   }
 
   get done() { return this.finishing; }
