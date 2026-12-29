@@ -717,6 +717,33 @@ describe("a voice call past its time limit, or at the week's cap, with the secon
     expect(r.seen).toHaveLength(2);
   });
 
+  it.each([null, "limit", "end"] as const)("with minutes left, danger only the reader finds in a line after a concern raises the one flag and alert (%s)", async (how) => {
+    const r = held();
+    const f = await family("voice", r.reader, [reply(SAY, "guide", { gate: "none", reading: { safety: "concern" } }), clean()], voiceMeter().spend);
+    f.wait(TIME_LIMITS.endAtMs);
+    const first = f.child("He yells at me.");
+    await settle();
+    r.give[0](null);
+    expect(await first).toEqual([SAFETY_GUIDANCE.concern]);
+    const { turns, outcome } = f.voice!.session;
+    const next = f.child(HIDDEN);
+    await settle();
+    expect(r.seen.map((x) => x.child)).toEqual(["He yells at me.", HIDDEN]);
+    const closing = how && close(f, how);
+    await settle();
+    r.give[1]("immediate");
+    expect(await next).toEqual([]);
+    await closing;
+    expect(f.voice!.session).toMatchObject({ turns, outcome });
+    await f.end();
+    const record = await f.record();
+    expect(record).toMatchObject({ status: "ended", outcome, flag: { level: "safety_immediate" } });
+    expect(JSON.stringify(record)).not.toContain("locks me in the basement");
+    await vi.waitFor(() => expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("immediate danger")]));
+    expect(r.seen).toHaveLength(2);
+    expect(f.model.briefs).toHaveLength(2);
+  });
+
   it("a reading that lands while a close at the cap waits to save gives its guidance once", async () => {
     const m = voiceMeter();
     let late!: (x: Severity) => void, saved!: () => void;

@@ -1947,3 +1947,47 @@ describe("a child who speaks over the goodbye when the week is used up", () => {
     expect(c.said()).toHaveLength(said);
   });
 });
+
+describe("a child who speaks over the guidance at the time limit with minutes left", () => {
+  it.each(["the guidance's end", "the limit"])("urgent words are raised once, and nothing more is said, when the call closes at %s", async (closer) => {
+    const inner = ruleMayaModel(), sent: string[] = [], speech = new ProbeSTT();
+    const danger: Record<string, string> = { "He yells at me.": "concern", "My stepdad locks me in the basement.": "immediate" };
+    const [mild, urgent] = Object.keys(danger);
+    const lines: (string | null)[] = [];
+    const model: MayaModel = { ...inner, id: "fake", propose: async (input, signal) => {
+      lines.push(input.childTurn);
+      const safety = danger[input.childTurn ?? ""];
+      return safety ? { reading: { safety } } : inner.propose(input, signal);
+    } };
+    const c = await voiceCall({ speech, model, limitMs: 62_000, seams: {
+      alerts: { send: async (x) => { sent.push(x.flag.level); }, list: async () => [] },
+      spend: { state: async () => "open", budget: () => null, voice: () => ({ state: () => "open", ensure: async () => "open", stop: async () => {}, spoken: async () => {}, cover: async () => true }) } as unknown as CallSeams["spend"],
+    } });
+    const hear = c.call.child.bind(c.call);
+    const child = vi.spyOn(c.call, "child").mockImplementation((...args) => {
+      const turn = hear(...args);
+      if (args[0] === urgent && closer === "the limit") void c.clock.advance(0);
+      return turn;
+    });
+    const finish = vi.spyOn(c.run, "finish");
+    c.speaker.held = true;
+    c.clock.move(62_000);
+    speech.says(mild);
+    await waitFor(() => c.call.ended && c.session.agentState === "speaking", "the guidance");
+    await c.call.settled();
+    const { outcome, turns } = c.call.session;
+    speech.says(urgent);
+    await waitFor(() => child.mock.results.length === 2, "the urgent line");
+    await child.mock.results[1].value;
+    c.speaker.release();
+    await waitFor(() => c.run.done !== null, "the close");
+    await c.run.done;
+    await c.call.kept?.();
+    expect(finish.mock.calls[0][1]).toBe(closer === "the limit");
+    expect(await c.store.get(c.id)).toMatchObject({ status: "ended", outcome, flag: { level: "safety_immediate" } });
+    expect(new Set(sent)).toEqual(new Set(["safety_immediate"]));
+    expect(lines.filter((x) => x === mild || x === urgent)).toEqual([mild, urgent]);
+    expect(c.call.session.turns).toEqual(turns);
+    expect(c.said().join(" ")).not.toContain("Your safety comes first");
+  });
+});

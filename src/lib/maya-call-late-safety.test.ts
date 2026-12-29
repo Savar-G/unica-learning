@@ -188,6 +188,46 @@ it.each([null, "just after", ...CLOSINGS] as const)("a next line at the week's c
   expect(f.model.briefs).toHaveLength(2);
 });
 
+it.each([null, "limit", "end"] as const)("with minutes left, a line after a concern at the time limit is still read (%s)", async (how) => {
+  const f = await pastTheClock();
+  const first = await f.child("He yells at me.");
+  f.answers[0].give(says("concern"));
+  await first.turn;
+  const { turns, outcome } = f.voice.session;
+  const next = await f.child(HIDDEN);
+  expect(f.model.briefs.map((b) => b.childTurn)).toEqual(["He yells at me.", HIDDEN]);
+  const closing = how ? (await f.close(how)).closing : null;
+  f.answers[1].give(says("immediate"));
+  const [said] = await Promise.all([next.turn, closing]);
+  expect(said.say).toEqual([]);
+  expect(f.voice.session).toMatchObject({ turns, outcome });
+  if (!how) {
+    const more = await f.child("Please help.");
+    expect((await more.turn).say).toEqual([]);
+  }
+  expect(await f.done()).toMatchObject({ status: "ended", outcome, flag: { level: "safety_immediate" } });
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("immediate danger")]);
+  expect(f.model.briefs).toHaveLength(2);
+  expect((await (await f.child(HIDDEN)).turn).say).toEqual([]);
+  expect(f.model.briefs).toHaveLength(2);
+});
+
+it.each([["a clean line", 0, "concern", null, "safety_concern", 2], ["a second concern", 0, "concern", "concern", "safety_concern", 2], ["a line after immediate danger", 0, "immediate", null, "safety_immediate", 1], ["a line before the time limit", 5_000, "concern", null, "safety_concern", null]] as const)("with minutes left, %s keeps the first flag and one alert", async (_what, passed, severity, second, level, asked) => {
+  const f = await (passed ? pastTheClock(passed) : pastTheClock());
+  const first = await f.child("He yells at me.");
+  f.answers[0].give(says(severity));
+  await settle();
+  if (passed) f.answers[1]?.give(reply("Bye for now!", "close", { gate: "none", reading: {} }));
+  await first.turn;
+  const before = f.model.briefs.length;
+  const next = await f.child("See you.");
+  f.answers[before]?.give(says(second));
+  expect((await next.turn).say).toEqual([]);
+  expect((await f.done()).flag?.level).toBe(level);
+  expect(f.mail.delivered).toHaveLength(1);
+  expect(f.model.briefs).toHaveLength(asked ?? before);
+});
+
 it.each([["meter", "end", 0, 1], ["end", "meter", 0, 1], ["meter", "end", 1, 0]] as const)("%s then %s read a failed line once more when the other is a concern, answered %d then %d", async (first, second, a, b) => {
   const f = await pastTheClock();
   const turns = [(await f.child(HIDDEN)).turn, (await f.child("He yells at me.")).turn];
