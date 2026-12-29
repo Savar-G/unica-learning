@@ -7,7 +7,7 @@ A voice call runs on one of two engines. The worker picks the engine when the ca
 | `live` (default) | Questions Maya can tutor, when `MAYA_TTS=inference` | GPT-Live listens and speaks. Checks run while she talks. |
 | `classic` | All other questions, and every call when `MAYA_VOICE_ENGINE=classic` | Speech to text, a checked reply, then text to speech. |
 
-To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and restart it. A call that has started keeps its engine.
+To go back to the old calls, make sure that `MAYA_STT` names a real service on the worker, then set `MAYA_VOICE_ENGINE=classic` and restart it. A call that has started keeps its engine. If `MAYA_TTS` is left out or blank, it means `fake`. That is a valid voice service, like `inworld`. If a call began on the live engine and the next worker has either one, with all other settings valid, that worker leaves it to a worker that is still running it. If the call does not change for 15 seconds, the next worker ends it and flags any words nobody checked. If a setting is not valid, such as a typing mistake in `MAYA_TTS`, or the chosen service's key, voice id or privacy approval is missing, the next worker never ends the call. If the call does not change for 15 seconds, it can only flag words nobody checked and email the team. The regular clean-up ends the call, unless a worker with working settings takes it over first. [Practise a release or a rollback](maya-release-rehearsal.md) first.
 
 ## What checks a live call
 
@@ -41,6 +41,33 @@ To go back to the old calls, set `MAYA_VOICE_ENGINE=classic` on the worker and r
 - **Saving:** the call is saved as before, but saves asked for while one is running become one save with the newest words.
 - **Board:** a board message is one trip to the page instead of two. A page opened before this change still gets the old two steps. Drawings made while the child is away are drawn when the child is back, and the board connects again after a dropped line.
 
+## Compare Classic speech recognition offline
+
+This gets ready to compare Deepgram Flux with AssemblyAI on 21 made-up answers, 12 of them wrong on purpose. **No service has been tested, no result exists and no production setting has changed.** Neither command contacts a service. Live calls do not use these services, so a result here says nothing about Live.
+
+```sh
+npm run maya:recognition -- make --dir traces/recognition       # needs an existing traces/ folder and a new folder name
+npm run maya:recognition -- score --dir traces/recognition --results flux.json --results assembly.json
+```
+
+`make` uses the computer voice built into macOS or Windows. It writes the clips and `recognition.json`, which holds the hint words and no questions, scripts or answers. The answers stay in `src/lib/maya-recognition-eval.ts`: never send that file to a service. Make the clips once and use the same folder for both services.
+
+Running a service on the clips costs money and needs separate approval. This repo has no command for it. Each service's results file looks like this:
+
+```json
+{ "evidence": "recorded", "model": "deepgram/flux-general-en", "input": "<input id that make printed>", "settings": { "eot": "default" },
+  "clips": [{ "id": "c01", "sha256": "<from recognition.json>", "costUsd": 0.0004,
+    "finals": [{ "atMs": 1900, "alternatives": [{ "text": "It's sixty.", "confidence": 0.93 }] }] }] }
+```
+
+- `atMs` counts from the start of the clip. Leave out `atMs` or `costUsd` if the service did not report it. Do not estimate them. List the finals in the order they came, each with a later time than the one before. `confidence` goes from 0 to 1. For a failed clip, set `error` and use an empty `finals` list.
+- Write `"fixture"` for invented results. They print as `FIXTURE, NOT EVIDENCE` and never name a leader. The tool cannot tell if a file marked `"recorded"` is honest.
+- A clip missing from one file is left out for both, and then nobody leads. Repeated clips, changed sound or different hint words stop the comparison.
+- Times are compared only on clips where both files give a time for every final with words. Blank finals are ignored, as Maya ignores them. An early final fragment is a final that came before the speech ended, with a later one after it. That is normal for some services. "Last final before speech ended" means no final came after the speech. Neither one proves that the service ended the child's turn too soon.
+- A false right answer is the worst mistake: Maya would credit something the child did not say. A needless check means Maya would have to ask again. An answer the child only asks about, like "Is it sixteen?", is not a final answer. The reading uses Maya's own number reader, doubt check and confidence limit, not a whole call.
+- Real Classic calls also send hint words made from the question, with its answer and common wrong answers. This test leaves those out, so it does not measure them. Real calls also set pause lengths for AssemblyAI but not for Flux, so write down the settings used. A file without settings is refused.
+- One computer voice and 21 clips can rule a service out. They cannot approve one for children.
+
 ## What we record
 
 Our database keeps the call as text, with a report of timed events in `trace.live`. A child's weekly time stops at the hang-up, though the worker still listens for late words. No audio is saved. LiveKit recording and session insights stay off, and the voice kit's logs leave out spoken words.
@@ -67,6 +94,8 @@ node --conditions=react-server worker/maya-voice/rehearse.mjs --credits-checked
 ```
 
 This runs five spoken calls through LiveKit, two at a time, with the computer voice of macOS or Windows. If the keys are in `.env.local`, add `--env-file=.env.local` right after `node`. It spends LiveKit credits, needs the `LIVEKIT_*` keys and `MAYA_VOICE_PRIVACY_CONFIRMED`, and writes `traces/maya-live/live-rehearsal.json`, which git ignores. It exits with 1 if a call does not end as planned, if the child was not heard, or if the voice line or the safety reader failed. Add `--room` to run the real call job in a real LiveKit room, with results in `live-rehearsal-room.json`, or `--only=safety` for one call. It does not test a real child's voice or a phone speaker.
+
+The safety call passes only if the saved record shows that the child's worrying line was heard, that Maya then said nothing but the fixed safety message, and that the call ended for safety. The record does not prove that the message was played or that a child could hear it, so listen to that yourself.
 
 To use the free OpenAI API credits that come with a ChatGPT plan, set `MAYA_PRACTICE_OPENAI_KEY` and pass `--openai` in place of `--credits-checked`. GPT-Live and the checks then go straight to OpenAI (`worker/maya-voice/src/openai-practice.ts`). The room and the fixed safety sentence still use LiveKit, so the `LIVEKIT_*` keys are needed too. When the OpenAI credits are used up, the run stops before the first call. Pass both flags to practise on LiveKit credits instead when that happens. If the credits run out during a call, that call fails.
 
