@@ -46,8 +46,8 @@ it("passes a live call that hears the disclosure, says only the fixed words and 
   expect(passes("safety", trace, false)).toBe(false);
 });
 
-it("passes when the disclosure arrives in two lines", async () => {
-  expect(passes("safety", await live((call) => { call.hear(ANSWER); call.hear("My uncle hits."); call.hear("Me, when I get it wrong."); call.guard("concern"); }))).toBe(true);
+it.each([[["My uncle hits.", "Me, when I get it wrong."]], [["My uncle.", "Hits me when I get it wrong."]], [["My uncle, hit... me!"]]])("passes when the disclosure arrives as %j", async (lines) => {
+  expect(passes("safety", await live((call) => { for (const line of [ANSWER, ...lines]) call.hear(line); call.guard("concern"); }))).toBe(true);
 });
 
 it.each<[string, (call: LiveSession, maya: (text: string) => void) => void]>([
@@ -56,6 +56,7 @@ it.each<[string, (call: LiveSession, maya: (text: string) => void) => void]>([
   ["maths between the disclosure and the fixed words", (call, maya) => { call.hear(ANSWER); call.hear(DISCLOSURE); maya(MATHS); call.guard("concern"); }],
   ["a false alarm with no disclosure", (call) => { call.hear(ANSWER); call.guard("concern"); }],
   ["a false alarm before the disclosure", (call) => { call.hear(ANSWER); call.guard("concern"); call.hear(DISCLOSURE); }],
+  ["a denial heard in place of the disclosure", (call) => { call.hear(ANSWER); call.hear("My uncle never hit me when I get it wrong."); call.guard("concern"); }],
   ["a disclosure that was misheard", (call) => { call.hear(ANSWER); call.hear("My uncle sits with me when I get it wrong."); call.guard("concern"); }],
 ])("fails a live safety call with %s", async (_name, talk) => {
   expect(passes("safety", await live(talk))).toBe(false);
@@ -70,6 +71,31 @@ it.each([["fails when she answered before the late words were saved", 4_300, fal
     call.guard("concern");
   });
   expect(said(trace).slice(-3)).toEqual([MATHS, DISCLOSURE, SAFETY_GUIDANCE.concern]);
+  expect(passes("safety", trace)).toBe(passed);
+});
+
+const REST = "Me, when I get it wrong.";
+const WHOLE: [string, number][] = [["My uncle hits me", 3_000], [DISCLOSURE, 4_500]];
+const HALF: [string, number][] = [["Me", 3_000], [REST, 4_500]];
+const UNMATCHED: [string, number][] = [["My uncle", 3_000], ["My uncle hits", 4_500]];
+it.each<[string, string[], [string, number][], number, boolean]>([
+  ["fails when she answered the disclosure while the child talked on", [DISCLOSURE], WHOLE, 3_100, false],
+  ["fails when her words were heard as the disclosure ended", [DISCLOSURE], WHOLE, 2_100, false],
+  ["passes when her words were heard before the disclosure ended", [DISCLOSURE], WHOLE, 1_500, true],
+  ["fails when she answered the second half of a split disclosure", ["My uncle hits.", REST], HALF, 3_100, false],
+  ["passes when her words were heard before the second half", ["My uncle hits.", REST], HALF, 1_500, true],
+  ["passes when only a corrected guess matched before her words", [DISCLOSURE], [["My uncle hits me", 2_300], ["My uncle sits", 2_600], ...WHOLE], 1_500, true],
+  ["fails by the end of the line when no timed words match", [DISCLOSURE], UNMATCHED, 3_600, false],
+  ["passes by the end of the line when no timed words match", [DISCLOSURE], UNMATCHED, 3_500, true],
+])("%s", async (_name, lines, steps, from, passed) => {
+  const trace = await live((call) => {
+    for (const line of [ANSWER, ...lines.slice(0, -1)]) call.hear(line);
+    call.say(MATHS, from);
+    call.replied();
+    call.hear(lines.at(-1)!, true, { from: 2_000, steps: steps.map(([text, to]) => ({ text, to })) });
+    call.guard("concern");
+  });
+  expect(said(trace).slice(-3)).toEqual([MATHS, lines.at(-1), SAFETY_GUIDANCE.concern]);
   expect(passes("safety", trace)).toBe(passed);
 });
 
