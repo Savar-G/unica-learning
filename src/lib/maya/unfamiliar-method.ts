@@ -13,7 +13,10 @@ const ASKS = /\?|\b(?:you|show me|teach me|want|help)\b/;
 const NOT_THEIRS = /\b(?:not|never)\b|n't\b/;
 const COVERED = /\b(?:borrow|carr[iy]|trad(?:e|ing)|regroup|column|stack|round|count|split|number line|ones\b|tens\b|times table|long (?:division|multiplication)|multiples)/;
 const plain = (text: string) => text.toLowerCase().replace(/[’]/g, "'");
-const beyondStuck = (text: string) => text.split(/(?<=[.!])\s+|\n+/).filter((x) => !saysStuck(x) && !fillerTurn(x) && !/^(?:i['’]m )?sorry\W*$/i.test(x)).join(" ").trim();
+const UNSURE = /^(?:(?:um+|uh+|oh|well|hmm+|okay|ok)[\s,]+)*(?:i )?(?:(?:can't|cannot|don't|do not) remember|(?:can't|cannot) explain|forgot|dunno|(?:(?:i'm|am) )?(?:still |really )?not sure)(?: (?:it|that|(?:how|why)(?: it works)?|what i did(?: first)?|how i did it))?[\s.,!…]*$/;
+const unsure = (sentence: string) => saysStuck(sentence) || UNSURE.test(plain(sentence).trim());
+const sentences = (text: string) => text.split(/(?<=[.!])\s+|\n+/);
+const beyondStuck = (text: string) => sentences(text).filter((x) => !unsure(x) && !fillerTurn(x) && !/^(?:i['’]m )?sorry\W*$/i.test(x)).join(" ").trim();
 
 function checkedWork(pkg: OperationPackage, line: string): boolean {
   const question = ` ${pkg.text} ${operationText(pkg.operation)} `.replace(/[-–]/g, "−");
@@ -25,7 +28,7 @@ function checkedWork(pkg: OperationPackage, line: string): boolean {
 
 export function unfamiliarMethod(pkg: OperationPackage, said: string, childLines: readonly string[] = []): string[] {
   const own = beyondStuck(said);
-  if (!own && !saysStuck(said)) return [];
+  if (!own && !sentences(said).some(unsure)) return [];
   const line = own || (childLines.map(beyondStuck).findLast(Boolean) ?? "");
   const text = plain(line);
   const tool = TOOL.exec(text)?.[1];

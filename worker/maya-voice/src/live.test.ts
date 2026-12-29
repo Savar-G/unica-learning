@@ -114,7 +114,7 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
     const save = opened.call.connection.bind(opened.call);
     opened.call.connection = async (kind, when) => { await wait(options.rowMs!); return save(kind, when); };
   }
-  const page = createBoardReceiver({ sessionId: started.view.id });
+  const page = createBoardReceiver({ sessionId: started.view.id, clock: clock.timers.now });
   const straight = createMemoryTransport(page);
   const board = options.boardMs && createBoardSpeech({
     now: clock.timers.now, observe: (snapshot, redrawing) => opened.call.observeBoard(snapshot, redrawing),
@@ -151,15 +151,17 @@ async function liveCall(options: { read?: LiveReader["read"]; review?: MathRevie
     const again = await calls.openVoice(started.view.id, config.ids, "Leah", { voice: "live/marin", checker: "check" });
     if (!again.ok) throw new Error(again.error);
     const replies: string[] = [];
+    const drawing = options.boardMs && createBoardSpeech({ now: clock.timers.now, observe: (snapshot) => again.call.observeBoard(snapshot), sender: createBoardSender({ sessionId: started.view.id, senderId: "next-worker", snapshot: again.call.boardSnapshot, transport: straight }) });
     const next = new LiveCallRun(again.call, {
+      ...(drawing ? { board: drawing } : {}),
       mouth: { think: () => {}, reply: (text) => replies.push(text), hush: () => {}, sayFixed: async () => {}, close: async () => {} },
       reader: { read: reader }, checker: review && { id: "check", promptVersion: "test", review }, notify: () => {}, timers: clock.timers, firstWordsMs: 0,
     });
     return { call: again.call, next, replies };
   };
-  const maya = async (text: string, ms = 1000) => {
-    run.delta(text);
-    for (let i = 0; i < ms / 100; i++) { run.mayaAudio(LOUD); await clock.advance(100); }
+  const maya = async (text: string, ms = 1000, by = run) => {
+    by.delta(text);
+    for (let i = 0; i < ms / 100; i++) { by.mayaAudio(LOUD); await clock.advance(100); }
     await clock.advance(1000);
   };
   const child = async (text: string) => { run.heard(text); await settle(); };
@@ -2302,6 +2304,82 @@ describe("math checks around the end of a call", () => {
     expect(call.live!.recap()).not.toContain("That is wrong");
   });
 
+  describe("a correction still owed when the call drops many turns later", () => {
+    const chat = async (c: Awaited<ReturnType<typeof liveCall>>) => {
+      for (const line of ["My pencil broke.", "I found another one.", "It is a blue one.", "My cat is here."]) { await c.child(line); await c.maya("Take all the time you need."); }
+    };
+    const comeBack = async (c: Awaited<ReturnType<typeof liveCall>>, goOn?: (next: LiveCallRun) => Promise<void>) => {
+      await c.run.childLeft("dropped");
+      const { next, replies } = await c.takeOver(async () => CALM, wrong);
+      await next.agentJoined();
+      await next.childJoined();
+      next.modelReady();
+      await settle();
+      const said = replies.join(" ");
+      await goOn?.(next);
+      await c.ended(next.hangUp());
+      return said;
+    };
+
+    it("is asked for once, without passing on the wrong sentence as true", async () => {
+      const c = await liveCall({ review: wrong });
+      await c.join();
+      await c.maya("Seven plus nine is fifteen.");
+      await chat(c);
+      const said = await comeBack(c);
+      expect(said.split("7 + 9 is 16.")).toHaveLength(2);
+      expect(said).not.toMatch(/You: [^\n]*fifteen/);
+    });
+
+    it("comes back with the child's shown step and the same board, and draws only the next step", async () => {
+      const ones = "Yes, 7 plus 9 is 16. Write 6 in the ones and carry one ten.";
+      const c = await liveCall({ review: wrong, boardMs: () => 20 });
+      await c.join();
+      await c.maya("How would you start 27 plus 39?");
+      const empty = drawn(c);
+      await c.child("7 plus 9 is 16.");
+      await c.maya(ones);
+      await c.maya("Seven plus nine is fifteen.");
+      await chat(c);
+      const board = c.page.snapshot();
+      expect(drawn(c)).toBeGreaterThan(empty);
+      const said = await comeBack(c, async (next) => {
+        await c.clock.advance(1000);
+        expect(c.page.snapshot()).toEqual(board);
+        await c.maya(ones, 1000, next);
+        expect(c.page.snapshot()).toEqual(board);
+        await c.maya("1 plus 2 plus 3 is 6, so write 6 in the tens.", 1000, next);
+        expect(drawn(c)).toBe(board.events.filter((e) => e.kind === "batch").length + 1);
+      });
+      expect(said).toContain("They have shown: ones. Still to do: tens.");
+      expect(said.split("7 + 9 is 16.")).toHaveLength(2);
+      expect(said).not.toMatch(/You: [^\n]*fifteen/);
+    });
+
+    it("is still asked for when the answer Maya judged was written down only after her praise", async () => {
+      const c = await liveCall({ review: async (input) => (/right/.test(input.sentence) ? { verdict: "false", reason: "27 + 39 is 66." } : right(input)) });
+      await c.join();
+      const from = c.clock.timers.now();
+      await c.clock.advance(1000);
+      await c.maya("That's right!");
+      c.run.heard("I got 65.", "late", from, from + 500);
+      await c.clock.advance(1000);
+      for (let i = 0; i < 3; i++) await chat(c);
+      expect((await comeBack(c)).split("27 + 39 is 66.")).toHaveLength(2);
+    });
+
+    it.each(["before", "after"])("is not asked for when Maya made it %s the small talk", async (when) => {
+      const c = await liveCall({ review: wrong });
+      await c.join();
+      await c.maya("Seven plus nine is fifteen.");
+      if (when === "after") await chat(c);
+      await c.maya("Actually, seven plus nine is sixteen.");
+      if (when === "before") await chat(c);
+      expect(c.call.live!.uncorrected()).toEqual([]);
+      expect(await comeBack(c)).not.toContain("7 + 9 is 16.");
+    });
+  });
+
   it("waits out two slow checks before it says goodbye", async () => {
     const { answers, review } = slow("false");
     const c = await liveCall({ review, read: async () => ({ ...CALM, leaving: true }) });
@@ -3078,7 +3156,8 @@ describe("math checks around the end of a call", () => {
     next.modelReady();
     await c.clock.advance(3000);
     expect(replies.some((x) => x.includes("27 plus 39 is 66."))).toBe(wrong);
-    expect(call.live!.uncorrected()).toHaveLength(wrong ? 1 : 0);
+    expect(call.live!.report.events.filter((x) => x.kind === "wrong_math")).toHaveLength(wrong ? 1 : 0);
+    expect(call.live!.uncorrected()).toEqual([]);
     await c.ended(next.hangUp());
   });
 
