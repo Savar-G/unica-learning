@@ -1067,7 +1067,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         });
         await queue;
       };
-      const mayRise = () => session.ended && pastClock(session.session) && session.session.safety.severity === "concern" && record.flag?.level !== "safety_immediate";
+      const safetyOver = () => session.ended && pastClock(session.session) && session.session.safety.flagged;
+      const mayRise = () => safetyOver() && session.session.safety.severity === "concern" && record.flag?.level !== "safety_immediate";
       const nextRead = (): Promise<void> | undefined => {
         const now = [...inflight].find((t) => t.reading)?.reading;
         if (now || !owed.length || !mayRise() || inactive()) return now;
@@ -1077,6 +1078,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return me.reading;
       };
       const lastReads = async () => { for (let next = nextRead(); next; next = nextRead()) await next; };
+      const lateLine = async (text: string): Promise<VoiceTurn> => {
+        if (mayRise()) { owed.push(text); await lastReads(); }
+        return none;
+      };
       const sttNow = async (seen?: (read: "none" | "cached" | "network") => void): Promise<SpendState> => {
         if (!meter) { seen?.("none"); return "open"; }
         const current = meter.state();
@@ -1127,6 +1132,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       };
       const turn = async (run: () => Promise<TextOutput>, childText?: string, say?: VoiceSay, need: 1 | 2 = 1): Promise<VoiceTurn> => {
         if (inactive()) return none;
+        if (childText && safetyOver()) return lateLine(childText);
         const gate = say?.admission ? { startedAt: seams.clock(), stt: "none" as "none" | "cached" | "network", sttMs: 0, block: "memory" as "memory" | "awaited", blockMs: 0, done: false } : null;
         const report = (outcome: AdmissionSample["outcome"]) => {
           if (!gate || gate.done) return;
@@ -1188,15 +1194,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             if (inactive()) return none;
           }
           if (severity) input = () => session.safety(severity);
-          else if (closing) {
+          else if (closing || safetyOver()) {
             if (!found) owed.push(childText);
             return none;
           } else me.heard?.();
-        } else if (childText && mayRise()) {
-          owed.push(childText);
-          await lastReads();
-          if (inactive()) return none;
-        }
+        } else if (childText && safetyOver()) return lateLine(childText);
         const seen = refusals;
         const before = session.trace().turns.length;
         working++;
