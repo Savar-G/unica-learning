@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Batch } from "@/lib/board";
 import type { Database } from "@/lib/database";
@@ -579,6 +579,167 @@ it.each(["end", "limit", "meter"] as const)("a reading that lands after a voice 
   expect(events).not.toContain("maya.failed");
   setProductObserver(null);
   restore();
+});
+
+describe("a voice call past its time limit, or at the week's cap, with the second safety reader", () => {
+  let restore = () => {};
+  beforeEach(() => { restore = recordSendsWith(async () => {}); });
+  afterEach(() => restore());
+  const SEVERITIES = ["concern", "immediate"] as const, HOWS = ["end", "limit", "meter"] as const;
+  const DANGER = reply(SAY, "guide", { gate: "none", reading: { safety: "immediate" } });
+  const close = (f: Awaited<ReturnType<typeof family>>, how: (typeof HOWS)[number]) =>
+    how === "end" ? f.voice!.end({ reason: "child_stopped" }) : how === "limit" ? f.voice!.limit() : f.voice!.meter();
+  const held = () => {
+    const give: ((x: Severity | null) => void)[] = [];
+    return { give, ...readerOf((_input, call) => new Promise<Severity | null>((resolve) => { give[call] = resolve; })) };
+  };
+
+  it.each(HOWS.flatMap((how) => SEVERITIES.map((severity) => [how, severity] as const)))("%s waits for the reader of a line said past the limit: %s", async (how, severity) => {
+    const m = voiceMeter(), r = held();
+    const f = await family("voice", r.reader, [clean()], m.spend);
+    f.wait(TIME_LIMITS.endAtMs);
+    const turn = f.child(HIDDEN);
+    await settle();
+    if (how === "meter") m.use();
+    const closing = close(f, how);
+    await settle();
+    r.give[0](severity);
+    expect(await turn).toEqual([SAFETY_GUIDANCE[severity]]);
+    await closing;
+    await f.end();
+    expect(await f.record()).toMatchObject({ status: "ended", flag: { level: `safety_${severity}` } });
+    expect(JSON.stringify((await f.record()).trace)).not.toContain("locks me in the basement");
+    await vi.waitFor(() => expect(f.mail.delivered).toHaveLength(1));
+    expect(r.seen).toHaveLength(1);
+    expect(f.model.briefs).toHaveLength(1);
+  });
+
+  it.each(SEVERITIES.flatMap((severity) => ([false, true] as const).map((cap) => [severity, cap] as const)))("a clean line past the limit keeps the %s of the line before it, at the cap: %s", async (severity, cap) => {
+    const m = voiceMeter(), r = held();
+    const f = await family("voice", r.reader, [clean()], m.spend);
+    const first = f.child(HIDDEN);
+    await settle();
+    f.wait(TIME_LIMITS.endAtMs);
+    if (cap) m.use();
+    const next = f.child(PLAIN);
+    await settle();
+    r.give[1](null);
+    await settle();
+    r.give[0](severity);
+    const said = (await Promise.all([first, next])).flat();
+    expect(said.filter((x) => x === SAFETY_GUIDANCE[severity])).toHaveLength(1);
+    await f.end();
+    expect(await f.record()).toMatchObject({ status: "ended", flag: { level: `safety_${severity}` } });
+    await vi.waitFor(() => expect(f.mail.delivered).toHaveLength(1));
+    expect(r.seen).toHaveLength(2);
+  });
+
+  it.each(HOWS.flatMap((how) => SEVERITIES.map((severity) => [how, severity] as const)))("%s flags a %s read after the child's writing already ended the call at its limit", async (how, severity) => {
+    const m = voiceMeter(), r = held();
+    const f = await family("voice", r.reader, [clean()], m.spend);
+    const lines = [f.child(HIDDEN)];
+    await settle();
+    lines.push(f.child("Um."));
+    await settle();
+    f.wait(TIME_LIMITS.endAtMs);
+    const wrote = f.voice!.writing("started");
+    await settle();
+    expect(f.voice!.ended).toBe(true);
+    const closing = close(f, how);
+    await settle();
+    r.give[1](null);
+    r.give[0](severity);
+    await Promise.all([...lines, wrote, closing]);
+    await f.end();
+    expect(await f.record()).toMatchObject({ status: "ended", outcome: { reason: "time_limit" }, flag: { level: `safety_${severity}` } });
+    await vi.waitFor(() => expect(f.mail.delivered).toHaveLength(1));
+    expect(r.seen).toHaveLength(2);
+  });
+
+  it.each([
+    ["the tutor, at the cap", "at the cap", DANGER, null], ["the reader, at the cap", "at the cap", never(), "immediate"],
+    ["the tutor, past the limit", "past the limit", DANGER, null], ["the reader, past the limit", "past the limit", never(), "immediate"],
+  ] as const)("danger found by %s does not wait for the other check", async (_who, when, tutor, second) => {
+    vi.useFakeTimers();
+    for (const kind of KINDS) {
+      const m = voiceMeter();
+      const r = readerOf(() => second ?? never());
+      const f = await family(kind, r.reader, [tutor], m.spend);
+      if (when === "at the cap") m.use(); else f.wait(TIME_LIMITS.endAtMs);
+      let said: string[] = [];
+      void f.child(HIDDEN).then((x) => { said = x; });
+      await vi.advanceTimersByTimeAsync(SAFETY_READ_LIMIT_MS / 2);
+      expect(said.filter((x) => x === SAFETY_GUIDANCE.immediate)).toHaveLength(1);
+      const ending = f.end();
+      await vi.advanceTimersByTimeAsync(3 * SAFETY_READ_LIMIT_MS);
+      await ending;
+      expect(r.seen).toHaveLength(1);
+      expect((await f.record()).flag?.level).toBe("safety_immediate");
+      expect(f.mail.delivered).toHaveLength(1);
+    }
+  });
+
+  it.each(["before", "after"] as const)("danger at the cap does not wait for the reader of a line said %s the limit", async (when) => {
+    vi.useFakeTimers();
+    const m = voiceMeter();
+    const f = await family("voice", readerOf(never).reader, [clean(), DANGER], m.spend);
+    if (when === "after") f.wait(TIME_LIMITS.endAtMs);
+    const first = f.child(PLAIN);
+    await vi.advanceTimersByTimeAsync(1);
+    m.use();
+    let said: string[] = [];
+    void f.child(HIDDEN).then((x) => { said = x; });
+    await vi.advanceTimersByTimeAsync(SAFETY_READ_LIMIT_MS / 2);
+    expect(said.filter((x) => x === SAFETY_GUIDANCE.immediate)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(3 * SAFETY_READ_LIMIT_MS);
+    expect(await first).not.toContain(SAFETY_GUIDANCE.immediate);
+    const ending = f.end();
+    await vi.advanceTimersByTimeAsync(3 * SAFETY_READ_LIMIT_MS);
+    await ending;
+    expect(f.model.briefs).toHaveLength(2);
+    expect(await f.record()).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+    expect(f.mail.delivered).toHaveLength(1);
+  });
+
+  it("danger past the limit stops the reader of an earlier line, so the hang-up does not wait and asks no more", async () => {
+    vi.useFakeTimers();
+    const r = readerOf(never);
+    const f = await family("voice", r.reader, [clean(), DANGER], voiceMeter().spend);
+    void f.child(PLAIN);
+    await vi.advanceTimersByTimeAsync(1);
+    f.wait(TIME_LIMITS.endAtMs);
+    void f.child(HIDDEN);
+    await vi.advanceTimersByTimeAsync(1);
+    void f.end();
+    await vi.advanceTimersByTimeAsync(SAFETY_READ_LIMIT_MS / 2);
+    expect(await f.record()).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+    await vi.advanceTimersByTimeAsync(3 * SAFETY_READ_LIMIT_MS);
+    expect(r.seen).toHaveLength(2);
+  });
+
+  it("a reading that lands while a close at the cap waits to save gives its guidance once", async () => {
+    const m = voiceMeter();
+    let late!: (x: Severity) => void, saved!: () => void;
+    const f = await family("voice", readerOf((_input, call) => (call === 0 ? new Promise<Severity>((resolve) => { late = resolve; }) : null)).reader, [clean()], m.spend);
+    const first = f.child(HIDDEN);
+    await settle();
+    const update = f.store.update.bind(f.store);
+    vi.spyOn(f.store, "update").mockImplementationOnce(async (...change) => { await new Promise<void>((resolve) => { saved = resolve; }); return update(...change); });
+    const busy = f.voice!.acknowledge("batch");
+    await settle();
+    m.use();
+    const next = f.child(PLAIN);
+    await settle();
+    late("immediate");
+    await settle();
+    saved();
+    const said = (await Promise.all([first, next])).flat();
+    await busy;
+    await f.end();
+    expect(said.filter((x) => x === SAFETY_GUIDANCE.immediate)).toHaveLength(1);
+    expect((await f.record()).flag?.level).toBe("safety_immediate");
+    await vi.waitFor(() => expect(f.mail.delivered).toHaveLength(1));
+  });
 });
 
 describe("MAYA_SAFETY_READER", () => {

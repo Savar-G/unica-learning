@@ -1196,7 +1196,10 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     },
     writing: (status) => receive({ type: "writing", at: now(), status }),
     technical: (detail) => receive({ type: "technical", at: now(), detail: redactText(detail) }, false),
-    safety: (severity, respond) => receive({ type: "safety", at: now(), severity }, respond),
+    safety: (severity, respond) => {
+      if (options.safetyReader) hear(severity);
+      return receive({ type: "safety", at: now(), severity }, respond);
+    },
     ...(options.safetyReader ? { heard: readingsDone } : {}),
     get session() { return structuredClone(folded.session); },
     helpLedger: () => [...ledger],
