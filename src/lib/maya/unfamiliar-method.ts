@@ -13,7 +13,7 @@ const ASKS = /\?|\b(?:you|show me|teach me|want|help)\b/;
 const NOT_THEIRS = /\b(?:not|never)\b|n't\b/;
 const COVERED = /\b(?:borrow|carr[iy]|trad(?:e|ing)|regroup|column|stack|round|count|split|number line|ones\b|tens\b|times table|long (?:division|multiplication)|multiples)/;
 const plain = (text: string) => text.toLowerCase().replace(/[’]/g, "'");
-const UNSURE = /^(?:(?:um+|uh+|oh|well|hmm+|okay|ok)[\s,]+)*(?:i )?(?:(?:can't|cannot|don't|do not) remember|(?:can't|cannot) explain|forgot|dunno|(?:(?:i'm|am) )?(?:still |really )?not sure)(?: (?:it|that|how|why|what i did|how i did it))?[\s.,!…]*$/;
+const UNSURE = /^(?:(?:um+|uh+|oh|well|hmm+|okay|ok)[\s,]+)*(?:i )?(?:(?:can't|cannot|don't|do not) remember|(?:can't|cannot) explain|forgot|dunno|(?:(?:i'm|am) )?(?:still |really )?not sure)(?: (?:it|that|(?:how|why)(?: it works)?|what i did(?: first)?|how i did it))?[\s.,!…]*$/;
 const unsure = (sentence: string) => saysStuck(sentence) || UNSURE.test(plain(sentence).trim());
 const sentences = (text: string) => text.split(/(?<=[.!])\s+|\n+/);
 const beyondStuck = (text: string) => sentences(text).filter((x) => !unsure(x) && !fillerTurn(x) && !/^(?:i['’]m )?sorry\W*$/i.test(x)).join(" ").trim();
