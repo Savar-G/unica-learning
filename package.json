@@ -34,6 +34,7 @@
     "assessment:bars": "node scripts/assessment-bars.mjs",
     "assessment:bars:export": "node scripts/assessment-bars-export-ladder.mjs",
     "assessment:timing": "node scripts/assessment-timing.mjs",
+    "maya:recognition": "node scripts/maya-recognition-eval.mjs",
     "maya:lab": "node scripts/maya-lab/run.mjs",
     "maya:lab:bench": "node scripts/maya-lab/run-bench.mjs",
     "maya:lab:agent": "node scripts/maya-lab/run-agent.mjs",

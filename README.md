@@ -105,6 +105,7 @@ For a production-mode local run, use `npm run build` followed by `npm run start`
 - [Report checkout launch steps](docs/report-checkout-cutover.md)
 - [What to do when Maya voice calls keep going wrong](docs/maya-incidents.md)
 - [Design decisions](.design/decisions.md)
+- [Release or roll back Maya's voice worker without breaking a lesson](docs/maya-release-rehearsal.md)
 
 ## License and assets
 

@@ -150,14 +150,14 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
       if (error) throw new Error(`maya call update: ${error.message}`);
       return (data ?? []).length === 1;
     },
-    async raise(id, flag) {
+    async raise(id, flag, revision) {
       const lower = FLAG_LEVELS.slice(0, FLAG_LEVELS.indexOf(flag.level));
-      const { data, error } = await admin
+      const rising = admin
         .from("maya_calls")
         .update({ flag: flag.level, flagged_at: flag.at, updated_at: new Date().toISOString() })
         .eq("id", id)
-        .or(["flag.is.null", ...(lower.length ? [`flag.in.(${lower.join(",")})`] : [])].join(","))
-        .select("id");
+        .or(["flag.is.null", ...(lower.length ? [`flag.in.(${lower.join(",")})`] : [])].join(","));
+      const { data, error } = await (revision === undefined ? rising : rising.eq("revision", revision)).select("id");
       if (error) throw new Error(`maya call flag: ${error.message}`);
       return (data ?? []).length === 1;
     },
