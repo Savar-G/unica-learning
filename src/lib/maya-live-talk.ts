@@ -1,6 +1,6 @@
 import { reuseRead } from "@/lib/maya/read-reuse";
 import { numbersIn as parseNumbers } from "@/lib/maya-live-board";
-import { answersIn, asSaid, twoHalves } from "@/lib/maya-live-line";
+import { answersIn, asSaid, NEXT_NUMBER, twoHalves } from "@/lib/maya-live-line";
 import { spotId, type Spot } from "@/lib/maya-live-math";
 import type { TraceTurn } from "@/lib/maya-trace";
 
@@ -63,7 +63,9 @@ export const swapsOf = (child: TalkMarks["child"], maya: readonly MayaMark[]): S
   const all = numbersAt(steps.length - 1);
   if (!all.length) return [];
   return maya.flatMap(({ spot, from }) => {
-    const before = steps.slice(0, lastBy(steps, mayStart(from), parseNumbers, true) + 1).map((_, i) => numbersAt(i)).findLast((x) => x.length) ?? [];
+    const last = lastBy(steps, mayStart(from), parseNumbers, true);
+    const [line, heard] = [steps.at(-1)!.text, steps[last]?.text ?? ""];
+    const before = line.startsWith(heard) ? answersIn(heard + line.slice(heard.length).split(NEXT_NUMBER)[0]) : steps.slice(0, last + 1).map((_, i) => numbersAt(i)).findLast((x) => x.length) ?? [];
     const after = all.slice(Math.max(0, before.length - 1)).some((n) => n !== before.at(-1));
     return after === turn > spot.turn ? [] : [{ turn, spot }];
   });

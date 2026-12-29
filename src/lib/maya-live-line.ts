@@ -10,6 +10,7 @@ const TENS_APART = new RegExp(`\\b(${TENS})[\\s\u2011-]+(?=${UNIT}\\b)`, "gi");
 const LONE_ONE = new RegExp(`(?<!\\b(?:${TENS}-|(?:hundred|thousand) (?:and )?))\\bone\\b(?! (?:hundred|thousand)\\b)`, "gi");
 export const compoundOnly = (text: string) => text.replace(TENS_APART, "$1-").replace(LONE_ONE, "");
 const WORTH = `(?:\\d[\\d,]*(?:\\.\\d+)?|${TENS}(?:[ -]${UNIT})?|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|${UNIT})`;
+export const NEXT_NUMBER = new RegExp(`\\b(?:${WORTH}|hundred|thousand)\\b`, "i");
 const LEFT = new RegExp(`^(${UNIT})[,.]? (?:(?:so|and) )?(?:is(?: equal to)?|that's|that is|would be|makes|equals|leaves|gives(?: you)?|=) (${WORTH})(?: (plus|\\+|minus|-|less than|more than) (${WORTH}))?(?=$|[.!?;,](?!\\d)| (?:so|and|which|because|then)\\b)`, "i");
 function takesAway(tens: string, rest: string): boolean {
   const read = LEFT.exec(rest);

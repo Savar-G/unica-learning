@@ -169,6 +169,17 @@ describe("a call that drops late in a long lesson", () => {
     expect((await dropped()).uncorrected()).toHaveLength(1);
   });
 
+  it.each([
+    ...["One second.", "One minute.", "One moment.", "One more time."].flatMap((line) => [7500, 9500].map((to) => [line, "No, I carry one.", to, 0] as const)),
+    ["One second.", "No, I carry two.", 7500, 1], ["I carry two. One second.", "No, I carry one.", 9500, 0], ["I carry two. One second.", "Yes, two.", 9500, 1],
+  ] as const)("takes the one in \"%s\" for no answer, then hears: %s (at %i)", async (line, rest, to, owed) => {
+    const { live, praise, dropped } = await asked();
+    live.hear("I carry two.", true, at("I carry two.", 3000));
+    praise();
+    live.hear(`${line} ${rest}`, true, { from: 6000, steps: [{ text: line.slice(0, line.indexOf("One") + 3), to: 6600 }, { text: line, to }, { text: `${line} ${rest}`, to: 12_000 }] });
+    expect((await dropped()).uncorrected()).toHaveLength(owed);
+  });
+
   it.each([["nothing more", 1], ["Actually 66", 0]])("finds the order of late words again in a save from before swaps were kept, then %s", async (line, owed) => {
     const { live, praise, chat, dropped } = await asked();
     praise();
