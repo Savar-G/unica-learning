@@ -1130,6 +1130,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         lateLines.push({ at: seams.clock(), speaker: "child", text, state: now.state });
         lateReads.push(readSafety(safetyReader, { ...now, turns: [...now.turns, ...lateLines] }));
       };
+      const unmetered = new Set<{ text: string }>();
+      const readUnmetered = () => {
+        const lines = [...unmetered];
+        unmetered.clear();
+        for (const { text } of lines) readLate(text);
+      };
+      const readInOrder = (text: string) => { readUnmetered(); readLate(text); };
       const overEarly = () => !!safetyReader && !inactive() && session.ended && !pastClock(session.session);
       const lateHeard = (): Promise<Severity | null> | undefined => (inactive() ? undefined : session.heard?.());
       const withLate = async (final: TextSession, heard: Severity | null | undefined): Promise<CallRecord | null> => {
@@ -1189,8 +1196,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           try { say!.admission!({ startedAt: gate.startedAt, endedAt: seams.clock(), stt: gate.stt, sttMs: gate.sttMs, block: gate.block, blockMs: gate.blockMs, outcome }); } catch { }
         };
         const sttStart = gate ? seams.clock() : 0;
+        const held = childText && safetyReader && !session.session.safety.flagged ? { text: childText } : null;
+        if (held) unmetered.add(held);
         const stt = await sttNow(gate ? (read) => { gate.stt = read; } : undefined);
         if (gate) gate.sttMs = seams.clock() - sttStart;
+        if (held && !unmetered.delete(held)) { report("inactive"); return { ...none, ended: session.ended }; }
         if (stt !== "open") { report("cap"); return capClose(stt, null, childText); }
         if (inactive()) { report("inactive"); return none; }
         const me: Inflight = { words: childText, fresh: true };
@@ -1254,6 +1264,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           await lastReads();
           if (inactive()) return none;
         }
+        if (childText && input === run && session.ended && !session.session.safety.flagged) return { ...none, ended: true };
         const seen = refusals;
         const before = session.trace().turns.length;
         working++;
@@ -1352,10 +1363,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         child(text, options, say) {
           const line = text.trim().slice(0, MAX_CHILD_TEXT);
           if (!overEarly()) return turn(() => session.child(line, options), line, say);
-          readLate(line);
+          readInOrder(line);
           return Promise.resolve({ ...none, ended: true });
         },
-        ...(safetyReader ? { readLate } : {}),
+        ...(safetyReader ? { readLate: readInOrder } : {}),
         tick: () => turn(() => session.tick(), undefined, undefined, session.session.helloDue ? 1 : 2),
         writing: (status) => turn(() => session.writing(status), undefined, undefined, 2),
         async limit() {
@@ -1363,6 +1374,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           flush();
           void stopBudget();
           closing = true;
+          readUnmetered();
           const stopped = (nextRead() || session.heard) && stopMeter();
           if (stopped) {
             await stopped;
@@ -1436,6 +1448,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           flush();
           const settledBudget = stopBudget();
           closing = true;
+          readUnmetered();
           await queue;
           await stopMeter();
           if (nextRead()) {
