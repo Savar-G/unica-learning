@@ -139,7 +139,10 @@ export function followUpCost(input: CostInput): CostReport {
     else leftOut.lessons++;
   }
   for (const g of groups.values()) if (g.next.alone) g.perAloneMicros = Math.round((g.ai.micros + g.review.micros) / g.next.alone);
-  return { groups: [...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), sameCallRight: freshTries([...calls.values()].map((c) => (teaches(c) ? c : { ...c, live: undefined }))).right, leftOut };
+  const started = [...calls.values()].filter((c) => c.startedAt).sort((a, b) => (Date.parse(a.startedAt!) || 0) - (Date.parse(b.startedAt!) || 0));
+  const askedBefore = (call: CostedCall, i: number) => !!call.pkg.operation && started.slice(0, i).some((c) => c.childId === call.childId && isDeepStrictEqual(c.pkg.operation, call.pkg.operation));
+  const firstAsks = started.map((c, i) => (teaches(c) && !askedBefore(c, i) ? c : { ...c, live: undefined }));
+  return { groups: [...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), sameCallRight: freshTries(firstAsks).right, leftOut };
 }
 
 const cad = (micros: number) => `CA$${(micros / MICROS_PER_CAD).toFixed(4)}`;

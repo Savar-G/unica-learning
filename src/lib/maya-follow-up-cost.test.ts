@@ -206,6 +206,25 @@ describe("the cost of a follow-up solved alone", () => {
     expect(run({ calls: [{ ...calls[0], ...flagged }, calls[1]] }).sameCallRight).toBe(0);
   });
 
+  it.each([[undefined, undefined], [null, null], ["q", undefined], [undefined, "q"], ["q", "q"]])("counts an easier question once per child and calculation, with question hashes %j and %j", (a, b) => {
+    const live = { ...newLiveReport("m", "v", "c"), events: [{ at: 1, kind: "fresh_offered" as const }, { at: 2, kind: "fresh_right" as const }] };
+    const stopped = call("a", 1, "52 - 28", { live, questionHash: a, outcome: ended("safety") });
+    const again = call("b", 3, "52 - 28", { live, questionHash: b });
+    const count = (...calls: Call[]) => run({ calls }).sameCallRight;
+    for (const calls of [[stopped, again], [again, stopped]]) expect(count(...calls)).toBe(0);
+    expect(count({ ...stopped, outcome: ended("solved") }, again)).toBe(1);
+    expect(count({ ...stopped, childId: "other" }, again)).toBe(1);
+    expect(count({ ...stopped, startedAt: null }, again)).toBe(1);
+    expect(count({ ...stopped, question: "62 - 28" }, again)).toBe(a && a === b ? 0 : 1);
+  });
+
+  it("does not treat questions with no known calculation as one question", () => {
+    const live = { ...newLiveReport("m", "v", "c"), events: [{ at: 1, kind: "fresh_offered" as const }, { at: 2, kind: "fresh_right" as const }] };
+    const input = sampleInput({ calls: [call("a", 1, "52 - 28", { live }), call("b", 3, "62 - 28", { live })], evidence: [], costs: [] });
+    for (const c of input.calls) c.pkg = { ...c.pkg, operation: null };
+    expect(followUpCost(input).sameCallRight).toBe(2);
+  });
+
   it.each<[string, CostRow[], object]>([
     ["no record", [paid("b", 0, "human_review")], { ai: { gaps: 1 }, review: { gaps: 0 } }],
     ["an unfinished charge", [...full("b", 100_000), paid("b", null, "note")], { ai: { gaps: 1 }, review: { gaps: 0 } }],
