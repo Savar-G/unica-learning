@@ -45,7 +45,7 @@ describe("the cost of a follow-up solved alone", () => {
     ["not there yet", [], "none"],
   ])("gives no credit when the next question is %s", (_, rows, next) => {
     const later = rows.map((r) => lesson("b", 3, "62 - 28", r));
-    const calls = [base().calls[0], ...later.map((r) => call(r.id, 3, r.question, { outcome: ended("solved", "independent") }))];
+    const calls = [base().calls[0], ...later.filter((r) => r.channel !== "scan").map((r) => call(r.id, 3, r.question, { outcome: ended("solved", "independent") }))];
     const report = run({ calls, evidence: [lesson("a", 1, "52 - 28"), ...later] });
     expect(report.groups.find((g) => g.title.startsWith("Subtraction"))).toMatchObject({ next: { alone: 0, [next]: 1 }, perAloneMicros: null });
     expect(renderFollowUpCost(report)).toContain("no figure, because none was solved alone");
@@ -71,6 +71,11 @@ describe("the cost of a follow-up solved alone", () => {
     ["has a call that began before the lesson's call ended", (x) => { x.calls[1].startedAt = "2026-01-01T16:04:59Z"; }, { unknown: 1 }],
     ["has a failed call that began before the lesson's call ended", (x) => { Object.assign(x.calls[1], { startedAt: "2026-01-01T16:04:00Z", outcome: ended("technical_issue") }); }, { unknown: 1 }],
     ["has a failed call that began as the lesson's call ended", (x) => { Object.assign(x.calls[1], { startedAt: "2026-01-01T16:05:00Z", outcome: ended("technical_issue") }); }, { unknown: 1 }],
+    ["fits inside the lesson's call, after an early answer", (x) => {
+      x.evidence[0].at = x.calls[0].startedAt!;
+      Object.assign(x.calls[1], { startedAt: "2026-01-01T16:01:00Z", endedAt: "2026-01-01T16:02:00Z" });
+      x.evidence[1].at = "2026-01-01T16:02:00Z";
+    }, { unknown: 1 }],
     ["follows a lesson that comes after its call ended", (x) => { x.evidence[0].at = "2026-01-01T16:06:00Z"; }, { left: 1 }],
     ["has a call that recorded help", (x) => { x.calls[1].outcome = ended("solved"); }, { unknown: 1 }],
     ["has a call that ended on a question problem", (x) => { x.calls[1].outcome = ended("content_issue", "independent"); }, { unknown: 1 }],
@@ -112,6 +117,30 @@ describe("the cost of a follow-up solved alone", () => {
     }
   });
 
+  it.each<[string, Partial<Call>, object]>([
+    ["ended with safety", { outcome: ended("safety") }, { unknown: 1 }],
+    ["ended with technical_issue", { outcome: ended("technical_issue") }, { unknown: 1 }],
+    ["was solved with help", {}, { unknown: 1 }],
+    ["began as the lesson's call ended, with no end saved", { startedAt: "2026-01-01T16:05:00Z", endedAt: null, outcome: null }, { unknown: 1 }],
+    ["never started", { startedAt: null, endedAt: null, outcome: null }, { alone: 1 }],
+    ["was another child's", { childId: "child-3" }, { alone: 1 }],
+    ["came after the follow-up", { startedAt: day(9), endedAt: day(9) }, { alone: 1 }],
+  ])("lets a call with no saved lesson use up the first question only when it %s", (_, more, next) => {
+    const input = example();
+    input.calls.push(call("lost", 2, "62 - 28", { childId: "child-1", model: "sample-model", ...more }));
+    input.costs.push(paid("lost", 50_000));
+    expect(lessonsOf(input)).toEqual({ alone: 0, right: 0, missed: 0, unknown: 0, none: 1, left: 0, ...next });
+    expect(followUpCost(sampleInput(input)).groups.reduce((sum, g) => sum + g.ai.micros + g.review.micros, 0)).toBe(1_650_000);
+  });
+
+  it("does not let IDs choose between two follow-ups at the same moment, unless they agree", () => {
+    for (const id of ["a-twin", "z-twin"]) for (const [more, next] of [[{ result: "unknown" }, { alone: 0, unknown: 1 }], [alone, { alone: 1, unknown: 0 }]] as const) {
+      const { calls, evidence } = base();
+      const twin = call(id, 3, "72 - 28", { outcome: ended("solved", "independent") });
+      expect(run({ calls: [...calls, twin], evidence: [...evidence, lesson(id, 3, "72 - 28", more)] }).groups[0].next).toMatchObject(next);
+    }
+  });
+
   it.each(["solved", "child_stopped", "maya_closed", "time_limit"])("credits calls that both ended with %s", (reason) => {
     const input = example();
     for (const c of input.calls.slice(0, 2)) c.outcome = ended(reason, c.outcome!.assistance);
@@ -120,6 +149,7 @@ describe("the cost of a follow-up solved alone", () => {
 
   it.each<[string, (x: SampleInput) => void]>([
     ["starts the moment the lesson's call ends", (x) => { x.calls[1].startedAt = x.calls[0].endedAt; }],
+    ["starts the moment the lesson's call ends, after an early answer", (x) => { x.evidence[0].at = x.calls[0].startedAt!; x.calls[1].startedAt = x.calls[0].endedAt; }],
     ["comes at the start of its call", (x) => { x.evidence[1].at = x.calls[1].startedAt!; }],
     ["has an empty flag on both records", (x) => { for (const c of x.calls.slice(0, 2)) c.flag = null; }],
     ["has a real child turn count", (x) => { for (const c of x.calls.slice(0, 2)) c.lines = { childTurns: 1, mayaTurns: 2 }; }],
@@ -166,7 +196,10 @@ describe("the cost of a follow-up solved alone", () => {
   it.each<[string, Partial<Call>]>([
     ["its record", { flag: { level: "safety_immediate", at: day(1) } }],
     ["its outcome", { outcome: { ...ended("solved")!, safetyFlag: true } }],
-  ])("does not count an easier question in a call flagged on %s, or a repeat of it", (_, flagged) => {
+    ...["safety", "technical_issue", "no_response"].map((reason): [string, Partial<Call>] => [`its ending, ${reason}`, { outcome: ended(reason) }]),
+    ["a mishearing", { outcome: { ...ended("solved")!, mishearing: { confirmations: 1, corrections: 1 } } }],
+    ["no child turn", { lines: { childTurns: 0, mayaTurns: 2 } }],
+  ])("does not count an easier question in a call ruled out by %s, or a repeat of it", (_, flagged) => {
     const live = { ...newLiveReport("m", "v", "c"), events: [{ at: 1, kind: "fresh_offered" as const }, { at: 2, kind: "fresh_right" as const }] };
     const calls = [call("a", 1, "52 - 28", { live, questionHash: "q" }), call("b", 3, "52 - 28", { live, questionHash: "q" })];
     expect(run({ calls }).sameCallRight).toBe(1);
@@ -197,6 +230,17 @@ describe("the cost of a follow-up solved alone", () => {
     expect(() => run({ costs: [...costs, paid("a", 1)] })).toThrow("Two copies of one cost record disagree.");
     expect(() => run({ calls: [...calls, call("a", 2, "52 - 28")] })).toThrow("Two copies of one call disagree.");
     for (const bad of [-1, 0.5, NaN]) expect(() => run({ costs: [paid("a", bad)] })).toThrow("whole micro-dollars");
+  });
+
+  it.each([undefined, null, "", " "])("stops when an ID is %j, but takes a cost with no call", (blank) => {
+    const { calls, evidence, costs } = base();
+    const id = blank as string;
+    for (const bad of [{ id }, { childId: id }]) {
+      expect(() => run({ calls: [{ ...calls[0], ...bad }, calls[1]] })).toThrow("Each call needs its IDs");
+      expect(() => run({ evidence: [{ ...evidence[0], ...bad }, evidence[1]] })).toThrow("Each lesson needs its IDs");
+    }
+    expect(() => run({ costs: [{ ...costs[0], id }] })).toThrow("Each cost record needs its IDs");
+    expect(run({ costs: [...costs, paid(null, 7)] }).leftOut).toMatchObject({ costs: 1, micros: 7 });
   });
 
   it.each<[string, Partial<Call>]>([["channel", { channel: "voice" }], ["model", { model: "other" }], ["prompt", { promptVersion: "2" }], ["skill", { question: "27 + 39" }]])("keeps a different %s in its own group", (_, more) => {

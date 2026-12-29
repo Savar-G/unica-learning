@@ -29,9 +29,10 @@ export interface CostReport {
   leftOut: { calls: number; lessons: number; costs: number; micros: number };
 }
 
-function unique<T extends { id: string }>(rows: readonly T[], what: string): Map<string, T> {
+function unique<T extends { id: string }>(rows: readonly T[], what: string, ids: readonly (keyof T)[] = ["id"]): Map<string, T> {
   const kept = new Map<string, T>();
   for (const row of rows) {
+    if (ids.some((key) => { const id: unknown = row[key]; return typeof id !== "string" || !id.trim(); })) throw new Error(`Each ${what} needs its IDs filled in.`);
     const old = kept.get(row.id);
     if (old && !isDeepStrictEqual(old, row)) throw new Error(`Two copies of one ${what} disagree.`);
     kept.set(row.id, row);
@@ -67,10 +68,10 @@ function matches(row: CostInput["evidence"][number], call?: CostedCall): boolean
 }
 
 export function followUpCost(input: CostInput): CostReport {
-  const calls = unique(input.calls, "call");
+  const calls = unique(input.calls, "call", ["id", "childId"]);
   const costs = [...unique(input.costs, "cost record").values()];
   if (costs.some((c) => c.micros !== null && !(Number.isSafeInteger(c.micros) && c.micros >= 0))) throw new Error("A cost must be whole micro-dollars (CAD), or null when it is not known.");
-  const evidence = [...unique(input.evidence, "lesson").values()];
+  const evidence = [...unique(input.evidence, "lesson", ["id", "childId"]).values()];
   if (evidence.some((e) => !Number.isFinite(e.at))) throw new Error("A lesson needs a time that can be read.");
   const leftOut = { calls: 0, lessons: 0, costs: 0, micros: 0 };
   const byCall = Map.groupBy(costs, (c) => (c.callId !== null && calls.has(c.callId) ? c.callId : null));
@@ -106,23 +107,31 @@ export function followUpCost(input: CostInput): CostReport {
 
   const matched = new Set(evidence.filter((e) => matches(e, calls.get(e.id))).map((e) => e.id));
   const mismatched = (e: Evidence) => e.channel !== "scan" && !matched.has(e.id);
-  const placed = evidence.flatMap((e) => {
-    const call = e.channel === "scan" ? undefined : calls.get(e.id);
-    const from = Date.parse(call?.startedAt ?? "");
-    const timed = { ...e, from, until: Math.max(e.at, Date.parse(call?.endedAt ?? "") || e.at) };
-    if (!call || !mismatched(e)) return [timed];
-    const row = { ...timed, at: from || e.at };
-    const id = `${e.id}/call`;
-    return [row, { ...row, id, item: id, childId: call.childId, pkg: call.pkg, result: "unknown" as const, turns: [] }];
-  });
+  const span = (at: number, call?: CostedCall) => ({ from: Date.parse(call?.startedAt ?? ""), until: Math.max(at, Date.parse(call?.endedAt ?? "") || at) });
+  const savedAt = new Map(evidence.filter((e) => e.channel !== "scan").map((e) => [e.id, e.at]));
+  const placed = [
+    ...evidence.map((e) => {
+      const { from, until } = span(e.at, e.channel === "scan" ? undefined : calls.get(e.id));
+      return { ...e, at: (mismatched(e) && from) || e.at, from, until };
+    }),
+    ...[...calls.values()].flatMap((call) => {
+      const at = savedAt.get(call.id) ?? Date.parse(call.startedAt ?? "");
+      if (matched.has(call.id) || !Number.isFinite(at)) return [];
+      const { from, until } = span(at, call);
+      const id = `${call.id}/call`;
+      return [{ id, item: id, childId: call.childId, pkg: call.pkg, channel: call.channel, at: from || at, from, until, result: "unknown" as const, turns: [] }];
+    }),
+  ];
   const followUps = new Map<string, FollowUp>();
   for (const rows of Map.groupBy(placed, (e) => e.childId).values()) {
-    const overlapped = ({ id, pkg }: Evidence) => {
-      const end = Date.parse(calls.get(id)?.endedAt ?? "");
-      return rows.some((r) => r.until > end && (r.from < end || (r.from === end && mismatched(r))) &&
-        learningKey(r.pkg) === learningKey(pkg) && !isDeepStrictEqual(r.pkg.operation, pkg.operation));
+    const similar = (a: Evidence, b: Evidence) => learningKey(a.pkg) === learningKey(b.pkg) && !isDeepStrictEqual(a.pkg.operation, b.pkg.operation);
+    const overlapped = (lesson: Evidence) => {
+      const end = Date.parse(calls.get(lesson.id)?.endedAt ?? "");
+      return rows.some((r) => (r.from === end ? mismatched(r) : r.from < end && r.until > lesson.at) && similar(r, lesson));
     };
-    measureLearning(rows, Infinity, (lesson, next, by) => followUps.set(lesson.id, (by && mismatched(by)) || overlapped(lesson) ? "unknown" : next));
+    const result = (r: Evidence) => [mismatched(r), r.result, r.turns];
+    const disputed = (lesson: Evidence, by: Evidence) => rows.some((r) => r.at === by.at && similar(r, lesson) && !isDeepStrictEqual(result(r), result(by)));
+    measureLearning(rows, Infinity, (lesson, next, by) => followUps.set(lesson.id, (by && (mismatched(by) || disputed(lesson, by))) || overlapped(lesson) ? "unknown" : next));
   }
   for (const [id, next] of followUps) {
     const group = matched.has(id) ? groupOf.get(id) : undefined;
@@ -130,7 +139,7 @@ export function followUpCost(input: CostInput): CostReport {
     else leftOut.lessons++;
   }
   for (const g of groups.values()) if (g.next.alone) g.perAloneMicros = Math.round((g.ai.micros + g.review.micros) / g.next.alone);
-  return { groups: [...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), sameCallRight: freshTries([...calls.values()].map((c) => (flagged(c) ? { ...c, live: undefined } : c))).right, leftOut };
+  return { groups: [...groups.values()].sort((a, b) => a.title.localeCompare(b.title)), sameCallRight: freshTries([...calls.values()].map((c) => (teaches(c) ? c : { ...c, live: undefined }))).right, leftOut };
 }
 
 const cad = (micros: number) => `CA$${(micros / MICROS_PER_CAD).toFixed(4)}`;
