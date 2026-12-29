@@ -26,7 +26,8 @@ const TEN_SHOWN = /\b(?:trad(?:e|es|ed|ing)|regroup\w*|bundl\w*|loose ones|carry
 const REPORTED = /(?<!^|\b(?:i|we)(?:'\w+)?,? (?:[\w',]+ |(?:[\w',]+ )+(?:and|then) )?)\b(?:said|says|told|tells|thinks|thought|wrote|(?<=\bheard [\w' ]+ )say)\b[\s,:"]*(?:(?!\b(?:and|but|so|because|i|we)\b)[^,;])*$/i;
 const REPORTED_AFTER = /^[\s,"]*(?!(?:and|but|so|because)\b)(?:(?!(?:i|we)\b)[\w']+ )*(?:said|says|told|tells|thinks|thought|wrote)(?: (?:so|that|it|me|us|my \w+))*[\s"]*(?:[.,;!?]|$)/i;
 const STEP_SUM = new RegExp(`${NUMBER_MARK}(?: (?:plus|and|minus|times|divided by) ${NUMBER_MARK})+`);
-const ASKS_TRY = new RegExp(`^(?:can|could) you (?:try|add) ${STEP_SUM.source}[?]$`);
+const ASKS_TRY = new RegExp(`^(?:(?!\\b(?:how|why|what)\\b)[^?])*\\b(?:can|could) you (?:try|add) (${STEP_SUM.source})[?]$`);
+const ASKS_OR_HOW = /[?]|\bhow you /;
 const plain = (text: string) => text.trim().replace(/[’]/g, "'");
 
 const STILL_STUCK = "They are still stuck. What you tried is not working. Slow down and use a different picture or a different way, or do this step with them. Don't ask the same question again.";
@@ -47,9 +48,16 @@ function asksAll(pkg: OperationPackage, ask: string): boolean {
   return [pkg.text, sumText(pkg)].some((x) => asksSum(x, ask)) || (said !== "" && said === whole);
 }
 
+const askFor = (sum: string) => `What is ${sum.replaceAll("#", "").replaceAll("and", "plus")}?`;
+
 function toldStep(pkg: OperationPackage, line: string) {
   const sum = equationsOf(line).length ? null : STEP_SUM.exec(marked(line));
-  return sum && askedStep(pkg, `What is ${sum[0].replaceAll("#", "").replaceAll("and", "plus")}?`);
+  return sum && askedStep(pkg, askFor(sum[0]));
+}
+
+function directAsk(line: string): string {
+  const sum = ASKS_TRY.exec(marked(line))?.[1];
+  return sum ? askFor(sum) : line;
 }
 
 function falseSum(pkg: OperationPackage, heard: string): { on: string | null; value: number | null } | null {
@@ -89,9 +97,9 @@ export function stuckSteps(pkg: OperationPackage) {
       const question = turn.findLast((x) => x.includes("?")) ?? "";
       const inAsk = numbersIn(question);
       const parts = turn.flatMap((x) => x.split(BEFORE_ASK)).map((x) => x.replace(/^(?:and )?then,? /i, ""));
-      const ask = parts.findLast((x) => x.includes("?")) ?? "";
+      const ask = directAsk(parts.findLast((x) => x.includes("?")) ?? "");
       const cue = numbersIn(ask).length || WHOLE.test(ask) ? "" : parts.findLast((x) => (WHOLE.test(x) && question.includes(x)) || placeIn(x) || toldStep(pkg, x)) ?? "";
-      const asked = askedStep(pkg, ask) ?? toldStep(pkg, ASKS_TRY.test(marked(ask)) ? ask : cue);
+      const asked = askedStep(pkg, ask) ?? toldStep(pkg, cue);
       if (guesses(heard, inAsk)) return [];
       const past = [...done, ...stepsStated(pkg, lines)];
       const left = steps.flatMap((s) => (past.includes(s.id) ? [] : [s.id]));
@@ -109,10 +117,13 @@ export function stuckSteps(pkg: OperationPackage) {
       if (!miss && (!struggling || NOT_A_TRY.test(plain(heard)))) return [];
       const value = miss?.value ?? null;
       const since = lines.slice(last?.lines ?? 0);
-      const known = [pkg.text, ...childLines(talk), ...lines.slice(0, last?.lines ?? 0)].flatMap(numbersIn);
+      const given = [pkg.text, ...lines.slice(0, last?.lines ?? 0)].flatMap(numbersIn);
+      const known = [...given, ...childLines(talk).flatMap(numbersIn)];
       const helped = since.some((x) => {
-        const echo = marked(x).replace(/#(\d+(?:\.\d+)?)/g, (all, n) => (known.includes(Number(n)) ? "that" : all));
-        return !neutralTalk(pkg.text, x) && !ONLY_JUDGES.test(echo) && !ASKS_BACK.test(echo);
+        const echoOf = (fits: (n: number) => boolean) => marked(x).replace(/#(\d+(?:\.\d+)?)/g, (all, n) => (fits(Number(n)) ? "that" : all));
+        const echo = echoOf((n) => known.includes(n));
+        const asksBack = ASKS_OR_HOW.test(echo) && neutralTalk(pkg.text, echoOf((n) => n === last?.value && !given.includes(n)));
+        return !neutralTalk(pkg.text, x) && !ONLY_JUDGES.test(echo) && !ASKS_BACK.test(echo) && !asksBack;
       });
       if (last && !helped && !(since.length && value !== null && value !== last.value)) return [];
 

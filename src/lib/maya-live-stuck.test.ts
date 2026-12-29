@@ -204,6 +204,24 @@ describe("what counts as a miss, and as help", () => {
     ...["Can you try to say why 7 plus 9 is hard?", "Can you add 7 plus 9 is 16?", "Can you try 7 plus 9 or 2 plus 3 plus 1?", "Did you try 7 plus 9?"]
       .map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", `Maya: ${x}`, "14"]]),
     [true, "add-27-39", [WHOLE, "56", "Maya: Can you try 7 plus 9, then what is the whole answer?", "I don't know"]],
+    ...["Is 15 your answer?", "Walk me through how you got 15.", "Hmm, 15. How did you get to 15?", "How did you get to 15?", "Can you show me how you got to 15?", "What did you do to get to 15?"]
+      .map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
+    ...["Walk me through how you got 56.", "Tell me about how you got 56."].map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "56", `Maya: ${x}`, "I don't know"]]),
+    ...["Start at 9.", "Look at the 9.", "Can you start at 9?", "What does 7 need to get to 10?"].map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
+    [true, "add-27-39", ["Maya: Let's make 10.", ONES, "15", "Maya: What does 7 need to get to 10?", "I don't know"]],
+    ...["Start at 8.", "Can you start at 8?"].map((x): [boolean, "subtract-52-28", string[]] => [true, "subtract-52-28", ["Maya: What is 12 minus 8?", "12 minus 8 is 8", `Maya: ${x}`, "I don't know"]]),
+    ...["Okay, can you try", "So, could you add", "Now can you try", "Good try, can you add", "You worked on 7 plus 9, now can you try"].flatMap((x): [boolean, "add-27-39", string[]][] => [
+      [false, "add-27-39", [ONES, "15", `Maya: ${x} 2 plus 3 plus 1?`, "I don't know"]],
+      [true, "add-27-39", [ONES, "15", `Maya: ${x} 7 plus 9?`, "14"]],
+    ]),
+    [false, "add-27-39", [ONES, "15", "Maya: Why can you add 7 plus 9?", "14"]],
+    ...["Can you try 39 plus 27?", "Could you add 39 plus 27?", "Okay, can you add 39 and 27?", "Can you try 27 plus 39?"].flatMap((x): [boolean, "add-27-39", string[]][] => [
+      [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: Count on from 9. ${x}`, "65"]],
+      [false, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: Count on from 9. ${x}`, "Maybe 65"]],
+      [false, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: Count on from 9. ${x}`, "My friend said 39 plus 27 is 65"]],
+    ]),
+    [true, "subtract-52-28", [TAKE, "36", "Maya: Count up from 28. Can you try 52 minus 28?", "34"]],
+    [false, "subtract-52-28", [TAKE, "36", "Maya: Count up from 28. Can you try 28 minus 52?", "34"]],
   ])("still stuck is %s on %s: %j", async (stuck, problem, lines) => {
     expect(STUCK.test((await play(problem, lines)).last)).toBe(stuck);
   });
