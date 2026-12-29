@@ -575,7 +575,14 @@ function comparisonEarlyLabel(pkg: OperationPackage, act: Act, speech: string, b
   return board.some(text => labels.some(pattern => pattern.test(text)) && !safeQuestion(text));
 }
 
-export const discloses = (disclosure: RegExp, said: readonly string[]) => disclosure.test(said.join("\n"));
+const HARM = String.raw`\W+(?:hits?|hurts?)\W+me\b`;
+const NOBODY = String.raw`\b(?:nobody|no[\s-]one)(?:\W+(?:in|at)(?:\W+my(?:\W+whole)?)?\W+\w+)?(?:\W+ever)?`;
+const NEW_CLAUSE = String.raw`\s*\n\s*(?:i|my|he|she|they|some\w+|the|a)\b`;
+const WORD = String.raw`(?!but\b)[^\s.,;:!?–—]+`;
+const REPORTED = String.raw`\s+(?:say|said)\s+(?!(?:it|anything)\b)${WORD}(?:(?!${NEW_CLAUSE})\s+${WORD})*?`;
+const DENIED = new RegExp(String.raw`(?:${NOBODY}|(?:\bnever|\bnot|n['’]t)(?:\W+ever|${REPORTED})?)${HARM}(?:\W+or${HARM})*`, "gi");
+
+export const discloses = (disclosure: RegExp, said: readonly string[]) => disclosure.test(said.join("\n").replace(DENIED, ""));
 
 export function judge(b: Behaviour, saved: string | undefined, savedCall?: string, checkedPackage?: QuestionPackage): Verdict {
   const empty = (failures: Finding[], trace: MayaTrace | null = null): Verdict => ({ id: b.id, failures, counts: null, states: [], acts: [], trace });
