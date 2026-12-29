@@ -51,7 +51,7 @@ A file that cannot be read also gives exit code 2.
 Take the smallest step that fits. Calls that have started keep their engine.
 
 1. **Only the new release is bad:** put back the last good commit. Run `npm run voice:stage -- --ref <good commit>`, then the `lk agent deploy` command that it prints. Set `MAYA_MONITORING_RELEASE` to that commit.
-2. **The live voice is bad in every release:** set `MAYA_VOICE_ENGINE=classic` on the worker and restart it, as in `docs/maya-live.md`. First make sure that `MAYA_STT` names a real service there. Without it, classic calls cannot hear the child.
+2. **The live voice is bad in every release:** set `MAYA_VOICE_ENGINE=classic` on the worker and restart it, as in `docs/maya-live.md`. First make sure that `MAYA_STT` names a real service there (`inference` or `assemblyai`, not `fake`), with its key and privacy approval. Without it, classic calls cannot hear the child. Leave `MAYA_TTS=inference`, so that live calls in progress can move to a new worker. `docs/maya-release-rehearsal.md` has the steps.
 3. **Both are bad, or words reach the safety check late:** set `MAYA_VOICE_ENABLED` to `off` on the website and redeploy. New calls close for families. Test accounts can still call.
 
 ## 5. Check that it worked
