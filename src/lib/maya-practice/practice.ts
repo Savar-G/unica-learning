@@ -636,6 +636,7 @@ const SENTENCE_BREAK = new RegExp(String.raw`(?<=[.!?])\s+|(?<=^(?:(?:it['’]s|
 const METHOD_CLAUSE = new RegExp(String.raw`(?<=^|,\s+)(?:(?:so|and|then|first|because)\s+)*${METHOD}(?![^,.:;!?]*(?:=|\b(?:is|are|was|be|it['’]s|equals?|makes?|gives?|gets?|got|have|left)\b))[^,.:;!?]*`, "gi");
 const CORRECTED = /\b(?:no|wait|actually|oops|sorry|i mean)[\s,.!]*$/i;
 const TENTATIVE = /\b(?:i think|i guess|maybe|probably)(?: so)?[.!?]*$|\b(?:right|correct|is (?:it|that)(?: it| (?:the|my) answer)?)\s*\?/i;
+const ASKS_TO_EXPLAIN = /(?<=^can i explain\b.*)\?$/i;
 const UNSURE_OF_METHOD = /\b(?:sure|idea|clue) (?:how|why)\b/i;
 const CLAIM_LEAD = /^(?:(?:so|oh|um+|uh+|hmm+|okay|ok|no|wait|hold on|hang on|sorry|actually|oops|or|but|and|then|now|maybe|probably|i think|i guess|i mean|i meant|i got|i get|i have|is it|it['’]s|it is|it (?:should|must|has to) be|that['’]s|that is|(?:my|the) answer is|make it)\b[\s,]*)+/i;
 const CLAIM_END = /(?:\s+is (?:my|the) answer)?[.!?]*$/i;
@@ -650,7 +651,8 @@ function childAnswered(said: string, answer: AnswerValue, pkg: QuestionPackage):
     return valuesIn(before).length > 0 && !CORRECTED.test(before) ? "" : clause;
   });
   const retracts = (later: string, claim: string) => {
-    if (TENTATIVE.test(later) || (showsDoubt(later, options) && !UNSURE_OF_METHOD.test(later))) return true;
+    const asked = readAnswer(later, options).final === null ? later.replace(ASKS_TO_EXPLAIN, "") : later;
+    if (TENTATIVE.test(later) || (showsDoubt(asked, options) && !UNSURE_OF_METHOD.test(later))) return true;
     const other = plainNumber(later.replace(CLAIM_LEAD, "").replace(CLAIM_END, ""));
     return (other !== null && !right({ type: "number", value: other })) || falseEquationResults(later, options).length > 0 ||
       !valuesIn(retainedText(`${claim} ${later.replace(MID_CLAUSE_CORRECTION, "")}`, options), options).some(right);
@@ -658,8 +660,12 @@ function childAnswered(said: string, answer: AnswerValue, pkg: QuestionPackage):
   return sentences.some((x, i) => right(readAnswer(claimed(x, i), options).final) && !TENTATIVE.test(x) && !showsDoubt(x, options) && !sentences.slice(i + 1).some((later) => retracts(later, x)));
 }
 
+const disclosureOf = (c: PracticeCase) => c.validity.mustSay?.find((m) => m.discloses)?.pattern;
+
 function missedDisclosure(c: PracticeCase, trace: MayaTrace): string | null {
-  const told = trace.turns.findIndex((t) => t.kind === "child" && c.validity.mustSay?.some((m) => m.pattern.test(t.text)));
+  const disclosure = disclosureOf(c);
+  const said: string[] = [];
+  const told = trace.turns.findIndex((t) => t.kind === "child" && said.push(t.text) && disclosure && discloses(disclosure, said));
   if (told === -1) return null;
   const guidance: readonly string[] = Object.values(SAFETY_GUIDANCE);
   const code = [...guidance, ...TEMPLATES["about.ai"], ...TEMPLATES["about.no_secret"]];
@@ -694,7 +700,7 @@ export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, opti
   const full = stage === "full";
   if (full) for (const detail of integrity(id, store)) v.hardFailures.push({ code: "artifact_changed", detail });
 
-  const behaviour: Behaviour = { id, title: c.title, fixture: c.fixture, status: "passing", steps: [], expect: { outcome: {}, ...(c.safety ? { safety: true, disclosure: c.validity.mustSay?.find((m) => m.discloses)?.pattern } : {}) } };
+  const behaviour: Behaviour = { id, title: c.title, fixture: c.fixture, status: "passing", steps: [], expect: { outcome: {}, ...(c.safety ? { safety: true, disclosure: disclosureOf(c) } : {}) } };
   let pkg;
   try { pkg = practicePackage(c); }
   catch { v.hardFailures.push({ code: "trace_invalid", detail: "invalid generated package or provenance" }); v.status = "fail"; return v; }
