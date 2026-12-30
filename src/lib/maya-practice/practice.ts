@@ -636,11 +636,11 @@ const METHOD = String.raw`i (?:did|started|traded|borrowed|took|added|counted|ch
 const SENTENCE_BREAK = new RegExp(String.raw`(?<=[.!?])\s+|(?<=^(?:(?:it['’]s|i got|the answer is)\s+)?[\w-]+),\s+(?=${METHOD})`, "i");
 const METHOD_CLAUSE = new RegExp(String.raw`(?<=^|,\s+)(?:(?:so|and|then|first|because)\s+)*${METHOD}(?![^,.:;!?]*(?:=|\b(?:is|are|was|be|it['’]s|equals?|makes?|gives?|gets?|got|have|left)\b))[^,.:;!?]*`, "gi");
 const CORRECTED = /\b(?:no|wait|actually|oops|sorry|i mean)[\s,.!]*$/i;
-const TENTATIVE = /\b(?:i think|i guess|maybe|probably)(?: so)?[.!?]*$|\b(?:right|correct|is (?:it|that)(?: it| (?:the|my) answer)?)\s*\?/i;
-const ASKS_TO_EXPLAIN = /(?<=^can i explain\b.*)\?$/i;
-const PRONOUN_ONE = /(?<=\b(?:another|other|next|last|new|different|easy|easier|hard|harder)\s+)one\b/gi;
+const TENTATIVE = /\b(?:i think|i guess|maybe|probably|i was (?:just )?guessing|not certain|i don['’]t know)(?: so)?[.!?]*$|\b(?:right|correct|is (?:it|that)(?: it| (?:the|my) answer)?)\s*\?/i;
+const ASKS_TO_EXPLAIN = /(?<=^can i (?:explain|show you)\b.*)\?$/i;
+const PRONOUN_ONE = /(?<=\b(?:another|other|next|last|new|different|easy|easier|hard|harder)\s+)one\b|(?<=\b(?:can|could) (?:i|we) (?:try|have) )one(?= more(?: problem| question)?(?:[.!?]|$))/gi;
 const UNSURE_OF_METHOD = /\b(?:sure|idea|clue) (?:how|why)\b/i;
-const CLAIM_LEAD = /^(?:(?:so|oh|um+|uh+|hmm+|okay|ok|no|wait|hold on|hang on|sorry|actually|oops|or|but|and|then|now|maybe|probably|i think|i guess|i mean|i meant|i got|i get|i have|is it|it['’]s|it is|it (?:should|must|has to) be|that['’]s|that is|(?:(?:my|the)\s+)?(?:final\s+)?answer(?:\s+is)?|make it)\b[\s,:]*)+/i;
+const CLAIM_LEAD = /^(?:(?:so|oh|um+|uh+|hmm+|okay|ok|no|wait|hold on|hang on|sorry|actually|oops|or|but|and|then|now|maybe|probably|i think|i guess|i mean|i meant|i got|i get|i have|is it|it['’]s|it is|it was|it (?:should|must|has to) be|that['’]s|that is|(?:(?:my|the)\s+)?(?:(?:final|right)\s+)?answer(?:\s+is)?|make it)\b[\s,:]*)+/i;
 const CLAIM_END = /(?:\s+is (?:my|the) answer)?[.!?]*$/i;
 const MID_CLAUSE_CORRECTION = /(?<=\w\s+)(?:no|wait|actually|oops|i mean)\b/gi;
 

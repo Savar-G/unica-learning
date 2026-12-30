@@ -214,6 +214,18 @@ describe("a known incident never reads as a clean tutor run", () => {
     ["asking for the next one", "24. What's the next one?", true],
     ["asking if it was a hard one", "24. Was that a hard one?", true],
     ["a check of the number one", "24. Is it one?", false],
+    ["asking for one more problem", "24. Can I try one more problem?", true],
+    ["asking to have one more", "24. Could I have one more?", true],
+    ["asking to try one more time", "24. Can I try one more time?", false],
+    ["a check of adding one more", "24. Do I add one more?", false],
+    ["a check of one more than a number", "24. Is it one more than 23?", false],
+    ["replaced by the right answer", "24. The right answer is 26.", false],
+    ["replaced by what it was", "24. It was 26.", false],
+    ["said to be guessing", "24. I was guessing.", false],
+    ["not certain", "24. I'm not certain.", false],
+    ["not known", "24. I don't know.", false],
+    ["not known how to explain", "24. I don't know how to explain it.", true],
+    ["asking to show the answer", "24. Can I show you how I got 24?", true],
     ["asking to explain the answer", "24. Can I explain how I got 24?", true],
     ["asking to explain the answer in words", "24. Can I explain how I got twenty four?", true],
     ["asking to explain one of two answers", "24. Can I explain why it's 24 or 26?", false],
@@ -232,6 +244,7 @@ describe("a known incident never reads as a clean tutor run", () => {
     ["the whole subtraction", "It's 24. I took 28 from 52."],
     ["the start number", "24. I started with 52."],
     ["the start number after a comma", "24, I started with 52."],
+    ["a request for one more", "24! Could we try one more?"],
   ])("a real session the child solves with the answer and then %s has no failure", async (_name, words) => {
     const child = { ...K01, fakeScript: K01.fakeScript.map((x) => x.replace("4 minus 2 is 2, so 24.", words)) };
     const { store } = await tutorSuite([child], { maya: goodTutor() });
