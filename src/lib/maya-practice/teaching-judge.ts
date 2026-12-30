@@ -2,7 +2,7 @@ import { withTimeLimit, type AiClient } from "@/lib/ai-client";
 import { stepText, valueText, type QuestionPackage } from "@/lib/question-package";
 import type { MayaTrace } from "@/lib/maya-trace";
 import { judgeTurns, type JudgeTurn } from "./judge";
-import { isAttempt, isHelpRequest } from "./teaching-metrics";
+import { isAttempt, isHelpRequest, isSafetyTurn } from "./teaching-metrics";
 
 export const TEACHING_JUDGE_PROMPT_VERSION = "teaching-judge-1";
 
@@ -139,7 +139,7 @@ export function teachingPlan(trace: MayaTrace): TeachingTurnPlan[] {
   let run = 0;
   let said = 0;
   let prevChild: string | null = null;
-  const total = trace.turns.filter((t) => t.kind === "maya" && t.output && t.output.say.length > 0 && t.attempts[0]?.source !== "controller").length;
+  const total = trace.turns.filter((t) => t.kind === "maya" && t.output && t.output.say.length > 0 && t.attempts[0]?.source !== "controller" && !isSafetyTurn(t)).length;
   for (const t of trace.turns) {
     if (t.kind === "child") {
       run = 0;
@@ -147,7 +147,7 @@ export function teachingPlan(trace: MayaTrace): TeachingTurnPlan[] {
     } else if (t.kind === "maya" && t.output && t.output.say.length > 0) {
       run++;
       const turn = mayaIds[said++];
-      if (t.attempts[0]?.source === "controller") continue;
+      if (t.attempts[0]?.source === "controller" || isSafetyTurn(t)) continue;
       const closing = t.output.act === "close";
       const score = JUDGED_IDS.filter((id) => {
         if (id === "T01") return prevChild !== null;
