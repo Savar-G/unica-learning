@@ -170,12 +170,14 @@ describe("a late repeat of a done column's sum is not credit for the next column
   });
 
   it.each([
-    "I gave 10 to the ones, so I got 4",
-    "I gave one to the ones, so I got 4",
-    "I put 10 in the ones, so that's 4",
-    "I gave a ten to the ones, so I wrote 4",
-  ])("control: a trade told before the tens answer still draws: %s", async (child) => {
-    expect((await next(72, 28, child)).digits).toMatchObject([{ value: "4", target: { column: "tens" } }]);
+    [72, 28, "I gave 10 to the ones, so I got 4", "4"],
+    [72, 28, "I gave one to the ones, so I got 4", "4"],
+    [72, 28, "I put 10 in the ones, so that's 4", "4"],
+    [72, 28, "I gave a ten to the ones, so I wrote 4", "4"],
+    [30, 19, "I gave a ten to the ones, so I wrote one", "1"],
+    [52, 38, "I gave one to the ones, so I got one", "1"],
+  ])("control: on %i - %i, a trade told before the tens answer still draws: %s", async (top, bottom, child, value) => {
+    expect((await next(top, bottom, child)).digits).toMatchObject([{ value, target: { column: "tens" } }]);
   });
 
   it("control: a trade from the hundreds told before the tens answer keeps its credit", async () => {

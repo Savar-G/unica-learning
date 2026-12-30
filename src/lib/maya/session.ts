@@ -2742,7 +2742,7 @@ function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sente
   const end = said.index + said[0].length;
   if (at < end) return !(said[6] && new RegExp(`^\\s+${target.place}\\b`).test(sentence.slice(at + String(n).length)));
   const trade = TRADED.test(sentence.slice(0, end)) && (/\sfrom\s/.test(said[0]) ? prior.lent && prior.bottom !== 1 : prior.regrouped);
-  if (Number(said[3] ?? said[5] ?? said[7] ?? said[8]) !== n && (trade || !placeValues(prior).includes(n))) return false;
+  if (trade || (Number(said[3] ?? said[5] ?? said[7] ?? said[8]) !== n && !placeValues(prior).includes(n))) return false;
   const tail = sentence.slice(end, at);
   if (!written && !/\b(?:so|got|get|have|(?:that|it)(?:'s|\s+is))\s+$/.test(tail)) return false;
   const moved = new RegExp(`\\b(?:${target.place}|the\\s+(?:next|other|second|last|left)${written && !said[4] ? "" : "|then|now|next|after"})\\b`).test(tail) || leakOperands(target).every((x) => new RegExp(`\\b${x}\\b`).test(tail));
