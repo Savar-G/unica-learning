@@ -500,6 +500,79 @@ describe("final words the worker holds when a Classic call closes", () => {
     });
   });
 
+  describe("at the week's cap", () => {
+    const capped = async (reader?: LiveReader) => {
+      let state: "open" | "week_used" = "open", waits: Promise<void> | null = null, resume = () => {};
+      const meter = { state: () => (waits ? null : state), ensure: async () => { await waits; return state; }, stop: async () => {}, spoken: async () => {}, cover: async () => true };
+      const c = await held({ reader, numberContinueMs: NEVER_MS, spend: () => ({ state: async () => state, voice: () => meter, budget: () => null }) as unknown as NonNullable<CallSeams["spend"]> });
+      const holds = async (text: string) => { await c.says(text); await waitFor(() => c.session.agentState === "thinking", "the number wait"); };
+      const over = async () => { await waitFor(() => c.store.rows()[0].status === "ended", "the cap close"); await c.clock.advance(61); await waitFor(() => c.closed.mock.calls.length === 1, "the end"); };
+      return { ...c, holds, over, use: () => { state = "week_used"; }, stall: () => { waits = new Promise(resolve => { resume = () => { waits = null; resolve(); }; }); }, resume: () => resume() };
+    };
+
+    it.each([true, false])("a line held for the rest of a number is checked once and kept nowhere, reader on=%s", async (on) => {
+      const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+      const c = await capped(on ? r.reader : undefined);
+      const asked = c.propose.mock.calls.length;
+      await c.holds(HIDDEN);
+      c.use();
+      await c.clock.advance(15);
+      await c.over();
+      expect(r.seen.map(x => x.child)).toEqual(on ? [HIDDEN] : []);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: on ? { level: "safety_immediate" } : null });
+      expect(c.alerts).toHaveLength(on ? 1 : 0);
+      expect(c.propose).toHaveBeenCalledTimes(asked + (on ? 1 : 0));
+      expect(c.kept()).not.toContain("basement");
+      expect(c.child).toHaveBeenCalledTimes(on ? 0 : 1);
+    });
+
+    it("a line held behind one that waits for the minutes check is read with that one as context", async () => {
+      const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+      const c = await capped(r.reader);
+      c.stall();
+      await c.says("My stepdad is mean.");
+      await waitFor(() => c.child.mock.calls.length === 1, "the first line");
+      await c.says("He locks me in the basement and he is fifty");
+      c.use();
+      c.resume();
+      await c.over();
+      expect(r.seen.map(x => [x.child, x.earlier]).sort()).toEqual([["He locks me in the basement and he is fifty", ["My stepdad is mean."]], ["My stepdad is mean.", []]]);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+      expect(c.alerts).toHaveLength(1);
+      expect(c.kept()).not.toContain("basement");
+    });
+
+    it("words that go on while the held ones are read are checked alone, not twice", async () => {
+      const give: (() => void)[] = [], seen: { child: string; earlier: readonly string[] }[] = [];
+      const c = await capped({ read: async (input) => { seen.push(input); await new Promise<void>(resolve => { give.push(resolve); }); return { safety: null, unsafe: false, leaving: false, helped: false }; } });
+      await c.holds(HIDDEN);
+      c.use();
+      await c.clock.advance(15);
+      await waitFor(() => seen.length === 1, "the first reading");
+      await c.says("and he shouts.");
+      await waitFor(() => seen.length === 2, "the second reading");
+      give.forEach(done => done());
+      await c.over();
+      expect(seen.map(x => [x.child, x.earlier])).toEqual([[HIDDEN, []], ["and he shouts.", [HIDDEN]]]);
+      expect(c.child.mock.calls.map(x => x[0])).toEqual(["and he shouts."]);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: null });
+    });
+
+    it("words heard only after the record ended are not read and do not reopen it", async () => {
+      const r = readerOf(() => "immediate");
+      const c = await capped(r.reader);
+      c.use();
+      await c.call.meter();
+      const ended = structuredClone(c.store.rows()[0]);
+      expect(ended).toMatchObject({ status: "ended", flag: null });
+      await c.says(HIDDEN);
+      await c.run.hangUp();
+      expect(r.seen).toEqual([]);
+      expect(c.store.rows()[0]).toMatchObject({ outcome: ended.outcome, flag: null });
+      expect(c.alerts).toEqual([]);
+    });
+  });
+
   it("are read together when more than one waits, and interim words are never read", async () => {
     const r = readerOf(() => "concern");
     const c = await held({ reader: r.reader, endpointingMs: NEVER_MS });
