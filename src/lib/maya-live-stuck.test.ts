@@ -225,12 +225,22 @@ describe("what counts as a miss, and as help", () => {
     ...["Try 39 plus 27, what do you get?", "Try 39 plus 27. What do you get?", "Try 27 plus 39, what do you get?"]
       .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, "65"]]),
     [false, "add-27-39", [WHOLE, "39 plus 27 is 56", "Maya: Try 7 plus 9, what do you get?", "15"]],
-    [false, "add-27-39", [WHOLE, "39 plus 27 is 56", "Maya: We have 39 plus 27. How many loose ones?", "15"]],
+    ...["We have 39 plus 27. How many loose ones?", "Let's look at 39 plus 27 again. How would you start?", "Look at 27 plus 39. What would you do first?", "Look at 39 plus 27. What's your first step?", "We have 39 plus 27. What do you want to try?", "Try 39 plus 27. What do you get? Where would you start?"]
+      .flatMap((x) => ["15", "I don't know"].map((y): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, y]])),
+    ...["Try 39 plus 27. Where would you start? What do you get?", "Try 39 plus 27. Can you solve it?"]
+      .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, "65"]]),
     [false, "add-27-39", [ONES, "15", "Maya: Okay, why can you add 7 plus 9?", "14"]],
     ...["Can you try SUM again?", "Can you try SUM now?", "Can you try SUM for me?", "Can you please try SUM?", "I see how you did that, can you try SUM?"].flatMap((x): [boolean, "subtract-52-28" | "add-27-39", string[]][] => [
       [true, "add-27-39", [ONES, "15", `Maya: Count on from 9. ${x.replace("SUM", "7 plus 9")}`, "14"]],
       [true, "subtract-52-28", ["Maya: What is 12 minus 8?", "6", `Maya: Count up from 8. ${x.replace("SUM", "12 minus 8")}`, "7"]],
       [false, "add-27-39", [ONES, "15", `Maya: ${x.replace("SUM", "2 plus 3 plus 1")}`, "I don't know"]],
+    ]),
+    ...["again now", "again for me", "once more", "one more time"].flatMap((x): [boolean, "subtract-52-28" | "add-27-39", string[]][] => [
+      [true, "add-27-39", [ONES, "15", `Maya: Count on from 9. Can you try 7 plus 9 ${x}?`, "14"]],
+      [false, "add-27-39", [ONES, "15", `Maya: Count on from 9. Can you try 7 plus 9 ${x}?`, "Maybe 14"]],
+      [true, "add-27-39", [WHOLE, "56", `Maya: Count on from 9. Can you try 27 plus 39 ${x}?`, "65"]],
+      [false, "add-27-39", [WHOLE, "56", `Maya: Can you try 27 plus 39 ${x}?`, "I don't know"]],
+      [true, "subtract-52-28", ["Maya: What is 12 minus 8?", "6", `Maya: Count up from 8. Can you try 12 minus 8 ${x}?`, "7"]],
     ]),
     [true, "subtract-52-28", [TAKE, "36", "Maya: Count up from 28. Can you try 52 minus 28?", "34"]],
     [false, "subtract-52-28", [TAKE, "36", "Maya: Count up from 28. Can you try 28 minus 52?", "34"]],
