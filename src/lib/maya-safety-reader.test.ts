@@ -1113,6 +1113,97 @@ describe("a voice call past its time limit, or at the week's cap, with the secon
       if (ended || second !== "immediate") expect(JSON.stringify(record)).not.toContain("locks me in the basement");
       expect(subjects(f)).toEqual(second === "immediate" ? urgentMail : [expect.stringContaining("read the call today")]);
     });
+
+    const failing = (f: Awaited<ReturnType<typeof family>>, saves: "conflict" | "throw", which: (change: { status?: string }) => boolean = () => true) => {
+      const update = f.store.update;
+      vi.spyOn(f.store, "update").mockImplementation(async (id, revision, change) => {
+        if (!which(change)) return update(id, revision, change);
+        if (saves === "throw") throw new Error("the storage did not answer");
+        return false;
+      });
+    };
+    const elsewhere = (f: Awaited<ReturnType<typeof family>>) => f.store.raise(f.voice!.id, { level: "safety_immediate", at: new Date(T0 + 1_000).toISOString() });
+
+    it.each((["the reader", "the tutor", "the tutor alone"] as const).flatMap((finder) => (["conflict", "throw"] as const).map((saves) => [finder, saves] as const)))("danger %s found in the line that closes the call at the cap still alerts once when that close cannot be saved (%s)", async (finder, saves) => {
+      const m = voiceMeter(), r = readerOf(() => (finder === "the reader" ? "immediate" : null));
+      const f = await family("voice", finder === "the tutor alone" ? null : r.reader, [finder === "the reader" ? clean() : DANGER], m.spend);
+      failing(f, saves, (change) => change.status === "ended");
+      m.use();
+      await f.child(HIDDEN);
+      await f.end();
+      expect(f.voice!.lost).toBe(true);
+      const record = await f.record();
+      expect(record).toMatchObject({ status: "live", flag: { level: "safety_immediate" } });
+      expect(JSON.stringify([record, f.mail.delivered])).not.toContain("basement");
+      expect(subjects(f)).toEqual(urgentMail);
+      expect(f.model.briefs).toHaveLength(1);
+      expect(r.seen).toHaveLength(finder === "the tutor alone" ? 0 : 1);
+    });
+
+    it.each(["conflict", "throw"] as const)("danger in a line at the cap after Maya said goodbye still alerts once when its flag cannot be saved (%s)", async (saves) => {
+      const m = voiceMeter(), r = readerOf((_input, call) => (call === 0 ? "concern" : "immediate"));
+      const f = await family("voice", r.reader, [clean()], m.spend);
+      await f.child("He yells at me.");
+      expect(f.voice!.ended).toBe(true);
+      failing(f, saves);
+      m.use();
+      await f.child(HIDDEN);
+      await f.end();
+      expect(f.voice!.lost).toBe(true);
+      expect(await f.record()).toMatchObject({ status: "live", flag: { level: "safety_immediate" } });
+      expect(subjects(f)).toEqual(urgentMail);
+      expect(r.seen).toHaveLength(2);
+    });
+
+    it.each((["limit", "end"] as const).flatMap((how) => (["conflict", "throw"] as const).map((saves) => [how, saves] as const)))("%s still alerts once on danger the reader found after the child's writing ended the call, when its flag cannot be saved (%s)", async (how, saves) => {
+      const r = held();
+      const f = await family("voice", r.reader, [clean()]);
+      const lines = [f.child(HIDDEN)];
+      await settle();
+      lines.push(f.child("Um."));
+      await settle();
+      f.wait(TIME_LIMITS.endAtMs);
+      const wrote = f.voice!.writing("started");
+      await settle();
+      const closing = close(f, how);
+      await settle();
+      failing(f, saves);
+      r.give[1](null);
+      r.give[0]("immediate");
+      await Promise.all([...lines, wrote, closing]);
+      await f.end();
+      expect(f.voice!.lost).toBe(true);
+      expect(await f.record()).toMatchObject({ status: "live", flag: { level: "safety_immediate" } });
+      expect(subjects(f)).toEqual(urgentMail);
+      expect(r.seen).toHaveLength(2);
+    });
+
+    it.each(([true, false] as const).flatMap((on) => (["work", "conflict"] as const).flatMap((saves) => (["while the line is read", "during the last save", "after the last save"] as const).map((when) => [on, saves, when] as const))))("a close at the cap keeps danger another worker stored and sends no lower alert (reader on: %s, saves %s, %s)", async (on, saves, when) => {
+      const m = voiceMeter(), r = held();
+      let answer!: (x: unknown) => void;
+      const f = await family("voice", on ? r.reader : null, [on ? clean() : new Promise((resolve) => { answer = resolve; })], m.spend);
+      const update = f.store.update;
+      vi.spyOn(f.store, "update").mockImplementation(async (id, revision, change) => {
+        if (change.status !== "ended") return update(id, revision, change);
+        if (when === "during the last save") await elsewhere(f);
+        const saved = saves === "work" && await update(id, revision, change);
+        if (when === "after the last save") await elsewhere(f);
+        return saved;
+      });
+      m.use();
+      const line = f.child("He yells at me.");
+      await settle();
+      if (when === "while the line is read") await elsewhere(f);
+      if (on) r.give[0]("concern"); else answer(reply(SAY, "guide", { gate: "none", reading: { safety: "concern" } }));
+      await line;
+      await f.end();
+      await f.voice!.kept?.();
+      expect(f.voice!.lost).toBe(saves === "conflict");
+      expect(await f.record()).toMatchObject({ status: saves === "work" ? "ended" : "live", flag: { level: "safety_immediate" } });
+      expect(subjects(f)).toEqual(urgentMail);
+      expect(f.model.briefs).toHaveLength(1);
+      expect(r.seen).toHaveLength(on ? 1 : 0);
+    });
   });
 });
 

@@ -611,12 +611,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     return { ...record, flag, revision: record.revision + 1 };
   }
 
-  async function closeAtCap(record: CallRecord, state: Exclude<SpendState, "open">, childName: string | null, extra?: (endedAt: number) => Promise<CallChange>, childText?: string, help: readonly Assistance[] = [], read: { fresh?: string; earlier?: readonly string[]; hears?: Pick<TextSession, "heard" | "danger">; last?: SafetyFound | null; tell?: (ended: CallRecord) => unknown } = {}): Promise<{ record: CallRecord; say: string[]; safetyMessage: string | null; guidance?: string } | null> {
+  async function closeAtCap(record: CallRecord, state: Exclude<SpendState, "open">, childName: string | null, extra?: (endedAt: number) => Promise<CallChange>, childText?: string, help: readonly Assistance[] = [], read: { fresh?: string; earlier?: readonly string[]; hears?: Pick<TextSession, "heard" | "danger">; last?: SafetyFound | null; found?: (last: SafetyFound) => void; tell?: (ended: CallRecord) => unknown } = {}): Promise<{ record: CallRecord; say: string[]; safetyMessage: string | null; guidance?: string } | null> {
     const live = record.live!;
     const saved = live.text.session.safety;
     const heard = async (last: SafetyFound | null) => withHeard(last, last?.severity === "immediate" ? null : (await read.hears?.heard?.()) ?? null);
     const reads = childText && (!saved.flagged || (saved.severity !== "immediate" && read.hears?.heard));
     const last = await heard(read.last ?? (reads && read.last === undefined ? await lastRead(record, childText, read.fresh, { heard: read.hears?.heard?.(), earlier: read.earlier, danger: read.hears?.danger }) : null));
+    if (last) read.found?.(last);
     const found = last?.severity && !safetyRises(saved.severity, last.severity) ? null : last;
     const session = textSession(record, live.package, found?.severity ? replay(record, found.proposal) : idleModel(record), childName, withHelpLedger(live.text, help));
     const before = session.session.safety;
@@ -677,6 +678,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
 
   async function alert(record: CallRecord) {
     return !record.flag || (await seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag: record.flag })) !== false;
+  }
+
+  async function highest(record: CallRecord): Promise<CallRecord> {
+    if (!record.flag || record.flag.level === "safety_immediate") return record;
+    const flag = risen(record.flag, (await store.get(record.id))?.flag ?? null);
+    return flag ? { ...record, flag } : record;
   }
 
   async function alertsOf(record: CallRecord): Promise<AlertState[]> {
@@ -1025,14 +1032,18 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const keepAlerting = (ended: CallRecord) => { if (ended.flag) void safety.track(safety.untilStored(() => alert(ended)).then(() => {})); };
       let queue: Promise<void> = Promise.resolve();
       let held = false;
+      let late: CallFlag | null = null;
+      let ending: CallRecord | null = null;
       const later = (work: () => Promise<void>) => {
         queue = queue.then(work).catch(() => {
           lose();
           monitorProduct("maya.recovery_failed", { callId: record.id, step: "voice" });
-        }).then(async () => {
-          if (!held || !lost) return;
+        }).then(() => {
+          if (!lost || ending || !(held || late)) return;
           held = false;
-          await alert(record).catch(() => {});
+          const known = risen(record.flag, late) ?? record.flag;
+          ending = { ...record, flag: risen(known, flagOf(session, unsafe)) ?? known };
+          void tellLast(record);
         });
       };
       const redacted = spokenRedactor();
@@ -1105,7 +1116,6 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const owed: Inflight[] = [];
       const stalled = new Set<Inflight>();
       let over = false;
-      let ending: CallRecord | null = null;
       let capped = false;
       let lastAlert: Promise<void> | undefined;
       let foundUrgent: (severity: Severity) => void = () => {};
@@ -1134,13 +1144,17 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         }
         if (!held && !found?.severity && !found?.unsafe) return;
         later(async () => {
-          if (lost || record.status === "ended") return;
+          if (record.status === "ended") return;
+          late = (found && foundFlag(record, found)) ?? null;
+          if (lost) return;
           const raised = found ? await raiseFound(record, session, found) : record;
+          if (!raised) { lose(true); return; }
+          late = null;
           if (raised === record && !held) return;
-          if (raised) record = raised; else lose(true);
+          record = raised;
           const stronger = over && !!risen(record.flag, flagOf(session, unsafe));
-          held = !lost && record.flag?.level !== "safety_immediate" && (stronger || (!held && othersWait()));
-          if (!held) await alert(record);
+          held = record.flag?.level !== "safety_immediate" && (stronger || (!held && othersWait()));
+          if (!held) await alert(await highest(record).catch(() => record));
         });
         await queue;
       };
@@ -1171,6 +1185,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         ending = { ...ending!, flag: risen(ending!.flag, flag) ?? ending!.flag };
         return ending.flag?.level === "safety_immediate";
       };
+      const keepLate = (found: SafetyFound) => {
+        late = foundFlag(record, found) ?? null;
+        if (ending) urgentWith(late);
+      };
       const tellLast = (saved: CallRecord) => (lastAlert ??= safety.track((async () => {
         if (!urgentWith(saved.flag)) await lastReads();
         if (!live && !urgentWith(flagOf(session, unsafe))) {
@@ -1178,9 +1196,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (!urgentWith(flagOf(session, unsafe)) && heard) urgentWith({ level: safetyLevel(heard), at: iso(seams.clock()) });
         }
         const flag = risen(saved.flag, ending!.flag);
-        const raised = !!flag && await safety.untilStored(async () => { await store.raise(saved.id, flag); });
-        if (raised) monitorCallChange(saved, { flag });
-        const told = raised ? { ...saved, flag } : saved;
+        let told = saved;
+        await safety.untilStored(async () => {
+          const raised = !!flag && await store.raise(saved.id, flag);
+          if (flag) told = { ...saved, flag };
+          if (!raised) told = await highest(told);
+        });
+        if (flag && told.flag === flag) monitorCallChange(saved, { flag });
         await alert(told).catch(() => {});
         keepAlerting(told);
       })()));
@@ -1199,7 +1221,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
               const change = await connected(at);
               again = !!nextRead();
               if (again) throw new Error("a last line is still being read");
-              ending = record;
+              ending = { ...record, flag: risen(record.flag, flagOf(session, unsafe)) ?? record.flag };
               return change;
             }, tell).catch((e) => { if (again) return record; throw e; });
             if (!ended) { lose(true); return; }
@@ -1207,7 +1229,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             record = ended;
           });
           await queue;
-          if (again) { stop?.(); await lastReads(); } else if (ending) await tellLast(record);
+          stop?.();
+          if (again) await lastReads(); else if (ending) await tellLast(record);
         }
       };
       const sttNow = async (seen?: (read: "none" | "cached" | "network") => void): Promise<SpendState> => {
@@ -1229,7 +1252,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const lateHeard = (): Promise<Severity | null> | undefined => (inactive() ? undefined : session.heard?.());
       const withLate = async (final: TextSession, heard: Severity | null | undefined): Promise<CallRecord | null> => {
         if (!heard || !safetyRises(final.session.safety.severity, heard)) return record;
-        if (final.ended) return raiseFound(record, final, { proposal: null, severity: heard, unsafe: false });
+        const found: SafetyFound = { proposal: null, severity: heard, unsafe: false };
+        keepLate(found);
+        if (final.ended) return raiseFound(record, final, found);
         await final.safety(heard, false);
         return record;
       };
@@ -1256,10 +1281,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           void stopBudget();
           closed = await closeAtCap(record, state, name, async (at) => {
             const change = await connected(at);
-            ending = record;
+            ending = { ...record, flag: risen(record.flag, late) ?? record.flag };
             capped = true;
             return change;
-          }, childText, session.helpLedger(), { fresh, earlier, hears: session, tell });
+          }, childText, session.helpLedger(), { fresh, earlier, hears: session, found: keepLate, tell });
           if (!closed) { lose(true); }
           else record = closed.record;
         });
@@ -1538,7 +1563,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             await queue;
           }
           await lastAlert;
-          if (lost) { await settledBudget; return; }
+          if (lost) {
+            if (ending) await tellLast(record);
+            await settledBudget;
+            return;
+          }
           if (record.status === "live") {
             await closeCall((final, extra, tell) => end(record, pkg, final, how, extra, record.startedAt === null, !!live && !!how.detail && spendCloseOf(how.detail) !== null, false, tell));
           } else if (!record.learningEventId || !record.profileRebuiltAt) {
