@@ -9,7 +9,7 @@ const SAFETY_READ_TRIES = 2;
 
 export const safetyRises = (from: Severity | null | undefined, to: Severity | null | undefined): boolean => !!to && to !== from && from !== "immediate";
 
-interface SpokenLine { at?: number; words?: string; fresh?: boolean; waits?: boolean; part?: boolean; tutor?: boolean }
+interface SpokenLine { at?: number; words?: string; fresh?: boolean; waits?: boolean; part?: boolean; tutor?: boolean; told?: boolean }
 
 export const splitWords = (text: string, most: number): string[] =>
   (text.match(new RegExp(`\\S[^]{0,${most - 1}}(?=\\s|$)|\\S{${most}}`, "g")) ?? []).map((piece) => piece.trim());
@@ -28,6 +28,10 @@ export function lineKeeper(spoken: string[], waiting: Set<SpokenLine>, most: num
         line.waits = true;
         waiting.add(line);
       }
+    },
+    othersLeft(me: SpokenLine, reading: readonly SpokenLine[], before: number): boolean {
+      me.told = true;
+      return [...waiting, ...reading].some((line) => !line.told && (!before || line.at! < before));
     },
   };
 }
