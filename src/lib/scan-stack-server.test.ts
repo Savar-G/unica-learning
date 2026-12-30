@@ -27,6 +27,17 @@ describe("the stack's sheet-check version", () => {
     expect(stackCheck(result, REVISION, true, true)).toBe("ready");
   });
 
+  it("rechecks only unsent, identified retakes with matching print and no specific photo problem", () => {
+    const c = { state: "refused", printed_revision: REVISION, reason: "retake", retakeCause: "unknown", qrRead: 2, qrPatches: 24 };
+    expect(stackCheck(c, REVISION, true)).toBe("checking");
+    expect(stackCheck(c, REVISION, true, true)).toBe("refused");
+    expect(stackCheck(c, "other", true)).toBe("unavailable");
+    for (const change of [{ reason: "failed" }, { qrRead: 0 }, { qrRead: 1 }, { qrPatches: 0 }, { qrPatches: "24" },
+      { retakeCause: "clipped" }, { retakeCause: "blur" }, { retakeCause: "angle" }, { retakeCause: "shadow" }, { retakeCause: "dark" }]) {
+      expect(stackCheck({ ...c, ...change }, REVISION, true)).toBe("refused");
+    }
+  });
+
   it("keeps revision, running, refusal and disabled-check states", () => {
     expect(stackCheck({ state: "ready", printed_revision: "other", sheetCheck: 1 }, REVISION, true)).toBe("unavailable");
     expect(stackCheck({ state: "refused", printed_revision: REVISION }, REVISION, true)).toBe("refused");
@@ -116,7 +127,7 @@ describe("the stack's separate photo check", () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("PHOTO_CHECK_FAKE", required ? "clear" : "");
     vi.stubEnv("DECISIONS_OPENROUTER_API_KEY", undefined);
-    const rows: Record<string, unknown[]> = {
+    const rows: Record<string, Record<string, unknown>[]> = {
       scan_photos: [{ id: "photo", page_id: "page", workbook_id: "book", state: "saved", created_at: "2026-11-15T10:00:00Z", expires_at: "2027-01-01T00:00:00Z", printed_revision: REVISION, sent_at: null, photo_check: { state: "pending", token: "private-claim", at: "2026-11-15T10:00:00Z" } }],
       workbooks: [{ id: "book", number: 1 }],
       workbook_pages: [{ id: "page", workbook_id: "book", page_number: 23, day_label: "Day 4", page_type: "practice" }],
@@ -130,8 +141,19 @@ describe("the stack's separate photo check", () => {
     const read = await readScanStack(db, "parent", "child", true, Date.parse("2026-11-15T10:01:00Z"));
     expect(read.photos[0]).toMatchObject({ pageNumber: 23, check: "ready", photoCheck: { state: "pending" } });
     expect(read.photos[0].photoCheck).toEqual({ state: "pending" });
-    rows.scan_photos[0] = { ...rows.scan_photos[0] as object, photo_check: null };
+    rows.scan_photos[0].photo_check = null;
     expect((await readScanStack(db, "parent", "child", true, Date.parse("2026-11-15T10:01:00Z"))).photos[0]).toMatchObject({ photoCheck: null, photoCheckRequired: required });
+    rows.scan_calibrations[0] = { photo_id: "photo", state: "refused", printed_revision: REVISION, reason: "retake", qrRead: 2, qrPatches: 38, retakeCause: "unknown" };
+    const stackPhoto = async () => (await readScanStack(db, "parent", "child", true, Date.parse("2026-11-15T10:01:00Z"))).photos[0];
+    expect(await stackPhoto()).toMatchObject({ check: "checking", reason: null });
+    rows.scan_calibrations[0] = { photo_id: "photo", state: "ready", printed_revision: REVISION, review: "retake", sheetCheck: 2 };
+    expect(await stackPhoto()).toMatchObject({ check: "ready", teamReview: true, manualSend: true });
+    rows.scan_calibrations[0].review = "page-mismatch";
+    expect(await stackPhoto()).toMatchObject({ check: "ready", teamReview: true, manualSend: true });
+    rows.scan_calibrations[0] = { photo_id: "photo", state: "ready", printed_revision: REVISION, sheetCheck: 2 };
+    rows.scan_photos[0].send_undone_at = "2026-11-15T10:00:50Z";
+    expect(await stackPhoto()).toMatchObject({ check: "ready", manualSend: true });
+    expect(await stackPhoto()).not.toHaveProperty("teamReview");
     expect((await readScanStack(db, "parent", "child", false, Date.parse("2026-11-15T10:01:00Z"))).photos[0]).not.toHaveProperty("photoCheck");
   });
 });

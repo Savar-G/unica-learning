@@ -45,6 +45,12 @@ export function memoryScanCropStore(o: { now: () => number }) {
       c.token = ref.token; c.leaseUntil = o.now() + SCAN_LEASE_MS; c.attempts++;
       return { status: "started", previous };
     },
+    async clearRefusal(ref) {
+      const c = calibrations.get(ref.photo);
+      if (own(ref) && c?.state === "refused" && c.result?.reason === "retake" && c.token === ref.token && c.revision === ref.revision) {
+        calibrations.delete(ref.photo);
+      }
+    },
     async reopen(ref): Promise<BeginAnswer> {
       if (frozen.has(ref.parent)) return { status: "terminal" };
       const p = own(ref);

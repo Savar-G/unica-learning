@@ -6,7 +6,7 @@ import { scanPhotoIsActive } from "@/lib/scan-photo-active";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { readRetakeCause } from "@/lib/scan-retake-cause";
-import { checkedReady, type ScanRefusal } from "@/lib/scan-crops";
+import { checkedReady, reviewableRetake, type ScanRefusal } from "@/lib/scan-crops";
 import { dayPages, type DayPage, type PageMarks, type StackPhoto } from "@/lib/scan-stack";
 import { currentSheetCheck, markingPageView } from "@/lib/scan-marking";
 import { scanMarkingStore } from "@/lib/scan-marking-store";
@@ -17,10 +17,16 @@ const REFUSALS: Record<ScanRefusal, true> = {
 };
 const refusal = (r: unknown): ScanRefusal => (typeof r === "string" && Object.hasOwn(REFUSALS, r) ? r as ScanRefusal : "failed");
 
-export function stackCheck(c: { state: string; printed_revision: string; sheetCheck?: unknown } | null, photoRevision: string | null, checks: boolean, sent = false): StackPhoto["check"] {
+type StackCalibration = {
+  state: string; printed_revision: string; sheetCheck?: unknown; reason?: unknown;
+  qrRead?: unknown; qrPatches?: unknown; retakeCause?: unknown;
+};
+
+export function stackCheck(c: StackCalibration | null, photoRevision: string | null, checks: boolean, sent = false): StackPhoto["check"] {
   if (!checks) return "none";
   if (!c || c.state === "running") return "checking";
   if (c.printed_revision !== photoRevision) return "unavailable";
+  if (!sent && c.state === "refused" && reviewableRetake(c.reason, c)) return "checking";
   if (c.state !== "ready") return "refused";
   const version = { sheetCheck: c.sheetCheck };
   return (sent ? currentSheetCheck(version) : checkedReady(version)) ? "ready" : "checking";
@@ -35,7 +41,7 @@ export function pageMarks(view: { completion: { status: string; total: number };
 export interface StackRead { photos: StackPhoto[]; pages: DayPage[] }
 
 export async function readScanStack(db: SupabaseClient<Database>, parent: string, child: string, checks: boolean, now = Date.now()): Promise<StackRead> {
-  const rows = await db.from("scan_photos").select("id,page_id,workbook_id,state,created_at,expires_at,printed_revision,sent_at,photo_check")
+  const rows = await db.from("scan_photos").select("id,page_id,workbook_id,state,created_at,expires_at,printed_revision,sent_at,send_undone_at,photo_check")
     .eq("parent_id", parent).eq("child_id", child).in("state", ["pending", "saved"]).order("created_at", { ascending: false }).limit(100);
   if (rows.error) throw new Error("scan_stack_read");
   const live = rows.data.filter((p) => p.page_id && p.workbook_id && scanPhotoIsActive(p, now));
@@ -52,7 +58,7 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
     db.from("workbooks").select("id,number").eq("parent_id", parent).in("id", books),
     db.from("workbook_pages").select("id,workbook_id,page_number,day_label,page_type").eq("parent_id", parent).in("workbook_id", books),
     checks && live.length
-      ? db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck,retakeCause:result->details->>retakeCause").eq("parent_id", parent).in("photo_id", live.map((p) => p.id))
+      ? db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck,review:result->>review,retakeCause:result->details->>retakeCause,qrRead:result->details->qrRead,qrPatches:result->details->qrPatches").eq("parent_id", parent).in("photo_id", live.map((p) => p.id))
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (workbooks.error || printed.error || calibrations.error) throw new Error("scan_stack_read");
@@ -81,6 +87,8 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
       ? readRetakeCause(c.retakeCause) : undefined;
     return {
       ...(retakeCause ? { retakeCause } : {}),
+      ...(!p.sent_at && check === "ready" && c?.review ? { teamReview: true } : {}),
+      ...(!p.sent_at && (p.send_undone_at || c?.review) ? { manualSend: true } : {}),
       id: p.id, pageId: p.page_id!, workbookId: p.workbook_id!, book: number.get(p.workbook_id!) ?? 1, pageNumber: pageNumber.get(p.page_id!) ?? 0,
       state: p.state as StackPhoto["state"], check, reason: check === "refused" ? refusal(c?.reason) : null, sentAt: p.sent_at, createdAt: p.created_at,
       ...(checks ? { photoCheck: photoCheckView(p.photo_check), photoCheckRequired } : {}),
