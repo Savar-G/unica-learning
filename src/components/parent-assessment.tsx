@@ -140,7 +140,7 @@ function TestSteps({ steps }: { steps: Step[] }) {
   );
 }
 
-export function ParentTestStart({ childId, name, state, when, report, late = false, phone, sent, parentEmail, alerts, learning, children }: {
+export function ParentTestStart({ childId, name, state, when, report, late = false, phone, sent, parentEmail, alerts, learning, reminder, children }: {
   childId: string;
   name: string;
   state: StartState;
@@ -149,6 +149,7 @@ export function ParentTestStart({ childId, name, state, when, report, late = fal
   late?: boolean;
   phone: boolean;
   sent: boolean;
+  reminder?: ReactNode;
   parentEmail: string;
   alerts: Parameters<typeof ParentAlerts>[0];
   learning: { path: string; answered: boolean } | null;
@@ -169,6 +170,7 @@ export function ParentTestStart({ childId, name, state, when, report, late = fal
     </ParentCard>;
   return (
     <ParentPage title="Assessment" className="pat" actions={<Link className="btn ghost sm" href="/sample-report">See a sample report</Link>}>
+      {reminder}
       {shown && <div className="pd-legacy support-page"><ParentAlerts {...alerts} /></div>}
       <div className="pat-grid">
         <ParentCard title={`${name}'s math test`} labelledBy="pat-test-h" className="pat-test">

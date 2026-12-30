@@ -76,6 +76,19 @@ describe("the stack before the first photo (#915 day strip)", () => {
   });
 });
 
+describe("the stack's photo limit", () => {
+  it("reads unsent photos before sent ones, so a pile of sent pages never hides one left to send", async () => {
+    let order: string | null = null;
+    const db = createClient<Database>("https://stack.example.test", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/scan_photos")) order = url.searchParams.get("order");
+      return Response.json([]);
+    } } });
+    await readScanStack(db, "parent", "child", true);
+    expect(order).toBe("sent_at.desc.nullsfirst,created_at.desc");
+  });
+});
+
 describe("the stack's marks read", () => {
   const book = "44444444-4444-4444-8444-444444444444", sheet = "55555555-5555-4555-8555-555555555555", at = "2026-11-15T10:00:00Z";
   const read = async (state: { refuse?: boolean; failMarks?: boolean; refuseAfterRead?: boolean }) => {

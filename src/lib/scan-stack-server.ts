@@ -42,7 +42,8 @@ export interface StackRead { photos: StackPhoto[]; pages: DayPage[] }
 
 export async function readScanStack(db: SupabaseClient<Database>, parent: string, child: string, checks: boolean, now = Date.now()): Promise<StackRead> {
   const rows = await db.from("scan_photos").select("id,page_id,workbook_id,state,created_at,expires_at,printed_revision,sent_at,send_undone_at,photo_check")
-    .eq("parent_id", parent).eq("child_id", child).in("state", ["pending", "saved"]).order("created_at", { ascending: false }).limit(100);
+    .eq("parent_id", parent).eq("child_id", child).in("state", ["pending", "saved"])
+    .order("sent_at", { ascending: false, nullsFirst: true }).order("created_at", { ascending: false }).limit(100);
   if (rows.error) throw new Error("scan_stack_read");
   const live = rows.data.filter((p) => p.page_id && p.workbook_id && scanPhotoIsActive(p, now));
   let newestIds: string[] = [];
