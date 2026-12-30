@@ -1010,7 +1010,7 @@ function lineBoardTexts(op: OperationPackage, heard: readonly AnswerValue[]): Se
   return new Set([...offers.flatMap((o) => (o.board ? [o.board] : [])), ...[op, op.easierExample].flatMap(p => [...patternRows(p, false), ...patternRows(p, true)])]);
 }
 
-function boardTexts(commands: readonly unknown[]): string[] {
+export function boardTexts(commands: readonly unknown[]): string[] {
   return commands.flatMap((c) => {
     const x = c as { op?: string; text?: unknown; value?: unknown; operands?: { value?: unknown }[] };
     return [
