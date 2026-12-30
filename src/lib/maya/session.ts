@@ -2472,14 +2472,16 @@ function otherColumnAsked(s: Session, step: AddColumn, text: string): { column: 
 
 const numbersIn = (column: AddColumn): number[] => [...column.digits, column.carryIn, column.carryOut, column.total, column.write];
 
+const givesColumnTotal = (text: string, column: AddColumn): boolean =>
+  spokenNumbers(new RegExp(`\\b${column.place} (?:total|sum) is (.*)`, "i").exec(text)?.[1] ?? "").length === 1;
+
 function namesColumnSum(text: string, column: AddColumn): boolean {
-  const stated = spokenNumbers(new RegExp(`\\bthe ${column.place} (?:total|sum) is (.*)`, "i").exec(text)?.[1] ?? "");
-  if (stated.length === 1 && stated[0] === column.write) return true;
   const result = new RegExp(`(?<!\\b(?:after|once|since|when|that) )\\b(?:i|we) add(?:ed)?(?: up)? the ${column.place}\\b(?: column| place| again)*[,.]? ((?:that|which|it|so|and|i|we)\\b.*)`, "i").exec(text)?.[1] ?? "";
   return !new RegExp(`\\b(?:now|then|${COLUMN_WORDS})\\b`, "i").test(result) && spokenNumbers(result).some((n) => n === column.write || n === column.total);
 }
 
 function repeatsColumnSum(text: string, column: AddColumn): boolean {
+  if (givesColumnTotal(text, column)) return true;
   const named = namesColumnSum(text, column);
   if (!named && !saysColumnSum(text, column, column.total) && !saysColumnSum(text, column, column.write)) return false;
   return (column.carryOut === 0 && !named) || (!/\bnext\b/i.test(text) && spokenNumbers(text).every((n) => numbersIn(column).includes(n)));
@@ -2494,8 +2496,11 @@ function namesOwnColumn(text: string, step: AddColumn): boolean {
   });
 }
 
+const placesOne = (place: string): RegExp =>
+  new RegExp(`\\b(?:(?:carry|goes)(?: \\w+){0,3} to|(?:(?:carry|bring|move|put|write) (?:the )?(?:extra )?(?:1|one|it)|(?:1|one) goes)(?: \\w+)? (?:in|into|to|above)) the ${place}\\b`, "gi");
+
 const movesTo = (text: string, place: string): boolean =>
-  new RegExp(`\\b(?:now|next)\\b[^.!?]*(?<!\\b(?:(?:carry|goes)(?: \\w+){0,3} to|(?:(?:carry|move|put) the (?:1|one)|the (?:1|one) goes)(?: \\w+)? (?:in|into|to)) the )\\b${place}\\b|(?:\\blet['’]s (?:do|try|add|look at|(?:go |move )(?:on )?to)|(?:^|[.!?]\\s+)(?:\\w+, )?(?:on to|time for|we can move on to)) the ${place}(?: column| place)?(?: now)?[.!]`, "i").test(text);
+  new RegExp(`\\b(?:now|next)\\b[^.!?]*\\b${place}\\b|(?:\\blet['’]s (?:do|try|add|work on|look at|(?:go |move )(?:on )?to)|(?:^|[.!?]\\s+)(?:\\w+, )?(?:(?:(?:we can )?move )?on to|time for)) the ${place}(?: column| place)?(?: now)?[.!]`, "i").test(text.replace(placesOne(place), " "));
 
 function onlyAnswersOtherDigit(s: Session, step: AddColumn): boolean {
   const text = s.turn!.text;
@@ -4072,6 +4077,7 @@ function askedStance(s: Session): "right" | "wrong" | null {
   if (!s.tutor || !s.package || !s.turn || s.turn.uncertain || s.solved !== null) return null;
   const text = s.turn.text;
   if (/\banswer\b/i.test(text) || text.includes("?") || helpInWords(text) || saysStuck(text) || hedgedTurn(s) || saysGuess(text) || childSaysFalse(text) || mentionsExample(text) || unreadNumberRuns(text).length) return null;
+  if (workSteps(s.package).some((st) => st.kind === "add-column") && !/\b(?:seconds|minutes)\b/i.test(s.package.text) && valuesIn(text.replace(PAUSE, " "), readOptionsIn(s)).length === 0) return null;
   const { read, committed } = committedRead(s);
   if (!committed || !read.sure || read.final?.type !== "number" || sentenceCount(text) !== 1 || valuesIn(text, readOptionsIn(s)).length !== 1 || wholeTurn(text) === null) return null;
   const maya = s.turns.findLast(t => t.speaker === "maya");

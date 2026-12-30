@@ -107,7 +107,7 @@ describe.each([["chat", chat], ["live voice", voice]] as const)("a digit the chi
     expect(await run([...TO_ONES, [said, maya], ["6", ASK_TENS]])).toEqual(open);
   });
 
-  it.each(["What do you think?", "Which one, 1 or 6?", "Which do you think?", "Which digit would you write?", "Which digit should we write?", "Which one?", "The 1 goes on to the tens. What do you think?", "Let's move the 1 on to the tens. What do you think?", "Let's not do the tens yet. What do you think?", "Carry the 1 to the tens. What do you think?", "Now carry the 1 to the tens. What do you think?", "Next, the 1 goes to the tens. What do you think?", "Now move the 1 to the tens. What do you think?", "Now put the 1 in the tens. What do you think?", "Next, the 1 goes into the tens. What do you think?", "Next, the 1 goes in the tens. What do you think?", "Now carry the 1 into the tens. What do you think?"])("does not take a guess at two digits for an answer after: %s", async (back) => {
+  it.each(["What do you think?", "Which one, 1 or 6?", "Which do you think?", "Which digit would you write?", "Which digit should we write?", "Which one?", "The 1 goes on to the tens. What do you think?", "Let's move the 1 on to the tens. What do you think?", "Let's not do the tens yet. What do you think?", "Carry the 1 to the tens. What do you think?", "Now carry the 1 to the tens. What do you think?", "Next, the 1 goes to the tens. What do you think?", "Now move the 1 to the tens. What do you think?", "Now put the 1 in the tens. What do you think?", "Next, the 1 goes into the tens. What do you think?", "Next, the 1 goes in the tens. What do you think?", "Now carry the 1 into the tens. What do you think?", "Now carry 1 into the tens. What do you think?", "Next put 1 in the tens. What do you think?", "Now bring the 1 to the tens. What do you think?", "Now move it to the tens. What do you think?", "Now write the 1 above the tens. What do you think?", "Now the extra 1 goes in the tens. What do you think?"])("does not take a guess at two digits for an answer after: %s", async (back) => {
     const guessed: Turns = [...TO_ONES, ["Is it 1 or 6?", back], ["6", ASK_TENS]];
     expect(await run(guessed)).toEqual(open);
     expect(await run([...guessed, ["6", ASK_WHOLE]])).toEqual(tensDone);
@@ -121,6 +121,14 @@ describe.each([["chat", chat], ["live voice", voice]] as const)("a digit the chi
   it.each(["I added the ones, that makes 6", "I added the ones, so I got 6", "the ones total is 6", "the ones sum is 6", "the total for the ones is 6", "the ones total is 16", "the written digit for the ones is 6"])("does not earn the tens from the ones sum said by name: %s", async (said) => {
     expect(await run([...START, ["16", ASK_TENS], [said, ASK_TENS]])).toEqual(open);
     expect(await run([...START, ["16", ASK_TENS], [said, ASK_TENS], ["I got 6 in the tens", ASK_WHOLE]])).toEqual(tensDone);
+  });
+
+  it.each([39, 49, 59].flatMap((other) => ["the ones total is", "the ones sum is", "ones total is"].map((said) => [other, said] as const)))("does not earn the tens of 27 + %i from its total given to the ones: %s", async (other, said) => {
+    const [pkg, tens] = [sum(27, other), (27 + other - 6) / 10];
+    const asked: Turns = [...START, ["16", `What do you get for 1 plus 2 plus ${(other - 9) / 10} in the tens?`], [`${said} ${tens}`, ASK_TENS]];
+    expect(await run(asked, pkg)).toEqual(open);
+    expect(await run([...asked, [`the tens total is ${tens}`, ASK_WHOLE]], pkg)).toEqual(tensDone);
+    expect(await run([...asked.slice(0, 2), [`the ones total is 16, and the tens total is ${tens}`, ASK_WHOLE]], pkg)).toEqual(tensDone);
   });
 
   it.each(["I added the ones, and 1 plus 2 plus 3 is 6", "I got 6 in the tens", "After I added the ones, I got 6", "I added the ones, so now the tens, that makes 6", "I added the ones and moved on to the tens, that makes 6", "the tens total is 6"])("control: the tens work earns the tens after the ones is named: %s", async (said) => {
@@ -139,7 +147,7 @@ describe.each([["chat", chat], ["live voice", voice]] as const)("a digit the chi
     expect(await run([...asked, ["1", ASK_WHOLE]], sum(85, 26))).toEqual(tensDone);
   });
 
-  it.each(["Wait, one second.", "Give me one second."])("does not take a pause for the tens digit: %s", async (pause) => {
+  it.each(["Wait, one second.", "Give me one second.", "Just one second.", "One more second."])("does not take a pause for the tens digit: %s", async (pause) => {
     const asked: Turns = [["I don't get it.", "What is 5 plus 6?"], ["11", "What is 1 plus 8 plus 2?"], ["11", "What do we write in the tens?"], [pause, "Take your time."], ["1", "What do we write in the hundreds?"]];
     expect(await run(asked, sum(85, 26))).toEqual({ ...open, stuckStep: "hundreds" });
   });
@@ -183,7 +191,7 @@ describe.each([["chat", chat], ["live voice", voice]] as const)("a digit the chi
     expect(await run([...twice, ["3 plus 3 is 6", ASK_WHOLE]], sum(33, 33))).toEqual(tensDone);
   });
 
-  it.each(["It is 6. What do we get next?", "It is 6. What is 1 plus 2 plus 3?", "It is 6. Now the tens. What do you think?", "Now the tens. What do you think?", "On to the tens. What do you think?", "Let's do the tens. What do you think?", "It is 6. Let's move on to the tens. What do you think?", "What do you think the tens digit is?", "What about the tens?", "Next add the tens. What do you think?", "Time for the tens. What do you think?", "We can move on to the tens. What do you think?", "Now move to the tens. What do you think?", "Now move on to the tens. What do you think?", "Now put the tens together. What do you think?"])("control: 6 earns the tens once Maya settles the guess: %s", async (settled) => {
+  it.each(["It is 6. What do we get next?", "It is 6. What is 1 plus 2 plus 3?", "It is 6. Now the tens. What do you think?", "Now the tens. What do you think?", "On to the tens. What do you think?", "Let's do the tens. What do you think?", "It is 6. Let's move on to the tens. What do you think?", "What do you think the tens digit is?", "What about the tens?", "Next add the tens. What do you think?", "Time for the tens. What do you think?", "We can move on to the tens. What do you think?", "Now move to the tens. What do you think?", "Now move on to the tens. What do you think?", "Now put the tens together. What do you think?", "Let's work on the tens. What do you think?", "Move on to the tens now. What do you think?", "Now carry the 1 and add the tens. What do you think?"])("control: 6 earns the tens once Maya settles the guess: %s", async (settled) => {
     expect(await run([...TO_ONES, ["Is it 1 or 6?", settled]])).toEqual(open);
     expect(await run([...TO_ONES, ["Is it 1 or 6?", settled], ["6", ASK_WHOLE]])).toEqual(tensDone);
   });
@@ -195,6 +203,12 @@ describe.each([["chat", chat], ["live voice", voice]] as const)("a digit the chi
   it.each(["1 plus 2 plus 3 is 6", "6 in the tens", "In the tens, it's 6"])("control: the child's own tens work earns the tens when the ones was asked: %s", async (said) => {
     expect(await run([...TO_ONES, [said, ASK_WHOLE]])).toEqual(tensDone);
   });
+});
+
+it("control: in a chat about minutes, 1 minute is the tens digit and not a pause", async () => {
+  const story = { ...sum(85, 26), text: "Sam ran for 85 minutes. Then Sam got 26 minutes more. How many minutes is that in all?" };
+  const asked: Turns = [["I don't get it.", "What is 5 plus 6?"], ["11", "What is 1 plus 8 plus 2?"], ["11", "What do we write in the tens?"], ["1 minute", "Take your time."], ["1", ASK_WHOLE]];
+  expect(await chat(asked, story)).toEqual({ result: "blank", stuckStep: "result", drewTens: false });
 });
 
 describe("a wrong try in a live voice call", () => {
