@@ -2422,24 +2422,26 @@ function stepTurnHeard(s: Session, step: WorkedStep, value: AnswerValue, earlier
 const DIGIT_ASKED = /\b(?:write|written|put|keep|stays?|goes?|belongs?|digit|left)\b/i;
 const ASKING = "(?:what|which|how|where)";
 const ASK = new RegExp(`\\b${ASKING}\\b.*`, "i");
-const SIDE_CLAUSE = new RegExp(`\\b(?:now that|before|after|once|since|if (?:we|you|i) carry)\\b(?:[^,?]*,(?=.*\\b${ASKING}\\b)|.*?(?=[,?]|\\b${ASKING}\\b|$))|^(?:(?:so|okay|ok|now|yes|right|good|great)[,\\s]+)*(?:we|you|the)\\b[^,?]*,`, "gi");
+const SIDE_CLAUSE = new RegExp(`\\b(?:now that|before|after|once|since|with(?= the \\w+ done\\b.*\\bnext\\b)|if (?:we|you|i) carry)\\b(?:[^,?]*,(?=.*\\b${ASKING}\\b)|.*?(?=[,?]|\\b${ASKING}\\b|$))|^(?:(?:so|okay|ok|now|yes|right|good|great)[,\\s]+)*(?:we|you|the)\\b[^,?]*,`, "gi");
 const NEXT_SUM = /\b(?:get|add) next\b/i;
+const WRITE_NEXT = /\b(?:write|put) next\b/i;
 const PAUSE = /\b\w+ (?:more )?(?:sec|second|minute|moment)s?\b/gi;
-const TRY_AGAIN = /\b(?:try (?:it |that )?again|another try|which one|are you sure|more time)\b/i;
+const TRY_AGAIN = /\b(?:try (?:it |that )?again|another try|which one|are you sure|more time)\b|\b(?:what|which) do you think(?=\s*\?)/i;
 const columnsNamed = (text: string): string[] =>
   [...text.toLowerCase().matchAll(new RegExp(`(\\b(?:to|into|onto|from|after)\\s+(?:the\\s+)?)?\\b(${COLUMN_WORDS})\\b`, "g"))].flatMap((m) => (m[1] ? [] : [m[2]]));
 
-function saysColumnSum(text: string, column: AddColumn, total = false): boolean {
+function saysColumnSum(text: string, column: AddColumn, answer?: number): boolean {
   const operands = column.digits.length > 1 ? column.digits : [...column.digits, column.carryIn].filter((n) => n > 0);
   const said = spokenNumbers(text);
-  return operands.length > 1 && [...operands, ...(total ? [column.total] : [])].every((n) => said.includes(n) && said.splice(said.indexOf(n), 1).length > 0);
+  return operands.length > 1 && [...operands, ...(answer === undefined ? [] : [answer])].every((n) => said.includes(n) && said.splice(said.indexOf(n), 1).length > 0);
 }
 
 const otherColumns = (s: Session, step: AddColumn) => workSteps(s.package!).filter((st): st is AddColumn => st.kind === "add-column" && st.id !== step.id);
 
 function otherColumnAsked(s: Session, step: AddColumn, text: string): { column: AddColumn; answers: number[] } | null {
   const others = otherColumns(s, step);
-  const next = NEXT_SUM.test(text);
+  const finishedDigit = spokenNumbers(s.turn!.text).some((n) => others.some((st) => behind(s).includes(st.id) && (n === st.write || n === st.total)));
+  const next = NEXT_SUM.test(text) || (WRITE_NEXT.test(text) && !finishedDigit);
   const question = text.replace(/\bnext (?:column|place)\b/gi, step.place).replace(SIDE_CLAUSE, (clause) => {
     const adds = /\badd/i.test(clause);
     if (/^before\b/i.test(clause)) return adds && columnsNamed(clause).includes(step.place) ? ` ${others.findLast((st) => behind(s).includes(st.id))?.place ?? ""} ` : " ";
@@ -2456,8 +2458,14 @@ function otherColumnAsked(s: Session, step: AddColumn, text: string): { column: 
   return again ? { column: again, answers: [again.total] } : null;
 }
 
-function ownColumnWork(text: string, step: AddColumn): boolean {
-  if (saysColumnSum(text, step, true)) return true;
+const numbersIn = (column: AddColumn): number[] => [...column.digits, column.carryIn, column.carryOut, column.total, column.write];
+
+function repeatsColumnSum(text: string, column: AddColumn): boolean {
+  if (!saysColumnSum(text, column, column.total) && !saysColumnSum(text, column, column.write)) return false;
+  return column.carryOut === 0 || (!/\bnext\b/i.test(text) && spokenNumbers(text).every((n) => numbersIn(column).includes(n)));
+}
+
+function namesOwnColumn(text: string, step: AddColumn): boolean {
   const parts = text.split(/[.!?;:\n]|,(?!\s*(?:in|for|on)\s+the\b)|\b(?:and|so|then|but)\b/i);
   return parts.some((part, i) => {
     if (!columnsNamed(part).includes(step.place) || /\bcarr/i.test(part)) return false;
@@ -2468,23 +2476,28 @@ function ownColumnWork(text: string, step: AddColumn): boolean {
 
 function onlyAnswersOtherDigit(s: Session, step: AddColumn): boolean {
   const text = s.turn!.text;
-  if (ownColumnWork(text, step)) return false;
-  if (otherColumns(s, step).some((st) => st.carryOut === 0 && behind(s).includes(st.id) && saysColumnSum(text, st, true))) return true;
-  const questionOf = (t: Session["turns"][number]) => (t.speaker === "maya" ? sentencesOf(t.text).findLast((x) => /\?\s*$/.test(x)) : undefined);
-  const retries = (question: string) => TRY_AGAIN.test(question) && columnsNamed(question).length === 0 && spokenNumbers(question.replace(TRY_AGAIN, "")).length === 0;
-  const at = s.turns.findLastIndex((t) => {
-    const question = questionOf(t);
-    return !!question && !retries(question);
-  });
-  const asked = at === -1 ? null : otherColumnAsked(s, step, questionOf(s.turns[at])!);
+  if (namesOwnColumn(text, step)) return false;
+  const own = saysColumnSum(text, step, step.total);
+  const repeat = otherColumns(s, step).some((st) => behind(s).includes(st.id) && repeatsColumnSum(text, st));
+  if (own !== repeat) return repeat;
+  const questionAt = (i: number) => (s.turns[i]?.speaker === "maya" ? sentencesOf(s.turns[i].text).findLast((x) => /\?\s*$/.test(x)) : undefined);
+  const retries = (i: number) => {
+    const question = questionAt(i);
+    if (!question || columnsNamed(question).length > 0) return false;
+    const numbers = spokenNumbers(question.replace(TRY_AGAIN, ""));
+    if (TRY_AGAIN.test(question) && numbers.length === 0) return true;
+    const guess = s.turns.slice(0, i).findLast((t) => t.speaker === "child" && spokenNumbers(t.text.replace(PAUSE, " ")).length > 0)?.text ?? "";
+    return /\bor\b/i.test(guess) && !/\b(?:next|add|plus)\b|\+/i.test(question) && numbers.every((n) => spokenNumbers(guess).includes(n));
+  };
+  const at = s.turns.findLastIndex((_, i) => !!questionAt(i) && !retries(i));
+  const asked = at === -1 ? null : otherColumnAsked(s, step, questionAt(at)!);
   if (!asked) return false;
   const { column, answers } = asked;
-  const known = [...column.digits, column.carryIn, column.carryOut, column.total, column.write];
+  const known = numbersIn(column);
   const last = s.turns.findLastIndex((t) => t.speaker === "maya");
-  return !s.turns.slice(at + 1, last + 1).some((t, i, since) => {
+  return !s.turns.slice(at + 1, last + 1).some((t, i) => {
     if (t.speaker === "maya") return saysColumnSum(t.text, step) || new RegExp(`\\b(?:now|next)\\b[^.!?]*\\b${step.place}\\b`, "i").test(t.text);
-    const reply = since.slice(i + 1).find((x) => x.speaker === "maya");
-    if (/\bor\b/i.test(t.text) || (reply && retries(questionOf(reply) ?? ""))) return false;
+    if (/\bor\b/i.test(t.text) || retries(s.turns.findIndex((x, j) => j > at + 1 + i && x.speaker === "maya"))) return false;
     const said = spokenNumbers(t.text.replace(PAUSE, " "));
     return said.some((n) => answers.includes(n)) && said.every((n) => known.includes(n));
   });

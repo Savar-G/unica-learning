@@ -107,6 +107,17 @@ describe.each([["chat", chat], ["live voice", voice]] as const)("a digit the chi
     expect(await run([...TO_ONES, [said, maya], ["6", ASK_TENS]])).toEqual(open);
   });
 
+  it.each(["What do you think?", "Which one, 1 or 6?", "Which do you think?", "Which digit would you write?", "Which one?"])("does not take a guess at two digits for an answer after: %s", async (back) => {
+    const guessed: Turns = [...TO_ONES, ["Is it 1 or 6?", back], ["6", ASK_TENS]];
+    expect(await run(guessed)).toEqual(open);
+    expect(await run([...guessed, ["6", ASK_WHOLE]])).toEqual(tensDone);
+  });
+
+  it.each(["7 plus 9 is 6", "7 plus 9, that makes 6", "9 plus 7, that makes 6", "7 plus 9, so 6", "7 plus 9. 6", "7 plus 9 is 16, so 6"])("does not earn the tens from the ones sum when the tens was asked: %s", async (said) => {
+    expect(await run([...START, ["16", ASK_TENS], [said, ASK_TENS]])).toEqual(open);
+    expect(await run([...START, ["16", ASK_TENS], [said, ASK_TENS], ["1 plus 2 plus 3, that makes 6", ASK_WHOLE]])).toEqual(tensDone);
+  });
+
   it.each(["3 plus 1 is 4", "3 plus 1 is 4, write 4"])("does not earn the tens from the ones sum said again: %s", async (said) => {
     const again: Turns = [["I don't get it.", "What is 3 plus 1?"], ["3 plus 1 is 4", "What is 2 plus 2?"], [said, "What is 2 plus 2?"]];
     expect(await run(again, sum(23, 21))).toEqual(open);
@@ -145,9 +156,30 @@ describe.each([["chat", chat], ["live voice", voice]] as const)("a digit the chi
   it.each([
     "Now that we added the ones, what do we get next?", "Now that we added the ones what do we get next?", "Now that we've added the ones, what do we get next?",
     "Great job on the ones, what do we get next?", "With the ones done, what do we get next?", "After adding the ones, what do you get next?",
+    "With the ones done, what do we write next?",
   ])("control: the tens total earns the tens after: %s", async (asked) => {
     expect(await run([...START, ["16", asked], ["6", ASK_WHOLE]])).toEqual(tensDone);
     expect(await run([...START, ["16", asked], ["7", ASK_WHOLE]], sum(27, 49))).toEqual(tensDone);
+  });
+
+  it("control: after the ones are added, only a digit that is not the ones digit earns the tens as the next one to write", async () => {
+    const asked = "Now that we added the ones, what do we write next?";
+    expect(await run([...START, ["16", asked], ["7", ASK_WHOLE]], sum(27, 49))).toEqual(tensDone);
+    expect(await run([...START, ["16", asked], ["6", ASK_TENS]])).toEqual(open);
+  });
+
+  it("earns only one column from the same sum said twice", async () => {
+    const twice: Turns = [["I don't get it.", "What is 3 plus 3?"], ["3 plus 3 is 6", "What do we write in the ones?"], ["3 plus 3 is 6", "What do we write in the tens?"]];
+    expect(await run(twice, sum(33, 33))).toEqual(open);
+    expect(await run([...twice, ["3 plus 3 is 6", ASK_WHOLE]], sum(33, 33))).toEqual(tensDone);
+  });
+
+  it.each(["It is 6. What do we get next?", "It is 6. What is 1 plus 2 plus 3?", "It is 6. Now the tens. What do you think?"])("control: 6 earns the tens once Maya settles the guess: %s", async (settled) => {
+    expect(await run([...TO_ONES, ["Is it 1 or 6?", settled], ["6", ASK_WHOLE]])).toEqual(tensDone);
+  });
+
+  it.each(["7 plus 9 is 16, so 1 plus 2 plus 3 is 6", "7 plus 9 is 16, so the tens is 6"])("control: the tens work after a recap of the ones earns the tens: %s", async (said) => {
+    expect(await run([...START, ["16", ASK_TENS], [said, ASK_WHOLE]])).toEqual(tensDone);
   });
 
   it.each(["1 plus 2 plus 3 is 6", "6 in the tens", "In the tens, it's 6"])("control: the child's own tens work earns the tens when the ones was asked: %s", async (said) => {
