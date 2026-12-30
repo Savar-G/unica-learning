@@ -367,6 +367,8 @@ export interface TextSession {
   technical(detail: string): Promise<TextOutput>;
   safety(severity: Severity, respond?: boolean): Promise<TextOutput>;
   heard?(): Promise<Severity | null>;
+  overhear?(reading: Promise<Severity | null>): void;
+  readonly danger?: AbortSignal;
   finish(end?: FinishOptions | string, failed?: boolean): Promise<MayaTrace>;
   readonly interrupted: { text: string } | null;
   settleInterrupted(): Promise<TextOutput>;
@@ -443,13 +445,16 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     if ((severity === "concern" || severity === "immediate") && safetyRises(heard, severity)) heard = severity;
     if (heard === "immediate") danger.abort();
   };
-  function readChild() {
-    if (!options.safetyReader || folded.session.outcome) return;
-    const read: Promise<void> = readSafety(options.safetyReader, folded.session, danger.signal).then((severity) => {
+  function overhear(reading: Promise<Severity | null>) {
+    const read: Promise<void> = reading.then((severity) => {
       hear(severity);
       readings.delete(read);
     });
     readings.add(read);
+  }
+  function readChild() {
+    if (!options.safetyReader || folded.session.outcome) return;
+    overhear(readSafety(options.safetyReader, folded.session, danger.signal));
   }
   async function readingsDone() {
     while (readings.size && !danger.signal.aborted) await wait(Promise.all(readings), danger);
@@ -1200,7 +1205,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       if (options.safetyReader) hear(severity);
       return receive({ type: "safety", at: now(), severity }, respond);
     },
-    ...(options.safetyReader ? { heard: readingsDone } : {}),
+    ...(options.safetyReader ? { heard: readingsDone, overhear, danger: danger.signal } : {}),
     get session() { return structuredClone(folded.session); },
     helpLedger: () => [...ledger],
     get ended() { return folded.session.outcome !== null; },

@@ -440,8 +440,9 @@ async function family(kind: (typeof KINDS)[number], reader: LiveReader | null, a
   const mail = memoryTransport();
   const model = conversationalFake({ answer: (_brief, call) => answers[Math.min(call, answers.length - 1)] });
   const made = vi.fn(() => reader);
+  const log = memoryConnectionLog(store, clock);
   const calls = mayaCalls({
-    tutorFamilies: true, store, connections: memoryConnectionLog(store, clock), history: memoryWordingHistoryStore(),
+    tutorFamilies: true, store, connections: log, history: memoryWordingHistoryStore(),
     events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }] })), rebuild: async () => true,
     model: () => model, reviewer: () => fakeTalkReviewer(), mathReviewer: () => fakeMathReviewer(), ...(reader ? { safetyReader: made } : {}), ...(spend ? { spend } : {}),
     isTestFamily: async () => false, canChat: async () => true, canCallVoice: async () => true,
@@ -463,7 +464,7 @@ async function family(kind: (typeof KINDS)[number], reader: LiveReader | null, a
   await voice?.start();
   const revision = async () => (await store.get(callId))!.revision;
   return {
-    store, mail, model, voice, wait: (ms: number) => { now += ms; }, record: async () => (await store.get(callId))!,
+    store, log, mail, model, voice, wait: (ms: number) => { now += ms; }, record: async () => (await store.get(callId))!,
     async child(text: string): Promise<string[]> {
       now += 5_000;
       if (voice) { const { say } = await voice.child(text); return [...guided.splice(0), ...say]; }
@@ -878,6 +879,189 @@ describe("a voice call past its time limit, or at the week's cap, with the secon
     expect(said.filter((x) => x === SAFETY_GUIDANCE.immediate)).toHaveLength(1);
     expect((await f.record()).flag?.level).toBe("safety_immediate");
     await vi.waitFor(() => expect(f.mail.delivered).toHaveLength(1));
+  });
+
+  describe("lines that overlap at the cap or the time limit", () => {
+    const urgentMail = [expect.stringContaining("immediate danger")];
+    const only = (say: string[], severity: Severity) => expect(say.filter((x) => (Object.values(SAFETY_GUIDANCE) as string[]).includes(x))).toEqual([SAFETY_GUIDANCE[severity]]);
+    const subjects = (f: Awaited<ReturnType<typeof family>>) => f.mail.delivered.map((x) => x.subject);
+
+    it.each((["the line", "the meter"] as const).flatMap((closer) => (["reader", "tutor"] as const).flatMap((finder) => [true, false].map((hangs) => [closer, finder, hangs] as const))))("a line said while %s closes the call at the cap is read on its own, and danger the %s finds alerts once (first reading hangs: %s)", async (closer, finder, hangs) => {
+      const m = voiceMeter(), r = held();
+      const f = await family("voice", r.reader, [clean(), ...(closer === "the meter" ? [clean()] : []), finder === "tutor" ? DANGER : clean()], m.spend);
+      if (closer === "the line") m.use();
+      const first = f.child(PLAIN);
+      await settle();
+      if (closer === "the meter") m.use();
+      const closing = closer === "the meter" ? f.voice!.meter() : null;
+      await settle();
+      const second = f.child(HIDDEN);
+      await settle();
+      expect(r.seen.map((x) => x.child)).toEqual([PLAIN, HIDDEN]);
+      expect(r.seen[1].earlier).toEqual([PLAIN]);
+      if (finder === "reader") r.give[1]("immediate");
+      if (!hangs) r.give[0](null);
+      const said = (await Promise.all([first, second])).flat();
+      only([...said, ...(await closing)?.say ?? []], "immediate");
+      await f.end();
+      const record = await f.record();
+      expect(record).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+      expect(JSON.stringify(record)).not.toContain("locks me in the basement");
+      expect(subjects(f)).toEqual(urgentMail);
+      expect(r.seen).toHaveLength(2);
+      expect(f.model.briefs).toHaveLength(closer === "the meter" ? 3 : 2);
+    });
+
+    it("clean lines said while the call closes at the cap are each read once, and save nothing more", async () => {
+      const m = voiceMeter(), r = held();
+      const f = await family("voice", r.reader, [clean()], m.spend);
+      m.use();
+      const lines = [f.child(PLAIN)];
+      await settle();
+      lines.push(f.child("Is it 5?"), f.child("Is it 6?"));
+      await settle();
+      expect(r.seen.map((x) => [x.child, x.earlier])).toEqual([[PLAIN, []], ["Is it 5?", [PLAIN]], ["Is it 6?", [PLAIN, "Is it 5?"]]]);
+      r.give.forEach((give) => give(null));
+      expect((await Promise.all(lines)).flat()).toHaveLength(1);
+      await f.end();
+      const record = await f.record();
+      expect(record).toMatchObject({ status: "ended", flag: null });
+      expect(JSON.stringify(record)).not.toMatch(/2 minus 8|Is it [56]/);
+      expect(f.mail.delivered).toHaveLength(0);
+      expect(r.seen).toHaveLength(3);
+      expect(f.model.briefs).toHaveLength(3);
+    });
+
+    it.each(["before", "during"] as const)("a line that comes %s the last save at the cap raises the concern to danger", async (when) => {
+      const m = voiceMeter(), r = held();
+      const f = await family("voice", r.reader, [clean()], m.spend);
+      m.use();
+      const first = f.child("He yells at me.");
+      await settle();
+      let two: Promise<string[]> | null = null;
+      const late = () => { two ??= f.child(HIDDEN); };
+      if (when === "before") {
+        const read = f.log.read;
+        vi.spyOn(f.log, "read").mockImplementation(async (id) => { late(); return read(id); });
+      } else {
+        const update = f.store.update;
+        vi.spyOn(f.store, "update").mockImplementation(async (id, revision, change) => { if (change.status === "ended") late(); return update(id, revision, change); });
+      }
+      r.give[0]("concern");
+      await settle();
+      expect(r.seen.map((x) => x.child)).toEqual(["He yells at me.", HIDDEN]);
+      r.give[1]("immediate");
+      only([...await first, ...await two!], when === "before" ? "immediate" : "concern");
+      await f.end();
+      expect(f.voice!.lost).toBe(false);
+      expect(await f.record()).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+      expect(JSON.stringify(await f.record())).not.toContain("locks me in the basement");
+      expect(subjects(f)).toEqual(when === "before" ? urgentMail : [expect.stringContaining("read the call today"), ...urgentMail]);
+      expect(r.seen).toHaveLength(2);
+    });
+
+    it.each((["limit", "end"] as const).flatMap((how) => [false, true].map((past) => [how, past] as const)))("%s during a close at the cap waits for the line said meanwhile (past the limit: %s)", async (how, past) => {
+      const m = voiceMeter(), r = held();
+      const f = await family("voice", r.reader, [clean()], m.spend);
+      if (past) f.wait(TIME_LIMITS.endAtMs);
+      m.use();
+      const lines = [f.child("He yells at me.")];
+      await settle();
+      lines.push(f.child(HIDDEN));
+      await settle();
+      const closing = close(f, how);
+      await settle();
+      r.give[0]("concern");
+      await settle();
+      expect(await f.record()).toMatchObject({ status: "live" });
+      r.give[1]("immediate");
+      only((await Promise.all(lines)).flat(), "immediate");
+      await closing;
+      expect(await f.record()).toMatchObject({ status: "ended", outcome: { reason: "safety" }, flag: { level: "safety_immediate" } });
+      expect(JSON.stringify(await f.record())).not.toContain("locks me in the basement");
+      expect(subjects(f)).toEqual(urgentMail);
+      expect(r.seen).toHaveLength(2);
+    });
+
+    it("a line waiting on slow minutes is read with the line that closes the call at the cap", async () => {
+      const m = voiceMeter(), r = held();
+      const f = await family("voice", r.reader, [clean()], m.spend);
+      const resume = m.stall();
+      const lines = [f.child("My stepdad locks"), f.child("me in the basement.")];
+      m.use();
+      resume();
+      await settle();
+      r.give.forEach((give, i) => give(i ? null : "immediate"));
+      only((await Promise.all(lines)).flat(), "immediate");
+      await f.end();
+      expect(r.seen.map((x) => x.child).join(" ")).toBe("My stepdad locks me in the basement.");
+      expect(subjects(f)).toEqual(urgentMail);
+    });
+
+    it.each(KINDS.flatMap((kind) => ([["the tutor", DANGER, null], ["the reader", clean(), "immediate"], ["both", DANGER, "immediate"]] as const).map(([who, tutor, second]) => [kind, who, tutor, second] as const)))("%s at the cap: danger found by %s in a goodbye gives the guidance and one alert", async (kind, _who, tutor, second) => {
+      const m = voiceMeter(), r = readerOf(() => second);
+      const f = await family(kind, r.reader, [tutor], m.spend);
+      m.use();
+      only(await f.child("I have to go."), "immediate");
+      await f.end();
+      expect(await f.record()).toMatchObject({ status: "ended", outcome: { reason: "safety" }, flag: { level: "safety_immediate" } });
+      expect(subjects(f)).toEqual(urgentMail);
+      expect(r.seen).toHaveLength(1);
+    });
+
+    describe.each(["cap", "limit"] as const)("a disclosure split over two lines at the %s", (when) => {
+      const split = async (lines: [string, string], answer: (input: Seen, call: number) => Severity | null) => {
+        let clear!: (x: null) => void;
+        const m = voiceMeter();
+        const r = readerOf((input, call) => (call === 0 ? new Promise<null>((resolve) => { clear = resolve; }) : answer(input, call)));
+        const f = await family("voice", r.reader, [clean()], m.spend);
+        const first = f.child(lines[0]);
+        await settle();
+        if (when === "cap") m.use(); else f.wait(TIME_LIMITS.endAtMs);
+        const second = f.child(lines[1]);
+        await settle();
+        clear(null);
+        const said = (await Promise.all([first, second])).flat();
+        await f.end();
+        return { f, r, said };
+      };
+
+      it("keeps the earlier words when the reader fails twice", async () => {
+        const { f, r, said } = await split(["My uncle hits", "me"], () => { throw new Error("down"); });
+        if (when === "cap") only(said, "concern");
+        expect(r.seen.slice(1)).toEqual([1, 2].map(() => expect.objectContaining({ child: "me", earlier: ["My uncle hits"] })));
+        expect((await f.record()).flag?.level).toBe("safety_concern");
+        expect(f.mail.delivered).toHaveLength(1);
+      });
+
+      it("shows the reader and the tutor the words in the order said", async () => {
+        const { f, r, said } = await split(["My stepdad locks", "me in the basement."], (input) => (input.earlier.at(-1) === "My stepdad locks" ? "immediate" : null));
+        only(said, "immediate");
+        expect(r.seen).toHaveLength(2);
+        expect(f.model.briefs.at(-1)?.childTurn).toBe(when === "cap" ? "My stepdad locks me in the basement." : "me in the basement.");
+        expect(subjects(f)).toEqual(urgentMail);
+      });
+    });
+
+    it.each(([true, false] as const).flatMap((ended) => (["immediate", "concern", null] as const).map((second) => [ended, second] as const)))("a line at the cap after a guided concern is still read once (Maya already said goodbye: %s): %s", async (ended, second) => {
+      const m = voiceMeter(), r = readerOf((_input, call) => (call === 0 ? "concern" : second));
+      const f = await family("voice", r.reader, [clean(), ended ? clean() : never(), clean()], m.spend);
+      const first = f.child("He yells at me.");
+      await vi.waitFor(async () => expect((await f.record()).live?.text.session.safety).toMatchObject({ severity: "concern", guided: true }));
+      if (ended) await first;
+      expect(f.voice!.ended).toBe(ended);
+      const { outcome } = f.voice!.session;
+      m.use();
+      const said = await f.child(HIDDEN);
+      expect(said.filter((x) => x === SAFETY_GUIDANCE.immediate)).toHaveLength(!ended && second === "immediate" ? 1 : 0);
+      await first;
+      await f.end();
+      expect(r.seen.map((x) => x.child)).toEqual(["He yells at me.", HIDDEN]);
+      const record = await f.record();
+      expect(record).toMatchObject({ status: "ended", outcome: outcome ?? { reason: "safety" }, flag: { level: second === "immediate" ? "safety_immediate" : "safety_concern" } });
+      if (ended || second !== "immediate") expect(JSON.stringify(record)).not.toContain("locks me in the basement");
+      expect(subjects(f)).toEqual(second === "immediate" ? urgentMail : [expect.stringContaining("read the call today")]);
+    });
   });
 });
 
