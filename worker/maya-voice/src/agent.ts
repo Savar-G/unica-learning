@@ -885,7 +885,7 @@ export class VoiceCallRun {
   private measure(pace: TurnPace, outcome: TurnOutcome) {
     if (pace.measured) return;
     pace.measured = true;
-    this.options.measureTurn?.({ ...pace.clock.sample(outcome), turnId: pace.turnId });
+    this.options.measureTurn?.({ ...pace.clock.sample(outcome), turnId: pace.turnId, interimHint: pace.guided ? null : telemetry().interimHint(pace.turnId) });
   }
 
   private boardTask(task: Promise<unknown>, scope: SpeechScope) {
