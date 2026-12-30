@@ -289,6 +289,18 @@ describe("who speaks first", () => {
     expect(c.said("reply")).toEqual([]);
   });
 
+  it("still waits for slow words on a brief follow-up after an earlier hi transcript", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await sound(c, 300);
+    await c.child("Hi.");
+    await c.clock.advance(200);
+    for (let i = 0; i < 8; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(2300);
+    await c.child("66.");
+    expect(c.said("reply")).toEqual([]);
+  });
+
   it("yields cleanly when the child speaks as Maya begins greeting", async () => {
     const c = await liveCall(FIRST);
     await c.join();

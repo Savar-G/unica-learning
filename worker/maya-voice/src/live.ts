@@ -462,7 +462,7 @@ export class LiveCallRun {
     if (this.byeAt !== null && session.solved !== null && !busy && now - Math.max(this.turns.lastSound, this.byeAt) >= AFTER_BYE_MS && !checking(Math.max(this.turns.lastSound, this.byeAt) + AFTER_BYE_MS)) return this.goodbye("maya_closed");
     if (busy) return;
     const quiet = now - Math.max(this.quietFrom, this.turns.lastSound);
-    if (this.first.waiting) return this.words.open || this.words.worrying ? undefined : this.first.wait(quiet, this.heardAt === -Infinity, this.turns.unclear, this.turns.lastChild >= this.quietFrom);
+    if (this.first.waiting) return this.words.open || this.words.worrying ? undefined : this.first.wait(quiet, this.heardAt === -Infinity, this.turns.unclear, this.turns.lastChild >= this.quietFrom && this.turns.lastChild > this.heardAt);
     if (!this.checkedIn && quiet >= CHECK_IN_MS) {
       this.checkedIn = true;
       this.quietFrom = now;
