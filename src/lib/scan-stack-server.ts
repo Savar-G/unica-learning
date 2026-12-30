@@ -8,6 +8,8 @@ import type { Database } from "@/lib/database";
 import { readRetakeCause } from "@/lib/scan-retake-cause";
 import { checkedReady, reviewableRetake, type ScanRefusal } from "@/lib/scan-crops";
 import { dayPages, type DayPage, type PageMarks, type StackPhoto } from "@/lib/scan-stack";
+import type { ScanReviewOffer } from "@/lib/scan-manual-review-copy";
+import { readCountedPages } from "@/lib/supabase-counted-pages";
 import { currentSheetCheck, markingPageView } from "@/lib/scan-marking";
 import { scanMarkingStore } from "@/lib/scan-marking-store";
 
@@ -50,7 +52,28 @@ export async function byIds<T>(ids: readonly string[], read: (chunk: string[]) =
   });
 }
 
-export interface StackRead { photos: StackPhoto[]; pages: DayPage[] }
+async function scannedPages(db: SupabaseClient<Database>, parent: string, child: string, books: string[], now: number): Promise<Set<string> | null> {
+  try {
+    const rows = await readCountedPages((from, to) => db.from("scan_photos").select("id,page_id,state,created_at,expires_at,sent_at", { count: "exact" })
+      .eq("parent_id", parent).eq("child_id", child).in("workbook_id", books).or("state.in.(pending,saved),sent_at.not.is.null").order("id").range(from, to));
+    const removed = rows.filter((p) => p.sent_at && p.state === "deleted");
+    const marked = await byIds(removed.map((p) => p.id), (ids) => db.from("scan_marking_jobs").select("page_id")
+      .eq("parent_id", parent).eq("state", "finished").is("blocked_reason", null).in("photo_id", ids));
+    const kept = rows.filter((p) => p.state !== "deleted" && (p.sent_at || scanPhotoIsActive(p, now)));
+    return new Set([...kept, ...marked].flatMap((p) => p.page_id ?? []));
+  } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return null; }
+}
+
+export async function withTeamPages(db: SupabaseClient<Database>, parent: string, scanned: string[] | null | undefined, offers: readonly ScanReviewOffer[]): Promise<string[] | null> {
+  const asked = offers.filter((o) => o.requested && !o.placed && o.page_number !== null).map((o) => o.photo_id);
+  if (!scanned) return null;
+  try {
+    const rows = await byIds(asked, (ids) => db.from("scan_photos").select("page_id").eq("parent_id", parent).in("id", ids));
+    return [...scanned, ...rows.flatMap((p) => p.page_id ?? [])];
+  } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return null; }
+}
+
+export interface StackRead { photos: StackPhoto[]; pages: DayPage[]; scanned?: string[] | null }
 
 export async function readScanStack(db: SupabaseClient<Database>, parent: string, child: string, checks: boolean, now = Date.now()): Promise<StackRead> {
   const newestPhotos = (limit: number) => db.from("scan_photos").select("id,page_id,workbook_id,state,created_at,expires_at,printed_revision,sent_at,send_undone_at,photo_check")
@@ -69,10 +92,11 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
   } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); }
   const books = [...new Set([...live.map((p) => p.workbook_id!), ...newestIds])];
   if (!books.length) return { photos: [], pages: [] };
-  const [workbooks, printed, calibrations] = await Promise.all([
+  const [workbooks, printed, calibrations, scanned] = await Promise.all([
     db.from("workbooks").select("id,number").eq("parent_id", parent).in("id", books),
     db.from("workbook_pages").select("id,workbook_id,page_number,day_label,page_type").eq("parent_id", parent).in("workbook_id", books),
     byIds(checks ? live.map((p) => p.id) : [], (ids) => db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck,review:result->>review,retakeCause:result->details->>retakeCause,qrRead:result->details->qrRead,qrPatches:result->details->qrPatches").eq("parent_id", parent).in("photo_id", ids)),
+    scannedPages(db, parent, child, books, now),
   ]);
   if (workbooks.error || printed.error) throw new Error("scan_stack_read");
   const number = new Map(workbooks.data.map((w) => [w.id, w.number]));
@@ -109,5 +133,6 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
     };
   });
   const pages = dayPages(printed.data.map((p) => ({ id: p.id, workbookId: p.workbook_id, book: number.get(p.workbook_id) ?? 1, pageNumber: p.page_number, day: p.day_label, type: p.page_type })));
-  return { photos, pages };
+  const shown = new Set(photos.map((p) => p.pageId));
+  return { photos, pages, scanned: scanned && [...scanned].filter((id) => !shown.has(id)) };
 }

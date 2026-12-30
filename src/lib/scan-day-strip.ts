@@ -1,7 +1,8 @@
 import { localDay, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
+import { dayNumber } from "@/lib/parent-week";
 import type { DayPage, PageMarks, StackPhoto, StackTile } from "@/lib/scan-stack";
 
-export type StripState = "marked" | "marking" | "team" | "unfinished" | "sent" | "ready" | "checking" | "saved" | "retake" | "todo";
+export type StripState = "marked" | "marking" | "team" | "unfinished" | "sent" | "ready" | "checking" | "saved" | "scanned" | "retake" | "todo";
 
 export interface StripTile {
   pageId: string;
@@ -13,6 +14,8 @@ export interface StripTile {
   marks: PageMarks | null;
   label: string;
 }
+
+export interface StripGap { day: string; back: number; pages: number[] }
 
 export interface DayStrip {
   workbookId: string;
@@ -26,11 +29,12 @@ export interface DayStrip {
   allDone: boolean;
   back: number;
   hasPrevious: boolean;
+  gaps: StripGap[];
 }
 
 const STATE_WORDS: Record<StripState, string> = {
   marked: "marked", marking: "marking", team: "our team is checking some answers", unfinished: "looks unfinished, scan it again when it's done", sent: "sent for marking", ready: "ready, not sent yet", checking: "checking",
-  saved: "saved", retake: "needs another photo", todo: "still to scan",
+  saved: "saved", scanned: "already scanned", retake: "needs another photo", todo: "still to scan",
 };
 
 export function markState(marks: PageMarks | null | undefined): "marked" | "marking" | "team" | "unfinished" {
@@ -48,11 +52,11 @@ function stateOf(tile: StackTile | undefined, photo: StackPhoto | undefined, mar
   return "checking";
 }
 
-export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly DayPage[]; tiles: readonly StackTile[]; marking: boolean; back?: number; withTeam?: ReadonlySet<string> }): DayStrip | null {
+export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly DayPage[]; tiles: readonly StackTile[]; marking: boolean; back?: number; withTeam?: ReadonlySet<string>; scanned?: ReadonlySet<string> | null }): DayStrip | null {
   if (!o.pages.length) return null;
   const order = new Map(o.pages.map((p, i) => [p.id, i]));
   const known = o.photos.filter((p) => order.has(p.pageId));
-  const located = [...known, ...o.tiles.filter((t) => t.retake && t.pageId && order.has(t.pageId)).map((t) => {
+  const located = [...known, ...o.pages.filter((p) => o.scanned?.has(p.id)).map((p) => ({ pageId: p.id, workbookId: p.workbookId, book: p.book })), ...o.tiles.filter((t) => t.retake && t.pageId && order.has(t.pageId)).map((t) => {
     const page = o.pages[order.get(t.pageId!)!];
     return { pageId: page.id, workbookId: page.workbookId, book: page.book };
   })];
@@ -69,14 +73,17 @@ export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly Day
   const tileOf = new Map(o.tiles.filter((t) => t.photoId).map((t) => [t.photoId!, t]));
   const photoOf = new Map<string, StackPhoto>();
   for (const p of [...known].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) photoOf.set(p.pageId, p);
-  const tiles = inBook.filter((p) => p.day === anchor.day).map((p): StripTile => {
+  const bookTiles = inBook.map((p): StripTile & { day: string } => {
     const photo = photoOf.get(p.id);
     const tile = o.tiles.find((t) => t.retake && t.pageId === p.id) ?? (photo ? tileOf.get(photo.id) : undefined);
-    const state = stateOf(tile, photo, o.marking, o.withTeam);
-    return { pageId: p.id, pageNumber: p.pageNumber, name: p.name, state, tileKey: tile?.key ?? null, photoId: photo?.id ?? null, marks: photo?.marks ?? null, label: tile?.retake && state === "checking" ? `Checking page ${p.pageNumber}…` : `Page ${p.pageNumber}, ${STATE_WORDS[state]}` };
+    const state = !tile && o.scanned?.has(p.id) ? "scanned" : stateOf(tile, photo, o.marking, o.withTeam);
+    return { day: p.day, pageId: p.id, pageNumber: p.pageNumber, name: p.name, state, tileKey: tile?.key ?? null, photoId: photo?.id ?? null, marks: photo?.marks ?? null, label: tile?.retake && state === "checking" ? `Checking page ${p.pageNumber}…` : `Page ${p.pageNumber}, ${STATE_WORDS[state]}` };
   });
+  const tiles = bookTiles.filter((t) => t.day === anchor.day);
+  const earlier = o.scanned ? bookTiles.slice(0, inBook.indexOf(current)).filter((t) => t.state === "todo" && dayNumber(t.day) !== null) : [];
+  const gaps = days.map((day, i) => ({ day, back: currentAt - i, pages: earlier.filter((t) => t.day === day).map((t) => t.pageNumber) })).filter((g) => g.pages.length);
   const scannedStates = (state: StripState) => state !== "todo" && state !== "retake" && state !== "unfinished";
-  const settled = (state: StripState) => state === "marked" || state === "team" || (!o.marking && (state === "sent" || state === "saved"));
+  const settled = (state: StripState) => state === "marked" || state === "team" || state === "scanned" || (!o.marking && (state === "sent" || state === "saved"));
   const scanned = tiles.filter((t) => scannedStates(t.state)).length;
   const done = o.marking ? tiles.filter((t) => t.state === "marked").length : scanned;
   const complete = tiles.every((t) => settled(t.state));
@@ -85,11 +92,8 @@ export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly Day
   return {
     workbookId: newestBook, day: anchor.day, tiles, done, total: tiles.length,
     countText: !o.marking || !done ? pagesOf(scanned, "scanned") : done === scanned ? pagesOf(done, "marked") : `${pagesOf(scanned, "scanned")}, ${done} marked`,
-    back, hasPrevious: currentAt - back > 0,
-    complete, nextDay: complete ? next : null, allDone: !back && complete && !next && inBook.every((p) => {
-      const photo = photoOf.get(p.id);
-      return settled(stateOf(photo ? tileOf.get(photo.id) : undefined, photo, o.marking, o.withTeam));
-    }),
+    back, hasPrevious: currentAt - back > 0, gaps,
+    complete, nextDay: complete ? next : null, allDone: !back && complete && !next && bookTiles.every((t) => settled(t.state)),
   };
 }
 

@@ -169,7 +169,7 @@ const REFUSALS: Record<StackReason, { short: string | null; title: string; actio
 
 export const refusalCopy = (reason: StackReason) => REFUSALS[reason] ?? REFUSALS.failed;
 
-const listed = (n: readonly number[]) => (n.length < 2 ? `${n[0]}` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
+export const listed = (n: readonly number[]) => (n.length < 2 ? `${n[0]}` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
 
 type Built = { photo: StackPhoto; tile: StackTile }[];
 
