@@ -1,6 +1,5 @@
 import type { MouseEventHandler, ReactNode } from "react";
 import Image from "next/image";
-import { retakeLine } from "@/lib/scan-day-strip";
 import { PHOTO_PROBLEM_TEXT, type PhotoProblem } from "@/lib/scan-photo-check-text";
 import { refusalCopy, type StackTile } from "@/lib/scan-stack";
 
@@ -10,10 +9,10 @@ const GOOD_PHOTO = <svg viewBox="0 0 90 120" role="img" aria-label="A good photo
   <rect x="14" y="88" width="14" height="14" fill="#111" /><rect x="17" y="91" width="4" height="4" fill="#fff" /><rect x="22" y="96" width="3" height="3" fill="#fff" />
 </svg>;
 
-export function ScanRetakeCard({ tile, thumb, remaining, next, onOpen, guidance, problem, children }: {
+export function ScanRetakeCard({ tile, thumb, heading, next, onOpen, guidance, problem, children }: {
   tile: StackTile;
   thumb?: string;
-  remaining: number;
+  heading: string;
   next?: { position: number; total: number; onClick: () => void };
   onOpen: MouseEventHandler<HTMLButtonElement>;
   guidance?: string;
@@ -26,7 +25,7 @@ export function ScanRetakeCard({ tile, thumb, remaining, next, onOpen, guidance,
   const openLabel = `Open your photo of ${tile.title}`;
   return <section className="scan-need" aria-label={checking ? "Checking your new photo" : "Pages that need another photo"}>
     <div className="scan-need-h">
-      <h2>{checking ? `Checking your new photo of ${tile.label.toLowerCase()}…` : retakeLine(remaining)}</h2>
+      <h2>{checking ? `Checking your new photo of ${tile.label.toLowerCase()}…` : heading}</h2>
       {next && <button type="button" className="scan-link" onClick={next.onClick}>Next ({next.position} of {next.total})</button>}
     </div>
     <p className="scan-need-title" role={checking ? "status" : undefined}>

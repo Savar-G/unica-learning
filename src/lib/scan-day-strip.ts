@@ -19,7 +19,6 @@ export interface DayStrip {
   day: string;
   tiles: StripTile[];
   done: number;
-  marking: number;
   total: number;
   countText: string;
   complete: boolean;
@@ -77,14 +76,14 @@ export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly Day
     return { pageId: p.id, pageNumber: p.pageNumber, name: p.name, state, tileKey: tile?.key ?? null, photoId: photo?.id ?? null, marks: photo?.marks ?? null, label: tile?.retake && state === "checking" ? `Checking page ${p.pageNumber}…` : `Page ${p.pageNumber}, ${STATE_WORDS[state]}` };
   });
   const scannedStates = (state: StripState) => state !== "todo" && state !== "retake" && state !== "unfinished";
-  const settled = (state: StripState) => (o.marking ? state === "marked" || state === "team" : scannedStates(state));
+  const settled = (state: StripState) => state === "marked" || state === "team" || (!o.marking && (state === "sent" || state === "saved"));
   const scanned = tiles.filter((t) => scannedStates(t.state)).length;
   const done = o.marking ? tiles.filter((t) => t.state === "marked").length : scanned;
   const complete = tiles.every((t) => settled(t.state));
   const pagesOf = (n: number, word: string) => `${n} of ${tiles.length} ${tiles.length === 1 ? "page" : "pages"} ${word}`;
   const next = back ? null : days[currentAt + 1] ?? null;
   return {
-    workbookId: newestBook, day: anchor.day, tiles, done, marking: tiles.filter((t) => t.state === "marking").length, total: tiles.length,
+    workbookId: newestBook, day: anchor.day, tiles, done, total: tiles.length,
     countText: !o.marking || !done ? pagesOf(scanned, "scanned") : done === scanned ? pagesOf(done, "marked") : `${pagesOf(scanned, "scanned")}, ${done} marked`,
     back, hasPrevious: currentAt - back > 0,
     complete, nextDay: complete ? next : null, allDone: !back && complete && !next && inBook.every((p) => {
@@ -123,5 +122,3 @@ export function scoreLine(name: string, today: { right: number; scored: number; 
   const team = today.team ? `, our team is checking ${today.team === 1 ? "1 page" : `${today.team} pages`}` : "";
   return `${name} got ${today.right} of ${today.scored} right on today's pages${still}${team}`;
 }
-
-export const retakeLine = (n: number) => (n === 1 ? "1 page needs another photo" : `${n} pages need another photo`);

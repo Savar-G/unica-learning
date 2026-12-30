@@ -172,7 +172,6 @@
 .scan-strip p { margin: 0; }
 .scan-strip-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .scan-strip-h h2 { display: inline-flex; align-items: center; gap: 8px; font-size: var(--parent-section-size); font-weight: var(--parent-section-weight); letter-spacing: -0.02em; }
-.scan-strip-wait { font-size: 14px; line-height: 1.45; color: var(--ink-2); }
 .scan-strip-count { font-size: 15px; color: var(--ink-2); }
 .scan-strip-day { display: inline-flex; align-items: center; gap: 2px; margin-left: -12px; }
 .scan-strip-step { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-2); font: inherit; font-weight: var(--parent-control-weight); font-size: 24px; line-height: 1; cursor: pointer; }
@@ -205,7 +204,9 @@
 .scan-strip-tile.is-retake .scan-strip-w { color: var(--scan-accent-ink); font-weight: var(--parent-status-weight); }
 
 .scan-still, .scan-offline { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; }
-.scan-offline { background: var(--accent-soft); }
+.scan-offline, .scan-still.is-step { background: var(--accent-soft); }
+.scan-still.is-step { display: grid; gap: 6px; }
+.scan-still p { margin: 0; }
 .scan-undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 6px 4px 14px; border-radius: 12px; background: var(--ink); color: #fff; }
 .scan-undo span { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; }
 .scan-undo i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--scan-leaf); color: #fff; }

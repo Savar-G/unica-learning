@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { buildStack, dayPages, type PageMarks, type StackPhoto } from "@/lib/scan-stack";
-import { dayStrip, pageScore, retakeLine, scoreLine, todaysPages } from "@/lib/scan-day-strip";
+import { dayStrip, pageScore, scoreLine, todaysPages } from "@/lib/scan-day-strip";
 
 const pages = dayPages([3, 4, 5, 6, 7].map((n) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: n < 6 ? "Day 1" : "Day 2", type: "practice" })));
 const full: PageMarks = { right: 7, scored: 8, total: 8, toPractise: 1, waiting: 0, complete: true };
@@ -39,7 +39,7 @@ it("does not say marking when a page looks unfinished or only waits for our team
     photo("p5", { sentAt, marks: { ...full, complete: false, scored: 0, right: 0, waiting: 8, automaticPending: 8, unfinished: true } }),
   ])!;
   expect(s.tiles.map((t) => t.state)).toEqual(["marked", "team", "unfinished"]);
-  expect([s.countText, s.marking, s.complete]).toEqual(["2 of 3 pages scanned, 1 marked", 0, false]);
+  expect([s.countText, s.complete]).toEqual(["2 of 3 pages scanned, 1 marked", false]);
 });
 
 it("lets a day finish while our team still checks a page, since the parent has nothing left to do", () => {
@@ -86,7 +86,6 @@ it("words a page's score and the day's score", () => {
   expect(scoreLine("Danyal", today)).toBe("Danyal got 17 of 19 right on today's pages");
   expect(scoreLine("Danyal", { right: 4, scored: 5, marking: 0, team: 1 })).toBe("Danyal got 4 of 5 right on today's pages, our team is checking 1 page");
   expect(scoreLine("Danyal", { right: 0, scored: 0, marking: 1 })).toBeNull();
-  expect(retakeLine(3)).toBe("3 pages need another photo");
 });
 
 
@@ -95,6 +94,12 @@ it("groups today's pages by the family zone, including its dated Pacific overrid
   const now = Date.parse("2026-11-14T08:00:00Z");
   expect(todaysPages(photos, now, "America/Vancouver").pages.map((p) => p.pageId)).toEqual(["p4"]);
   expect(todaysPages(photos, now, "America/Toronto").pages.map((p) => p.pageId)).toEqual(["p3", "p4"]);
+});
+
+it("does not call a day done while a checked page is unsent, when marking is not open", () => {
+  const sent = { sentAt: "2026-11-14T10:01:00Z" };
+  expect(strip([photo("p3", sent), photo("p4", sent), photo("p5")], false)!.complete).toBe(false);
+  expect(strip([photo("p3", sent), photo("p4", sent), photo("p5", sent)], false)!.complete).toBe(true);
 });
 
 it("tells a screen reader a page held here is not sent yet, apart from a sent page (F9)", () => {
