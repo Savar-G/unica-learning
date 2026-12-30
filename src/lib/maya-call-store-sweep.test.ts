@@ -2,6 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
 import { TIME_LIMITS } from "@/lib/maya";
+import type { CallRecord, FlagLevel } from "@/lib/maya-call";
+import { memoryCallStore } from "@/lib/maya-call-memory";
 import { mayaCallStore, sweepCallSource } from "@/lib/maya-call-store";
 import { abandonedAt, SWEEP_GRACE_MS } from "@/lib/maya-call-sweep";
 import { VOICE_CALL_STALE_MS } from "@/lib/maya-voice";
@@ -120,6 +122,47 @@ it("raises a flag for a call that was left alone only while its revision stands"
   expect(bodies[0]).not.toHaveProperty("revision");
 });
 
+const ID = "00000000-0000-4000-8000-0000000000aa", FIRST = "2026-12-22T05:21:55.106Z", LATER = "2026-12-22T05:22:00.000Z";
+
+async function savedRow(kind: "memory" | "supabase", level: FlagLevel | null) {
+  if (kind === "memory") {
+    const store = memoryCallStore({ testFamilies: [] });
+    await store.insert({ id: ID, kind: "chat", status: "live", live: {}, revision: 7, flag: level && { level, at: FIRST } } as unknown as CallRecord);
+    return { store, asked: null, read: () => { const { flag, revision, status } = store.rows()[0]; return { flag: flag?.level, at: flag?.at, revision, status }; } };
+  }
+  const row: Record<string, unknown> = { id: ID, status: "live", revision: 7, flag: level, flagged_at: level && FIRST };
+  const asked: URLSearchParams[] = [];
+  const db = createClient<Database>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
+    const query = new URL(String(input)).searchParams, or = query.get("or");
+    asked.push(query);
+    const below = or === null || (row.flag === null ? or.includes("flag.is.null") : or.includes(String(row.flag)));
+    const found = query.get("id") === `eq.${row.id}` && query.get("revision") === `eq.${row.revision}` && below;
+    if (found) Object.assign(row, JSON.parse(String(init?.body)));
+    return Response.json(found ? [{ id: row.id }] : []);
+  } } });
+  return { store: mayaCallStore(db), asked, read: () => ({ flag: row.flag, at: row.flagged_at, revision: row.revision, status: row.status }) };
+}
+
+it.each((["memory", "supabase"] as const).flatMap((kind) => ([
+  [null, "safety_concern", "safety_concern", LATER, 1],
+  ["unsafe_request", "safety_concern", "safety_concern", LATER, 1],
+  ["safety_concern", "safety_concern", "safety_concern", FIRST, 2],
+  ["safety_immediate", "safety_concern", "safety_immediate", FIRST, 2],
+  ["safety_immediate", null, "safety_immediate", FIRST, 1],
+] as const).map((row) => [kind, ...row] as const)))("the %s store, holding flag %s, saves a change flagged %s and keeps %s", async (kind, stored, flag, kept, at, writes) => {
+  const { store, asked, read } = await savedRow(kind, stored);
+  expect(await store.update(ID, 7, { status: "ended", ...(flag && { flag: { level: flag, at: LATER } }) })).toBe(true);
+  expect(read()).toEqual({ flag: kept, at, revision: 8, status: "ended" });
+  if (asked) expect(asked).toHaveLength(writes);
+});
+
+it.each(["memory", "supabase"] as const)("the %s store saves nothing over another revision, not even a higher flag", async (kind) => {
+  const { store, asked, read } = await savedRow(kind, "safety_concern");
+  expect(await store.update(ID, 6, { status: "ended", flag: { level: "safety_immediate", at: LATER } })).toBe(false);
+  expect(read()).toEqual({ flag: "safety_concern", at: FIRST, revision: 7, status: "live" });
+  if (asked) expect(asked.map((query) => query.get("revision"))).toEqual(["eq.6", "eq.6"]);
+});
+
 it("keeps an old worker's words beside the call, without touching its revision or another writer's words", async () => {
   const seen = "2026-12-22T05:21:55.106413+00:00";
   const asked: { url: URL; body: Record<string, unknown> }[] = [];
@@ -147,6 +190,13 @@ it("reads the flagged calls written lately, for alerts that are still owed", asy
   expect(urls[0].pathname).toBe("/rest/v1/maya_calls");
   expect(Object.fromEntries(urls[0].searchParams)).toMatchObject({ flag: "not.is.null", flagged_at: "not.is.null", updated_at: "gte.2026-12-21T06:00:00.000Z", order: "id.asc", limit: "100", id: "gt.5f000000-0000-0000-0000-000000000000" });
   expect(urls[0].searchParams.get("select")).not.toMatch(/live|trace|words/);
+});
+
+it("tells the sweep when an ended voice call was last written and when a live one was flagged, not a chat", async () => {
+  const row = { id: "a", kind: "family", parent_id: "p", child_id: "c", flag: "safety_concern", flagged_at: "2026-12-22T05:21:55.106Z", mode: "voice", status: "ended", updated_at: "2026-12-22T05:22:00.000Z" };
+  const { source, urls } = fixture([row, { ...row, id: "b", status: "live" }, { ...row, id: "c", mode: "text" }]);
+  expect((await source.flaggedCalls("2026-12-21T06:00:00.000Z", null, 100)).map((x) => x.voiceWaitsFrom)).toEqual([row.updated_at, row.flagged_at, undefined]);
+  expect(urls[0].searchParams.get("select")).toMatch(/mode,status,updated_at$/);
 });
 
 it("checks a chat's place in one small read, without its saved lesson", async () => {

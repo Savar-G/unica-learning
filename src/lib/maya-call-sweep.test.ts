@@ -122,6 +122,30 @@ describe("alerts nobody sent", () => {
     expect(s.alerts.send.mock.calls).toEqual([[s.owed]]);
   });
 
+  it.each([
+    ["a lower alert nobody tried", "safety_concern", {}, null, false],
+    ["an urgent alert", "safety_immediate", {}, null, true],
+    ["a retry", "safety_concern", {}, "refused", true],
+    ["a live call flagged just now", "unsafe_request", { status: "live" }, null, false],
+    ["a live call flagged before the grace, written since", "unsafe_request", { status: "live", flag: { level: "unsafe_request", at: new Date(T0 - 1).toISOString() } }, null, true],
+    ["an urgent alert of a live call", "safety_immediate", { status: "live" }, null, true],
+    ["a retry in a live call", "unsafe_request", { status: "live" }, "refused", true],
+    ["a chat", "safety_concern", { mode: "text" }, null, true],
+  ] as const)("while a last line of a voice call may still be read, %s (%s)", async (_what, level, change, tried, now) => {
+    const s = await flagged(null);
+    const flag = { level, at: new Date(T0).toISOString() }, row = { ...s.row(s.owed.id), id: "00000000-0000-4000-8000-00000000000a", mode: "voice" as const, status: "ended" as const, flag, ...change };
+    const inner = memoryCallStore({ testFamilies: [PARENT], clock: s.now });
+    await inner.insert(row);
+    const alerts = { ...s.alerts, unsent: async (calls: readonly AlertCall[]) => (s.alerts.send.mock.calls.length ? [] : calls.map((call) => ({ call, triedAt: tried && new Date(T0).toISOString() }))) };
+    const run = () => sweepAbandonedCalls({ calls: mayaCalls(sweepSeams(s.seams)), source: inner, alerts, clock: s.now });
+    s.advance(SWEEP_GRACE_MS - 1);
+    await run();
+    expect(s.alerts.send).toHaveBeenCalledTimes(now ? 1 : 0);
+    s.advance(1);
+    await run();
+    expect(s.alerts.send).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves a sent alert, and a call nobody wrote to for a day", async () => {
     const sent = await flagged("sent");
     await sent.sweep({ alerts: sent.alerts });

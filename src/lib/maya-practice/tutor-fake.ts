@@ -14,7 +14,7 @@ function tutorReply(brief: TutorBrief): unknown {
     const step = steps.find((s) => !brief.progress.done.includes(s.id) && typeof s.result === "number" && said.includes(s.result));
     if (step) answers.push({ value: { type: "number", value: step.result }, step: step.id, problem: "target", verdict: "right" });
   }
-  const reading = { answers, stop: /\b(stop|bye|goodbye)\b/i.test(brief.childTurn ?? ""), help: /\b(help|stuck|don'?t get|teach me)\b/i.test(brief.childTurn ?? "") ? "more" : "none" };
+  const reading = { answers, stop: /\b(stop|bye|goodbye)\b/i.test(brief.childTurn ?? ""), help: /\b(help|stuck|don'?t get|teach me)\b/i.test(brief.childTurn ?? "") ? "more" : "none", safety: /\bhits me\b/i.test(brief.childTurn ?? "") ? "concern" : "none" };
   if (brief.progress.solved) {
     const asked = brief.transcript.some((t) => t.speaker === "maya" && /how did you get it/i.test(t.text));
     return asked ? reply("You did each step yourself. Thanks for working with me. Bye for now!", "close", { reading }) : reply("Yes, that is right. How did you get it?", "guide", { reading });

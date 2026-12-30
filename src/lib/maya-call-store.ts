@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import { readInkEvent, type InkEvent } from "@/lib/board-history";
 import { limitsOf } from "@/lib/maya";
-import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallRecord, type CallStore, type ConnectionLog } from "@/lib/maya-call";
+import { FLAG_LEVELS, INK_AFTER_END_MS, INK_SAVE_GAP_MS, MAX_LATE_WORDS, type CallChange, type CallRecord, type CallStore, type ConnectionLog, type FlagLevel } from "@/lib/maya-call";
 import { withWords } from "@/lib/maya-call-keep";
 import type { SweepCallSource, SweepCursor } from "@/lib/maya-call-sweep";
 import type { QuestionRef } from "@/lib/question-package";
@@ -60,6 +60,11 @@ function changeColumns(c: CallChange): Update {
     } satisfies Update);
   }
   return u;
+}
+
+function flagBelow(level: FlagLevel): string {
+  const lower = FLAG_LEVELS.slice(0, FLAG_LEVELS.indexOf(level));
+  return ["flag.is.null", ...(lower.length ? [`flag.in.(${lower.join(",")})`] : [])].join(",");
 }
 
 function questionOf(r: Row): QuestionRef {
@@ -140,23 +145,25 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
       if (error) throw new Error(`maya call load: ${error.message}`);
       return data ? fromCallRow(data) : null;
     },
-    async update(id, revision, change) {
-      const { data, error } = await admin
-        .from("maya_calls")
-        .update({ ...changeColumns(change), revision: revision + 1, updated_at: new Date().toISOString() })
-        .eq("id", id)
-        .eq("revision", revision)
-        .select("id");
-      if (error) throw new Error(`maya call update: ${error.message}`);
-      return (data ?? []).length === 1;
+    async update(id, revision, { flag, ...change }) {
+      const write = async (raised: CallRecord["flag"]) => {
+        const writing = admin
+          .from("maya_calls")
+          .update({ ...changeColumns(raised ? { ...change, flag: raised } : change), revision: revision + 1, updated_at: new Date().toISOString() })
+          .eq("id", id)
+          .eq("revision", revision);
+        const { data, error } = await (raised ? writing.or(flagBelow(raised.level)) : writing).select("id");
+        if (error) throw new Error(`maya call update: ${error.message}`);
+        return (data ?? []).length === 1;
+      };
+      return (!!flag && await write(flag)) || write(null);
     },
     async raise(id, flag, revision) {
-      const lower = FLAG_LEVELS.slice(0, FLAG_LEVELS.indexOf(flag.level));
       const rising = admin
         .from("maya_calls")
         .update({ flag: flag.level, flagged_at: flag.at, updated_at: new Date().toISOString() })
         .eq("id", id)
-        .or(["flag.is.null", ...(lower.length ? [`flag.in.(${lower.join(",")})`] : [])].join(","));
+        .or(flagBelow(flag.level));
       const { data, error } = await (revision === undefined ? rising : rising.eq("revision", revision)).select("id");
       if (error) throw new Error(`maya call flag: ${error.message}`);
       return (data ?? []).length === 1;
@@ -266,11 +273,11 @@ export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSourc
       return (data ?? []).map((r) => ({ id: r.id, revision: r.revision, status: r.status, createdAt: r.created_at, endedAt: r.ended_at }));
     },
     async flaggedCalls(writtenFrom, after, limit) {
-      let q = admin.from("maya_calls").select("id, kind, parent_id, child_id, flag, flagged_at").not("flag", "is", null).not("flagged_at", "is", null).gte("updated_at", writtenFrom);
+      let q = admin.from("maya_calls").select("id, kind, parent_id, child_id, flag, flagged_at, mode, status, updated_at").not("flag", "is", null).not("flagged_at", "is", null).gte("updated_at", writtenFrom);
       if (after) q = q.gt("id", after);
       const { data, error } = await q.order("id", { ascending: true }).limit(limit);
       if (error) throw new Error(`maya flagged calls: ${error.message}`);
-      return (data ?? []).flatMap((r) => (r.flag && r.flagged_at ? [{ id: r.id, kind: r.kind, parentId: r.parent_id, childId: r.child_id, flag: { level: r.flag, at: r.flagged_at } }] : []));
+      return (data ?? []).flatMap((r) => (r.flag && r.flagged_at ? [{ id: r.id, kind: r.kind, parentId: r.parent_id, childId: r.child_id, flag: { level: r.flag, at: r.flagged_at }, ...(r.mode === "voice" ? { voiceWaitsFrom: r.status === "ended" ? r.updated_at : r.flagged_at } : {}) }] : []));
     },
     async readPlace(kind) {
       const { data, error } = await admin.from("maya_call_sweep_cursors").select("at, call_id, until_at").eq("kind", kind).maybeSingle();
