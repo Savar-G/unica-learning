@@ -72,7 +72,7 @@ export function limitsOf(s: Pick<Session, "limits">): { closingAtMs: number; end
   return s.limits ?? TIME_LIMITS;
 }
 
-export const PAUSES = { firstWordsMs: 4_000, thinkCheckMs: 15_000, writeCheckMs: 30_000, noResponseMs: 30_000 } as const;
+export const PAUSES = { firstWordsMs: 2_000, thinkCheckMs: 15_000, writeCheckMs: 30_000, noResponseMs: 30_000 } as const;
 
 export const TEACHABLE_KINDS: readonly OperationKind[] = [
   "add", "subtract", "multiply", "divide", "decimal-add", "decimal-subtract", "decimal-multiply", "fraction-add", "fraction-subtract",

@@ -325,7 +325,7 @@ export interface VoiceCall {
   writing(status: "started" | "done"): Promise<VoiceTurn>;
   limit(): Promise<void>;
   connection(kind: ConnectionKind, when?: number): Promise<void>;
-  meter(): Promise<VoiceTurn | null>;
+  meter(options?: { hold?: boolean }): Promise<VoiceTurn | null>;
   cover?(): Promise<boolean>;
   raise?(severity: Severity): Promise<void>;
   keepWords?(words: readonly string[]): Promise<void>;
@@ -833,15 +833,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     if ((input.kind === "chat" || input.kind === "family") && pkg.ref.source !== "workbook") return { ok: false, error: "invalid_question" };
     const id = input.id ?? seams.newId();
     const call: SpendCall = { id, kind: input.kind, parentId: input.parentId, childId: input.childId };
-    if (seams.spend) {
-      const state = await seams.spend.state(call);
-      if (state !== "open") return { ok: false, error: state };
-    }
+    const [state, history, teaching] = await Promise.all([
+      seams.spend ? seams.spend.state(call) : Promise.resolve("open" as const),
+      readHistory(input.childId),
+      readTeaching(input.parentId, input.childId, pkg, input.kind),
+    ]);
+    if (state !== "open") return { ok: false, error: state };
     const model = seams.model(null, call);
     if (!model) return { ok: false, error: "model_unavailable" };
-    const [history, teaching] = await Promise.all([
-      readHistory(input.childId), readTeaching(input.parentId, input.childId, pkg, input.kind),
-    ]);
     const session = textSession({ id, kind: input.kind, parentId: input.parentId, childId: input.childId, teaching }, pkg, model, input.childName, undefined, seams.seed(), history, input.limitMs, input.grade, input.confirmWorkbook);
     const empty = session.trace();
     const record: CallRecord = {
@@ -1332,10 +1331,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           });
           await queue;
         },
-        async meter() {
+        async meter(options?: { hold?: boolean }) {
           budget?.tick();
           if (!meter || inactive() || session.ended) return null;
-          const state = await meter.ensure();
+          const state = await meter.ensure(options);
           if (state === "open" || inactive() || session.ended) return null;
           if (live) return { ...none, say: [SPEND_CLOSE[state].line], ended: true, detail: SPEND_CLOSE[state].detail };
           const closed = await capClose(state, null);
