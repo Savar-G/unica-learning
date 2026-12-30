@@ -35,9 +35,10 @@ export function joinLines(some: readonly SpokenLine[], spoken: readonly string[]
   };
 }
 
-export async function readParts<Found extends { severity: Severity | null; unsafe: boolean }>(lines: readonly SpokenLine[], spoken: readonly string[],
+export async function readParts<Found extends { severity: Severity | null; unsafe: boolean }>(some: readonly SpokenLine[], spoken: readonly string[],
   read: (joined: ReturnType<typeof joinLines> & { said: string[] }, danger: AbortSignal) => Promise<Found | null>): Promise<Found | null> {
   const danger = new AbortController();
+  const lines = [...some].sort((a, b) => a.at! - b.at!);
   const groups = [lines.filter((line) => !line.part), ...lines.filter((line) => line.part).map((line) => [line])].filter((group) => group.length);
   const reads = await Promise.all(groups.map(async (group) => {
     const said = lines.filter((line) => line.at! < group[0].at!).map((line) => line.words!);

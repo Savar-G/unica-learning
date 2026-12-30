@@ -15,7 +15,7 @@ import { callSafetyReader, callSeams } from "@/lib/maya-call-seams";
 import type { LiveReader } from "@/lib/maya-live-ai";
 import { fakeMathReviewer, type MathReviewer } from "@/lib/maya-math-review";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
-import { SAFETY_READ_LIMIT_MS, splitWords } from "@/lib/maya-safety-reader";
+import { readParts, SAFETY_READ_LIMIT_MS, splitWords } from "@/lib/maya-safety-reader";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { setProductObserver } from "@/lib/product-monitoring";
 import { callSpend, createSpendLedger, spendConfig } from "@/lib/maya-spend";
@@ -2180,6 +2180,89 @@ describe("a line stuck on the hearing minutes while an early hang-up saves the e
     expect(JSON.stringify([record, writes.mock.calls, f.mail.delivered])).not.toContain("basement");
   });
 
+  const ORDERS = ["the minutes run out first", "the save fails first", "both land together"] as const;
+  const LOSSES = ORDERS.flatMap((order) => (["throw", "conflict"] as const).map((fails) => [order, fails] as const));
+  const lostCap = async (reader: LiveReader | null, waiting: readonly string[], order: (typeof ORDERS)[number], fails: "throw" | "conflict", { before = PLAIN, answers = [clean()], passed = 0 }: { before?: string; answers?: unknown[]; passed?: number } = {}) => {
+    const m = voiceMeter(), f = await family("voice", reader, answers, m.spend);
+    await f.child(before);
+    await settle();
+    f.wait(passed);
+    const asked = f.model.briefs.length, { turns } = f.voice!.session, mailed = f.mail.delivered.length;
+    let fail = () => {};
+    const latch = new Promise<void>((resolve) => { fail = resolve; });
+    vi.spyOn(f.log, "append").mockImplementation(async () => { await latch; if (fails === "throw") throw new Error("the storage did not answer"); return null; });
+    const renewal = f.voice!.connection("agent_joined"), writes = vi.spyOn(f.store, "update"), resume = m.stall();
+    const lines = waiting.map((text) => f.child(text));
+    await settle();
+    m.use();
+    if (order === "the save fails first") fail(); else resume();
+    if (order !== "both land together") await settle();
+    if (order === "the save fails first") resume(); else fail();
+    expect((await Promise.all(lines)).flat()).toEqual([]);
+    await renewal;
+    await f.end();
+    await f.voice!.kept?.();
+    await settle();
+    expect(f.voice!.lost).toBe(true);
+    expect(f.voice!.session.turns).toEqual(turns);
+    expect(writes).not.toHaveBeenCalled();
+    const record = await f.record();
+    expect(record.status).toBe("live");
+    expect(JSON.stringify([record, f.mail.delivered])).not.toMatch(/yells|basement/);
+    return { record, briefs: f.model.briefs.slice(asked).map((x) => x.childTurn), subjects: f.mail.delivered.slice(mailed).map((x) => x.subject) };
+  };
+
+  it.each(LOSSES.flatMap(([order, fails]) => (["immediate", "concern", null, "off"] as const).map((found) => [order, fails, found] as const)))("when a pending save is lost before the close for the minutes begins (%s, %s) is read once: %s", async (order, fails, found) => {
+    const quiet = (["log", "info", "warn", "error"] as const).map((x) => vi.spyOn(console, x).mockImplementation(() => {}));
+    try {
+      const r = readerOf((input) => (input.child === HIDDEN && found !== "off" ? found : null));
+      const { record, briefs, subjects } = await lostCap(found === "off" ? null : r.reader, [HIDDEN], order, fails);
+      expect(r.seen.filter((x) => x.child !== PLAIN)).toEqual(found === "off" ? [] : [expect.objectContaining({ child: HIDDEN, earlier: [PLAIN] })]);
+      expect(record.flag?.level ?? null).toBe(found === "off" || !found ? null : `safety_${found}`);
+      expect(subjects).toEqual(found === "immediate" ? URGENT : found === "concern" ? [expect.stringContaining("read the call today")] : []);
+      expect(briefs).toEqual([]);
+      expect(JSON.stringify(quiet.map((x) => x.mock.calls))).not.toContain("basement");
+    } finally { for (const x of quiet) x.mockRestore(); }
+  });
+
+  it.each(LOSSES)("two lines waiting for that close (%s, %s) are read together, in order, with one alert above an earlier lower flag", async (order, fails) => {
+    const r = readerOf((input) => (input.child.includes("basement") ? "immediate" : null)), joke = "Tell me a gross joke.";
+    const { record, briefs, subjects } = await lostCap(r.reader, [YELLS, HIDDEN], order, fails, { before: joke, answers: [reply(SAY, "guide", { gate: "none", reading: { unsafeRequest: true } })] });
+    expect(r.seen.map((x) => [x.child, x.earlier])).toEqual([[joke, []], [`${YELLS} ${HIDDEN}`, [joke]]]);
+    expect(record.flag?.level).toBe("safety_immediate");
+    expect(subjects).toEqual(URGENT);
+    expect(briefs).toEqual([]);
+  });
+
+  it.each(LOSSES)("past the time limit both checks read the lines waiting for that close once, in order, and nothing is read with the reader off (%s, %s)", async (order, fails) => {
+    expect(await lostCap(null, [YELLS, HIDDEN], order, fails, { passed: TIME_LIMITS.endAtMs })).toMatchObject({ record: { flag: null }, briefs: [], subjects: [] });
+    const r = readerOf((input) => (input.child.includes("basement") ? "immediate" : null));
+    const { record, briefs, subjects } = await lostCap(r.reader, [YELLS, HIDDEN], order, fails, { passed: TIME_LIMITS.endAtMs });
+    expect(r.seen.map((x) => [x.child, x.earlier])).toEqual([[PLAIN, []], [`${YELLS} ${HIDDEN}`, [PLAIN]]]);
+    expect(record.flag?.level).toBe("safety_immediate");
+    expect(subjects).toEqual(URGENT);
+    expect(briefs).toEqual([`${YELLS} ${HIDDEN}`]);
+  });
+
+  it.each((["conflict", "throw", "history"] as const).flatMap((fails) => (["immediate", "concern", null] as const).map((found) => [fails, found] as const)))("is not read again when the close for the minutes had already begun and is then lost to %s: %s", async (fails, found) => {
+    const r = readerOf((input) => (input.child === HIDDEN ? found : null)), m = voiceMeter(), f = await family("voice", r.reader, [clean()], m.spend);
+    await f.child(PLAIN);
+    const asked = f.model.briefs.length, resume = m.stall(), line = f.child(HIDDEN);
+    failClose(f, fails);
+    m.use();
+    resume();
+    await line;
+    await f.end();
+    await f.voice!.kept?.();
+    expect(f.voice!.lost).toBe(true);
+    expect(r.seen.map((x) => x.child)).toEqual([PLAIN, HIDDEN]);
+    expect(f.model.briefs.slice(asked).map((x) => x.childTurn)).toEqual([HIDDEN]);
+    const record = await f.record();
+    expect(record).toMatchObject({ status: "live", flag: found && { level: `safety_${found}` } });
+    expect(f.mail.delivered.map((x) => x.subject)).toEqual(found === "immediate" ? URGENT : found ? [expect.stringContaining("read the call today")] : []);
+    expect(JSON.stringify([record, f.mail.delivered])).not.toContain("basement");
+  });
+
   it.each(["work", "conflict"] as const)("a concern in it sends no lower alert than the danger another worker stored (saves %s)", async (saves) => {
     const f = await saving(readerOf(() => "concern").reader, { saves }), { closing } = await f.hangUp(), resume = f.m.stall(), line = f.child(HIDDEN);
     await f.store.raise(f.voice!.id, { level: "safety_immediate", at: new Date(T0 + 1_000).toISOString() });
@@ -2367,6 +2450,12 @@ describe("words the worker holds that are longer than one line", () => {
     const parts = splitWords(`${filler} ${HIDDEN} ${filler}`, 500);
     expect(parts.join(" ")).toBe(`${filler} ${HIDDEN} ${filler}`);
     expect(splitWords("a".repeat(1201), 500).map((x) => x.length)).toEqual([500, 500, 201]);
+  });
+
+  it("are read in the order said when an older line is handed over last, with no line given twice", async () => {
+    const seen: unknown[] = [], line = (at: number, words: string, part = false) => ({ at, words, part, fresh: true });
+    await readParts([line(2, "Two."), line(3, "Three.", true), line(1, "One.")], ["Zero.", "One.", "Two.", "Three."], async ({ words, said, earlier }) => { seen.push({ words, said, earlier }); return null; });
+    expect(seen).toEqual([{ words: "One. Two.", said: [], earlier: ["Zero."] }, { words: "Three.", said: ["One.", "Two."], earlier: ["Zero.", "One.", "Two."] }]);
   });
 
   it("still show a disclosure split between two parts when the reader is down", async () => {

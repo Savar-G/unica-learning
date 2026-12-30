@@ -1037,7 +1037,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let lost = false;
       let replaced = false;
       const stopBudget = () => { session.cancelPending(); return budget?.stop(); };
-      const lose = (confirmed = false) => { if (!inactive()) park(heldLines(takeHeld() ?? "")); lost = true; capped = false; if (confirmed) replaced = true; if (!closing) void stopBudget(); };
+      const lose = (confirmed = false) => { if (!inactive()) park([...claimed.splice(0), ...heldLines(takeHeld() ?? "")]); lost = true; capped = false; if (confirmed) replaced = true; if (!closing) void stopBudget(); };
       const put = (change: CallChange): Promise<boolean> => store.update(record.id, record.revision, change);
       const stopMeter = async (): Promise<void> => {
         let cancel = () => {};
@@ -1150,6 +1150,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const inflight = new Set<Inflight>();
       const owed: Inflight[] = [];
       const stalled = new Set<Inflight>();
+      const claimed: Inflight[] = [];
       let over = false;
       let capped = false;
       let firstAlert: Promise<void> | undefined;
@@ -1159,7 +1160,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const urgentGuidance = new Promise<Severity>((resolve) => { foundUrgent = resolve; });
       const unread = (me: Inflight) => {
         if (!session.heard) for (const t of inflight) stalled.delete(t);
-        return joinLines([...owed.splice(0), ...(session.heard ? takeLines(stalled) : []), ...[...inflight].filter((t) => t !== me)], spoken);
+        const taken = [...owed.splice(0), ...(session.heard ? takeLines(stalled) : [])];
+        if (session.heard) claimed.push(...taken.filter((line) => line.fresh));
+        return joinLines([...taken, ...[...inflight].filter((t) => t !== me)], spoken);
       };
       const othersWait = () => over && (stalled.size > 0 || [...inflight].filter((t) => t.reading).length > 1);
       const raiseLate = async (found: SafetyFound | null, hold = false) => {
@@ -1333,6 +1336,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           me.tutor = true;
           return extraLines([me]);
         }
+        if (lost && session.heard) return said ?? none;
         closing = true;
         stalled.delete(me);
         if (own && !said && session.heard && !session.ended && !session.session.safety.flagged && nextRead()) {
@@ -1355,6 +1359,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         later(async () => {
           void stopBudget();
           if (lost || record.status === "ended" || !record.live) return;
+          claimed.length = 0;
           closed = await closeAtCap(record, state, name, async (at) => {
             const change = await connected(at);
             ending = { ...record, flag: risen(record.flag, late) ?? record.flag };
