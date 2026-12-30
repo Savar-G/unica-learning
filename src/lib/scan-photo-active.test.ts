@@ -7,6 +7,17 @@ import { scanCropStore } from "./scan-crops-store";
 import { scanView } from "./scan-photo-server";
 import { readScanStack } from "./scan-stack-server";
 
+it("tells the scanner which earlier photo a retake replaced", async () => {
+  const row: Record<string, unknown> = { id: "new", child_id: "child", page_id: null, workbook_id: null, state: "saved", created_at: new Date().toISOString(), expires_at: null, width: 1, height: 1, retake_of: "old" };
+  const db = { from(table: string) {
+    let columns: string[] = [];
+    const b = { select: (list: string) => { columns = list.split(","); return b; }, eq: () => b,
+      maybeSingle: async () => ({ data: table === "scan_photos" ? Object.fromEntries(columns.map((c) => [c, row[c]])) : null, error: null }) };
+    return b;
+  } } as unknown as SupabaseClient<Database>;
+  expect(await scanView(db, "parent", "new")).toMatchObject({ id: "new", retake_of: "old" });
+});
+
 it("excludes a 23.6-hour pending photo from all three reads", async () => {
   const now = Date.parse("2026-11-08T12:00:00Z");
   vi.useFakeTimers(); vi.setSystemTime(now);

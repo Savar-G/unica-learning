@@ -64,13 +64,14 @@ async function scannedPages(db: SupabaseClient<Database>, parent: string, child:
   } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return null; }
 }
 
-export async function withTeamPages(db: SupabaseClient<Database>, parent: string, scanned: string[] | null | undefined, offers: readonly ScanReviewOffer[]): Promise<string[] | null> {
-  const asked = offers.filter((o) => o.requested && !o.placed && o.page_number !== null).map((o) => o.photo_id);
-  if (!scanned) return null;
-  try {
-    const rows = await byIds(asked, (ids) => db.from("scan_photos").select("page_id").eq("parent_id", parent).in("id", ids));
-    return [...scanned, ...rows.flatMap((p) => p.page_id ?? [])];
-  } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return null; }
+export async function withReviewPhotos(db: SupabaseClient<Database>, parent: string, scanned: string[] | null | undefined, offers: readonly Omit<ScanReviewOffer, "retake_of">[]): Promise<{ reviewOffers: ScanReviewOffer[]; scanned: string[] | null }> {
+  const rows = await byIds(offers.map((o) => o.photo_id), (ids) => db.from("scan_photos").select("id,page_id,retake_of").eq("parent_id", parent).in("id", ids));
+  const photos = new Map(rows.map((p) => [p.id, p]));
+  const asked = offers.filter((o) => o.requested && !o.placed && o.page_number !== null);
+  return {
+    reviewOffers: offers.map((o) => ({ ...o, retake_of: photos.get(o.photo_id)?.retake_of ?? null })),
+    scanned: scanned ? [...scanned, ...asked.flatMap((o) => photos.get(o.photo_id)?.page_id ?? [])] : null,
+  };
 }
 
 export interface StackRead { photos: StackPhoto[]; pages: DayPage[]; scanned?: string[] | null }

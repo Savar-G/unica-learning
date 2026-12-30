@@ -10,6 +10,7 @@ import { scanCropStore } from "@/lib/scan-crops-store";
 import { normalizeScanPhoto, readScanBody, type SpreadPage } from "@/lib/scan-photo-image";
 import { discardScanManualReview, offerScanManualReview, offerUnmatchedScan, scanManualReviewEnabled } from "@/lib/scan-manual-review";
 import { readRetakeCause } from "@/lib/scan-retake-cause";
+import type { KeptPhoto } from "@/lib/scan-stack";
 import { retakeCandidate, retakePlacement } from "@/lib/scan-retake";
 import { SCAN_REJECT_REASONS, type ScanRejectReason } from "@/lib/scan-states";
 import { admissionObstacle, scanObstacle } from "@/lib/scan-obstacle";
@@ -98,8 +99,9 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
         return scanJson({ error: "unavailable" }, 503);
       }
       if (placement.status === "flat") {
-        if (await offerScanManualReview(admin, parent, id, replaces, page)) return scanJson({ error: "flat", ...retakeDetails(placement.retakeCause) }, 422);
-        throw new Error("flat", { cause: placement.retakeCause });
+        const kept: KeptPhoto = { photoId: replaces.id, child: replaces.child, pageId: replaces.page, workbookId: replaces.workbookId, book: replaces.book, pageNumber: replaces.pageNumber };
+        if (!await offerScanManualReview(admin, parent, id, replaces, page)) await rejectPhoto(admin, parent, id, "flat");
+        return scanJson({ error: "flat", kept, ...retakeDetails(placement.retakeCause) }, 422);
       }
       const staged = await admin.rpc("stage_scan_retake", { p_parent: parent, p_id: id, p_old: replaces.id });
       if (staged.error || !staged.data) throw new Error("refused");
