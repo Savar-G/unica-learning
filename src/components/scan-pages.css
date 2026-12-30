@@ -26,7 +26,6 @@
 .scan-dock-row .btn { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 8px 12px; line-height: 1.2; justify-content: center; }
 .scan-dock-row .btn.scan-add { flex: none; min-width: 56px; padding: 0 16px; display: inline-flex; align-items: center; }
 .scan-dock-row .btn:disabled { opacity: .45; cursor: default; }
-.scan-dock .scan-room { color: var(--ink); }
 @media (min-width: 700px) { .scan-pages > .scan-dock { position: sticky; z-index: 30; bottom: 0; padding: 10px 0 12px; background: #fff; } .scan-dock-row { justify-content: flex-end; } .scan-dock-row .btn { flex: 0 1 280px; } .scan-dock-row .btn.scan-add { min-width: 56px; } .scan-dock .small { text-align: right; } .scan-dock .scan-link { justify-self: end; } }
 @media (max-width: 699px) {
   .scan-pages:has(> .scan-dock) { padding-bottom: 190px; }
@@ -209,10 +208,6 @@
 .scan-undo i svg { width: 14px; height: 14px; }
 .scan-undo .scan-link { padding: 0 12px; color: #fff; font-weight: var(--parent-control-weight); }
 .scan-undo .scan-link:focus-visible { outline-color: #fff; }
-@media (max-width: 699px) {
-  .scan-pages > .scan-undo { position: sticky; z-index: 31; bottom: 96px; }
-  .pd-has-bar .scan-pages > .scan-undo { bottom: calc(76px + 64px + env(safe-area-inset-bottom)); }
-}
 
 .scan-need-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .scan-need p { margin: 0; }

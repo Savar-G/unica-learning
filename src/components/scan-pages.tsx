@@ -1287,6 +1287,8 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {focusLine}
     {noBook && <p className="scan-empty">No workbook to scan yet. Pages show here when {name}&apos;s first workbook arrives.</p>}
     {guidance}
+    {room && <p className="scan-still" role="status">{room}</p>}
+    {teamPages > 0 && <p className="scan-still">{teamPages === 1 ? "Our team can check the original photo. No retake needed." : `Our team can check ${teamPages} original photos. No retakes needed.`}</p>}
     <ScanManualReview offers={offers.filter((o) => o !== fixOffer)} refresh={load} getViewVersion={() => epoch.current} />
     {loadFailed && <p role="alert" className="acct-alert">We could not refresh the photos. <button type="button" className="scan-link" onClick={() => void load().catch(() => {})}>Retry</button></p>}
     {fix && <ScanRetakeCard tile={fix} thumb={thumbOf(fix)}
@@ -1317,7 +1319,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {siblingNote(elsewhere.filter((p) => !siblingOpen(p)))}
     {duplicatesNote}
     {status}
-    {!phone && undoBar}
     {!listing && <p className="small" role="status">Loading photos...</p>}
 
     {today.pages.length > 0 && <section className="scan-today" aria-label="Today's pages">
@@ -1337,11 +1338,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {marking && child && historyThere && <p className="small scan-all"><Link className="scan-link" href={allPagesPath(child)}>See all pages</Link></p>}
 
     {listing && !noBook && (phone || canSend) && <div className="scan-dock">
-      {phone && undoBar}
-      {room && <p className="small scan-room" role="status">{room}</p>}
-      {teamPages > 0 && <p className="small">{teamPages === 1 ? "Our team can check the original photo. No retake needed." : `Our team can check ${teamPages} original photos. No retakes needed.`}</p>}
+      {undoBar}
       {(dockRetake || canSend) && <div className="scan-dock-row">
-        {dockRetake && <button type="button" className="btn is-retake" onClick={() => open("camera", dockRetake.photoId)}>{ICONS.camera}{retakeWords(dockRetake)}</button>}
+        {dockRetake && <button type="button" className="btn" onClick={() => open("camera", dockRetake.photoId)}>{ICONS.camera}{retakeWords(dockRetake)}</button>}
         {canSend && <button type="button" className={`btn${dockRetake ? " ghost" : ""}`} disabled={sending} onClick={() => void send(plain)}>{sending ? "Sending..." : sendLabel(plain.length)}</button>}
       </div>}
       {addPhotos}
