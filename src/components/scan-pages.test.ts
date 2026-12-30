@@ -21,7 +21,7 @@ import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
 import { refusalCopy } from "@/lib/scan-stack";
 
 type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown; manualSend?: boolean; teamReview?: boolean };
-const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4 }));
+const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4, required: true }));
 let earlierPages: typeof PAGES = [];
 const allBookPages = () => [...earlierPages, ...PAGES];
 let root: Root, host: HTMLDivElement;
@@ -1381,7 +1381,7 @@ it("shows no page history and no link for a child whose Workbooks page would not
 });
 
 describe("the strip's ‹ and › step through the book's days (2026-11-14)", () => {
-  const day = (n: number, numbers: number[]) => numbers.map((p, i) => ({ id: `p${p}`, workbookId: "book", book: 1, pageNumber: p, day: `Day ${n}`, pageOfDay: i + 1, pagesInDay: numbers.length }));
+  const day = (n: number, numbers: number[]) => numbers.map((p, i) => ({ id: `p${p}`, workbookId: "book", book: 1, pageNumber: p, day: `Day ${n}`, pageOfDay: i + 1, pagesInDay: numbers.length, required: true }));
   const heading = () => host.querySelector(".scan-strip h2")!.textContent;
   const step = async (label: "Previous day" | "Next day") => { await act(async () => button(label)!.click()); await settle(); };
   const marks = { right: 3, scored: 4, total: 4, toPractise: 1, waiting: 0, complete: true };
@@ -1438,6 +1438,12 @@ describe("the strip's ‹ and › step through the book's days (2026-11-14)", ()
     expect(heading()).toBe("Day 4");
     await choose("library", "p10.jpg");
     expect(gapTexts()).toEqual(["Day 2Pages 3, 4 and 5›", "Day 3Pages 8 and 9›"]);
+  });
+
+  it("shows the list on a new phone when every earlier photo is gone, instead of the first-time screen", async () => {
+    localStorage.removeItem("unica.scan-tips.v1:parent"); photos.clear(); scanned = ["p1", "p2", "p7"];
+    await render();
+    expect(gapTexts()).toEqual(["Day 2Pages 3, 4 and 5›", "Day 3Page 6›"]);
   });
 
   it("does not guess at earlier pages when older scans could not be read, and keeps siblings apart", async () => {

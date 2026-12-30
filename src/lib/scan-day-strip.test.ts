@@ -132,7 +132,7 @@ it("keeps a retake on its original day even after its old photo leaves the listi
 describe("earlier pages with no photo", () => {
   const sent = { sentAt: "2026-11-14T10:01:00Z", marks: full };
   const days = [["Day 1", 3, 4, 5], ["Day 2", 6, 7], ["Day 3", 8, 9, 10], ["Extra practice", 11], ["Day 4", 12, 13]] as const;
-  const book = (id: string, number: number) => days.flatMap(([day, ...numbers]) => numbers.map((n) => ({ id: `${id}${n}`, workbookId: id, book: number, pageNumber: n, day, type: "practice" })));
+  const book = (id: string, number: number) => days.flatMap(([day, ...numbers]) => numbers.map((n) => ({ id: `${id}${n}`, workbookId: id, book: number, pageNumber: n, day, type: "practice", required: n !== 10 && day !== "Extra practice" })));
   const notScannable = [1, 2, 14].map((n) => ({ id: `a${n}`, workbookId: "a", book: 1, pageNumber: n, day: null, type: "cover" }));
   const bookPages = dayPages([...notScannable, ...book("a", 1), ...book("b", 2)]);
   const at = (photos: StackPhoto[], scanned: string[] | null = [], o: { withTeam?: Set<string>; uploads?: StackUpload[]; back?: number } = {}) => {
@@ -148,10 +148,10 @@ describe("earlier pages with no photo", () => {
     for (const gap of s.gaps) expect(at([a(9, sent), a(3, sent), a(5, sent)], [], { back: gap.back }).day).toBe(gap.day);
   });
 
-  it("never counts a book nobody started, optional extra practice or a page without a day", () => {
+  it("never counts a book nobody started, a page the book does not require or a page without a day", () => {
     expect(at([]).gaps).toEqual([]);
     expect(at([a(3)]).gaps).toEqual([]);
-    expect(at([a(12)], [3, 4, 5, 6, 7, 8, 9, 10].map((n) => `a${n}`)).gaps).toEqual([]);
+    expect(at([a(12)], [3, 4, 5, 6, 7, 8, 9].map((n) => `a${n}`)).gaps).toEqual([]);
   });
 
   it("keeps to the book being scanned", () => {
@@ -167,7 +167,7 @@ describe("earlier pages with no photo", () => {
 
   it("trusts pages scanned before the photos it can still list, and says nothing when that is unknown", () => {
     const s = at([a(9, sent)], ["a3", "a4", "a5", "a6", "a12"], { back: 3 });
-    expect(s.gaps).toEqual([{ day: "Day 2", back: 3, pages: [7] }, { day: "Day 3", back: 2, pages: [8, 10] }]);
+    expect(s.gaps).toEqual([{ day: "Day 2", back: 3, pages: [7] }, { day: "Day 3", back: 2, pages: [8] }]);
     expect(s.tiles.map((t) => [t.state, t.label])).toEqual([["scanned", "Page 6, already scanned"], ["todo", "Page 7, still to scan"]]);
     expect(at([], ["a3", "a4", "a5"])).toMatchObject({ day: "Day 1", complete: true, nextDay: "Day 2", gaps: [] });
     expect(at([a(9, sent)], null).gaps).toEqual([]);

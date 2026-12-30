@@ -1,5 +1,4 @@
 import { localDay, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
-import { dayNumber } from "@/lib/parent-week";
 import type { DayPage, PageMarks, StackPhoto, StackTile } from "@/lib/scan-stack";
 
 export type StripState = "marked" | "marking" | "team" | "unfinished" | "sent" | "ready" | "checking" | "saved" | "scanned" | "retake" | "todo";
@@ -54,25 +53,17 @@ function stateOf(tile: StackTile | undefined, photo: StackPhoto | undefined, mar
 
 export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly DayPage[]; tiles: readonly StackTile[]; marking: boolean; back?: number; withTeam?: ReadonlySet<string>; scanned?: ReadonlySet<string> | null }): DayStrip | null {
   if (!o.pages.length) return null;
-  const order = new Map(o.pages.map((p, i) => [p.id, i]));
-  const known = o.photos.filter((p) => order.has(p.pageId));
-  const located = [...known, ...o.pages.filter((p) => o.scanned?.has(p.id)).map((p) => ({ pageId: p.id, workbookId: p.workbookId, book: p.book })), ...o.tiles.filter((t) => t.retake && t.pageId && order.has(t.pageId)).map((t) => {
-    const page = o.pages[order.get(t.pageId!)!];
-    return { pageId: page.id, workbookId: page.workbookId, book: page.book };
-  })];
-  const books = o.pages.map((p) => ({ id: p.workbookId, book: p.book }));
-  const newestBook = (located.length ? located.map((p) => ({ id: p.workbookId, book: p.book })) : books).sort((a, b) => b.book - a.book)[0].id;
+  const seen = new Set([...o.photos.map((p) => p.pageId), ...o.scanned ?? [], ...o.tiles.filter((t) => t.retake).map((t) => t.pageId)]);
+  const newestBook = (o.pages.findLast((p) => seen.has(p.id)) ?? o.pages[o.pages.length - 1]).workbookId;
   const inBook = o.pages.filter((p) => p.workbookId === newestBook);
-  const latest = located.filter((p) => p.workbookId === newestBook).sort((a, b) => order.get(b.pageId)! - order.get(a.pageId)!)[0];
-  const current = latest ? o.pages[order.get(latest.pageId)!] : inBook[0];
-  if (!current) return null;
+  const current = inBook.findLast((p) => seen.has(p.id)) ?? inBook[0];
   const days = [...new Set(inBook.map((p) => p.day))];
   const currentAt = Math.max(0, days.indexOf(current.day));
   const back = Math.min(Math.max(0, Math.floor(o.back ?? 0)), currentAt);
   const anchor = { day: days[currentAt - back] };
   const tileOf = new Map(o.tiles.filter((t) => t.photoId).map((t) => [t.photoId!, t]));
   const photoOf = new Map<string, StackPhoto>();
-  for (const p of [...known].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) photoOf.set(p.pageId, p);
+  for (const p of [...o.photos].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) photoOf.set(p.pageId, p);
   const bookTiles = inBook.map((p): StripTile & { day: string } => {
     const photo = photoOf.get(p.id);
     const tile = o.tiles.find((t) => t.retake && t.pageId === p.id) ?? (photo ? tileOf.get(photo.id) : undefined);
@@ -80,7 +71,7 @@ export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly Day
     return { day: p.day, pageId: p.id, pageNumber: p.pageNumber, name: p.name, state, tileKey: tile?.key ?? null, photoId: photo?.id ?? null, marks: photo?.marks ?? null, label: tile?.retake && state === "checking" ? `Checking page ${p.pageNumber}…` : `Page ${p.pageNumber}, ${STATE_WORDS[state]}` };
   });
   const tiles = bookTiles.filter((t) => t.day === anchor.day);
-  const earlier = o.scanned ? bookTiles.slice(0, inBook.indexOf(current)).filter((t) => t.state === "todo" && dayNumber(t.day) !== null) : [];
+  const earlier = o.scanned ? bookTiles.slice(0, inBook.indexOf(current)).filter((t, i) => t.state === "todo" && inBook[i].required) : [];
   const gaps = days.map((day, i) => ({ day, back: currentAt - i, pages: earlier.filter((t) => t.day === day).map((t) => t.pageNumber) })).filter((g) => g.pages.length);
   const scannedStates = (state: StripState) => state !== "todo" && state !== "retake" && state !== "unfinished";
   const settled = (state: StripState) => state === "marked" || state === "team" || state === "scanned" || (!o.marking && (state === "sent" || state === "saved"));

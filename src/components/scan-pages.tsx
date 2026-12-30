@@ -1254,7 +1254,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }
 
   const noBook = listing !== null && !listing.pages.length && !photos.length;
-  if (phone && listing && !tipsSeen && !tipsDone && !photos.length && !uploads.length && !listing.reviewOffers?.length && !noBook) {
+  if (phone && listing && !tipsSeen && !tipsDone && !photos.length && !uploads.length && !listing.scanned?.length && !listing.reviewOffers?.length && !noBook) {
     return <div className="scan-pages is-start">
       {inputs}
       {listing.reviewOffers !== undefined && childPicker}

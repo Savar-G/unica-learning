@@ -196,6 +196,8 @@ describe("pages scanned before the photos the stack lists", () => {
       if (table === "scan_photos" && url.searchParams.has("limit")) return Response.json(rows.filter((r) => r.state === "saved" || r.state === "pending").slice(0, o.listed ?? 100));
       if (table === "scan_photos") return Response.json([{ page_id: "page-team" }]);
       if (table === "scan_marking_jobs" && url.searchParams.get("state") === "eq.finished") return Response.json([{ page_id: "page-deleted-marked" }]);
+      if (table === "workbooks") return Response.json(url.searchParams.has("limit") ? [{ id: "newer" }, { id: "book" }].slice(0, Number(url.searchParams.get("limit"))) : [{ id: "book", number: 1, print_manifest: { days: [{ day: 1, pages: [3] }] } }, { id: "newer", number: 2, print_manifest: null }]);
+      if (table === "workbook_pages") return Response.json(["book", "newer"].flatMap((id) => [3, 4].map((n) => ({ id: `${id}-${n}`, workbook_id: id, page_number: n, day_label: "Day 1", page_type: "practice" }))));
       return Response.json([]);
     } } });
     return { db, asked };
@@ -207,7 +209,16 @@ describe("pages scanned before the photos the stack lists", () => {
     ], { listed: 1 });
     expect((await readScanStack(db, "parent", "child", false, NOW)).scanned).toEqual(["page-past-the-list", "page-expired-sent", "page-deleted-marked"]);
     const read = asked.find((url) => url.searchParams.has("or"))!.searchParams;
-    expect([read.get("parent_id"), read.get("child_id"), read.get("workbook_id")]).toEqual(["eq.parent", "eq.child", "in.(book)"]);
+    expect([read.get("parent_id"), read.get("child_id"), read.get("workbook_id")]).toEqual(["eq.parent", "eq.child", "in.(book,newer)"]);
+    const jobs = asked.find((url) => url.pathname.endsWith("/scan_marking_jobs"))!.searchParams;
+    expect([jobs.get("state"), jobs.get("or")]).toEqual(["eq.finished", "(blocked_reason.is.null,blocked_reason.eq.attempts)"]);
+  });
+  it("still reads the book before an unstarted newer one once none of its photos are listed", async () => {
+    const { db, asked } = database([row("deleted-marked", { state: "deleted", sent_at: sent })]);
+    const read = await readScanStack(db, "parent", "child", false, NOW);
+    expect([read.photos, read.scanned]).toEqual([[], ["page-deleted-marked"]]);
+    expect(asked.find((url) => url.searchParams.has("or"))!.searchParams.get("workbook_id")).toBe("in.(newer,book)");
+    expect(read.pages.map((p) => [p.workbookId, p.pageNumber, Boolean(p.required)])).toEqual([["book", 3, true], ["book", 4, false], ["newer", 3, false], ["newer", 4, false]]);
   });
   it("says it does not know when that read fails, and still gives the photos", async () => {
     const read = await readScanStack(database([row("listed")], { fail: true }).db, "parent", "child", false, NOW);
