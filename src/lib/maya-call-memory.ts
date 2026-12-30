@@ -123,7 +123,7 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
     },
     async flaggedCalls(writtenFrom, after, limit) {
       return [...rows.values()]
-        .flatMap(({ id, kind, parentId, childId, flag, mode, status }) => (flag && (written.get(id) ?? 0) >= Date.parse(writtenFrom) && (after === null || id > after) ? [copy({ id, kind, parentId, childId, flag, ...(mode === "voice" && status === "ended" ? { voiceEndSavedAt: new Date(written.get(id) ?? 0).toISOString() } : {}) })] : []))
+        .flatMap(({ id, kind, parentId, childId, flag, mode, status }) => (flag && (written.get(id) ?? 0) >= Date.parse(writtenFrom) && (after === null || id > after) ? [copy({ id, kind, parentId, childId, flag, ...(mode === "voice" ? { voiceWaitsFrom: status === "ended" ? new Date(written.get(id) ?? 0).toISOString() : flag.at } : {}) })] : []))
         .sort((a, b) => (a.id < b.id ? -1 : 1))
         .slice(0, limit);
     },

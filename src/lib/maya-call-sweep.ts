@@ -32,7 +32,7 @@ export interface SweepPlace {
 type SweepCall = Pick<CallRecord, "id" | "revision" | "status" | "createdAt">;
 type LiveSweepCall = SweepCall & Pick<CallRecord, "startedAt" | "mode"> & { endAtMs: number | null };
 type UnfinishedSweepCall = SweepCall & Pick<CallRecord, "endedAt">;
-type FlaggedCall = AlertCall & { voiceEndSavedAt?: string };
+type FlaggedCall = AlertCall & { voiceWaitsFrom?: string };
 
 export interface SweepCallSource {
   liveCalls(createdBefore: string, after: SweepCursor | null, limit: number): Promise<LiveSweepCall[]>;
@@ -152,7 +152,7 @@ export async function sweepAbandonedCalls(o: SweepOptions): Promise<SweepResult>
     const owed: Awaited<ReturnType<OwedAlerts["unsent"]>> = [];
     const from = new Date(now - ALERT_AGAIN_MS).toISOString();
     const start = startId(now);
-    const maybeReading = (x: FlaggedCall) => x.flag.level !== "safety_immediate" && x.voiceEndSavedAt !== undefined && Date.parse(x.voiceEndSavedAt) > now - SWEEP_GRACE_MS;
+    const maybeReading = (x: FlaggedCall) => x.flag.level !== "safety_immediate" && x.voiceWaitsFrom !== undefined && Date.parse(x.voiceWaitsFrom) > now - SWEEP_GRACE_MS;
     const left = () => now + (owed.length ? ALERT_READ_MS : ALERT_READ_LIMIT_MS) - o.clock();
     try {
       for (let after: string | null = start, again = false; left() > 0;) {

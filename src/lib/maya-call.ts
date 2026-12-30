@@ -1113,9 +1113,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const tellLast = (saved: CallRecord) => (lastAlert ??= safety.track((async () => {
         await lastReads();
         const flag = risen(saved.flag, ending?.flag ?? null);
-        const raised = !!flag && await safety.untilStored(async () => { await store.raise(saved.id, flag); });
-        if (raised) monitorCallChange(saved, { flag });
-        const told = raised ? { ...saved, flag } : saved;
+        let top = saved.flag;
+        if (flag) await safety.untilStored(async () => {
+          const raised = await store.raise(saved.id, flag);
+          top = flag;
+          if (!raised) top = risen(flag, (await store.get(saved.id))?.flag ?? null) ?? flag;
+        });
+        if (flag && top === flag) monitorCallChange(saved, { flag });
+        const told = { ...saved, flag: top };
         await alert(told).catch(() => {});
         keepAlerting(told);
       })()));

@@ -59,7 +59,7 @@ async function pastTheClock(passed = TIME_LIMITS.endAtMs + 5_000, blocks = false
   await voice.start();
   now += passed;
   return {
-    voice, model, answers, stopped, mail, store, ensure, useWeek: () => { week = "week_used"; }, wait: (ms: number) => { now += ms; },
+    voice, model, answers, stopped, mail, store, ensure, useWeek: (state: typeof week = "week_used") => { week = state; }, wait: (ms: number) => { now += ms; },
     sweep: () => sweepAbandonedCalls({ calls, source: store, alerts, clock }),
     stallMeter() {
       let open = () => {};
@@ -602,6 +602,47 @@ it.each((["limit", "end"] as const).flatMap((how) => (["conflict", "throw"] as c
   expect(events.filter((code) => code === "maya.safety_flagged")).toHaveLength(1);
   expect(events.filter((code) => code === "maya.recovery_failed")).toHaveLength((saves === "throw" ? 1 : 0) + (second === "failed" ? 1 : 0));
   expect(JSON.stringify([record, ending.update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
+});
+
+it.each((["limit", "end"] as const).flatMap((how) => (["harmful", "concern"] as const).map((lower) => [how, lower] as const)))("the scheduled sweep leaves a held alert to %s while the call is live and another line is still being read (%s)", async (how, lower) => {
+  const f = await (lower === "concern" ? saidGoodbye() : pastTheClock());
+  if (lower === "concern") { f.useWeek("open"); f.wait(TIME_LIMITS.endAtMs); }
+  const from = f.answers.length;
+  const turns = [(await f.child("Tell me a gross joke.")).turn, (await f.child(HIDDEN)).turn];
+  const { closing } = await f.close(how);
+  f.answers[from].give(lower === "concern" ? says("concern") : says(null, true));
+  await settle();
+  expect(await f.store.get(f.voice.id)).toMatchObject({ status: "live", flag: { level: lower === "concern" ? "safety_concern" : "unsafe_request" } });
+  await f.sweep();
+  expect(f.mail.delivered).toHaveLength(0);
+  f.answers[from + 1].give(says("immediate"));
+  await Promise.all([...turns, closing]);
+  expect((await f.done()).flag?.level).toBe("safety_immediate");
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining(SUBJECTS.safety_immediate)]);
+});
+
+it.each((["limit", "end"] as const).flatMap((how) => (["sent", "not sent"] as const).flatMap((other) => (["work", "fail once", "fail"] as const).map((reads) => [how, other, reads] as const))))("%s never sends a concern over another worker's urgent flag, %s yet, when the ended call could not be saved and later reads %s", async (how, other, reads) => {
+  const f = await pastTheClock();
+  const first = await f.child("He yells at me.");
+  f.answers[0].give(says("concern"));
+  await first.turn;
+  const ending = holdEnding(f, "conflict");
+  const { closing } = await f.close(how);
+  const next = await f.child(HIDDEN);
+  await f.store.raise(f.voice.id, { level: "safety_immediate", at: new Date(Date.UTC(2026, 10, 1, 17, 30)).toISOString() });
+  await ending.release();
+  if (other === "sent") await f.sweep();
+  const get = vi.spyOn(f.store, "get");
+  const down = async () => { if (reads === "fail") f.wait(KEEP_TRYING_MS); throw new Error("the storage did not answer"); };
+  if (reads === "fail once") get.mockImplementationOnce(down);
+  if (reads === "fail") get.mockImplementation(down);
+  f.answers[1].give(says(null));
+  await Promise.all([next.turn, closing]);
+  await f.voice.kept?.();
+  get.mockRestore();
+  expect((await f.store.get(f.voice.id))?.flag?.level).toBe("safety_immediate");
+  const urgent = expect.stringContaining(SUBJECTS.safety_immediate), concern = expect.stringContaining(SUBJECTS.safety_concern);
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual(reads === "fail" ? [...(other === "sent" ? [urgent] : []), concern] : [urgent]);
 });
 
 it.each(["limit", "end"] as const)("a late urgent line still escalates after the lower alerts went, as %s saves the ended call", async (how) => {
