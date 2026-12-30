@@ -39,6 +39,7 @@
     "maya:lab:bench": "node scripts/maya-lab/run-bench.mjs",
     "maya:lab:agent": "node scripts/maya-lab/run-agent.mjs",
     "maya:lab:test": "vitest run -c scripts/maya-lab/vitest.config.mts",
+    "maya:follow-up-cost": "node scripts/maya-follow-up-cost.mjs",
     "maya:text": "node scripts/maya-text.mjs",
     "maya:demo-child": "node scripts/maya-demo-child.mjs",
     "maya:practice": "node scripts/maya-practice.mjs",
