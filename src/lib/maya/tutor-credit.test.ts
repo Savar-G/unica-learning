@@ -297,6 +297,20 @@ describe("a late repeat of a done column's sum is not credit for the next column
       asks: ["We trade 1 ten for 10 ones. What is 12 minus 8?", "Yes, 12 minus 8 is 4, so write 4 in the ones. What is 6 tens minus 2 tens?", `${hint} What is 6 tens minus 2 tens?`, "Yes, 6 tens minus 2 tens is 4 tens, so write 4 in the tens. What is the whole answer?"],
     });
 
+    const inOneMessage = (hint: string) => told("6 minus 2 is 4.", {
+      chat: false,
+      asks: ["We trade 1 ten for 10 ones. What is 12 minus 8?", `Yes, 12 minus 8 is 4, so write 4 in the ones. ${hint} What is 6 tens minus 2 tens?`, "Yes, 6 tens minus 2 tens is 4 tens, so write 4 in the tens. What is the whole answer?"],
+    });
+    const ownAfter = async (hint: string) => {
+      const both = [await hinted(hint), await inOneMessage(hint)];
+      for (const r of both) {
+        expect(r.session.turns.some((t) => t.speaker === "maya" && t.text.includes(`${hint} What is 6 tens`))).toBe(true);
+        expect(r.session.done).toEqual(["ones", "tens"]);
+        expect(r.digits).toMatchObject([{ value: "4", target: { column: "ones" } }, { value: "4", target: { column: "tens" } }]);
+      }
+      return both.map((r) => r.session.tutor?.childFirst);
+    };
+
     it.each([
       "1 ten is 10 ones, and the number stays the same.",
       "We trade a ten for ten ones. The value stays the same.",
@@ -322,12 +336,11 @@ describe("a late repeat of a done column's sum is not credit for the next column
       "When we trade in both columns, the total stays the same.",
       "Both ways work because the number stays the same.",
       "The total stays the same, in all.",
-    ])("a hint that a trade keeps the number gives no digit: %s", async (hint) => {
-      const r = await hinted(hint);
-      expect(r.session.turns.some((t) => t.speaker === "maya" && t.text.startsWith(hint))).toBe(true);
-      expect(r.session.done).toEqual(["ones", "tens"]);
-      expect(r.session.tutor?.childFirst).toEqual(["ones", "tens"]);
-      expect(r.digits).toMatchObject([{ value: "4", target: { column: "ones" } }, { value: "4", target: { column: "tens" } }]);
+      "When we trade a ten for ones, the total stays the same.",
+      "Trading a ten for ones keeps the same value.",
+      "When we put 10 in the ones, the total stays the same.",
+    ])("a hint that a trade keeps the number gives no digit, alone or after the ones: %s", async (hint) => {
+      expect(await ownAfter(hint)).toEqual([["ones", "tens"], ["ones", "tens"]]);
     });
 
     it.each([
@@ -358,11 +371,21 @@ describe("a late repeat of a done column's sum is not credit for the next column
       "The number stays the same, in all columns.",
       "The trade is done and the tens column keeps the same value.",
       "The total stays the same, and both digits are the same.",
-    ])("control: a hint that shares the digit still gives the tens: %s", async (hint) => {
-      const r = await hinted(hint);
-      expect(r.session.turns.some((t) => t.speaker === "maya" && t.text.startsWith(hint))).toBe(true);
-      expect(r.session.done).toEqual(["ones", "tens"]);
-      expect(r.session.tutor?.childFirst).toEqual(["ones"]);
+      "It is 4 in both columns.",
+      "Trading changes both columns, and both digits are the same.",
+      "Trading changes both columns, but it is 4 in both columns.",
+      "Trading a ten for ones keeps the same value in both columns.",
+      "When we trade a ten for ones, the number stays the same for both.",
+      "When we trade a ten for ones, the tens digit is the same.",
+      "When we trade a ten, for the tens the number stays the same.",
+      "When we put 10 in the ones, the number stays the same in the tens.",
+      "When we put 4 in the ones, the number stays the same.",
+    ])("control: a hint that shares the digit still gives the tens, alone or after the ones: %s", async (hint) => {
+      expect(await ownAfter(hint)).toEqual([["ones"], ["ones"]]);
+    });
+
+    it("control: a trade that changes both columns does not hide a digit to write in both", async () => {
+      expect((await inOneMessage("Trading changes both columns. Write it in both columns.")).session.tutor?.childFirst).toEqual(["ones"]);
     });
 
     it.each([
@@ -667,6 +690,10 @@ describe("a late repeat of a done column's sum is not credit for the next column
     ["All three digits are the same.", ["ones"]],
     ["All the digits are the same as the ones.", ["ones"]],
     ["The digits are the same, so what is 6 tens minus 2 tens?", ["ones"]],
+    ["When we trade a ten for ones, the total stays the same.", ["ones", "tens", "hundreds"]],
+    ["Trading a ten for ones keeps the same value.", ["ones", "tens", "hundreds"]],
+    ["When we put 10 in the ones, the total stays the same.", ["ones", "tens", "hundreds"]],
+    ["Trading changes both columns, but the total stays the same.", ["ones", "tens", "hundreds"]],
     ["Use the same method.", ["ones", "tens", "hundreds"]],
     ["Use the same approach.", ["ones", "tens", "hundreds"]],
     ["Let's do the same thing again.", ["ones", "tens", "hundreds"]],

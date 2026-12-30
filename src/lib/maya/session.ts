@@ -4673,14 +4673,17 @@ const SAME_DIGIT = `(?<!\\b(?:do|does|doing|try|works?)\\s+(?:the\\s+)?)${SAME}|
 
 const TOTAL = "the\\s+(?:whole\\s+|total\\s+)?(?:number|value|total|amount)(?:\\s+\\d{2,})?";
 const COLUMN = `(?:${OWN_PLACES}|columns?|digits?|places?|(?:next|other|last)(?:\\s+one)?)`;
-const NOT_SHARED_BEFORE = `(?<!(?<!\\b(?:trad|regroup|swap|exchang|borrow)\\w*\\s+)\\b(?:in|for|on|across)\\s+(?:(?:the|this|that|these|both|each|every|all|two|2|of|your|and|${COLUMN})\\s+)*(?:${COLUMN}|both|them)(?:\\s+too)?,?\\s+(?:it\\s+)?)`;
+const TRADE = "\\b(?:trad|regroup|swap|exchang|borrow)\\w*\\s+";
+const TRADED_TEN = `(?:${TRADE}(?:(?:a|\\d+)\\s+)?(?:hundred|ten)s?\\s+(?=for\\s+(?:tens|ones)\\b)|\\bput(?:ting)?\\s+(?:10|ten|1\\s+ten)(?:\\s+ones)?\\s+(?=in\\s+the\\s+(?:tens|ones)\\b(?!\\s+and\\b)))`;
+const NOT_SHARED_BEFORE = `(?<!(?<!${TRADE}|${TRADED_TEN})\\b(?:in|for|on|across)\\s+(?:(?:the|this|that|these|both|each|every|all|two|2|of|your|and|${COLUMN})\\s+)*(?:${COLUMN}|both|them)(?:\\s+too)?,?\\s+(?:it\\s+)?)`;
 const NOT_SHARED_AFTER = `\\b(?!,?\\s+(?!in\\s+all\\s*(?:[.,!?;]|$))(?:as|in|for|on|across)\\s+(?:the\\s+)?(?:${COLUMN}|both|each|every|all|two|2)\\b|\\s+(?:digit|number|answer)\\b)`;
 const TRADE_KEEPS = `(?:(?<!\\b${COLUMN}\\s+(?:(?:still|also)\\s+)?)|(?<=(?<!\\b(?:after|when|while|by)\\s+)\\b(?:(?:trad|regroup|swapp|exchang|borrow)ing|(?:a|the|this|each)\\s+trade)\\b(?:(?!\\b(?:and|but|so)\\s+the\\s+\\w+\\s+(?:column|digit|place)\\b)[^,.!?;])*))\\bkeeps`;
 const SAME_TOTAL = new RegExp(`${NOT_SHARED_BEFORE}(?:${[
   `\\b(?:${TOTAL}|\\d{2,})\\s+(?:still\\s+)?(?:stays|remains|is\\s+still)\\s+the\\s+same`,
   "\\b\\d{2,}\\s+is\\s+(?:still\\s+)?the\\s+same\\s+number",
   `${TRADE_KEEPS}\\s+(?:${TOTAL}\\s+the\\s+same|the\\s+same\\s+(?:value|total|amount))`,
-].join("|")})${NOT_SHARED_AFTER}`, "g");
+].join("|")})${NOT_SHARED_AFTER}(?:,?\\s+in\\s+all\\b)?`, "g");
+const TRADES_BOTH = new RegExp(`(?:${TRADE}|\\bchang(?:e|es|ing)\\s+)(?:in\\s+)?both\\s+columns\\b(?!\\s+(?:in)?to\\b)|\\bboth\\s+ways\\s+work\\b|\\bevery\\s+time\\s+we\\s+trade\\b`, "g");
 
 const UNITS = "(?:\\d+|ten)\\s+(?:hundreds?|tens?|10|ones?)\\b";
 const AMOUNT = `(?:${UNITS}(?:\\s+and\\s+${UNITS})*|\\d{2,})`;
@@ -4708,7 +4711,7 @@ function hintsSameDigit(target: WorkedStep, text: string): boolean {
 
 function withoutOtherColumns(steps: readonly WorkedStep[], target: WorkedStep, value: number, text: string): string {
   const said = digitWords(text.toLowerCase());
-  if (target.kind !== "subtract-column" || new RegExp(`${SAME}|\\b(?:both|each|every|all|also|too|again)\\b`).test(withoutSameTotal(said))) return text;
+  if (target.kind !== "subtract-column" || new RegExp(`${SAME}|\\b(?:both|each|every|all|also|too|again)\\b`).test(withoutSameTotal(said).replace(TRADES_BOTH, " "))) return text;
   const others = steps.flatMap((st) => (st.id === target.id ? [] : columnSaid(steps, st, value)));
   if (others.length === 0) return text;
   const shared = new RegExp(`\\b(?:${target.place}|next|other|second|last|left)\\b`);
