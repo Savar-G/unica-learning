@@ -220,7 +220,7 @@ describe("what counts as a miss, and as help", () => {
       [false, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: Count on from 9. ${x}`, "Maybe 65"]],
       [false, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: Count on from 9. ${x}`, "My friend said 39 plus 27 is 65"]],
     ]),
-    [false, "add-27-39", [ONES, "15", "Maya: How did you get to 15 for 7 plus 9?", "I don't know"]],
+    ...["How did you get to 15 for 7 plus 9?", "Can you show me how you got to 15 for 7 plus 9?", "What did you do to get to 15 for 7 plus 9?"].map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [ONES, "15", `Maya: ${x}`, "I don't know"]]),
     [false, "subtract-52-28", ["Maya: What is 12 minus 8?", "12 minus 8 is 8", "Maya: Is 8 your answer?", "I don't know"]],
     ...["Try 39 plus 27, what do you get?", "Try 39 plus 27. What do you get?", "Try 27 plus 39, what do you get?"]
       .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, "65"]]),

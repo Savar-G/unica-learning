@@ -15,7 +15,7 @@ const NOT_A_TRY = new RegExp([
 ].join("|"), "i");
 const ONLY_JUDGES = /^(?:(?:that's|it's|isn't|you're|that|this|it|you|is|not|quite|right|yet|there|almost|very|so|close|no|wrong|good|nice|try|again|hmm+)\b\W*)+$/i;
 const ASKS_BACK = new RegExp(`^(?:(?:sorry|i'm sorry|oh|ah|oops|hmm+|ok|okay|alright|all right|got it|i see|so|and|well|that)[,.]? )*(?:(?:${[
-  "how(?:'d| did| do) you (?:get|know|find|work out|figure out|come up with)", "how(?:'d| did) you get to", "what did you do to get", "what (?:makes|made) you (?:think|say|pick|choose)", "why (?:do|did) you (?:think|say|pick|choose)", "(?:(?:can|could) you )?(?:please )?(?:(?:tell|show) me|explain(?: to me)?) how you (?:got|found|came up with|worked out|figured out)",
+  "how(?:'d| did| do) you (?:get|know|find|work out|figure out|come up with)", "how(?:'d| did) you get to", "what did you do to get(?: to)?", "what (?:makes|made) you (?:think|say|pick|choose)", "why (?:do|did) you (?:think|say|pick|choose)", "(?:(?:can|could) you )?(?:please )?(?:(?:tell|show) me|explain(?: to me)?) how you (?:got(?: to)?|found|came up with|worked out|figured out)",
   "i (?:didn't|did not|couldn't|can't) (?:hear|catch)", "(?:(?:can|could) you )?(?:please )?(?:say|repeat)", "(?:what )?did you say", "you(?:'ve)? (?:said|say|got|think|thought)", "i heard", "(?:is (?:that )?)?your answer", "(?:did |do )?you mean(?:t)?", "that(?=[?.!, ]*$)",
 ].join("|")})(?:,? (?:(?:that|it)(?:'s)?|this|so|but|okay|is|are|was|be|right|the|answer|your|you(?! say)|for|from|and|plus|minus|times|out|again|please(?! say| repeat)))*[?.!, ]*)+$`, "i");
 const NAMES_PLACE = /\b(?:in|for|with|at|add|do|are|about|now|to|on|try|check) the (ones|tens|hundreds)\b/i;
