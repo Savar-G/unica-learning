@@ -25,7 +25,8 @@ import "./scan-pages.css";
 import "./parent-scan.css";
 
 type Mode = "phone" | "desktop";
-type SiblingPhoto = { id: string; page: number | null; childId: string; child: string; check: "checking" | "ready" | "review" | "stopped" | "sent" };
+type Filed = { child_id?: string; child?: string; page?: number; page_id?: string };
+type SiblingPhoto = { id: string; page: number | null; pageId?: string; childId: string; child: string; check: "checking" | "ready" | "review" | "stopped" | "sent" };
 type PreviewAnswer = { preview?: { status?: string; reason?: string; original?: boolean }; photoCheck?: PhotoCheckView };
 type Local = StackUpload & { file: File; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
 
@@ -193,8 +194,15 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const siblingChecked = useCallback((id: string, check: SiblingPhoto["check"]) => {
     setElsewhere((pages) => pages.map((p) => p.id === id ? { ...p, check } : p));
   }, []);
+  const siblingsSent = (ids: ReadonlySet<string>) => setElsewhere((pages) => pages.map((p) => ids.has(p.id) ? { ...p, check: "sent" } : p));
+  const fileElsewhere = (id: string, filed: Filed | undefined) => {
+    if (!filed?.child_id || filed.child_id === child) return false;
+    const page: SiblingPhoto = { id, page: filed.page ?? null, pageId: filed.page_id, childId: filed.child_id, child: filed.child ?? "another child", check: "checking" };
+    setElsewhere((pages) => [...pages.filter((p) => p.id !== id && (!p.pageId || p.pageId !== page.pageId)), page]);
+    return true;
+  };
   const [leftOpen, setLeftOpen] = useState<{ id: string; name: string }[]>([]);
-  const filedOf = useRef(new Map<string, { child_id?: string; child?: string; page?: number }>());
+  const filedOf = useRef(new Map<string, Filed>());
   const [batch, setBatch] = useState<string[]>([]);
   const held = useRef(new Set<string>());
   const heldAt = useRef(new Map<string, number>());
@@ -502,9 +510,16 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
           ? await api(`/api/account/scans/${id}${replaceOf ? `?replace=${replaceOf}` : ""}`, { method: "PUT", body: body.blob }, UPLOAD_TIMEOUT_MS)
           : await api(`/api/account/scans/${id}`);
         const state = data.photo?.state;
-        const second = data.spread as { state?: string; page?: number } | undefined;
+        const second = data.spread as { id: string; state?: string; page?: number } | undefined;
         if (second?.page && version === epoch.current && !["saved", "duplicate"].includes(second.state ?? "")) setUnkept((pages) => pages.includes(second.page!) ? pages : [...pages, second.page!].sort((a, b) => a - b));
-        if (state === "pending" || state === "saved") { if (data.photo) filedOf.current.set(id, data.photo); return "sent"; }
+        if (state === "pending" || state === "saved") {
+          filedOf.current.set(id, data.photo);
+          if (second && ["pending", "saved"].includes(second.state ?? "")) {
+            const filed: Filed = await api(`/api/account/scans/${second.id}`).then((d) => d.photo).catch(() => null) ?? { ...data.photo, page: undefined, page_id: undefined };
+            if (version === epoch.current) fileElsewhere(second.id, filed);
+          }
+          return "sent";
+        }
         throw new Error(state === "reserved" ? "reserved" : ENDED.includes(state) ? state : "uncertain");
       } catch (error) {
         const code = codeOf(error);
@@ -558,10 +573,8 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         else void scanThumbnail(result.thumb).then((small) => { if (version === epoch.current) keepUrl(result.id, URL.createObjectURL(small ?? result.thumb)); });
         setLanded((l) => ({ ...l, [next.key]: result.id }));
         const filed = filedOf.current.get(result.id);
-        if (filed?.child_id && filed.child_id !== child) {
-          setElsewhere((e) => [...e, { id: result.id, childId: filed.child_id!, page: filed.page ?? null, child: filed.child ?? "another child", check: "checking" }]);
-          putUploads(uploadsRef.current.filter((u) => u.key !== next.key));
-        } else patchUpload(next.key, { status: "uploaded", uploadedId: result.id });
+        if (fileElsewhere(result.id, filed)) putUploads(uploadsRef.current.filter((u) => u.key !== next.key));
+        else patchUpload(next.key, { status: "uploaded", uploadedId: result.id });
       }
       await load().catch(() => {});
     } finally {
@@ -721,7 +734,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       const missed = ids.length - sent.size, sentAt = new Date(now()).toISOString();
       setMessage({ text: sentWords(sent.size, typeof data.marking === "number" ? data.marking : 0, missed), failed: missed > 0 });
       setListing((l) => l && { ...l, photos: l.photos.map((p) => sent.has(p.id) ? { ...p, sentAt: p.sentAt ?? sentAt } : p) });
-      for (const id of sent) siblingChecked(id, "sent");
+      siblingsSent(sent);
       wakeAll();
       await load().catch(() => {});
     } catch { if (version === epoch.current) setMessage({ text: "We could not send the pages. Try again.", failed: true }); }
@@ -849,6 +862,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     if (version !== epoch.current || !sessionCurrent.current || !released) return;
     const already = ids.filter((id) => !released.includes(id));
     if (!already.length) return;
+    siblingsSent(new Set(already));
     const fresh = await load().catch(() => null);
     if (version !== epoch.current) return;
     const numbers = already.map((id) => fresh?.photos.find((p) => p.id === id)?.pageNumber).filter((n): n is number => Boolean(n)).sort((a, b) => a - b);
@@ -1020,14 +1034,15 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const stillOpen = leftOpen.filter((c) => c.id !== child);
   const steps = [...ownSteps, ...elsewhere.filter(siblingOpen).map(siblingLine), ...stillOpen.map((c) => `${c.name} still has pages to finish. Open ${c.name}'s pages.`)];
   const sentElsewhere = elsewhere.some((p) => p.check === "sent");
-  const sentCount = sentPages.filter((p) => p.state === "marking").length, teamCount = sentPages.filter((p) => p.state === "team").length;
-  const savedCount = latest.filter((p) => !p.sentAt && !offers.some((o) => o.photo_id === p.id)).length;
-  const somethingWaits = sentCount + teamCount + savedCount > 0 || elsewhere.length > 0 || offers.length > 0;
+  const sentCount = sentPages.filter((p) => p.state === "marking").length;
+  const teamCount = sentPages.filter((p) => p.state === "team").length + offers.filter((o) => o.requested && !o.placed).length;
+  const savedCount = latest.filter((p) => !p.sentAt && !offers.some((o) => o.photo_id === p.id && !o.placed)).length;
+  const somethingWaits = sentCount + teamCount + savedCount > 0 || elsewhere.length > 0;
   const focusWaits = phone && focus?.childId === child && !shots.length;
   const mayClose = listing && online && !loadFailed && !message?.failed && !ownOpen && !waiting && !steps.length && !focusWaits && somethingWaits;
   const closing = mayClose ? closeLine({ child: childrenList.length > 1 ? name : null, marking, emails: emailsMarks, sent: sentCount, team: teamCount, saved: savedCount, sentElsewhere }) : null;
   function showChild(next: string) {
-    const left = [...stillOpen, ...(ownOpen ? [{ id: child, name }] : []), ...elsewhere.filter((p) => checks && p.check !== "sent").map((p) => ({ id: p.childId, name: p.child }))];
+    const left = [...(listing ? stillOpen : leftOpen), ...(ownOpen ? [{ id: child, name }] : []), ...elsewhere.filter((p) => checks && p.check !== "sent").map((p) => ({ id: p.childId, name: p.child }))];
     uploadsRef.current.forEach(release);
     clearAll();
     setLeftOpen([...new Map(left.map((c) => [c.id, c])).values()]);

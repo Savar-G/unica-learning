@@ -23,7 +23,7 @@ export function ScanRetakeCard({ tile, thumb, heading, next, onOpen, guidance, p
   const copy = tile.refusal ? refusalCopy(tile.refusal) : null;
   const instruction = problem ? PHOTO_PROBLEM_TEXT[problem] : guidance ?? (copy ? `${copy.title} ${copy.action}` : "");
   const openLabel = `Open your photo of ${tile.title}`;
-  return <section className="scan-need" aria-label={checking ? "Checking your new photo" : "Pages that need another photo"}>
+  return <section className="scan-need" aria-label={checking ? "Checking your new photo" : heading}>
     <div className="scan-need-h">
       <h2>{checking ? `Checking your new photo of ${tile.label.toLowerCase()}…` : heading}</h2>
       {next && <button type="button" className="scan-link" onClick={next.onClick}>Next ({next.position} of {next.total})</button>}

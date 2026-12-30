@@ -27,5 +27,5 @@ export function closeLine(o: { child: string | null; marking: boolean; emails: b
   const marks = !o.sent && !o.sentElsewhere ? null
     : !o.marking ? "Marking is not ready yet. The pages wait here."
       : o.emails ? "If you do, we email you when the marks are ready." : "The marks will be here when you come back.";
-  return [parts && (o.child ? `${o.child}: ${parts}` : parts), "You can close this page.", marks].filter(Boolean).join(" ");
+  return `${o.child ? `${o.child}: ` : ""}${[parts, "You can close this page.", marks].filter(Boolean).join(" ")}`;
 }

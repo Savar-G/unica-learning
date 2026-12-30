@@ -36,7 +36,7 @@ let marking: number | null;
 let putGate: Promise<void> | null;
 const UPLOAD_MS = 1;
 let undoMs: number;
-let filedTo: { child_id: string; child: string } | null, markingOn: boolean;
+let filedTo: { child_id: string; child: string; page_id?: string } | null, markingOn: boolean;
 let allPages: string[];
 let holds: { ids: string[]; seconds?: number; undo?: boolean }[];
 let duplicateMs: number, holdFailures: number, captureRenewMs: number;
@@ -656,9 +656,9 @@ it("shows and deletes a sent photo when the only open page is one ready photo", 
 });
 
 const shortWaits = () => { const real = setTimeout; vi.stubGlobal("setTimeout", (run: () => void, ms?: number) => real(run, Math.min(ms ?? 0, 1))); };
-const changeChild = async () => {
+const changeChild = async (to = "other") => {
   const select = host.querySelector<HTMLSelectElement>(".scan-child select")!;
-  select.value = "other";
+  select.value = to;
   await act(async () => { select.dispatchEvent(new Event("change", { bubbles: true })); });
   await settle();
 };
@@ -971,7 +971,76 @@ describe("says what to do next, and says the page can close only when nothing is
     }
   });
 
-  it("remembers the first child's open pages after switching to a sibling", async () => {
+  it("follows both pages of a two-page photo filed to a sibling", async () => {
+    undoMs = 30; twoChildren();
+    const server = global.fetch, sent: string[] = [];
+    const page = (id: string) => ({ id, state: "saved", child_id: "other", child: "Sam", page: id === "second" ? 13 : 12, page_id: id === "second" ? "p13" : "p12" });
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      const id = path.split("/")[4];
+      if (init?.method === "PUT") return Response.json({ photo: page(id), spread: { id: "second", state: "saved" } });
+      if (path === "/api/account/scans/second") return Response.json({ photo: page("second") });
+      if (path.endsWith("/preview")) return Response.json({ preview: { status: id === "second" ? "refused" : "ready" }, photoCheck: null });
+      if (path === "/api/account/scans/send") { sent.push(...JSON.parse(String(init!.body)).ids); return Response.json({ sent, marking: 1 }); }
+      return init?.method === "POST" && id && id !== "hold" ? Response.json({ photo: page(id) }) : server(path, init);
+    });
+    await render();
+    await choose("library", "p12.jpg");
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); await settle();
+    expect(sent).toHaveLength(1);
+    expect(guide()).toEqual(["Page 13 went to Sam's pages. Open them to check it."]);
+  });
+
+  it("drops a sibling's refused photo once the same page is scanned again and sent", async () => {
+    undoMs = 30; twoChildren();
+    const server = global.fetch;
+    let status = "refused";
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/preview")) return Response.json({ preview: { status }, photoCheck: null });
+      if (path === "/api/account/scans/send") return Response.json({ sent: JSON.parse(String(init!.body)).ids, marking: 1 });
+      return server(path, init);
+    });
+    filedTo = { child_id: "other", child: "Sam", page_id: "p12" };
+    await render();
+    await choose("library", "p12.jpg");
+    expect(guide()).toEqual(["Page 12 went to Sam's pages. Open them to check it."]);
+    status = "ready";
+    await choose("library", "p12.jpg");
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); await settle();
+    expect(guide()).toEqual([`Leah: ${CLOSE} The marks will be here when you come back.`]);
+  });
+
+  it("closes when Undo comes too late for a sibling's page", async () => {
+    twoChildren();
+    const server = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/preview")) return Response.json({ preview: { status: "ready" }, photoCheck: null });
+      if (path === "/api/account/scans/hold" && String(init?.body).includes("undo")) return Response.json({ released: [] });
+      return server(path, init);
+    });
+    filedTo = { child_id: "other", child: "Sam", page_id: "p12" };
+    await render();
+    await choose("library", "p12.jpg");
+    await act(async () => button("Undo")!.click()); await settle();
+    expect(text()).toContain("1 page was already sent for marking.");
+    expect(guide()).toEqual([`Leah: ${CLOSE} The marks will be here when you come back.`]);
+  });
+
+  it("counts a photo our team has, and says nothing once a page they placed is marked", async () => {
+    const server = global.fetch;
+    let reviewOffers = [{ photo_id: "gone", page_number: 11, requested: true, placed: false }];
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      const response = await server(path, init);
+      return path.startsWith("/api/account/scans?child=") ? Response.json({ ...await response.json(), reviewOffers }) : response;
+    });
+    await render();
+    expect(guide()).toEqual([`Our team is checking 1 page. ${CLOSE}`]);
+    reviewOffers = [{ photo_id: "a", page_number: 11, requested: true, placed: true }];
+    seed("a", "p11", { sentAt, marks: { right: 8, scored: 8, total: 8, toPractise: 0, waiting: 0, complete: true } });
+    await act(async () => root.unmount()); root = createRoot(host); await render();
+    expect(guide()).toEqual([]);
+  });
+
+  it("remembers the first child's open pages after switching to a sibling, even past a failed load", async () => {
     twoChildren();
     seed("bad", "p10", { check: "refused", reason: "marks-missing" });
     const server = global.fetch;
@@ -981,6 +1050,11 @@ describe("says what to do next, and says the page can close only when nothing is
     await render();
     await changeChild();
     expect(button("Page 11, marking")).toBeDefined();
+    expect(guide()).toEqual(["Leah still has pages to finish. Open Leah's pages."]);
+    listDown = true;
+    await changeChild("child");
+    expect(text()).toContain("We cannot load photos.");
+    await changeChild();
     expect(guide()).toEqual(["Leah still has pages to finish. Open Leah's pages."]);
   });
 });
@@ -1896,7 +1970,7 @@ it("shows a retake checking on its tile and card without a gap from upload throu
     expect(host.querySelector(".scan-need .scan-spin")).not.toBeNull();
     expect(text()).not.toContain("Hold closer");
     expect(host.querySelector(".scan-need h2")?.textContent).toBe("Checking your new photo of page 11…");
-    expect(host.querySelector('.scan-need[aria-label="Pages that need another photo"]')).toBeNull();
+    expect(host.querySelector('.scan-need[aria-label*="another photo"]')).toBeNull();
     expect(text()).not.toContain("1 page needs another photo");
   };
   checking();
