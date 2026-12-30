@@ -29,6 +29,17 @@ An alert that was refused, or whose result is unknown, is tried again every 15 m
 
 The daily digest email, when it is on, lists the alerts of the day before in the same inbox. The Slack morning summary does not list flagged calls.
 
+## Second safety check in chat and Classic calls
+
+It is off. `MAYA_SAFETY_READER=on`, exactly, turns it on: in Vercel for chat, and in the voice worker's settings for Classic calls. Live calls have their own reader and do not use this setting.
+
+- **What it does:** each child line is also read by the model that checks Live calls. Maya says and draws nothing until the reading is in. If the tutor model and the reader disagree, the more serious answer wins, also when the child speaks again before the reading is in. The child gets the same fixed guidance, teaching stops, and the call is flagged with the usual email.
+- **If it fails:** each try has 4 seconds, and there are at most 2 tries. After two failures, words on the harm list are treated as a safety concern. This also joins words split by pauses such as "Um.", "Hold on." or "Let me think." Any other line goes on with the tutor model's reading alone, and `maya.recovery_failed` is recorded.
+- **What it sends:** the child's line, the last three lines before it that are more than a pause, and Maya's last line, with the child's first name hidden. No ids. Other names a child says are sent, as in Live calls.
+- **Cost:** one more model call for each child line, up to 600 output tokens, and a second one only after a failure. Nothing extra for prepared replies or repairs. It reserves US$0.02 a try until the real cost is known. It counts in the monthly total, not in the child's week, and a used-up week does not stop it.
+- **Limits:** a slow reader can hold a reply for up to 8 seconds. A harmless phrase such as "this problem beats me" is flagged if the reader fails twice. The reader also returns harmful requests, goodbyes and help, but only its safety answer is used here.
+- **Before turning it on:** check with made-up lines that OpenRouter serves `openai/gpt-6-luna` through a provider that `MAYA_PROVIDER` allows. If it does not, every read fails.
+
 ## Manual backup
 
 1. **Before an absence:** the reviewer asks the backup directly and waits for a yes. The backup opens the team inbox and Admin, Maya, Calls to prove both work. With no yes, there is no cover: say so to the team.
