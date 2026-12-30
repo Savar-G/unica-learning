@@ -350,7 +350,7 @@ describe("a call where the child may speak first", () => {
     await waitFor(() => c.call.session.turns.length === 1, "the child's um");
     await settle(c);
     expect(c.said()).toEqual([]);
-    await c.clock.advance(PAUSES.firstWordsMs - 500);
+    await c.clock.advance(3_500);
     await pause();
     expect(c.said()).toEqual([]);
     await c.clock.advance(500);
@@ -370,7 +370,7 @@ describe("a call where the child may speak first", () => {
 
   it("starts the wait again when the child makes a sound", async () => {
     const c = await quietCall();
-    await c.clock.advance(3_000);
+    await c.clock.advance(PAUSES.firstWordsMs - 500);
     c.speech.send(stt.SpeechEventType.START_OF_SPEECH);
     await waitFor(() => c.session.userState === "speaking", "the child's sound");
     await c.clock.advance(2_000);
@@ -379,7 +379,7 @@ describe("a call where the child may speak first", () => {
     c.speech.send(stt.SpeechEventType.END_OF_SPEECH);
     await waitFor(() => c.session.userState !== "speaking", "the end of the sound");
     await c.clock.advance(1_000);
-    await c.clock.advance(PAUSES.firstWordsMs - 1_500);
+    await c.clock.advance(2_500);
     await pause();
     expect(c.said()).toEqual([]);
     await c.clock.advance(500);
@@ -388,7 +388,7 @@ describe("a call where the child may speak first", () => {
 
   it("waits for the rest when the child's words come slowly", async () => {
     const c = await quietCall();
-    await c.clock.advance(3_500);
+    await c.clock.advance(PAUSES.firstWordsMs - 500);
     c.speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "So I think");
     await pause();
     await c.clock.advance(3_000);
@@ -430,7 +430,7 @@ describe("a call where the child may speak first", () => {
     speech.says("Um...");
     await waitFor(() => c.call.session.turns.length === 1, "the child's um");
     await settle(c);
-    await c.clock.advance(PAUSES.firstWordsMs);
+    await c.clock.advance(4_000);
     await waitFor(() => heard(c.said()) === HELLO, "the hello");
     expect(shown()).toEqual([`${c.id}-b1`]);
   });
@@ -475,7 +475,7 @@ describe("a call where the child may speak first", () => {
 
   it("waits again for a child who drops and rejoins before the hello", async () => {
     const c = await quietCall();
-    await c.clock.advance(3_000);
+    await c.clock.advance(PAUSES.firstWordsMs - 500);
     await c.run.childLeft("dropped");
     await c.clock.advance(3_000);
     expect(c.said()).toEqual([]);
@@ -539,14 +539,14 @@ describe("the wait before the hello", () => {
     return { w, to: (ms: number) => { at = ms; } };
   };
 
-  it("is four seconds of quiet, counted again after each sound and each word", () => {
+  it("is two seconds of initial quiet, and four seconds after each sound and each word", () => {
     const { w, to } = wait();
+    expect(w.leftMs()).toBe(2_000);
+    to(1_500); w.sound(); to(2_000); w.soundEnded();
     expect(w.leftMs()).toBe(4_000);
-    to(3_000); w.sound(); to(3_500); w.soundEnded();
-    expect(w.leftMs()).toBe(4_000);
-    to(5_000); w.words(); to(6_000);
+    to(3_000); w.words(); to(4_000);
     expect(w.leftMs()).toBe(3_000);
-    to(9_000);
+    to(7_000);
     expect(w.leftMs()).toBe(0);
   });
 

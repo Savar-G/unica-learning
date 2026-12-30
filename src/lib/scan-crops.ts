@@ -118,7 +118,7 @@ export interface PhotoRef { parent: string; photo: string }
 
 export interface ScanCropStore {
   begin(o: PhotoRef & { token: string }): Promise<BeginAnswer>;
-  clearRefusal(o: PhotoRef & { token: string; revision: string }): Promise<void>;
+  reopenRefusal(o: PhotoRef & { token: string; revision: string }): Promise<void>;
   reopen(o: PhotoRef & { token: string; sheetCheck: number }): Promise<BeginAnswer>;
   releaseTimeout(o: PhotoRef & { token: string }): Promise<boolean>;
   previewFrame(o: PhotoRef): Promise<ScanPreviewFrame | null>;
@@ -235,7 +235,7 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
     const [frame, stored] = await Promise.all([store.previewFrame(ref), store.calibration(ref)]);
     const preview = previewOf(frame, stored);
     if (stored?.state !== "refused" || preview.status !== "not-started") return preview;
-    await store.clearRefusal({ ...ref, token: stored.token, revision: stored.revision });
+    await store.reopenRefusal({ ...ref, token: stored.token, revision: stored.revision });
     lease = await store.begin({ ...ref, token });
   }
   if (lease.status === "ready" && !checkedReady((await store.calibration(ref))?.result)) {

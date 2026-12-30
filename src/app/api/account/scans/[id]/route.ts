@@ -12,6 +12,7 @@ import { discardScanManualReview, offerScanManualReview, offerUnmatchedScan, sca
 import { readRetakeCause } from "@/lib/scan-retake-cause";
 import { retakeCandidate, retakePlacement } from "@/lib/scan-retake";
 import { SCAN_REJECT_REASONS, type ScanRejectReason } from "@/lib/scan-states";
+import { admissionObstacle, scanObstacle } from "@/lib/scan-obstacle";
 import type { Database } from "@/lib/database";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { scanSession, scanJson, scanView, scanPath, SCAN_BUCKET, cleanupScanPhoto } from "@/lib/scan-photo-server";
@@ -191,7 +192,11 @@ async function spreadPhoto(admin: SupabaseClient<Database>, parent: string, chil
       await pause(SPREAD_ADMIT_WAIT_MS);
       admitted = await admin.rpc("admit_scan_photo_v2", { p_parent: parent, p_child: child, p_id: id, p_bytes: page.bytes.length });
     }
-    if (admitted.error || admitted.data !== "reserved") return { id, state: admitted.error ? "unavailable" : admitted.data };
+    if (admitted.error || admitted.data !== "reserved") {
+      if (admitted.error) monitorProduct("scan.upload_failed");
+      else scanObstacle(admin, parent, child, admissionObstacle(admitted.data));
+      return { id, state: admitted.error ? "unavailable" : admitted.data };
+    }
     const started = await admin.rpc("start_scan_photo", { p_parent: parent, p_id: id });
     if (started.error || started.data !== "started") return fail(started.error ? "unavailable" : started.data);
     const identified = await admin.rpc("identify_scan_photo", { p_parent: parent, p_id: id, p_token: page.token, p_width: page.width, p_height: page.height });
@@ -222,6 +227,7 @@ async function spreadPhoto(admin: SupabaseClient<Database>, parent: string, chil
     if (replaces) await cleanupScanPhoto(admin, parent, replaces.id);
     monitorProduct("scan.upload_committed", { photoId: id, count: 1 });
     const saved = await admin.rpc("change_scan_photo", { p_parent: parent, p_id: id, p_action: "save" });
+    if (saved.error) monitorProduct("scan.upload_failed", { photoId: id });
     if (saved.error || saved.data !== "saved") return { id, state: "pending" };
     if (Date.now() - received < UPLOAD_CHECK_BUDGET_MS) productAfter(after, async () => {
       try {
@@ -239,6 +245,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/acco
   const { id } = await params;
   if (!isUuid(id) || !await session.photoOpen(id)) return scanJson({ error: "refused" }, 404);
   const result = await session.admin.rpc("change_scan_photo", { p_parent: session.parent, p_id: id, p_action: "save" });
+  if (result.error) monitorProduct("scan.upload_failed", { photoId: id });
   if (result.error || result.data !== "saved") return scanJson({ error: "refused" }, 409);
   const { admin, parent } = session;
   productAfter(after, async () => {

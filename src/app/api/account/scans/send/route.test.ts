@@ -57,6 +57,19 @@ it("reports one failure for one failed Send write", async () => {
   expect(observer).toHaveBeenCalledExactlyOnceWith({ code: "scan.send_failed", attributes: { count: 1, photoId: "44444444-4444-4444-8444-444444444444" } });
 });
 
+it("reports a closed sibling and an omitted photo while leaving the recorded send result alone", async () => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  f.rows = [];
+  const response = await send(CHILD, [PHOTO, SIBLING_PHOTO]);
+  expect(await response.json()).toEqual({ sent: [], marking: 0 });
+  expect(f.later).toHaveLength(2);
+  await Promise.all(f.later.map(task => task()));
+  expect(f.sent.slice(1)).toEqual([
+    { name: "queue_scan_obstacle", args: { p_parent: "family", p_child: CHILD, p_reason: "send_refused" } },
+    { name: "queue_scan_obstacle", args: { p_parent: "family", p_child: SIBLING, p_reason: "send_closed" } },
+  ]);
+});
+
 it("still reports a photo read failure that no inner operation reported", async () => {
   const observer = vi.fn(); setProductObserver(observer); f.readFails = true;
   expect((await send()).status).toBe(503);

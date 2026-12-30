@@ -39,6 +39,7 @@ const COPY: Record<AlertCode, AlertCopy> = {
   "scan.upload_failed": broken("scans", "A parent’s photo did not upload."),
   "scan.send_failed": broken("scans", "A parent’s photos could not be sent for marking."),
   "scan.check_failed": broken("scans", "The automatic check on a parent’s photo failed."),
+  "scan.review_failed": broken("scans", "A photo review failed. Check the manual review queue."),
   "scan.team_mark_failed": broken("scans", "A mark our team entered may not have saved. Check it and enter it again."),
   "scan.marking_failed": broken("scans", "Marking failed on a parent’s photo."),
   "scan.recovery_failed": broken("scans", "A follow-up step on a parent’s photos failed."),

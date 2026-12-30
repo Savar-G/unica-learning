@@ -88,21 +88,32 @@ const earlyPrintContract = {
 
 describe("reading a saved scan preview", () => {
   const ref = { parent: PARENT, photo: PHOTO };
-  it("only clears the exact refused check that was read, leaving photos and newer checks alone", async () => {
-    const requests: { path: string; method?: string; filters: Record<string, string> }[] = [];
+  it("only reopens the exact refused check that was read, leaving photos and newer checks alone", async () => {
+    const requests: { path: string; method?: string; body: unknown; filters: Record<string, string> }[] = [];
     const db = createClient<Database>("https://scan.example.test", "synthetic", {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: async (input, init) => {
         const url = new URL(String(input));
-        requests.push({ path: url.pathname, method: init?.method, filters: Object.fromEntries(url.searchParams) });
+        requests.push({ path: url.pathname, method: init?.method, body: JSON.parse(String(init?.body)), filters: Object.fromEntries(url.searchParams) });
         return new Response(null, { status: 204 });
       } },
     });
-    await scanCropStore(db).clearRefusal({ ...ref, token: "prior", revision: "r" });
-    expect(requests).toEqual([{ path: "/rest/v1/scan_calibrations", method: "DELETE", filters: {
+    await scanCropStore(db).reopenRefusal({ ...ref, token: "prior", revision: "r" });
+    expect(requests).toEqual([{ path: "/rest/v1/scan_calibrations", method: "PATCH",
+      body: { state: "running", result: null, lease_until: "1970-01-01T00:00:00.000Z", attempts: 1 }, filters: {
       parent_id: `eq.${PARENT}`, photo_id: `eq.${PHOTO}`, printed_revision: "eq.r", lease_token: "eq.prior",
       state: "eq.refused", "result->>reason": "eq.retake",
     } }]);
+  });
+
+  it.each([[500, {}], [400, { statusCode: "404" }]])("retries a printed page it could not download, unless it is gone (%s)", async (status, body) => {
+    const db = createClient<Database>("https://scan.example.test", "synthetic", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async () => Response.json({ message: "synthetic", ...body }, { status }) },
+    });
+    const read = scanCropStore(db).printedBytes("page.png");
+    if (status === 400) expect(await read).toBeNull();
+    else await expect(read).rejects.toThrow("scan crops: printed page");
   });
 
   const crop = { part: "crop-1", number: 1, width: 230, height: 180 };

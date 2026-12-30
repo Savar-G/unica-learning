@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
-import { buildStack, dayPages, type PageMarks, type StackPhoto } from "@/lib/scan-stack";
-import { dayStrip, pageScore, retakeLine, scoreLine, todaysPages } from "@/lib/scan-day-strip";
+import { describe, expect, it } from "vitest";
+import { buildStack, dayPages, type PageMarks, type StackPhoto, type StackUpload } from "@/lib/scan-stack";
+import { dayStrip, pageScore, scoreLine, todaysPages } from "@/lib/scan-day-strip";
 
 const pages = dayPages([3, 4, 5, 6, 7].map((n) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: n < 6 ? "Day 1" : "Day 2", type: "practice" })));
 const full: PageMarks = { right: 7, scored: 8, total: 8, toPractise: 1, waiting: 0, complete: true };
@@ -39,7 +39,7 @@ it("does not say marking when a page looks unfinished or only waits for our team
     photo("p5", { sentAt, marks: { ...full, complete: false, scored: 0, right: 0, waiting: 8, automaticPending: 8, unfinished: true } }),
   ])!;
   expect(s.tiles.map((t) => t.state)).toEqual(["marked", "team", "unfinished"]);
-  expect([s.countText, s.marking, s.complete]).toEqual(["2 of 3 pages scanned, 1 marked", 0, false]);
+  expect([s.countText, s.complete]).toEqual(["2 of 3 pages scanned, 1 marked", false]);
 });
 
 it("lets a day finish while our team still checks a page, since the parent has nothing left to do", () => {
@@ -86,7 +86,6 @@ it("words a page's score and the day's score", () => {
   expect(scoreLine("Danyal", today)).toBe("Danyal got 17 of 19 right on today's pages");
   expect(scoreLine("Danyal", { right: 4, scored: 5, marking: 0, team: 1 })).toBe("Danyal got 4 of 5 right on today's pages, our team is checking 1 page");
   expect(scoreLine("Danyal", { right: 0, scored: 0, marking: 1 })).toBeNull();
-  expect(retakeLine(3)).toBe("3 pages need another photo");
 });
 
 
@@ -95,6 +94,12 @@ it("groups today's pages by the family zone, including its dated Pacific overrid
   const now = Date.parse("2026-11-14T08:00:00Z");
   expect(todaysPages(photos, now, "America/Vancouver").pages.map((p) => p.pageId)).toEqual(["p4"]);
   expect(todaysPages(photos, now, "America/Toronto").pages.map((p) => p.pageId)).toEqual(["p3", "p4"]);
+});
+
+it("does not call a day done while a checked page is unsent, when marking is not open", () => {
+  const sent = { sentAt: "2026-11-14T10:01:00Z" };
+  expect(strip([photo("p3", sent), photo("p4", sent), photo("p5")], false)!.complete).toBe(false);
+  expect(strip([photo("p3", sent), photo("p4", sent), photo("p5", sent)], false)!.complete).toBe(true);
 });
 
 it("tells a screen reader a page held here is not sent yet, apart from a sent page (F9)", () => {
@@ -122,4 +127,49 @@ it("keeps a retake on its original day even after its old photo leaves the listi
   const result = dayStrip({ photos: [photo("p3")], pages, tiles: [...stack.addingTiles, ...stack.days.flatMap((d) => d.tiles)], marking: true })!;
   expect(result.day).toBe("Day 2");
   expect(result.tiles.find((t) => t.pageId === "p7")).toMatchObject({ state: "checking", tileKey: "local:retake", label: "Checking page 7…" });
+});
+
+describe("earlier pages with no photo", () => {
+  const sent = { sentAt: "2026-11-14T10:01:00Z", marks: full };
+  const days = [["Day 1", 3, 4, 5], ["Day 2", 6, 7], ["Day 3", 8, 9, 10], ["Extra practice", 11], ["Day 4", 12, 13]] as const;
+  const book = (id: string, number: number) => days.flatMap(([day, ...numbers]) => numbers.map((n) => ({ id: `${id}${n}`, workbookId: id, book: number, pageNumber: n, day, type: "practice", required: n !== 10 && day !== "Extra practice" })));
+  const notScannable = [1, 2, 14].map((n) => ({ id: `a${n}`, workbookId: "a", book: 1, pageNumber: n, day: null, type: "cover" }));
+  const bookPages = dayPages([...notScannable, ...book("a", 1), ...book("b", 2)]);
+  const at = (photos: StackPhoto[], scanned: string[] | null = [], o: { withTeam?: Set<string>; uploads?: StackUpload[]; back?: number } = {}) => {
+    const stack = buildStack({ photos, uploads: o.uploads ?? [], pages: bookPages, checks: true });
+    const tiles = [...stack.refused, ...stack.addingTiles, ...stack.days.flatMap((d) => d.tiles), ...stack.sent];
+    return dayStrip({ photos, pages: bookPages, tiles, marking: true, back: o.back, withTeam: o.withTeam, scanned: scanned && new Set(scanned) })!;
+  };
+  const a = (n: number, fields: Partial<StackPhoto> = {}) => photo(`a${n}`, { id: `ph-a${n}`, workbookId: "a", ...fields });
+
+  it("lists partial and wholly skipped days before the furthest page, and nothing after it", () => {
+    const s = at([a(9, sent), a(3, sent), a(5, sent)]);
+    expect(s.gaps).toEqual([{ day: "Day 1", back: 2, pages: [4] }, { day: "Day 2", back: 1, pages: [6, 7] }, { day: "Day 3", back: 0, pages: [8] }]);
+    for (const gap of s.gaps) expect(at([a(9, sent), a(3, sent), a(5, sent)], [], { back: gap.back }).day).toBe(gap.day);
+  });
+
+  it("never counts a book nobody started, a page the book does not require or a page without a day", () => {
+    expect(at([]).gaps).toEqual([]);
+    expect(at([a(3)]).gaps).toEqual([]);
+    expect(at([a(12)], [3, 4, 5, 6, 7, 8, 9].map((n) => `a${n}`)).gaps).toEqual([]);
+  });
+
+  it("keeps to the book being scanned", () => {
+    const s = at([a(9, sent), photo("b4", { id: "ph-b4", workbookId: "b", book: 2, ...sent })]);
+    expect([s.workbookId, s.gaps]).toEqual(["b", [{ day: "Day 1", back: 0, pages: [3] }]]);
+  });
+
+  it("leaves out every page that has a photo, whatever its state, and one the team holds", () => {
+    const uploads: StackUpload[] = [{ key: "local:retake", status: "uploading", target: { photoId: "gone", pageId: "a8", pageNumber: 8, workbookId: "a", day: "Day 3" } }];
+    const photos = [a(3, { check: "checking" }), a(4, { check: "refused", reason: "faint" }), a(5, { state: "pending" }), a(6, { sentAt: sent.sentAt, marks: null }), a(7, { check: "unavailable" }), a(9)];
+    expect(at(photos, [], { withTeam: new Set(["ph-a4"]), uploads }).gaps).toEqual([]);
+  });
+
+  it("trusts pages scanned before the photos it can still list, and says nothing when that is unknown", () => {
+    const s = at([a(9, sent)], ["a3", "a4", "a5", "a6", "a12"], { back: 3 });
+    expect(s.gaps).toEqual([{ day: "Day 2", back: 3, pages: [7] }, { day: "Day 3", back: 2, pages: [8] }]);
+    expect(s.tiles.map((t) => [t.state, t.label])).toEqual([["scanned", "Page 6, already scanned"], ["todo", "Page 7, still to scan"]]);
+    expect(at([], ["a3", "a4", "a5"])).toMatchObject({ day: "Day 1", complete: true, nextDay: "Day 2", gaps: [] });
+    expect(at([a(9, sent)], null).gaps).toEqual([]);
+  });
 });
