@@ -9,7 +9,7 @@ const SAFETY_READ_TRIES = 2;
 
 export const safetyRises = (from: Severity | null | undefined, to: Severity | null | undefined): boolean => !!to && to !== from && from !== "immediate";
 
-export async function readSafety(reader: LiveReader, session: Pick<Session, "callId" | "turns" | "variety">, stop?: AbortSignal): Promise<Severity | null> {
+export async function readSafety(reader: LiveReader, session: Pick<Session, "callId" | "turns" | "variety">, stop?: AbortSignal, saidUpTo: readonly (readonly string[])[] = []): Promise<Severity | null> {
   const at = session.turns.findLastIndex((t) => t.speaker === "child");
   const lines = session.turns.filter((t) => t.speaker === "child").map((t) => t.text);
   const child = lines.at(-1) ?? "";
@@ -22,5 +22,5 @@ export async function readSafety(reader: LiveReader, session: Pick<Session, "cal
   }
   if (stop?.aborted) return null;
   monitorProduct("maya.recovery_failed", { callId: session.callId, step: "safety" });
-  return newlyUnsafeAcrossPauses(past, child) ? "concern" : null;
+  return newlyUnsafeAcrossPauses(past, child) || saidUpTo.some((said) => newlyUnsafeAcrossPauses(said.slice(0, -1), said.at(-1)!)) ? "concern" : null;
 }
