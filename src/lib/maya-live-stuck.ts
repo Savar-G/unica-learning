@@ -20,16 +20,19 @@ const ASKS_BACK = new RegExp(`^(?:(?:sorry|i'm sorry|oh|ah|oops|hmm+|ok|okay|alr
 ].join("|")})(?:,? (?:(?:that|it)(?:'s)?|this|so|but|okay|is|are|was|be|right|the|answer|your|you(?! say)|for|from|and|plus|minus|times|out|again|please(?! say| repeat)))*[?.!, ]*)+$`, "i");
 const NAMES_PLACE = /\b(?:in|for|with|at|add|do|are|about|now|to|on|try|check) the (ones|tens|hundreds)\b/i;
 const WHOLE = /\b(?:whole|final)\b/i;
-const BEFORE_ASK = /(?:,\s+|\s+(?=(?:and\s+)?(?:then|now)\b))(?=[^?]*\b(?:what|how)\b[^?]*\?)/i;
+const FIRST_STEP = "(?:(?:how|where|what)(?:['’]d| (?:would|will|should|could|can|do)) (?:you|we) (?:(?:want|like) to )?(?:start|begin|(?:do|try) first)|what(?:['’]d| (?:would|will|should|could|can|do)) (?:you|we) (?:(?:want|like) to )?(?:try|do)|what(?:['’]s| is| would be) (?:the|your|our) first step|what (?:do you (?:notice|know)|are you thinking))\\b";
+const HOW_OR_WHY = "(?<!\\band )(?:why (?!(?:don['’]t|not)\\b)\\w+|how (?:can|could) (?:you|we) (?:please )?(?:try|add))\\b";
+const RESULT = "(?:(?:(?:can|could) you )?(?:please )?tell me )?(?:what (?:(?:do|did|would|will|can|could) )?(?:you|we) (?:get|got|have)|what(?:['’]s| is)|what (?:does|would|will) (?:it|that|this)|how (?:much|many))\\b(?![^?]*\\b(?:first|step|ideas?|thoughts?)\\b)";
+const BEFORE_ASK = new RegExp(`(?:,\\s+|\\s+(?=(?:and\\s+)?(?:then|now)\\b))(?=[^?]*\\b(?:what|how)\\b[^?]*\\?)|(?<=\\b(?:${FIRST_STEP}|${HOW_OR_WHY}|how would (?:you|we)\\b)(?![^?]*\\bthe (?:ones|tens|hundreds)\\b)[^?]*)\\s+and\\s+(?=${RESULT})`, "i");
 const OWN_WAY = /\b(?:round\w*|count\w*|split\w*|jump\w*|number line|in my head)\b/i;
 const TEN_SHOWN = /\b(?:trad(?:e|es|ed|ing)|regroup\w*|bundl\w*|loose ones|carry|carried)\b|\b(?:makes?|made|into|get) (?:a|one|1|another) (?:new )?ten\b/i;
 const REPORTED = /(?<!^|\b(?:i|we)(?:'\w+)?,? (?:[\w',]+ |(?:[\w',]+ )+(?:and|then) )?)\b(?:said|says|told|tells|thinks|thought|wrote|(?<=\bheard [\w' ]+ )say)\b[\s,:"]*(?:(?!\b(?:and|but|so|because|i|we)\b)[^,;])*$/i;
 const REPORTED_AFTER = /^[\s,"]*(?!(?:and|but|so|because)\b)(?:(?!(?:i|we)\b)[\w']+ )*(?:said|says|told|tells|thinks|thought|wrote)(?: (?:so|that|it|me|us|my \w+))*[\s"]*(?:[.,;!?]|$)/i;
 const STEP_SUM = new RegExp(`${NUMBER_MARK}(?: (?:plus|and|minus|times|divided by) ${NUMBER_MARK})+`);
 const ASKS_TRY = new RegExp(`(?:^|,)(?:(?!\\b(?:how|why|what)\\b)[^?,])*\\b(?:can|could) you (?:please )?(?:try|add) (${STEP_SUM.source})(?: (?:again|now|for me))*[?]$`);
-const ONCE_MORE = /\b(?:once more|one more time)\b/gi;
+const ONCE_MORE = /(?<!\b(?:why(?! (?:don['’]t|not)\b)|how(?! (?:about|much|many)\b))\b[^,.!?]*)\b(?:once more|one more time)\b/gi;
 const ASKS_PART = /\b(?:what|which|where|how)\b[^?]*\b(?:start|begin|first|step|loose|ones|tens|(?:want|like) to (?:try|do)|(?:would|will|should|could|can) (?:you|we) (?:try|do|solve))\b/i;
-const ASKS_START = /\b(?:(?:how|where|what)(?:'d| (?:would|will|should|could|can|do)) (?:you|we) (?:start|begin|(?:do|try) first)|what(?:'s| is| would be) (?:the|your|our) first step|what (?:do you (?:notice|know)|are you thinking))\b(?![^?]*\b(?:what|how)\b)/i;
+const NOT_WHOLE = new RegExp(`\\b(?:${FIRST_STEP}|${HOW_OR_WHY})`, "i");
 const ASKS_OR_HOW = /[?]|\bhow you /;
 const plain = (text: string) => text.trim().replace(/[’]/g, "'");
 
@@ -112,7 +115,7 @@ export function stuckSteps(pkg: OperationPackage) {
       const step = named && left.includes(named) ? named : left[0] ?? "end";
 
       const sinceMaya = childLines(talk, talk.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.length) + 1);
-      const starts = ASKS_START.test(plain(ask));
+      const starts = last !== null && NOT_WHOLE.test(ask);
       const whole = !starts && (asksAll(pkg, question) || asksAll(pkg, ask) || (ask !== "" && !ASKS_PART.test(ask) && asksAll(pkg, toldAsk(cue)) && neutralTalk(pkg.text, ask)));
       const wanted = whole && pkg.answer.value.type === "number" ? { step: "whole", value: pkg.answer.value.value } : asked?.step === step ? asked : null;
       const off = lone !== null && wanted && lone !== wanted.value && !(lone < 10 && wanted.value >= 10) && bareAnswer(heard) && sinceMaya.every(onlyChat);

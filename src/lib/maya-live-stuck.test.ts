@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { helloLine, spokenQuestion } from "@/lib/maya";
 import { liveSession } from "@/lib/maya-live";
 import { stuckSteps } from "@/lib/maya-live-stuck";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
@@ -160,6 +161,7 @@ describe("a line that is not a second miss", () => {
 const HINT = "Maya: Count on from 9. What is 7 plus 9?";
 const WHOLE_HINT = "Maya: Look at the ones first. What is 27 plus 39?";
 const TAKE = "Maya: What is 52 minus 28?";
+const hellos = (problem: "subtract-52-28" | "add-27-39") => [helloLine(SAMPLE_PACKAGES[problem].text), spokenQuestion(helloLine(SAMPLE_PACKAGES[problem].text))].map((x) => `Maya: ${x}`);
 
 describe("what counts as a miss, and as help", () => {
   it.each<[boolean, "subtract-52-28" | "add-27-39", string[]]>([
@@ -250,6 +252,29 @@ describe("what counts as a miss, and as help", () => {
     ]),
     [true, "subtract-52-28", [TAKE, "36", "Maya: Count up from 28. Can you try 52 minus 28?", "34"]],
     [false, "subtract-52-28", [TAKE, "36", "Maya: Count up from 28. Can you try 28 minus 52?", "34"]],
+    ...hellos("add-27-39").flatMap((x): [boolean, "add-27-39", string[]][] => [
+      [true, "add-27-39", [x, "56", WHOLE_HINT, "65"]],
+      [true, "add-27-39", [x, "56", WHOLE_HINT, "I don't know"]],
+      [true, "add-27-39", [x, "The answer is 56", WHOLE_HINT, "65"]],
+      [true, "add-27-39", [x, "I don't know", WHOLE_HINT, "56"]],
+      [false, "add-27-39", [x, "56"]],
+      [false, "add-27-39", [x, "Maybe 56", WHOLE_HINT, "65"]],
+      [false, "add-27-39", [x, "15", ONES, "14"]],
+      [false, "add-27-39", [x, "56", x, "15"]],
+    ]),
+    ...hellos("subtract-52-28").map((x): [boolean, "subtract-52-28", string[]] => [true, "subtract-52-28", [x, "36", "Maya: Look at the ones first. What is 52 minus 28?", "34"]]),
+    ...["For SUM, what do you want to try first?", "For SUM, what would you try?", "Where do you want to start with SUM?", "How do you want to start SUM?", "How would you like to start SUM?", "What is SUM and how would you start?", "How would you start SUM and how do you know?", "How would you start SUM and what's your first step?", "Why can you add SUM?", "Why can you add SUM once more?", "How can you add SUM again?", "How can you add SUM one more time?", "Count on from 9. How can you add SUM one more time?"]
+      .flatMap((x) => ["27 plus 39", "39 plus 27"].flatMap((sum) => ["15", "65"].map((y): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x.replace("SUM", sum)}`, y]]))),
+    ...["How would you start SUM and what do you get?", "How would you do SUM and what do you get?", "What’s the first step in SUM and what is the answer?", "Where do you want to start with SUM and what does it come to?", "How would you start and what is SUM?", "How would you start SUM and can you tell me what you get?", "How can you add SUM and what do you get?", "Can you try SUM one more time?"]
+      .flatMap((x) => ["27 plus 39", "39 plus 27", "39 + 27"].map((sum): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x.replace("SUM", sum)}`, "65"]])),
+    ...["Maybe 65", "My friend said 39 plus 27 is 65"].map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "39 plus 27 is 56", "Maya: How would you start 39 plus 27 and what do you get?", x]]),
+    [false, "add-27-39", [WHOLE, "56", "Maya: How would you add the ones in 27 plus 39 and what do you get?", "15"]],
+    ...["Why don't you try 27 plus 39 once more?", "How much is 27 plus 39 one more time?", "What is 27 plus 39 and why?", "I see how you did that, can you try 27 plus 39 one more time?"]
+      .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "56", `Maya: ${x}`, "65"]]),
+    [false, "add-27-39", [WHOLE, "56", "Maya: How would you start 27 plus 39 and what is 7 plus 9?", "15"]],
+    [true, "add-27-39", [ONES, "15", "Maya: How would you start 7 plus 9 and what do you get?", "14"]],
+    [true, "subtract-52-28", [TAKE, "36", "Maya: How would you start 52 minus 28 and what do you get?", "34"]],
+    [false, "subtract-52-28", [TAKE, "36", "Maya: How would you start 28 minus 52 and what do you get?", "34"]],
   ])("still stuck is %s on %s: %j", async (stuck, problem, lines) => {
     expect(STUCK.test((await play(problem, lines)).last)).toBe(stuck);
   });
