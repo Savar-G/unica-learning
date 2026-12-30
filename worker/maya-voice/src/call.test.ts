@@ -481,7 +481,7 @@ describe("final words the worker holds when a Classic call closes", () => {
       expect(c.alerts[0].text).toContain("the child's final words may be missing there");
       expect(c.kept()).not.toContain("basement");
       expect(c.child).not.toHaveBeenCalled();
-      expect([c.said().length, c.propose.mock.calls.length]).toEqual([said, asked]);
+      expect([c.said().length, c.propose.mock.calls.length]).toEqual([said, asked + (how === "the time limit" ? 1 : 0)]);
     });
 
     it.each(Object.keys(CLOSES) as (keyof typeof CLOSES)[])("change nothing at %s with the reader off, or when they are harmless", async (how) => {

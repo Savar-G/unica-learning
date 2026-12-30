@@ -291,13 +291,14 @@ describe("a desk voice request", () => {
     const s = setup();
     const waiting: string[] = [], go = Promise.withResolvers<void>();
     const slow = <T,>(name: string, work: () => Promise<T>) => async () => { waiting.push(name); await go.promise; return work(); };
-    const { notice, books, usedSeconds } = s.deps;
+    const { notice, books, usedSeconds, v2 } = s.deps;
     s.deps.notice = { accepted: slow("notice", () => notice.accepted()) };
     s.deps.books = { shipment: slow("book", books.shipment), question: slow("question", books.question) };
     s.deps.usedSeconds = slow("week", usedSeconds);
+    s.deps.v2 = { book: slow("v2", () => v2.book(REF.workbookId)), item: v2.item };
     const running = s.run(start());
-    await vi.waitFor(() => expect(waiting).toHaveLength(4));
-    expect(waiting.sort()).toEqual(["book", "notice", "question", "week"]);
+    await vi.waitFor(() => expect(waiting).toHaveLength(5));
+    expect(waiting.sort()).toEqual(["book", "notice", "question", "v2", "week"]);
     go.resolve();
     expect((await running).ticket).toBeTruthy();
     expect(waiting.filter((x) => x === "week")).toHaveLength(2);
@@ -306,14 +307,34 @@ describe("a desk voice request", () => {
     const down = async () => { throw Error("down"); };
     const refused = setup({ accepted: false });
     refused.deps.books = { shipment: down, question: down };
+    refused.deps.v2 = { book: down, item: down };
     expect(await refused.run(start())).toMatchObject({ call: null, error: "notice_required" });
     const lost = setup({ book: null });
     lost.deps.books.question = down;
+    lost.deps.v2 = { book: down, item: down };
     expect(await lost.run(start())).toMatchObject({ call: null, error: "not_found" });
     const broken = setup();
     broken.deps.usedSeconds = down;
     await expect(broken.run(start())).rejects.toThrow("down");
     for (const x of [refused, lost, broken]) expect(x.store.rows()).toHaveLength(0);
+  });
+
+  it("reuses the desk family time zone in serverVoiceDeps without reading parents again for spend", async () => {
+    const tables: string[] = [];
+    const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input) => {
+      const url = new URL(String(input));
+      const table = url.pathname.split("/").pop()!;
+      tables.push(table);
+      if (table === "maya_spend_used") return Response.json([{ week_micros: 0, month_micros: 0 }]);
+      if (table === "maya_wording_history") return Response.json([]);
+      if (table === "maya_calls") return Response.json([]);
+      return Response.json([]);
+    } } });
+    const { calls } = serverVoiceDeps(ctx({ db }));
+    const r = await calls.startVoice({ id: ID, kind: "family", parentId: PARENT, childId: CHILD, childName: "Leah", grade: 4, startedBy: PARENT, package: PKG, limitMs: 600_000 });
+    expect(r.ok).toBe(true);
+    expect(tables).toContain("maya_spend_used");
+    expect(tables).not.toContain("parents");
   });
 
   it("gives no ticket when the parent's agreement cannot be read again after the call was made", async () => {

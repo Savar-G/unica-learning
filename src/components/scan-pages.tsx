@@ -5,8 +5,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { browserClient } from "@/lib/supabase-browser";
 import { PHOTO_ENCODING, prepareScanPhoto, scanThumbnail, SMALLER_ENCODING } from "@/lib/scan-photo-browser";
-import { addingCount, buildStack, replacementVerdict, photoCheckPending, scanPollDelay, scanWorkPending, duplicateNote, refusalCopy, roomNote, sendLabel, spreadNote, waitingNote, type DayPage, type StackPhoto, type StackTile, type StackUpload, type UploadRefusal } from "@/lib/scan-stack";
+import { addingCount, buildStack, replacementVerdict, photoCheckPending, scanPollDelay, scanWorkPending, duplicateNote, refusalCopy, roomNote, sendLabel, spreadNote, type DayPage, type StackPhoto, type StackTile, type StackUpload, type UploadRefusal } from "@/lib/scan-stack";
 import { dayStrip, markState, pageScore, scoreLine, todaysPages, type StripState, type StripTile } from "@/lib/scan-day-strip";
+import { closeLine, fixLine, waitLine, type FixKind } from "@/lib/scan-next-step";
 import { readRetakeCause, retakeEventStatus } from "@/lib/scan-retake-cause";
 import { retakeGuidance } from "@/lib/scan-refusal-copy";
 import { PHOTO_PROBLEM_TEXT, type PhotoCheckView, type PhotoProblem } from "@/lib/scan-photo-check-text";
@@ -16,6 +17,7 @@ import { recordActivity } from "@/lib/customer-activity-client";
 import { scanEventTicket } from "@/lib/scan-track";
 import { nextUploads, REQUEST_TIMEOUT_MS, roomWait, ScanRetryPhotos, UPLOAD_TIMEOUT_MS, waitsForRoom } from "@/lib/scan-upload-queue";
 import { workbooksPath } from "@/lib/parent-shell";
+import { ScanGaps } from "@/components/scan-gaps";
 import { ScanManualReview } from "@/components/scan-manual-review";
 import { ScanRetakeCard } from "@/components/scan-retake-card";
 import { Sheet } from "@/components/scan-sheet";
@@ -24,9 +26,12 @@ import "./scan-pages.css";
 import "./parent-scan.css";
 
 type Mode = "phone" | "desktop";
+type Filed = { child_id?: string; child?: string; page?: number; page_id?: string };
+type SiblingPhoto = { id: string; page: number | null; pageId?: string; childId: string; child: string; check: "checking" | "ready" | "review" | "stopped" | "sent" };
+type PreviewAnswer = { preview?: { status?: string; reason?: string; original?: boolean }; photoCheck?: PhotoCheckView };
 type Local = StackUpload & { file: File; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
 
-export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[]; reviewOffers?: import("@/lib/scan-manual-review-copy").ScanReviewOffer[] };
+export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[]; scanned?: string[] | null; reviewOffers?: import("@/lib/scan-manual-review-copy").ScanReviewOffer[] };
 
 const UPLOAD_REFUSALS: readonly string[] = ["qr", "page", "duplicate", "flat", "image", "size", "frequency", "daily", "quota"];
 const uploadRefusal = (code: string): UploadRefusal => (UPLOAD_REFUSALS.includes(code) ? code as UploadRefusal : "unavailable");
@@ -65,6 +70,7 @@ const ICONS = {
   light: <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="24" cy="24" r="8" fill="#ffc93c" /><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11 11l4 4M33 33l4 4M37 11l-4 4M15 33l-4 4" /></svg>,
   corners: <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M12 15V9h6M30 9h6v6M12 33v6h6M30 39h6v-6" /><rect x="17" y="15" width="14" height="18" fill="#fff" strokeWidth="1.2" /></svg>,
   camera: <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.5" /></svg>,
+  photos: <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="7.5" width="13" height="13" rx="2.5" /><path d="M7.5 4.5H17a3 3 0 0 1 3 3V17M3.5 17l4-4 5.5 5.5" /></svg>,
   check: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" /></svg>,
   anyOrder: <svg viewBox="0 0 48 48" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="14" fill="#e7f6ee" stroke="#16A06A" /><path d="M17.5 24.5l4.5 4.5 9-10" stroke="#16A06A" /></svg>,
   pencil: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 19l1-4.5L15.5 5 19 8.5 9.5 18z" /></svg>,
@@ -108,15 +114,15 @@ const flagStore = (key: string) => ({
 
 const STRIP_FACE: Record<StripState, { glyph: ReactNode; word: string }> = {
   marked: { glyph: ICONS.check, word: "Marked" }, marking: { glyph: "⋯", word: "Marking" }, team: { glyph: ICONS.clock, word: "Team check" }, unfinished: { glyph: ICONS.pencil, word: "Unfinished" }, sent: { glyph: "↑", word: "Sent" },
-  ready: { glyph: ICONS.clock, word: "Ready" }, checking: { glyph: <span className="scan-spin" />, word: "Checking" }, saved: { glyph: ICONS.check, word: "Saved" },
+  ready: { glyph: ICONS.clock, word: "Ready" }, checking: { glyph: <span className="scan-spin" />, word: "Checking" }, saved: { glyph: ICONS.check, word: "Saved" }, scanned: { glyph: ICONS.check, word: "Scanned" },
   retake: { glyph: "!", word: "Retake" }, todo: { glyph: null, word: "To scan" },
 };
 
 const SENT_TITLES = { marked: "This page is marked.", marking: "Sent for marking.", team: "Our team is checking some answers.", unfinished: "This page looks unfinished." } as const;
 
-function sentWords(sent: number, started: number) {
+function sentWords(sent: number, started: number, missed: number) {
   const pages = sent === 1 ? "1 page" : `${sent} pages`;
-  if (sent === 0) return "0 pages sent for marking.";
+  if (missed) return `${pages} sent for marking. ${missed === 1 ? "1 page was" : `${missed} pages were`} not sent. Try again.`;
   if (started <= 0) return `${pages} sent for marking. Marking is not ready yet. The pages wait here.`;
   return `${pages} sent for marking. Marks show here when they are ready.`;
 }
@@ -186,13 +192,22 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const entry = useRef(false);
   const opener = useRef("dock");
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [elsewhere, setElsewhere] = useState<{ page: number | null; child: string }[]>([]);
-  const filedOf = useRef(new Map<string, { child_id?: string; child?: string; page?: number }>());
+  const [elsewhere, setElsewhere] = useState<SiblingPhoto[]>([]);
+  const siblingChecked = useCallback((id: string, check: SiblingPhoto["check"]) => {
+    setElsewhere((pages) => pages.map((p) => p.id === id ? { ...p, check } : p));
+  }, []);
+  const siblingsSent = (ids: ReadonlySet<string>) => setElsewhere((pages) => pages.map((p) => ids.has(p.id) ? { ...p, check: "sent" } : p));
+  const fileElsewhere = (id: string, filed: Filed | undefined) => {
+    if (!filed?.child_id || filed.child_id === child) return false;
+    const page: SiblingPhoto = { id, page: filed.page ?? null, pageId: filed.page_id, childId: filed.child_id, child: filed.child ?? "another child", check: "checking" };
+    setElsewhere((pages) => [...pages.filter((p) => p.id !== id && (!p.pageId || p.pageId !== page.pageId)), page]);
+    return true;
+  };
+  const [leftOpen, setLeftOpen] = useState<{ id: string; name: string }[]>([]);
+  const filedOf = useRef(new Map<string, Filed>());
   const [batch, setBatch] = useState<string[]>([]);
   const held = useRef(new Set<string>());
   const heldAt = useRef(new Map<string, number>());
-  const [siblingPages, setSiblingPages] = useState<string[]>([]);
-  const siblingIds = useRef(new Set<string>());
   const dueAsked = useRef(false);
   const [fullImage, setFullImage] = useState<{ id: string; url: string } | null>(null);
   const undoneKey = `unica.scan-undone.v1:${parent}`;
@@ -246,7 +261,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     urls.current.clear(); hiddenThumbs.current.clear(); fetching.current.clear(); asked.current.clear(); savedAsked.current.clear();
     running.current.clear(); wakeAll(); checking.current = { workers: 0, ids: new Set() }; replacing.current = null;
     setThumbs({}); setUnavailable(new Set()); putUploads([]); setListing(null); setSheet(null); setSending(false); setMessage(null); setLoadFailed(false);
-    held.current.clear(); heldAt.current.clear(); siblingIds.current.clear(); setSiblingPages([]); dueAsked.current = false; filedOf.current.clear(); setBatch([]); setProblems({}); setTried(new Set()); setShots([]); setAnnounce(""); setLanded({}); setElsewhere([]); setCapturing(false); setRetakeAt(0);
+    held.current.clear(); heldAt.current.clear(); dueAsked.current = false; filedOf.current.clear(); setBatch([]); setProblems({}); setTried(new Set()); setShots([]); setAnnounce(""); setLanded({}); setElsewhere([]); setLeftOpen([]); setCapturing(false); setRetakeAt(0);
   }, [putUploads, wakeAll]);
 
   const load = useCallback((): Promise<ScanListing | null> => {
@@ -383,13 +398,19 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       for (;;) {
         letGo();
         const now = Date.now();
-        const next = listing.photos.filter((p) => p.state === "saved" && !pool.ids.has(p.id) && (p.check === "checking" || (photoCheckPending(p) && !p.photoCheck)) && !failedChecks.has(p.id) && !unavailable.has(p.id) && now - (asked.current.get(p.id) ?? 0) > CHECK_ASK_MS)
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+        const due = (p: { id: string }) => !pool.ids.has(p.id) && now - (asked.current.get(p.id) ?? 0) > CHECK_ASK_MS;
+        const next = listing.photos.filter((p) => p.state === "saved" && due(p) && (p.check === "checking" || (photoCheckPending(p) && !p.photoCheck)) && !failedChecks.has(p.id) && !unavailable.has(p.id))
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(0) ?? elsewhere.find((p) => p.check === "checking" && due(p));
         if (!next || version !== epoch.current) return;
         asked.current.set(next.id, now);
         mine = next.id; pool.ids.add(next.id);
-        const answer = await api(`/api/account/scans/${next.id}/preview`, { method: "POST", headers: { "Content-Type": "application/json" } }).catch(() => null);
+        const answer: PreviewAnswer | null = await api(`/api/account/scans/${next.id}/preview`, { method: "POST", headers: { "Content-Type": "application/json" } }).catch(() => null);
         if (version !== epoch.current) return;
+        if ("child" in next && answer?.preview?.status !== "busy") {
+          const preview = answer?.preview;
+          siblingChecked(next.id, preview?.status !== "ready" ? "stopped" : preview.original ? "review" : "ready");
+          return;
+        }
         if (!answer?.preview?.status) { setFailedChecks((s) => new Set(s).add(next.id)); return; }
         const status = answer?.preview?.status;
         if (status === "refused" && answer.preview.reason === "check-timeout") { setFailedChecks((s) => new Set(s).add(next.id)); return; }
@@ -404,7 +425,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         if (status !== "unavailable") return;
       }
     } finally { letGo(); pool.workers--; }
-  }, [listing, unavailable, failedChecks, load]);
+  }, [listing, elsewhere, siblingChecked, unavailable, failedChecks, load]);
   const runChecks = useCallback(() => {
     if (!listing?.checks || !navigator.onLine || document.visibilityState !== "visible") return;
     for (let free = CHECKS_AT_ONCE - checking.current.workers; free > 0; free--) void checkPhotos(checking.current);
@@ -413,8 +434,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
   const photos = useMemo(() => (listing?.photos ?? []).map((p) => (failedChecks.has(p.id) ? { ...p, checkFailed: true } : unavailable.has(p.id) && p.check === "checking" ? { ...p, check: "unavailable" as const } : p)), [listing, unavailable, failedChecks]);
 
-  const checkingNow = scanWorkPending({ photos, uploads, checks: Boolean(listing?.checks), marking: Boolean(listing?.marking) });
-  const automaticNow = scanWorkPending({ photos: photos.filter((p) => !p.sentAt || (p.marks?.automaticPending ?? 1) > 0), uploads, checks: Boolean(listing?.checks), marking: Boolean(listing?.marking) });
+  const siblingChecking = Boolean(listing?.checks) && elsewhere.some((p) => p.check === "checking");
+  const checkingNow = scanWorkPending({ photos, uploads, checks: Boolean(listing?.checks), marking: Boolean(listing?.marking) }) || siblingChecking;
+  const automaticNow = scanWorkPending({ photos: photos.filter((p) => !p.sentAt || (p.marks?.automaticPending ?? 1) > 0), uploads, checks: Boolean(listing?.checks), marking: Boolean(listing?.marking) }) || siblingChecking;
   const live = mode === "desktop" || checkingNow;
   useEffect(() => {
     if (!child) return;
@@ -490,9 +512,16 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
           ? await api(`/api/account/scans/${id}${replaceOf ? `?replace=${replaceOf}` : ""}`, { method: "PUT", body: body.blob }, UPLOAD_TIMEOUT_MS)
           : await api(`/api/account/scans/${id}`);
         const state = data.photo?.state;
-        const second = data.spread as { state?: string; page?: number } | undefined;
+        const second = data.spread as { id: string; state?: string; page?: number } | undefined;
         if (second?.page && version === epoch.current && !["saved", "duplicate"].includes(second.state ?? "")) setUnkept((pages) => pages.includes(second.page!) ? pages : [...pages, second.page!].sort((a, b) => a - b));
-        if (state === "pending" || state === "saved") { if (data.photo) filedOf.current.set(id, data.photo); return "sent"; }
+        if (state === "pending" || state === "saved") {
+          filedOf.current.set(id, data.photo);
+          if (second && ["pending", "saved"].includes(second.state ?? "")) {
+            const filed: Filed = await api(`/api/account/scans/${second.id}`).then((d) => d.photo).catch(() => null) ?? { ...data.photo, page: undefined, page_id: undefined };
+            if (version === epoch.current) fileElsewhere(second.id, filed);
+          }
+          return "sent";
+        }
         throw new Error(state === "reserved" ? "reserved" : ENDED.includes(state) ? state : "uncertain");
       } catch (error) {
         const code = codeOf(error);
@@ -546,12 +575,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         else void scanThumbnail(result.thumb).then((small) => { if (version === epoch.current) keepUrl(result.id, URL.createObjectURL(small ?? result.thumb)); });
         setLanded((l) => ({ ...l, [next.key]: result.id }));
         const filed = filedOf.current.get(result.id);
-        if (filed?.child_id && filed.child_id !== child) {
-          setElsewhere((e) => [...e, { page: filed.page ?? null, child: filed.child ?? "another child" }]);
-          siblingIds.current.add(result.id);
-          setSiblingPages((list) => (list.includes(result.id) ? list : [...list, result.id]));
-        }
-        if (filed?.child_id && filed.child_id !== child) putUploads(uploadsRef.current.filter((u) => u.key !== next.key));
+        if (fileElsewhere(result.id, filed)) putUploads(uploadsRef.current.filter((u) => u.key !== next.key));
         else patchUpload(next.key, { status: "uploaded", uploadedId: result.id });
       }
       await load().catch(() => {});
@@ -672,12 +696,19 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const thumbOf = (t: StackTile) => thumbs[t.photoId ?? t.uploadKey ?? ""];
   const phone = mode === "phone";
   const withTeam = useMemo(() => new Set((listing?.reviewOffers ?? []).filter((o) => o.requested).map((o) => o.photo_id)), [listing]);
-  const strip = useMemo(() => dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, withTeam }), [photos, listing, tiles, marking, withTeam]);
+  const stripOf = useCallback((back: number) => dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, back, withTeam, scanned: listing?.scanned && new Set(listing.scanned) }), [photos, listing, tiles, marking, withTeam]);
+  const strip = useMemo(() => stripOf(0), [stripOf]);
   const stripAt = `${child}|${strip?.workbookId ?? ""}|${strip?.day ?? ""}`;
   const [dayBack, setDayBack] = useState({ at: stripAt, n: 0 });
   const back = dayBack.at === stripAt ? dayBack.n : 0;
-  const shownStrip = useMemo(() => (back ? dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, back, withTeam }) : strip), [back, strip, photos, listing, tiles, marking, withTeam]);
+  const shownStrip = useMemo(() => (back ? stripOf(back) : strip), [back, strip, stripOf]);
   const stepDay = (by: number) => setDayBack({ at: stripAt, n: Math.max(0, back + by) });
+  const stripHeading = useRef<HTMLHeadingElement>(null);
+  const openGap = (gap: { back: number }) => {
+    setDayBack({ at: stripAt, n: gap.back });
+    stripHeading.current?.focus({ preventScroll: true });
+    stripHeading.current?.closest("section")?.scrollIntoView();
+  };
   const renderedAt = now();
   const today = todaysPages(photos, renderedAt, timeZone);
   const sentIds = useMemo(() => new Set(stack.sent.map((t) => t.key)), [stack.sent]);
@@ -707,8 +738,12 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     try {
       const data = await api("/api/account/scans/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ child, ids }) });
       if (version !== epoch.current) return;
-      const n = (data.sent as string[]).filter((id) => ids.includes(id)).length;
-      setMessage({ text: sentWords(n, typeof data.marking === "number" ? data.marking : 0), failed: false });
+      const sent = new Set((data.sent as string[]).filter((id) => ids.includes(id)));
+      if (!sent.size) throw new Error("unsent");
+      const missed = ids.length - sent.size, sentAt = new Date(now()).toISOString();
+      setMessage({ text: sentWords(sent.size, typeof data.marking === "number" ? data.marking : 0, missed), failed: missed > 0 });
+      setListing((l) => l && { ...l, photos: l.photos.map((p) => sent.has(p.id) ? { ...p, sentAt: p.sentAt ?? sentAt } : p) });
+      siblingsSent(sent);
       wakeAll();
       await load().catch(() => {});
     } catch { if (version === epoch.current) setMessage({ text: "We could not send the pages. Try again.", failed: true }); }
@@ -716,6 +751,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }
 
   const auto = phone && checks;
+  const manualOnly = useMemo(() => new Set(photos.filter((p) => p.manualSend).map((p) => p.id)), [photos]);
   const holdOnServer = useCallback((ids: string[], seconds: number) => {
     if (!ids.length) return;
     void api("/api/account/scans/hold", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, seconds }) }).catch(() => {});
@@ -743,13 +779,14 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }, [listing, undone, unholdOnServer]);
   useEffect(() => {
     if (!auto || capturing) return;
-    const fresh = [...stack.readyIds, ...siblingPages].filter((id) => !held.current.has(id) && !undone.has(id) && !problems[id]);
+    const siblingPages = elsewhere.filter((p) => p.check === "ready").map((p) => p.id);
+    const fresh = [...stack.readyIds, ...siblingPages].filter((id) => !held.current.has(id) && !manualOnly.has(id) && !undone.has(id) && !problems[id]);
     if (!fresh.length) return;
     const at = Date.now();
     for (const id of fresh) { held.current.add(id); heldAt.current.set(id, at); }
     setBatch((b) => [...b, ...fresh.filter((id) => !b.includes(id))]);
     holdOnServer(fresh, holdSeconds(undoMs));
-  }, [auto, capturing, stack.readyIds, siblingPages, undone, undoMs, holdOnServer, problems]);
+  }, [auto, capturing, stack.readyIds, elsewhere, manualOnly, undone, undoMs, holdOnServer, problems]);
   useEffect(() => {
     const stopped = batch.filter((id) => problems[id]);
     if (!stopped.length) return;
@@ -779,9 +816,8 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const version = epoch.current;
     setBatch((b) => b.filter((id) => !ids.includes(id)));
     const looked = await Promise.all(ids.map(async (id) => {
-      const sibling = siblingIds.current.has(id);
-      const answer: { preview?: { status?: string }; photoCheck?: PhotoCheckView } | null = await api(`/api/account/scans/${id}/preview`,
-        sibling ? { method: "POST", headers: { "Content-Type": "application/json" } } : undefined).catch(() => null);
+      const sibling = elsewhere.some((p) => p.id === id);
+      const answer: PreviewAnswer | null = await api(`/api/account/scans/${id}/preview`).catch(() => null);
       return { id, answer, sibling };
     }));
     if (version !== epoch.current || !sessionCurrent.current) return;
@@ -791,10 +827,11 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       waits.current.set(id, (waits.current.get(id) ?? 0) + 1); again.push(id); return true;
     };
     for (const { id, answer, sibling } of looked) {
-      if (!answer || answer.preview?.status !== "ready") {
+      if (!answer || answer.preview?.status !== "ready" || answer.preview.original || manualOnly.has(id)) {
         if (sibling && answer && ["busy", "not-started"].includes(answer.preview?.status ?? "") && waitAgain(id)) continue;
         releaseHolds([id]);
-        if (sibling) { siblingIds.current.delete(id); setSiblingPages((list) => list.filter((x) => x !== id)); continue; }
+        if (sibling) { siblingChecked(id, answer?.preview?.original ? "review" : "stopped"); continue; }
+        if (answer?.preview?.original || manualOnly.has(id)) continue;
         held.current.delete(id); continue;
       }
       const check = answer.photoCheck;
@@ -834,6 +871,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     if (version !== epoch.current || !sessionCurrent.current || !released) return;
     const already = ids.filter((id) => !released.includes(id));
     if (!already.length) return;
+    siblingsSent(new Set(already));
     const fresh = await load().catch(() => null);
     if (version !== epoch.current) return;
     const numbers = already.map((id) => fresh?.photos.find((p) => p.id === id)?.pageNumber).filter((n): n is number => Boolean(n)).sort((a, b) => a - b);
@@ -967,7 +1005,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }, [captureShown]);
 
   const retakeKey = (t: StackTile) => t.photoId ?? t.uploadKey;
-  const note = waitingNote(stack);
   const room = roomNote(stack);
   const problemTiles = tiles.filter((t) => t.status === "ready" && t.photoId && problems[t.photoId]);
   const fixes = [...stack.addingTiles.filter((t) => t.retake).reverse(), ...stack.refused.filter((t) => !t.photoId || !withTeam.has(t.photoId)), ...problemTiles];
@@ -976,11 +1013,54 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const fixTip = fix ? tipFor(fix) : undefined;
   const offers = listing?.reviewOffers ?? [];
   const fixOffer = fix?.photoId ? offers.find((o) => o.photo_id === fix.photoId && !o.requested && !o.placed) : undefined;
-  const manual = stack.readyIds.filter((id) => !auto || (!batch.includes(id) && (undone.has(id) || Boolean(problems[id]) || tried.has(id))));
+  const manual = stack.readyIds.filter((id) => !auto || (!batch.includes(id) && (manualOnly.has(id) || undone.has(id) || Boolean(problems[id]) || tried.has(id))));
   const plain = manual.filter((id) => !problems[id]);
+  const teamPages = photos.filter((p) => p.teamReview && plain.includes(p.id)).length;
+
+  const fixKind = (t: StackTile): FixKind => t.refusal === "check-timeout" ? "check" : t.uploadKey && SENDING_PROBLEMS.includes(t.refusal ?? "") ? "upload" : "retake";
+  const siblingOpen = (p: SiblingPhoto) => checks && (p.check === "review" || p.check === "stopped" || (p.check === "ready" && !sending && !batch.includes(p.id) && (undone.has(p.id) || tried.has(p.id) || Boolean(problems[p.id]))));
+  const siblingLine = (p: SiblingPhoto) => {
+    const page = p.page ? `Page ${p.page}` : "A page";
+    if (p.check === "review") return `Open ${p.child}'s pages to send ${p.page ? `page ${p.page}` : "this photo"} for team review.`;
+    if (p.check === "sent") return `${page} went to ${p.child}'s pages and is sent for marking.`;
+    return `${page} went to ${p.child}'s pages.${siblingOpen(p) ? ` Open them to ${p.check === "ready" && !problems[p.id] ? "send" : "check"} it.` : ""}`;
+  };
+  const uploading = stack.addingTiles.filter((t) => uploads.find((u) => u.key === t.uploadKey)?.status !== "uploaded").length;
+  const waiting = waitLine({
+    uploading: online ? uploading : 0,
+    checking: stack.counts.checking - uploading + (siblingChecking ? elsewhere.filter((p) => p.check === "checking").length : 0),
+    unsent: stack.readyIds.length - manual.length + (sending ? plain.length : 0) + (checks ? elsewhere.filter((p) => p.check === "ready" && !siblingOpen(p)).length : 0),
+  });
+  const titleOf = (id: string) => tiles.find((t) => t.photoId === id)?.title;
+  const latest = [...new Map(photos.filter((p) => titleOf(p.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((p) => [p.pageId, p])).values()];
+  const sentPages = latest.filter((p) => p.sentAt).map((p) => ({ id: p.id, state: marking ? markState(p.marks) : "marking" }));
+  const unfinished = sentPages.filter((p) => p.state === "unfinished");
+  const ownSteps = [
+    plain.length > 0 && !sending && `${plain.length === 1 ? `${titleOf(plain[0])} is` : `${plain.length} pages are`} not sent for marking. Tap the Send button.`,
+    unfinished.length > 0 && (unfinished.length === 1 ? `${titleOf(unfinished[0].id)} looks unfinished. Scan it again when it is done.` : `${unfinished.length} pages look unfinished. Scan them again when they are done.`),
+  ].filter((step): step is string => Boolean(step));
+  const ownOpen = uploading > 0 || stack.counts.checking > 0 || stack.readyIds.length > 0 || fixes.length > 0 || ownSteps.length > 0 || Boolean(unkeptNote) || offers.some((o) => !o.requested && !o.placed);
+  const stillOpen = leftOpen.filter((c) => c.id !== child);
+  const steps = [...ownSteps, ...elsewhere.filter(siblingOpen).map(siblingLine), ...stillOpen.map((c) => `${c.name} still has pages to finish. Open ${c.name}'s pages.`)];
+  const sentElsewhere = elsewhere.some((p) => p.check === "sent");
+  const sentCount = sentPages.filter((p) => p.state === "marking").length;
+  const teamCount = sentPages.filter((p) => p.state === "team").length + offers.filter((o) => o.requested && !o.placed).length;
+  const savedCount = latest.filter((p) => !p.sentAt && !offers.some((o) => o.photo_id === p.id && !o.placed)).length;
+  const somethingWaits = sentCount + teamCount + savedCount > 0 || elsewhere.length > 0;
+  const focusWaits = phone && focus?.childId === child && !shots.length;
+  const mayClose = listing && online && !loadFailed && !message?.failed && !ownOpen && !waiting && !steps.length && !focusWaits && somethingWaits;
+  const closing = mayClose ? closeLine({ child: childrenList.length > 1 ? name : null, marking, emails: emailsMarks, sent: sentCount, team: teamCount, saved: savedCount, sentElsewhere }) : null;
+  function showChild(next: string) {
+    const left = [...(listing ? stillOpen : leftOpen), ...(ownOpen ? [{ id: child, name }] : []), ...elsewhere.filter((p) => checks && p.check !== "sent").map((p) => ({ id: p.childId, name: p.child }))];
+    uploadsRef.current.forEach(release);
+    clearAll();
+    setLeftOpen([...new Map(left.map((c) => [c.id, c])).values()]);
+    setChild(next);
+  }
 
   const retakeWords = (t: StackTile) => `Retake ${t.label.split(", ")[0].toLowerCase()}`;
   const dockRetake = phone && fix?.photoId && fix.status !== "checking" ? fix : null;
+  const canSend = checks && plain.length > 0;
   const retryCheck = (id: string) => {
     blurSince.current.delete(id);
     asked.current.delete(id); busyAsked.current.delete(id);
@@ -1002,8 +1082,11 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     return <button type="button" className={className} onClick={() => open(input, retakeKey(t))}>{t.uploadKey ? input === "camera" ? "Retake" : "Choose another photo" : retake}</button>;
   };
 
-  const openPageId = openTile ? photos.find((p) => p.id === openTile.photoId)?.pageId : undefined;
-  const openState = openTile?.status === "sent" && marking ? markState(photos.find((p) => p.id === openTile.photoId)?.marks) : null;
+  const selectedPhoto = openTile ? photos.find((p) => p.id === openTile.photoId) : undefined;
+  const openPageId = selectedPhoto?.pageId;
+  const openState = openTile?.status === "sent" && marking ? markState(selectedPhoto?.marks) : null;
+  const readyTitle = checkProblem?.photo === openTile?.photoId ? "Check this photo."
+    : selectedPhoto?.teamReview ? "Our team can check this photo." : "We can read this page.";
   const sheetTip = openTile && tipFor(openTile);
   const sheetImage = openTile ? (fullImage && fullImage.id === openTile.photoId ? fullImage.url : thumbOf(openTile)) : undefined;
   const tileSheet = openTile && <Sheet label={openTile.title} opener={sheet?.kind === "tile" ? sheet.opener : undefined} onClose={() => setSheet(null)}>
@@ -1025,7 +1108,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       <h2>{openTile.hint === "room" ? "There is no room for this photo yet." : "This photo is waiting its turn."}</h2>
       <p>{roomNote(stack) ?? "It keeps its place and goes on its own."}</p>
     </> : <>
-      <h2>{openTile.status === "ready" ? (checkProblem?.photo === openTile.photoId ? "Check this photo." : "We can read this page.") : openTile.status === "sent" ? SENT_TITLES[openState ?? "marking"] : openTile.status === "unavailable" ? "We cannot check pages of this printing yet." : openTile.status === "saved" ? "Photo saved." : "We are checking this page."}</h2>
+      <h2>{openTile.status === "ready" ? readyTitle : openTile.status === "sent" ? SENT_TITLES[openState ?? "marking"] : openTile.status === "unavailable" ? "We cannot check pages of this printing yet." : openTile.status === "saved" ? "Photo saved." : "We are checking this page."}</h2>
       {openTile.status === "unavailable" && <p>The photo stays here.</p>}
       {openState === "unfinished" && <>
         <p>Some answers look empty. Scan the page again when it is finished.</p>
@@ -1060,7 +1143,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     <li>{ICONS.fold}<span><b>Open the book flat</b></span></li>
     <li>{ICONS.light}<span><b>Good light, no flash</b>Keep your hand&apos;s shadow off the page. If you see a shiny patch, tilt the book or step to the side.</span></li>
     <li>{ICONS.corners}<span><b>Fill the photo with the page</b>Hold the phone close, with the corners and the small code in view.</span></li>
-    <li>{ICONS.camera}<span><b>Snap all your pages, then tap Done</b>Already took photos? Pick them from the photo button in the camera.</span></li>
+    <li>{ICONS.camera}<span><b>Snap all your pages, then tap Done</b>Already took photos? Tap Upload existing photos and choose several at once.</span></li>
     <li>{ICONS.anyOrder}<span><b>Any order is fine</b>{checks ? <>We&apos;ll tell you if a page needs a retake.</> : <>We keep the photos to mark {name}&apos;s work later.</>}</span></li>
     {siblings && <li>{ICONS.check}<span><b>Scanning for {siblings}?</b>Snap any page. Each one goes to the right child.</span></li>}
   </ul>;
@@ -1075,7 +1158,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
   const childPicker = childrenList.length > 1 && !capturing && <label className="scan-child"><span>Showing:</span>
     <span className="scan-child-pick">
-      <select value={child} disabled={uploads.some((u) => u.status !== "refused" || u.reason === "unavailable") || sending || batch.length > 0} onChange={(e) => { uploadsRef.current.forEach(release); clearAll(); setMessage(null); setChild(e.target.value); }}>
+      <select value={child} disabled={uploads.some((u) => u.status !== "refused" || u.reason === "unavailable") || sending || batch.length > 0} onChange={(e) => showChild(e.target.value)}>
         {childrenList.map((c) => <option key={c.id} value={c.id}>{c.first_name}</option>)}
       </select>
       <span aria-hidden="true">▾</span>
@@ -1087,10 +1170,24 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     <input ref={library} hidden aria-label="Choose photos of pages" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic" onChange={(e) => { add(e.target.files, "library"); e.target.value = ""; }} />
   </>;
 
+  const addClass = `btn${dockRetake || canSend ? " ghost" : ""}`;
+  const addPhotos = phone && <>
+    <div className="scan-dock-row">
+      <button type="button" className={addClass} data-capture-opener="dock" disabled={!child} onClick={() => scan()}>{ICONS.camera}Take photos</button>
+      <button type="button" className={addClass} data-capture-opener="dock-library" aria-describedby="scan-several" disabled={!child} onClick={() => scan("library", "dock-library")}>{ICONS.photos}Upload existing photos</button>
+    </div>
+    <p id="scan-several" className="small">You can upload several photos at once.</p>
+  </>;
+
   const status = message && <p role={message.failed ? "alert" : "status"} className={`acct-alert${message.failed ? "" : " acct-saved"}`}>{message.text}</p>;
   const offline = !online && <p role="alert" className="scan-offline">You are offline. Keep this page open: your photos send when you are back online.</p>;
   const focusLine = phone && focus && focus.childId === child && <p className="scan-focus">Take a photo of {focus.label}.</p>;
-  const elsewhereNote = elsewhere.length > 0 && <p className="scan-spread-note" role="status">{elsewhere.map((e) => `${e.page ? `Page ${e.page}` : "A page"} went to ${e.child}'s pages.`).join(" ")}</p>;
+  const siblingNote = (list: SiblingPhoto[]) => list.length > 0 && <p className="scan-spread-note" role="status">{list.map(siblingLine).join(" ")}</p>;
+  const guidance = <>
+    {waiting && <p className="scan-still" role="status">{waiting}</p>}
+    {steps.length > 0 && <div className="scan-still is-step" role="status">{steps.map((step) => <p key={step}>{step}</p>)}</div>}
+    {closing && <p className="scan-still" role="status">{closing}</p>}
+  </>;
   const duplicatesNote = stack.duplicates.length > 0 && <div className="scan-dup" role="status">
     {stack.duplicates.map((t) => {
       const swap = t.replaceable && !photos.some((p) => p.id === t.replaceable && p.sentAt) ? t.replaceable : null;
@@ -1130,7 +1227,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
           <button type="button" className="scan-cam-done" onClick={done}>Done</button>
         </div>
         {offline}
-        {elsewhereNote}
+        {siblingNote(elsewhere)}
         <div className="scan-tray-msg">
           <b>{list.length ? (list.length === 1 ? "1 photo taken" : `${list.length} photos taken`) : "Take a photo of the first page."}</b>
           <span>{list.some((s) => s.state === "retake") ? "Retake the marked photo now, or after you tap Done." : list.length ? "Take the next page, or tap Done when you've finished." : "Fill the photo with the page, with all four corners in view."}</span>
@@ -1147,8 +1244,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
           </li>)}
         </ol>}
         <div className="scan-cam-foot">
-          <button type="button" className="scan-tray-go" onClick={() => open("camera")} aria-label={list.length ? "Take next page" : "Take a photo"}><span aria-hidden="true">◉</span> {list.length ? "Take next page" : "Take a photo"}</button>
-          <button type="button" className="scan-link" onClick={() => open("library")}>Choose from Photos</button>
+          <button type="button" className="scan-tray-go" onClick={() => open("camera")}>{ICONS.camera}{list.length ? "Take next page" : "Take a photo"}</button>
+          <button type="button" className="scan-tray-go" aria-describedby="scan-several" onClick={() => open("library")}>{ICONS.photos}Upload existing photos</button>
+          <p id="scan-several">You can upload several photos at once.</p>
         </div>
       </div>
       {notice}
@@ -1156,7 +1254,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }
 
   const noBook = listing !== null && !listing.pages.length && !photos.length;
-  if (phone && listing && !tipsSeen && !tipsDone && !photos.length && !uploads.length && !listing.reviewOffers?.length && !noBook) {
+  if (phone && listing && !tipsSeen && !tipsDone && !photos.length && !uploads.length && !listing.scanned?.length && !listing.reviewOffers?.length && !noBook) {
     return <div className="scan-pages is-start">
       {inputs}
       {listing.reviewOffers !== undefined && childPicker}
@@ -1166,10 +1264,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       <p className="small scan-privacy-line">Photos are private and kept for 90 days. <button type="button" className="scan-link" onClick={() => setSheet({ kind: "notice", then: null })}>More about photos</button></p>
       {status}
       <div className="scan-dock">
-        <div className="scan-dock-row is-choice">
-          <button type="button" className="btn" data-capture-opener="start" disabled={!child} onClick={() => scan("camera", "start")}>Scan pages</button>
-          <button type="button" className="scan-link" data-capture-opener="start-library" disabled={!child} onClick={() => scan("library", "start-library")}>Choose from your photos</button>
-        </div>
+        {addPhotos}
       </div>
       {notice}
     </div>;
@@ -1184,7 +1279,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   </section>;
   const pageName = (p: StackPhoto) => { const d = listing?.pages.find((x) => x.id === p.pageId); return d?.name ? `Page ${p.pageNumber}, ${d.name}` : `Page ${p.pageNumber}`; };
   const stripTile = (t: StripTile) => <li key={t.pageId} className={`scan-strip-tile is-${t.state}`}>
-    <button type="button" aria-label={t.label} data-capture-opener={`strip:${t.pageId}`} onClick={(event) => (t.tileKey ? openTileSheet(t.tileKey, event.currentTarget) : phone ? scan("camera", `strip:${t.pageId}`) : undefined)} disabled={!t.tileKey && !phone}>
+    <button type="button" aria-label={t.label} data-capture-opener={`strip:${t.pageId}`} onClick={(event) => (t.tileKey ? openTileSheet(t.tileKey, event.currentTarget) : phone ? scan("camera", `strip:${t.pageId}`) : undefined)} disabled={!t.tileKey && (!phone || t.state === "scanned")}>
       <span className="scan-strip-page"><span className="scan-strip-glyph" aria-hidden="true">{STRIP_FACE[t.state].glyph}</span></span>
       <span className="scan-strip-n">Page {t.pageNumber}</span>
       <span className="scan-strip-w" aria-hidden="true">{t.state === "checking" && tiles.find((tile) => tile.key === t.tileKey)?.retake ? `Checking page ${t.pageNumber}…` : STRIP_FACE[t.state].word}</span>
@@ -1199,10 +1294,13 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {offline}
     {focusLine}
     {noBook && <p className="scan-empty">No workbook to scan yet. Pages show here when {name}&apos;s first workbook arrives.</p>}
+    {guidance}
+    {room && <p className="scan-still" role="status">{room}</p>}
+    {teamPages > 0 && <p className="scan-still">{teamPages === 1 ? "Our team can check the original photo. No retake needed." : `Our team can check ${teamPages} original photos. No retakes needed.`}</p>}
     <ScanManualReview offers={offers.filter((o) => o !== fixOffer)} refresh={load} getViewVersion={() => epoch.current} />
     {loadFailed && <p role="alert" className="acct-alert">We could not refresh the photos. <button type="button" className="scan-link" onClick={() => void load().catch(() => {})}>Retry</button></p>}
     {fix && <ScanRetakeCard tile={fix} thumb={thumbOf(fix)}
-      remaining={fixes.filter((t) => t.status !== "checking").length} next={fixes.length > 1 ? { position: (retakeAt % fixes.length) + 1, total: fixes.length, onClick: () => setRetakeAt((n) => n + 1) } : undefined}
+      heading={fixLine(fixKind(fix), fixes.filter((t) => t.status !== "checking" && fixKind(t) === fixKind(fix)).length)} next={fixes.length > 1 ? { position: (retakeAt % fixes.length) + 1, total: fixes.length, onClick: () => setRetakeAt((n) => n + 1) } : undefined}
       onOpen={(event) => openTileSheet(fix.key, event.currentTarget)} guidance={fixTip}
       problem={fix.photoId ? problems[fix.photoId] : undefined}>
       {fix.photoId && problems[fix.photoId]
@@ -1216,22 +1314,20 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       <div className="scan-strip-h">
         <div className="scan-strip-day">
           <button type="button" className="scan-strip-step" aria-label="Previous day" disabled={!shownStrip.hasPrevious} onClick={() => stepDay(1)}><span aria-hidden="true">‹</span></button>
-          <h2 aria-live="polite">{shownStrip.allDone ? "All pages of this workbook are done" : shownStrip.complete ? `${shownStrip.day} done` : shownStrip.day}{shownStrip.complete && <i className="scan-done-tick" aria-hidden="true">{ICONS.check}</i>}</h2>
+          <h2 ref={stripHeading} tabIndex={-1} aria-live="polite">{shownStrip.allDone ? "All pages of this workbook are done" : shownStrip.complete ? `${shownStrip.day} done` : shownStrip.day}{shownStrip.complete && <i className="scan-done-tick" aria-hidden="true">{ICONS.check}</i>}</h2>
           <button type="button" className="scan-strip-step" aria-label="Next day" disabled={shownStrip.back === 0} onClick={() => stepDay(-1)}><span aria-hidden="true">›</span></button>
         </div>
         <p className="scan-strip-count">{shownStrip.countText}</p>
       </div>
-      {shownStrip.back === 0 && shownStrip.marking > 0 && !queued && <p className="scan-strip-wait" role="status">You can close this page. {emailsMarks ? "If you do, we email you when the marks are ready." : "The marks will be here when you come back."}</p>}
       <ul className="scan-strip-tiles">{shownStrip.tiles.map(stripTile)}</ul>
       {shownStrip.nextDay && <p className="small">Next: {shownStrip.nextDay}. Scan its pages when they are finished. Any order is fine.</p>}
       {(phone || (!shownStrip.complete && shownStrip.back === 0)) && <p className="small scan-strip-foot">{!shownStrip.complete && shownStrip.back === 0 && <span>Any order is fine.</span>}{phone && howTo}</p>}
     </section>}
+    {strip && <ScanGaps gaps={strip.gaps} unplaced={stack.addingTiles.some((t) => !t.retake) || offers.some((o) => o.requested && !o.placed && o.page_number === null)} onOpen={openGap} />}
     {unkeptNote && <p className="scan-spread-note" role="status">{unkeptNote}</p>}
-    {elsewhereNote}
+    {siblingNote(elsewhere.filter((p) => !siblingOpen(p)))}
     {duplicatesNote}
     {status}
-    {undoBar}
-    {stack.adding > 0 && <p className="scan-still" role="status">Keep this page open, {stack.adding === 1 ? "1 photo" : `${stack.adding} photos`} still sending.</p>}
     {!listing && <p className="small" role="status">Loading photos...</p>}
 
     {today.pages.length > 0 && <section className="scan-today" aria-label="Today's pages">
@@ -1250,13 +1346,13 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
     {marking && child && historyThere && <p className="small scan-all"><Link className="scan-link" href={allPagesPath(child)}>See all pages</Link></p>}
 
-    {listing && !noBook && (phone || (checks && plain.length > 0)) && <div className="scan-dock">
-      {room ? <p className="small scan-room" role="status">{room}</p> : checks && !auto && note && <p className="small">{note}</p>}
-      <div className="scan-dock-row">
-        {dockRetake && <button type="button" className="btn is-retake" onClick={() => open("camera", dockRetake.photoId)}>{ICONS.camera}{retakeWords(dockRetake)}</button>}
-        {phone && <button type="button" className={`btn${dockRetake ? " ghost" : ""}`} data-capture-opener="dock" disabled={!child} onClick={() => scan()}>{dockRetake ? null : ICONS.camera}Scan pages</button>}
-        {checks && plain.length > 0 && <button type="button" className={`btn${phone ? " ghost" : ""}`} disabled={sending} onClick={() => void send(plain)}>{sending ? "Sending..." : sendLabel(plain.length)}</button>}
-      </div>
+    {listing && !noBook && (phone || canSend) && <div className="scan-dock">
+      {undoBar}
+      {(dockRetake || canSend) && <div className="scan-dock-row">
+        {dockRetake && <button type="button" className="btn" onClick={() => open("camera", dockRetake.photoId)}>{ICONS.camera}{retakeWords(dockRetake)}</button>}
+        {canSend && <button type="button" className={`btn${dockRetake ? " ghost" : ""}`} disabled={sending} onClick={() => void send(plain)}>{sending ? "Sending..." : sendLabel(plain.length)}</button>}
+      </div>}
+      {addPhotos}
       {phone && !shownStrip && howTo}
     </div>}
     {tileSheet}

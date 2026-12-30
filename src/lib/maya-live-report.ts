@@ -1,6 +1,6 @@
 import { asSaid } from "@/lib/maya-live-line";
 import type { LiveCheck, Spot } from "@/lib/maya-live-math";
-import { placed, readMarks, readSaid, type Said, type TalkMarks } from "@/lib/maya-live-talk";
+import { placed, readMarks, readSaid, swapsOf, type Said, type Swap, type TalkMarks } from "@/lib/maya-live-talk";
 import type { MayaTrace, TraceTurn } from "@/lib/maya-trace";
 
 export const LIVE_EVENTS = [
@@ -29,6 +29,7 @@ export interface LiveReport {
   uncheckedSaid?: (Said | null)[];
   held?: { text: string; from: number; to?: number }[];
   marks?: TalkMarks;
+  swaps?: Swap[];
   cuts?: string[];
   dashes?: Record<string, string>;
   checking?: { spot: Spot; review: LiveCheck }[];
@@ -37,6 +38,10 @@ export interface LiveReport {
 
 export const MAX_LIVE_EVENTS = 400;
 export const newLiveReport = (model: string, voice: string, checker: string | null): LiveReport => ({ v: 1, model, voice, checker, events: [], dropped: 0 });
+export function withSwaps(report: LiveReport): LiveReport {
+  const swaps = report.marks && !report.swaps ? swapsOf(report.marks.child, report.marks.maya) : [];
+  return swaps.length ? { ...report, swaps } : report;
+}
 
 export interface LiveSummary {
   calls: number;
@@ -76,11 +81,12 @@ export function readLiveReport(raw: unknown): LiveReport | null {
   const checking = Array.isArray(r.checking) ? r.checking.filter((x) => typeof x?.review?.sentence === "string" && placed(x)) : [];
   const held = Array.isArray(r.held) ? r.held.filter((x) => typeof x?.text === "string" && Number.isFinite(x.from)) : [];
   const marks = readMarks(r.marks);
+  const swaps = Array.isArray(r.swaps) ? r.swaps.filter((x) => placed(x) && Number.isSafeInteger(x.turn)) : [];
   const dashes = Object.entries(typeof r.dashes === "object" && r.dashes !== null ? r.dashes : {}).filter(([, x]) => typeof x === "string");
   const cuts = Array.isArray(r.cuts) ? r.cuts.filter((x) => typeof x === "string") : [];
   const timed = Array.isArray(r.uncheckedSaid) && r.uncheckedSaid.length === owed.length ? r.uncheckedSaid.map(readSaid) : null;
   const spots = Array.isArray(r.uncheckedAt) && r.uncheckedAt.length === owed.length && r.uncheckedAt.every((x) => Number.isSafeInteger(x) && x >= 0) ? r.uncheckedAt : null;
-  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}), ...(timed ? { uncheckedSaid: timed } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(marks ? { marks } : {}), ...(cuts.length ? { cuts } : {}), ...(dashes.length ? { dashes: Object.fromEntries(dashes) } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
+  return { v: 1, model: r.model, voice: r.voice, checker: typeof r.checker === "string" ? r.checker : null, events, dropped: Number.isSafeInteger(r.dropped) ? r.dropped! : 0, ...(Number.isSafeInteger(r.sentences) ? { sentences: r.sentences! } : {}), ...(owed.length ? { unchecked: owed, ...(spots ? { uncheckedAt: spots } : {}), ...(timed ? { uncheckedSaid: timed } : {}) } : {}), ...(checking.length ? { checking } : {}), ...(held.length ? { held } : {}), ...(marks ? { marks } : {}), ...(swaps.length ? { swaps } : {}), ...(cuts.length ? { cuts } : {}), ...(dashes.length ? { dashes: Object.fromEntries(dashes) } : {}), ...(r.fresh && typeof r.fresh === "object" ? { fresh: r.fresh } : {}) };
 }
 
 const said = (turns: readonly TraceTurn[]) => turns.flatMap((t) => (t.kind === "maya" && t.output ? [t.output.say] : []));

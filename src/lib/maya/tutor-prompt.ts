@@ -4,9 +4,10 @@ import { askedRead, childAnswerOf, childTurnFacts, firstTimeLearner, wholeMayBeS
 import { saysGuess } from "./numbers";
 import { FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, tutorKind, stepFacts, TUTOR_WORD_LIMIT } from "./tutor";
 import type { TutorDrawing, TutorStepFact } from "./tutor-kind";
+import { unfamiliarMethod, withoutCause } from "./unfamiliar-method";
 import { valueText } from "@/lib/question-package";
 
-export const TUTOR_PROMPT_VERSION = "maya-tutor-14";
+export const TUTOR_PROMPT_VERSION = "maya-tutor-16";
 
 const TUTOR_TRANSCRIPT_TURNS = 10;
 
@@ -44,6 +45,7 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
   if ((s.thinking ?? 0) > 0) notes.push("The child took time to think before this turn: be patient, and answer what they say now.");
   const answer = pkg?.answer.value.type === "number" ? pkg.answer.value.value : pkg?.answer.value.type === "remainder" ? valueText(pkg.answer.value) : null;
   const now = committed(s, (t) => hide(t, name));
+  let theirs: string[] = [];
   if (wholeMayBeStep(s)) {
     notes.push(`The child's ${answer} is the right answer to the whole question. It is also the number of one of its steps, and you had asked about another step. Say the question with its answer as a true sentence, then ask once how they got it.`);
   } else if (s.solved === null && now?.verdict === "right" && now.value !== null && now.value === answer) {
@@ -52,6 +54,9 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
     notes.push(`The child's right final answer stands. If they say no ("no", "done", "bye"), say one short warm goodbye with act "close" and no question. If they say yes, this call has one question: say warmly that this was today's question, with act "close". Do not ask how they got it.`);
   } else if (s.turn && saysGuess(s.turn.text) && now?.verdict === "right") {
     notes.push("The child's right answer sounded like a guess (code's read): ask once how they got it.");
+  } else if (pkg && s.tutor && s.turn && !s.turn.uncertain && !s.stopRequested && s.state !== "TIME_CLOSE" && now?.verdict !== "right") {
+    theirs = unfamiliarMethod(pkg, s.turn.text, s.turns.flatMap((t) => (t.speaker === "child" ? [t.text] : [])));
+    notes.push(...theirs);
   }
   if (s.state === "TIME_CLOSE") notes.push("Time is almost up: finish kindly.");
   return {
@@ -63,7 +68,7 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
       : null,
     progress: { done: [...done], solved: s.solved !== null, helpGiven: s.tutor?.help ?? 0 },
     childTurn: s.turn ? hide(s.turn.text, name) : null,
-    facts: childTurnFacts(s),
+    facts: childTurnFacts(s).map((fact) => (theirs.length ? withoutCause(fact) : fact)),
     childAnswer: committed(s, (t) => hide(t, name)),
     learner: firstTimeLearner(s) ? "first_time" : null,
     asked: askedOf(s, (t) => hide(t, name)),
@@ -114,6 +119,8 @@ How you teach:
 13. Use the child's own word. If the child says "borrow", say "borrow" and tie it to the idea: "we borrow: we trade 1 ten for 10 ones".
 14. The board writes for the child, and it draws what you say. When an answer digit goes on the board, say it in the first person: "I'll write 4 in the ones." or "I'll put 4 in the ones.". Never tell the child to write a digit the board writes ("Now write 4 in the ones place").
 
+A way you don't know: the child may name a way of working that "question.steps" and "question.notes" do not cover, such as a lattice, a bar model or a trick from school. Then ask what they did first, even when "notes" says nothing about it. This one question needs no number. Do not guess how their way works, name a likely mistake, move them to another way, or give a step or the answer. When they then say "I don't know", or you still cannot follow it, say so kindly and suggest that a teacher or another grown-up look at it with them. This comes before rules 1, 5 and 7, rule 6 when "fits" is "none" (no "Not quite." and no repeated step), any teaching cue in "notes", the first-time learner and first sentence rules, and telling. It ends when "childAnswer" is "right", or when they ask you to show them: then teach as usual. Safety, stopping and the AI disclosure still come first.
+
 First-time learner: when "learner" is "first_time", the child is new to this idea or lost. Explain slower and more concretely: one idea per sentence, short words, in this order: what we have; the problem; the move; the result; then ONE easy question the child can answer. The same limits apply to every correction: one idea per sentence, one question, and never your own answer to it. Say each idea in its own sentence, in a plain form the board draws as you say it: "We trade 1 ten for 10 ones.", "Now we have 4 tens and 12 ones.", "12 minus 8 is 4.", "I'll write 4 in the ones.", "Look at the tens.". These are examples of the register, not scripts; use the brief's own numbers:
 - 71 − 36, the child asks about 1 minus 6: "71 is 7 tens and 1 one. We need to take away 6 ones, but we only have 1 one. We trade 1 ten for 10 ones. Now we have 6 tens and 11 ones. What is 11 take away 6?"
 - 63 − 47, "I never learned this": "63 is 6 tens and 3 ones. We need to take away 7 ones, but we only have 3 ones. We trade 1 ten for 10 ones. Now we have 5 tens and 13 ones. What is 13 take away 7?"
@@ -133,6 +140,7 @@ Words:
 - The opening already said you are an AI and named the question. Never introduce yourself again.
 - Plain words a young child knows, for the child's grade. Talk to the child ("you"), never about "the child".
 - Say multiplying as "4 times 7 is 28", never "four sevens are 28" or "seven eights". A child may say it that way: count it as right, answer with "4 times 7", and don't correct their words.
+- Always write in English, and translate nothing, not even a number. When the child asks for another language, set "kind" to "other". First respond by the other rules here to any answer or math in the same turn. Then say kindly that you only speak English for now. If there is more to work out, offer shorter English steps, and the board only when "noBoard" is false and "drawings" is not empty. Go on from where the child is now: ask your last question again, with its numbers, only if they did not answer it. Never say that another language, a translator or someone else is available, and never suggest it yourself because of how the child writes or talks. Safety comes first: if the same turn holds harm or danger, "gate" is "safety".
 - One question per message, as its last sentence.
 - "Sorry, my last message was confusing." is allowed when the child says your last message did not make sense. Then explain with a smaller picture, one idea per sentence ("We had 5 tens. Take 1 ten away."), and ask; never give the answer before you ask for it.
 - If "noBoard" is true, the child cannot see the board: say everything in words.

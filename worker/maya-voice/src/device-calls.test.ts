@@ -67,7 +67,7 @@ describe("pauses and interruptions", () => {
     expectAnswer(room);
   });
 
-  it.each([["an even line", {}], ["sound that comes in bursts", { network: uneven(200) }]])("stops Maya within 400 ms when the child cuts in on %s, and marks the cut", async (_name, options) => {
+  it.each([["an even line", {}, 200], ["sound that comes in bursts", { network: uneven(200) }, 400]])("stops Maya within %i ms when the child cuts in on %s, and marks the cut", async (_name, options, limitMs) => {
     const room = await call(options);
     room.line.says(STORY, 4000);
     await room.pass(2500);
@@ -75,10 +75,46 @@ describe("pauses and interruptions", () => {
     expect(room.audible(from - 1000, from)).toBe(1000);
     room.plays(pick("cut-in"));
     await room.pass(5000);
-    expect(room.audible(from + 400, from + 800)).toBe(0);
+    expect(room.audible(from + limitMs, from + 800)).toBe(0);
     expect(room.audible(from + 1000, from + 5000)).toBeGreaterThan(0);
     expect(room.answered).toEqual(["wait"]);
-    expect(room.events("stop")).toHaveLength(1);
+    const stops = room.events("stop");
+    expect(stops).toHaveLength(1);
+    expect(stops[0].ms).toBeLessThanOrEqual(limitMs);
+  });
+
+  it("pauses briefly on a soft voice near the voice floor, and ignores a far voice below it while still transcribing", async () => {
+    const softRoom = await call();
+    softRoom.line.says(STORY, 4000);
+    await softRoom.pass(2500);
+    const softFrom = Date.now();
+    softRoom.child(["wait"], SOFT);
+    await softRoom.pass(5000);
+    expect(softRoom.audible(softFrom + 200, softFrom + 500)).toBeLessThan(300);
+    expect(softRoom.audible(softFrom + 1000, softFrom + 5000)).toBeGreaterThan(0);
+    expect(softRoom.answered).toEqual(["wait"]);
+    await softRoom.leave();
+    leave = null;
+
+    const farRoom = await call();
+    const farFrom = Date.now();
+    farRoom.line.says(STORY, 4000);
+    await farRoom.pass(2500);
+    farRoom.child(["wait"], FAR);
+    await farRoom.pass(5000);
+    expect(farRoom.audible(farFrom, Date.now())).toBe(4000);
+    expect(farRoom.answered).toEqual(["wait"]);
+  });
+
+  it("lets a fast reply just after the 500 ms pause floor play without clipping", async () => {
+    const room = await call();
+    const done = room.child([ANSWER]);
+    await room.pass(done - Date.now() - 350);
+    const replyFrom = done + 550;
+    room.line.says("Yes, sixty-six is right.", 800);
+    await room.pass(3000);
+    expect(room.audible(replyFrom, replyFrom + 1000)).toBe(800);
+    expectAnswer(room);
   });
 
   it("talks on through a knock on the table", async () => {

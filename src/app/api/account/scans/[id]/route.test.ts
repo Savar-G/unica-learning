@@ -20,7 +20,19 @@ vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => { later.ta
 vi.mock("@/lib/scan-marking-access", () => ({ scanChecksAccess: async () => later.checks }));
 vi.mock("@/lib/scan-crops-store", () => ({ scanCropStore: () => ({}) }));
 vi.mock("@/lib/scan-photo-check-start", () => ({ startPhotoCheck: async (_a: unknown, _p: string, photo: string) => { later.photoChecks.push(photo); } }));
-vi.mock("@/lib/scan-crops", () => ({ readScanPreview: async () => ({ status: later.preview }), runScanCrops: async (store: { finish?: unknown }, ref: { photo: string }) => { if (store.finish) return { status: later.retake, reason: "qr-mismatch", original: later.retakeOriginal }; if (later.fail) throw new Error("storage"); later.crops.push(ref.photo); return { status: "ready" }; } }));
+vi.mock("@/lib/scan-crops", () => ({
+  readScanPreview: async () => ({ status: later.preview }),
+  runScanCrops: async (store: Partial<import("@/lib/scan-crops").ScanCropStore>, ref: { parent: string; photo: string }, token: string) => {
+    if (store.finish && later.retake === "identified") {
+      await store.finish({ ...ref, token, state: "ready", result: { review: "retake" }, bytes: 1 });
+      return { status: "ready", original: true };
+    }
+    if (store.finish) return { status: later.retake, reason: "qr-mismatch", original: later.retakeOriginal };
+    if (later.fail) throw new Error("storage");
+    later.crops.push(ref.photo);
+    return { status: "ready" };
+  },
+}));
 vi.mock("@/lib/scan-photo-image", () => ({
   readScanBody: async () => new Uint8Array([1]),
   normalizeScanPhoto: async (_input: Uint8Array, _limits: unknown, contractFor: (token: string) => Promise<unknown>, allowUnreadable = false) => {
@@ -376,6 +388,18 @@ it("keeps a sent page that is marked, being marked or could not be marked: the n
 });
 
 const putReplacing = (replace: string) => PUT(new Request(`https://unicalearning.com/api/account/scans/${id}?replace=${replace}`, { method: "PUT", headers: { Origin: "https://unicalearning.com" }, body: new Uint8Array([1]) }), { params: Promise.resolve({ id }) });
+
+it.each(["refused", "ready"])("allows an identified review photo to replace only a refusal, with an earlier %s photo", async (state) => {
+  const old = "88888888-8888-4888-8888-888888888888";
+  f.identify = "duplicate";
+  f.held = { id: old, printed_revision: "r1", sent_at: null };
+  f.calibration = { state, printed_revision: "r1" };
+  later.retake = "identified";
+  const answer = await putReplacing(old);
+  expect(answer.status).toBe(state === "refused" ? 200 : 422);
+  expect(f.calls.includes("commit_scan_retake")).toBe(state === "refused");
+  expect(f.cleaned).toEqual([state === "refused" ? old : id]);
+});
 it("names the page of a duplicate, and the photo it may replace only when that one is ready and not sent (#4)", async () => {
   f.identify = "duplicate"; f.held = { id: "old", printed_revision: "r1", sent_at: null }; f.calibration = { state: "ready", printed_revision: "r1" };
   let r = await put();

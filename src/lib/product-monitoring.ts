@@ -9,6 +9,7 @@ export const PRODUCT_EVENTS = {
   "scan.send_accepted": { failure: false, alert: false },
   "scan.send_failed": { failure: true, alert: true },
   "scan.check_failed": { failure: true, alert: true },
+  "scan.review_failed": { failure: true, alert: true },
   "scan.marking_complete": { failure: false, alert: false },
   "scan.marking_team_pending": { failure: false, alert: false },
   "scan.team_mark_saved": { failure: false, alert: false },
