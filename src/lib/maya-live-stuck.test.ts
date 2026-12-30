@@ -275,6 +275,25 @@ describe("what counts as a miss, and as help", () => {
     [true, "add-27-39", [ONES, "15", "Maya: How would you start 7 plus 9 and what do you get?", "14"]],
     [true, "subtract-52-28", [TAKE, "36", "Maya: How would you start 52 minus 28 and what do you get?", "34"]],
     [false, "subtract-52-28", [TAKE, "36", "Maya: How would you start 28 minus 52 and what do you get?", "34"]],
+    ...hellos("add-27-39").flatMap((x): [boolean, "add-27-39", string[]][] => [
+      ...["56", "The answer is 56", "27 plus 39 is 56", "I don't know"].flatMap((first) => ["65", "I don't know"].map((then): [boolean, "add-27-39", string[]] => [true, "add-27-39", [x, first, "Maya: Count on from 9.", then]])),
+      [true, "add-27-39", ["Hi", x, "Hello", x, "56", "Maya: Not quite. Count on from 9.", "65"]],
+      [true, "add-27-39", ["I need help with 27 plus 39", x, "56", "Maya: Count on from 9.", "65"]],
+      [false, "add-27-39", [x, "56", "Maya: Not quite.", "56"]],
+      [false, "add-27-39", [x, "56", "Maya: Count on from 9.", "Maybe 65"]],
+      [false, "add-27-39", [x, "56", `${x} Count on from 9.`, "65"]],
+      [false, "add-27-39", [x, "I don't know", `${x} Count on from 9.`, "65"]],
+      [false, "add-27-39", ["27 plus 39 is 56", `${x} Count on from 9.`, "65"]],
+      [false, "add-27-39", [x, "56", "Maya: Count on from 9. How would you start 27 plus 39?", "65"]],
+    ]),
+    ...hellos("subtract-52-28").flatMap((x) => ["36", "I don't know"].map((first): [boolean, "subtract-52-28", string[]] => [true, "subtract-52-28", [x, first, "Maya: Not quite. You can count up from 28.", "34"]])),
+    ...["what answer do you get", "what number do you get", "what total do you get", "what answer did you get", "tell me what number you get"].flatMap((x): [boolean, "subtract-52-28" | "add-27-39", string[]][] => [
+      ...["27 plus 39", "39 plus 27"].map((sum): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: How would you start ${sum} and ${x}?`, "65"]]),
+      [true, "subtract-52-28", [TAKE, "36", `Maya: How would you start 52 minus 28 and ${x}?`, "34"]],
+      [false, "subtract-52-28", [TAKE, "36", `Maya: How would you start 28 minus 52 and ${x}?`, "34"]],
+      [false, "add-27-39", [WHOLE, "56", `Maya: How would you add the ones in 27 plus 39 and ${x}?`, "15"]],
+    ]),
+    ...["what number do you get first", "what number would you start with", "what number do you have to add", "why"].map((x): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "56", `Maya: How would you start 27 plus 39 and ${x}?`, "65"]]),
   ])("still stuck is %s on %s: %j", async (stuck, problem, lines) => {
     expect(STUCK.test((await play(problem, lines)).last)).toBe(stuck);
   });

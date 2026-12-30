@@ -3,6 +3,7 @@ import { childLines, onlyChat } from "@/lib/maya-live-asked";
 import { numbersIn } from "@/lib/maya-live-board";
 import { GUESSED } from "@/lib/maya-live-words";
 import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
+import { saysStuck } from "@/lib/maya/numbers";
 import { equationHolds, equationsOf, sentencesOf } from "@/lib/maya/say-check";
 import { askedStep, expressionKey, questionExpressions, stepFacts, stepsStated } from "@/lib/maya/tutor";
 import type { TraceTurn } from "@/lib/maya-trace";
@@ -22,7 +23,7 @@ const NAMES_PLACE = /\b(?:in|for|with|at|add|do|are|about|now|to|on|try|check) t
 const WHOLE = /\b(?:whole|final)\b/i;
 const FIRST_STEP = "(?:(?:how|where|what)(?:['’]d| (?:would|will|should|could|can|do)) (?:you|we) (?:(?:want|like) to )?(?:start|begin|(?:do|try) first)|what(?:['’]d| (?:would|will|should|could|can|do)) (?:you|we) (?:(?:want|like) to )?(?:try|do)|what(?:['’]s| is| would be) (?:the|your|our) first step|what (?:do you (?:notice|know)|are you thinking))\\b";
 const HOW_OR_WHY = "(?<!\\band )(?:why (?!(?:don['’]t|not)\\b)\\w+|how (?:can|could) (?:you|we) (?:please )?(?:try|add))\\b";
-const RESULT = "(?:(?:(?:can|could) you )?(?:please )?tell me )?(?:what (?:(?:do|did|would|will|can|could) )?(?:you|we) (?:get|got|have)|what(?:['’]s| is)|what (?:does|would|will) (?:it|that|this)|how (?:much|many))\\b(?![^?]*\\b(?:first|step|ideas?|thoughts?)\\b)";
+const RESULT = "(?:(?:(?:can|could) you )?(?:please )?tell me )?(?:what (?:(?:answer|number|total) )?(?:(?:do|did|would|will|can|could) )?(?:you|we) (?:get|got|have(?! to\\b))|what(?:['’]s| is)|what (?:does|would|will) (?:it|that|this)|how (?:much|many))\\b(?![^?]*\\b(?:first|step|ideas?|thoughts?)\\b)";
 const BEFORE_ASK = new RegExp(`(?:,\\s+|\\s+(?=(?:and\\s+)?(?:then|now)\\b))(?=[^?]*\\b(?:what|how)\\b[^?]*\\?)|(?<=\\b(?:${FIRST_STEP}|${HOW_OR_WHY}|how would (?:you|we)\\b)(?![^?]*\\bthe (?:ones|tens|hundreds)\\b)[^?]*)\\s+and\\s+(?=${RESULT})`, "i");
 const OWN_WAY = /\b(?:round\w*|count\w*|split\w*|jump\w*|number line|in my head)\b/i;
 const TEN_SHOWN = /\b(?:trad(?:e|es|ed|ing)|regroup\w*|bundl\w*|loose ones|carry|carried)\b|\b(?:makes?|made|into|get) (?:a|one|1|another) (?:new )?ten\b/i;
@@ -88,6 +89,13 @@ function guesses(heard: string, asked: readonly number[]): boolean {
   return (GUESSED.test(plain(heard)) || /\bprobably\b/i.test(heard)) && said.length > 0 && !onlyTheAsk;
 }
 
+function onOpening(pkg: OperationPackage, talk: readonly TraceTurn[]): boolean {
+  const asks = (t: TraceTurn) => t.kind === "maya" && !!t.output?.say.some((x) => x.includes("?"));
+  const [first, now] = [talk.findIndex(asks), talk.findLastIndex(asks)];
+  const given = numbersIn(pkg.text);
+  return childLines(talk.slice(0, first)).every((x) => numbersIn(x).every((n) => given.includes(n))) && childLines(talk.slice(first, now)).every((x) => onlyChat(x) && !saysStuck(x));
+}
+
 interface Miss { heard: string; talk: readonly TraceTurn[]; done: readonly string[]; wrong: { value: unknown } | null; lone: number | null; struggling: boolean }
 
 export function stuckSteps(pkg: OperationPackage) {
@@ -115,7 +123,7 @@ export function stuckSteps(pkg: OperationPackage) {
       const step = named && left.includes(named) ? named : left[0] ?? "end";
 
       const sinceMaya = childLines(talk, talk.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.length) + 1);
-      const starts = last !== null && NOT_WHOLE.test(ask);
+      const starts = last !== null && NOT_WHOLE.test(ask) && !onOpening(pkg, talk);
       const whole = !starts && (asksAll(pkg, question) || asksAll(pkg, ask) || (ask !== "" && !ASKS_PART.test(ask) && asksAll(pkg, toldAsk(cue)) && neutralTalk(pkg.text, ask)));
       const wanted = whole && pkg.answer.value.type === "number" ? { step: "whole", value: pkg.answer.value.value } : asked?.step === step ? asked : null;
       const off = lone !== null && wanted && lone !== wanted.value && !(lone < 10 && wanted.value >= 10) && bareAnswer(heard) && sinceMaya.every(onlyChat);
