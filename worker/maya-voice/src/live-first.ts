@@ -7,6 +7,7 @@ export class FirstWords {
   private earlyMs = 0;
   private spanMs = 0;
   private spanEnd = -Infinity;
+  private spokeAt = -Infinity;
   private spoke = false;
   constructor(private readonly host: { now(): number; waitMs(): number; changed(): void; invite(): void }) {}
 
@@ -19,17 +20,16 @@ export class FirstWords {
     this.earlyMs += ms;
     this.spanMs = now - this.spanEnd <= YIELD_GAP_MS ? this.spanMs + ms : ms;
     this.spanEnd = now + ms;
-    if (this.spanMs >= YIELD_AFTER_MS) this.spoke = true;
   }
 
   sound(samples: Int16Array, rate: number) {
-    if (!this.quiet || this.spanMs <= 0) return;
+    if (!this.waiting || this.spanMs <= 0) return;
     const now = this.host.now(), ms = (samples.length * 1000) / rate;
     if (now - this.spanEnd > YIELD_GAP_MS) { this.spanMs = 0; return; }
     if (!loud(samples, CHILD_LEVEL)) return;
     this.spanMs += ms;
     this.spanEnd = now + ms;
-    if (this.spanMs >= YIELD_AFTER_MS) this.spoke = true;
+    if (this.spanMs >= YIELD_AFTER_MS) { this.spoke = true; this.spokeAt = now; }
     if (this.spanMs >= ONSET_MS) this.heard();
   }
 
@@ -45,14 +45,15 @@ export class FirstWords {
 
   done() { this.go(null); }
 
-  left() { this.earlyMs = 0; this.spanMs = 0; this.spanEnd = -Infinity; this.spoke = false; }
+  left() { this.earlyMs = 0; this.spanMs = 0; this.spanEnd = -Infinity; this.spokeAt = -Infinity; this.spoke = false; }
 
   wait(quietMs: number, wordless: boolean, unclear: boolean, lastChild = -Infinity) {
     const waitMs = this.host.waitMs();
+    const quiet = Math.min(quietMs, Math.max(0, this.host.now() - this.spokeAt));
     const spoke = this.state === "heard" || this.spoke || lastChild >= this.openedAt;
     const dueMs = waitMs > 0 && spoke ? Math.max(waitMs, NOISE_END_MS) : waitMs;
-    const noisy = wordless && this.host.now() - quietMs - this.heardAt >= UNHEARD_MS && quietMs >= NOISE_END_MS;
-    if (noisy || (quietMs >= dueMs && !unclear)) this.host.invite();
+    const noisy = wordless && this.host.now() - quiet - this.heardAt >= UNHEARD_MS && quiet >= NOISE_END_MS;
+    if (noisy || (quiet >= dueMs && !unclear)) this.host.invite();
   }
 
   private go(state: "quiet" | "heard" | null) {

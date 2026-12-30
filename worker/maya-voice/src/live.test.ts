@@ -339,7 +339,8 @@ describe("who speaks first", () => {
     await c.join();
     for (let i = 0; i < 4; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
     for (let i = 0; i < 10; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
-    await c.clock.advance(2100);
+    await c.clock.advance(2260);
+    expect(c.said("reply")).toEqual([]);
     c.run.heard("66.", "h1", T0, T0 + 160);
     await settle();
     expect(c.said("reply")).toEqual([]);
