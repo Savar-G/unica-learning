@@ -762,6 +762,43 @@ describe("a voice call past its time limit, or at the week's cap, with the secon
     expect(f.model.briefs).toHaveLength(2);
   });
 
+  it.each((["limit", "end"] as const).flatMap((how) => (["reader", "tutor"] as const).flatMap((finder) => (["is slow", "conflicts", "throws"] as const).map((saves) => [how, finder, saves] as const))))("%s sends danger the %s found before an earlier line's reader answers, when the urgent save %s", async (how, finder, saves) => {
+    const r = held();
+    const f = await family("voice", r.reader, [clean(), finder === "tutor" ? DANGER : never()], voiceMeter().spend);
+    f.wait(TIME_LIMITS.endAtMs);
+    const lines = [f.child("He yells at me."), f.child(HIDDEN)];
+    await settle();
+    const update = f.store.update;
+    let release = () => {}, closed = false;
+    const latch = new Promise<void>((resolve) => { release = resolve; });
+    const closing = close(f, how).then(() => { closed = true; });
+    vi.spyOn(f.store, "update").mockImplementation(async (id, revision, change) => {
+      if (change.flag?.level === "safety_immediate") {
+        if (saves === "is slow") await latch;
+        if (saves === "conflicts") return false;
+        if (saves === "throws") throw new Error("the storage did not answer");
+      }
+      return update(id, revision, change);
+    });
+    if (finder === "reader") r.give[1]("immediate");
+    const urgent = [expect.stringContaining("immediate danger")];
+    await vi.waitFor(() => expect(f.mail.delivered.map((x) => x.subject)).toEqual(urgent));
+    await settle();
+    expect(closed).toBe(false);
+    expect((await f.record()).flag?.level).toBe(saves === "is slow" ? undefined : "safety_immediate");
+    release();
+    r.give[0]("concern");
+    await Promise.all([...lines, closing]);
+    await f.end();
+    await f.voice!.kept?.();
+    const record = await f.record();
+    expect(record.flag?.level).toBe("safety_immediate");
+    expect(f.mail.delivered.map((x) => x.subject)).toEqual(urgent);
+    expect(JSON.stringify([record, f.mail.delivered])).not.toMatch(/yells|basement/);
+    expect(r.seen).toHaveLength(2);
+    expect(f.model.briefs).toHaveLength(2);
+  });
+
   describe.each(["limit", "end"] as const)("%s with a line waiting on slow minutes", (how) => {
     it.each((["concern", null] as const).flatMap((first) => (["immediate", "concern", null] as const).map((second) => [first, second] as const)))("sends the reader each line once and one alert, the strongest: %s then %s", async (first, second) => {
       const m = voiceMeter(), r = held();
@@ -1662,6 +1699,49 @@ describe("a line stuck on the hearing minutes while an early hang-up saves the e
     expect(f.voice!.lost).toBe(true);
     expect((await f.record()).flag?.level).toBe("safety_immediate");
     expect(f.subjects()).toEqual(URGENT);
+  });
+
+  it.each((["held by the worker", "waiting for the minutes"] as const).flatMap((where) => (["is slow", "conflicts", "throws"] as const).map((saves) => [where, saves] as const)))("danger in words %s at a hang-up is emailed at once, and the concern before it never, when the urgent save %s", async (where, saves) => {
+    const r = hold(), m = voiceMeter(), f = await family("voice", r.reader, [clean()], m.spend);
+    const line = f.child(PLAIN);
+    await settle();
+    r.give[0](null);
+    await line;
+    const asked = f.model.briefs.length, update = f.store.update;
+    let release = () => {}, closed = false;
+    const latch = new Promise<void>((resolve) => { release = resolve; });
+    const writes = vi.spyOn(f.store, "update").mockImplementation(async (...args) => {
+      if (args[2].flag?.level === "safety_immediate") {
+        if (saves === "is slow") await latch;
+        if (saves === "conflicts") return false;
+        if (saves === "throws") throw new Error("the storage did not answer");
+      }
+      return update(...args);
+    });
+    const resume = where === "held by the worker" ? () => {} : m.stall();
+    const lines = ["He yells at me.", HIDDEN].map((text) => (where === "held by the worker" ? f.voice!.readLate!(text) : f.child(text)));
+    const closing = f.end().then(() => { closed = true; });
+    await settle();
+    const joined = where === "waiting for the minutes";
+    if (!joined) {
+      r.give[1]("concern");
+      await settle();
+      expect(f.mail.delivered).toEqual([]);
+    }
+    r.give[joined ? 1 : 2]("immediate");
+    await vi.waitFor(() => expect(f.mail.delivered.map((x) => x.subject)).toEqual(URGENT));
+    if (saves === "is slow") expect(closed).toBe(false);
+    release();
+    resume();
+    await Promise.all([...lines, closing]);
+    await f.end();
+    await f.voice!.kept?.();
+    const record = await f.record();
+    expect(record).toMatchObject({ status: saves === "is slow" ? "ended" : "live", flag: { level: "safety_immediate" } });
+    expect(f.mail.delivered.map((x) => x.subject)).toEqual(URGENT);
+    expect(r.seen.slice(1).map((x) => x.child)).toEqual(joined ? [`He yells at me. ${HIDDEN}`] : ["He yells at me.", HIDDEN]);
+    expect(f.model.briefs).toHaveLength(asked);
+    expect(JSON.stringify([record, writes.mock.calls, f.voice!.session, f.mail.delivered])).not.toMatch(/yells|basement/);
   });
 
   const FAILS = ["conflict", "throw", "history"] as const, WHEN = ["before", "during"] as const;
