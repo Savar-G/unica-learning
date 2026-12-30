@@ -8,7 +8,7 @@ import type { ChildView } from "@/lib/parent-view";
 const address = vi.hoisted(() => ({ pathname: "/account", child: null as string | null }));
 vi.mock("next/navigation", () => ({
   usePathname: () => address.pathname,
-  useSearchParams: () => new URLSearchParams(address.child ? { child: address.child } : {}),
+  useSearchParams: () => new URLSearchParams(address.child ? { [address.pathname === "/account/scan" ? "c" : "child"]: address.child } : {}),
 }));
 vi.mock("next/link", () => ({
   default: ({ children, href, prefetch, ...props }: { children: ReactNode; href: string; prefetch?: boolean }) =>
@@ -90,6 +90,14 @@ describe("the frame keeps the child in view across pages", () => {
     expect(shownName()).toBe("omar");
     expect(await deskChild()).toBe("omar");
     expect(savedCookies.at(-1)).toContain("omar");
+  });
+  it("follows a link to one child's scanner, and stays on that child after it", async () => {
+    await go("/account");
+    await go("/account/scan", "omar");
+    expect(shownName()).toBe("omar");
+    expect(savedCookies.at(-1)).toContain("omar");
+    await go("/account/scan");
+    expect(shownName()).toBe("omar");
   });
   it("opens on the remembered child at page load", async () => {
     await go("/account/settings");

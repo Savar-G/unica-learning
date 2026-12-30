@@ -4,13 +4,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SPOKEN = {
+  "astra-neon-loop": "Review a change with GPT Astra and Gemini Neon in rounds. Use when the user says \"astra neon loop\".",
   "babysit-pr": "Watch a pull request through reviews and checks. Use when the user asks to watch, monitor or babysit a PR.",
   "catch-up": "Use when the user says \"catch up\" or \"catch me up\".",
   council: "Use when the user says \"council\".",
   "full-send": "Take the current work to a merged pull request. Use when the user says \"full send\".",
   "full-stop": "Use when the user says \"full stop\", even as a closing \"Full stop.\"",
   "reference-extract": "Read the worksheet photos of one level from the team's Figma board into reference records. Use when the user asks to extract a level.",
-  "sol-loop": "Review a change with GPT Astra and Gemini Neon in rounds. Use when the user says \"sol loop\".",
   takeover: "Use when the user asks to take over a PR, a branch or an agent thread.",
 };
 

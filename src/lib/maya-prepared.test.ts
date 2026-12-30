@@ -94,7 +94,7 @@ describe("prepare then commit", () => {
     expect(session.session.done).toEqual(["ones"]);
     await session.finish();
   });
-  it("starts at most three requests in one turn and shares equal keys", async () => {
+  it("starts at most three requests in one turn and asks once for equal keys", async () => {
     const { session, model } = setup();
     await session.start();
     expect(session.prepare("6")).toBe(true);
@@ -104,6 +104,23 @@ describe("prepare then commit", () => {
     expect(session.prepare("2")).toBe(false);
     expect(model.briefs).toHaveLength(3);
     await session.finish();
+  });
+  it.each([
+    ["16", "hit", "used", 1],
+    ["Sixteen is it.", "miss", "discarded", 2],
+  ] as const)("keeps an expected request expected when an interim meets it, final %s", async (final, prepared, status, requests) => {
+    const model = conversationalFake({ answer: () => reply("16 is right for the ones.", "guide", { step: "tens", level: 0, reading: { answers: [{ value: { type: "number", value: 16 }, step: "ones", problem: "target", verdict: "right" }] } }) });
+    const { session, spend } = setup({ package: SAMPLE_PACKAGES["add-27-39"], model });
+    await session.start();
+    expect(session.prepare({ text: "16", reason: "expected" })).toBe(true);
+    expect(session.prepare({ text: "sixteen is it", reason: "interim" })).toBe(false);
+    const out = await session.child(final);
+    expect(out.prepared).toBe(prepared);
+    expect(out.preparedKind).toBe(prepared === "hit" ? "expected" : undefined);
+    expect(model.briefs).toHaveLength(requests);
+    expect(session.trace().preparations).toMatchObject([{ kind: "expected", status }]);
+    await session.finish();
+    expect(spend.settled).toHaveLength(1);
   });
   it("keeps prepared requests out of resumed sessions and never reuses a prior turn", async () => {
     const { session, model } = setup();

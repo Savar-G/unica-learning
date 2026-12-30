@@ -60,6 +60,8 @@ vi.mock("@/lib/parent-dashboard-server", () => ({
   parentDashboard: async () => dashboard.value,
   dashboardOverview: async () => { overview.reads++; return overview.value; },
 }));
+const unsent = vi.hoisted(() => ({ value: [] as import("@/lib/unsent-scans").UnsentScans[], asked: [] as unknown[] }));
+vi.mock("@/lib/unsent-scans-server", () => ({ unsentScans: async (parent: string, children: readonly { id: string }[]) => { unsent.asked.push([parent, children.map((c) => c.id)]); return unsent.value; } }));
 const family = vi.hoisted(() => ({ postal: "V3S 1A1" as string | null, timeZone: null as string | null, olderChild: false, card: false, signedOut: false, report: false, reportVersion: null as 2 | null, retakeReport: false }));
 const reportRows: Record<string, unknown>[] = [];
 const shippedReport = {
@@ -133,6 +135,8 @@ beforeEach(() => {
   family.signedOut = false;
   plan.ended = false;
   scanning.enabled = false;
+  unsent.value = [];
+  unsent.asked = [];
   notes.latest = new Map();
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -496,6 +500,33 @@ describe("a family the switch opens to", () => {
     const out = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
     expect(out).toContain("<h2 id=\"pat-test-h\">Asha&#x27;s math test</h2>");
     expect(out).not.toContain("Sam");
+  });
+
+  it.each([["on the test page", "continue_or_wait"], ["on Home", "overview"]] as const)("reminds about each child's unsent pages, whoever is selected, %s", async (_name, opensOn) => {
+    scanning.enabled = true;
+    unsent.value = [{ childId: "z-old", name: "Sam", ready: 2, checking: 1, look: 0 }, { childId: "c1", name: "Asha", ready: 0, checking: 0, look: 1 }];
+    dashboard.value = { children: [view("z-old", "Sam"), { ...view("c1", "Asha"), opensOn }], remembered: null, pinSet: true, timeZoneSaved: true };
+    const render = async () => {
+      const host = document.createElement("div");
+      host.innerHTML = renderToStaticMarkup(await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({ child: "c1" }) }));
+      return host;
+    };
+    const page = await render();
+    const banners = [...page.querySelectorAll('.pd-banner[data-tone="attention"]')];
+    expect(banners.map((b) => b.querySelector(".pd-banner-text")!.textContent)).toEqual([
+      "Finish submitting Sam's pages. 2 pages are ready to send. 1 page still needs checking.", "Finish submitting Asha's pages. 1 page needs another look.",
+    ]);
+    expect(banners.map((b) => b.querySelector("a")!.getAttribute("href"))).toEqual(["/account/scan?c=z-old", "/account/scan?c=c1"]);
+    expect(banners.map((b) => b.querySelector("a")!.getAttribute("aria-label"))).toEqual(["Open scanner for Sam", "Open scanner for Asha"]);
+    expect(page.querySelectorAll(".pd-banner form, .pd-banner button")).toHaveLength(0);
+    const main = page.querySelector("main")!.innerHTML;
+    expect(main.indexOf("Finish submitting")).toBeLessThan(main.indexOf(opensOn === "overview" ? "pd-legacy" : "pat-grid"));
+    expect(unsent.asked).toEqual([["p1", ["z-old", "c1"]]]);
+    unsent.value = [];
+    expect((await render()).textContent).not.toContain("Finish submitting");
+    unsent.value = [{ childId: "c1", name: "Asha", ready: 1, checking: 0, look: 0 }];
+    scanning.enabled = false;
+    expect((await render()).textContent).not.toContain("Finish submitting");
   });
 
   it("follows the address, and ignores a child who is not the family's", async () => {

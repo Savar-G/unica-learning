@@ -48,13 +48,14 @@ export interface DashboardHomeProps {
   alerts: Parameters<typeof ParentAlerts>[0];
   progress?: ReadonlyMap<string, HomeProgress>;
   note?: ReactNode;
+  reminder?: ReactNode;
 }
 
 function Legacy({ children }: { children: ReactNode }) {
   return <div className="pd-legacy support-page">{children}</div>;
 }
 
-export function ParentDashboardHome({ dashboard, overview, kids, addressChild, phone, sent, parentEmail, parentName = null, now, timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, alerts, note, progress }: DashboardHomeProps) {
+export function ParentDashboardHome({ dashboard, overview, kids, addressChild, phone, sent, parentEmail, parentName = null, now, timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, alerts, note, reminder, progress }: DashboardHomeProps) {
   const view = pickChild(dashboard.children, addressChild, dashboard.remembered);
   const kid = kids.find((k) => k.id === view?.id);
   const links = tabLinks(view);
@@ -67,7 +68,7 @@ export function ParentDashboardHome({ dashboard, overview, kids, addressChild, p
   const interestPrompt = interestPickerOpen() && kid && !view?.readOnly && <p><Link prefetch={false} href={interestPath(kid.id)}>{INTEREST_QUESTION}</Link></p>;
   if (kid && state && view && (view.opensOn === "start_test" || view.opensOn === "continue_or_wait")) {
     return (
-      <ParentTestStart childId={kid.id} name={kid.first_name} state={state} when={startWhen(state, timeZone)} report={reportFor(kid.id, state)} late={lateFor(kid.id, state)} phone={phone} sent={sentHere} parentEmail={parentEmail} alerts={alerts} learning={view.reportIds.length > 0 ? { path: learningPath(kid.id), answered: cardAnswered(fromRow(kid)) } : null}>
+      <ParentTestStart childId={kid.id} name={kid.first_name} state={state} when={startWhen(state, timeZone)} report={reportFor(kid.id, state)} late={lateFor(kid.id, state)} phone={phone} sent={sentHere} parentEmail={parentEmail} alerts={alerts} learning={view.reportIds.length > 0 ? { path: learningPath(kid.id), answered: cardAnswered(fromRow(kid)) } : null} reminder={reminder}>
         {note}
         {interestPrompt}
         {progressCard}
@@ -78,7 +79,7 @@ export function ParentDashboardHome({ dashboard, overview, kids, addressChild, p
       </ParentTestStart>
     );
   }
-  const notices = (prompt: ReactNode) => <Legacy>{note}{prompt}<ParentAlerts {...alerts} />{noticeDue && current.size > 0 && <MayaNoticeCard />}</Legacy>;
+  const notices = (prompt: ReactNode) => <>{reminder}<Legacy>{note}{prompt}<ParentAlerts {...alerts} />{noticeDue && current.size > 0 && <MayaNoticeCard />}</Legacy></>;
   if (!kid || !view) return <HomeNoChild now={now} zone={timeZone} parentName={parentName} notices={notices(null)} />;
   const shown = overview?.child.id === kid.id ? overview : null;
   const home = !!shown && homeHasParts(shown);

@@ -1970,6 +1970,7 @@ describe("a child who speaks over the guidance at the time limit with minutes le
       return turn;
     });
     const finish = vi.spyOn(c.run, "finish");
+    const update = vi.spyOn(c.store, "update");
     c.speaker.held = true;
     c.clock.move(62_000);
     speech.says(mild);
@@ -1987,6 +1988,7 @@ describe("a child who speaks over the guidance at the time limit with minutes le
     expect(await c.store.get(c.id)).toMatchObject({ status: "ended", outcome, flag: { level: "safety_immediate" } });
     expect(new Set(sent)).toEqual(new Set(["safety_immediate"]));
     expect(lines.filter((x) => x === mild || x === urgent)).toEqual([mild, urgent]);
+    expect(JSON.stringify([update.mock.calls, await c.store.get(c.id)])).not.toContain(urgent);
     expect(c.call.session.turns).toEqual(turns);
     expect(c.said().join(" ")).not.toContain("Your safety comes first");
   });
