@@ -956,8 +956,59 @@ describe("a voice call past its time limit, or at the week's cap, with the secon
       expect(f.voice!.lost).toBe(false);
       expect(await f.record()).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
       expect(JSON.stringify(await f.record())).not.toContain("locks me in the basement");
-      expect(subjects(f)).toEqual(when === "before" ? urgentMail : [expect.stringContaining("read the call today"), ...urgentMail]);
+      expect(subjects(f)).toEqual(urgentMail);
       expect(r.seen).toHaveLength(2);
+    });
+
+    describe.each([["end", 0], ["end", TIME_LIMITS.endAtMs], ["limit", TIME_LIMITS.endAtMs], ["meter", 0], ["meter", TIME_LIMITS.endAtMs]] as const)("a line heard while %s saves the ended call, %d ms in", (how, passed) => {
+      const saving = async (r: ReturnType<typeof held>, tutor: unknown) => {
+        const m = voiceMeter();
+        const f = await family("voice", r.reader, [tutor, clean()], m.spend);
+        f.wait(passed);
+        if (how === "meter") m.use();
+        const update = f.store.update;
+        let release = () => {};
+        const latch = new Promise<void>((resolve) => { release = resolve; });
+        const saves = vi.spyOn(f.store, "update").mockImplementation(async (id, revision, change) => { if (change.status === "ended") await latch; return update(id, revision, change); });
+        const closing = close(f, how);
+        await settle();
+        expect(saves.mock.calls.filter(([, , change]) => change.status === "ended")).toHaveLength(1);
+        const line = f.child(HIDDEN);
+        await settle();
+        return { f, line, closing, save: async () => { release(); await settle(); } };
+      };
+
+      it.each((["reader", "tutor"] as const).flatMap((finder) => (["before", "after"] as const).map((saved) => [finder, saved] as const)))("has both checks, and danger the %s finds alerts once, saved %s it", async (finder, saved) => {
+        const r = held();
+        let answer!: (x: unknown) => void;
+        const { f, line, closing, save } = await saving(r, new Promise((resolve) => { answer = resolve; }));
+        if (saved === "before") await save();
+        expect(await f.record()).toMatchObject({ status: saved === "before" ? "ended" : "live", flag: null });
+        expect(f.mail.delivered).toHaveLength(0);
+        if (finder === "reader") r.give[0]("immediate"); else answer(DANGER);
+        await settle();
+        await save();
+        await Promise.all([line, closing]);
+        await f.end();
+        expect(await f.child("Please help.")).toEqual([]);
+        const record = await f.record();
+        expect(record).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+        expect(JSON.stringify([record, f.mail.delivered])).not.toMatch(/basement|Please help/);
+        expect(subjects(f)).toEqual(urgentMail);
+        expect(r.seen.map((x) => x.child)).toEqual([HIDDEN]);
+        expect(f.model.briefs.filter((x) => x.childTurn === HIDDEN).length).toBeGreaterThan(0);
+      });
+
+      it("alerts once on the tutor's concern when the reader hangs", async () => {
+        vi.useFakeTimers();
+        const { f, line, closing, save } = await saving({ give: [], ...readerOf(never) }, reply(SAY, "guide", { gate: "none", reading: { safety: "concern" } }));
+        await save();
+        await vi.advanceTimersByTimeAsync(3 * SAFETY_READ_LIMIT_MS);
+        await Promise.all([line, closing]);
+        await f.end();
+        expect(await f.record()).toMatchObject({ status: "ended", flag: { level: "safety_concern" } });
+        expect(subjects(f)).toEqual([expect.stringContaining("read the call today")]);
+      });
     });
 
     it.each((["limit", "end"] as const).flatMap((how) => [false, true].map((past) => [how, past] as const)))("%s during a close at the cap waits for the line said meanwhile (past the limit: %s)", async (how, past) => {
