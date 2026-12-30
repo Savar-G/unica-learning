@@ -214,38 +214,47 @@ export class LiveTurns {
   }
 
   private unsay(from: number, now: number) {
-    const wasOpen = this.open;
     const lost = (x: Piece) => x.mark + HEARD_TO_MS > from && !this.wasHeard(x.mark);
-    let gone = this.parts.filter(lost);
-    const after: After[] = [];
-    this.parts = this.parts.filter((x) => !lost(x));
-    while (!this.parts.length && this.ready.length) {
-      const line = this.ready.pop()!;
-      if (isAfter(line)) { after.unshift(line); continue; }
-      if (!line) {
-        if (this.open) { this.ready.push(line); break; }
-        this.open = true;
-        continue;
+    const allGone: Piece[] = [];
+    const turns: { kept: Piece[]; gone: Piece[]; firstMark: number }[] = [];
+    let turn: { kept: Piece[]; gone: Piece[]; firstMark: number } | null = null;
+    const take = (parts: readonly Piece[]) => {
+      const kept: Piece[] = [];
+      for (const x of parts) {
+        if (!turn) turns.push(turn = { kept: [], gone: [], firstMark: x.mark });
+        else turn.firstMark = Math.min(turn.firstMark, x.mark);
+        if (lost(x)) { turn.gone.push(x); allGone.push(x); }
+        else { turn.kept.push(x); kept.push(x); }
       }
-      this.open = true;
-      gone = [...line.parts.filter(lost), ...gone];
-      this.parts = line.parts.filter((x) => !lost(x));
-      this.wordsFrom = line.from;
-      this.wordsHeard = line.heard;
+      return kept;
+    };
+    const next: (Line | After | null)[] = [];
+    for (const item of this.ready) {
+      if (isLine(item)) {
+        const kept = take(item.parts);
+        if (kept.length) next.push({ ...item, parts: kept });
+      } else {
+        next.push(item);
+        if (!item) turn = null;
+      }
     }
+    this.ready = next;
+    this.parts = take(this.parts);
     const toCome = (x: Piece) => now < x.mark + HEARD_TO_MS;
-    this.late = [...gone.filter((x) => toCome(x) && !this.mutedFor(x.mark)), ...this.late].map((x) => (toCome(x) ? { ...x, sure: false } : x));
-    this.dropped ||= gone.length > 0;
-    const last = this.parts.at(-1);
-    if (last) {
-      const until = gone.length ? Math.max(gone[0].mark + HEARD_FROM_MS, last.mark + HEARD_TO_MS) : Infinity;
+    this.late = [...allGone.filter((x) => toCome(x) && !this.mutedFor(x.mark)), ...this.late].map((x) => (toCome(x) ? { ...x, sure: false } : x));
+    this.dropped ||= allGone.length > 0;
+    turns.forEach((t, i) => {
+      const last = t.kept.at(-1);
+      if (!last) return;
+      const afterMark = t.gone.find((x) => x.mark >= last.mark)?.mark ?? turns[i + 1]?.firstMark;
+      const until = afterMark === undefined ? Infinity : Math.max(afterMark + HEARD_FROM_MS, last.mark + HEARD_TO_MS);
       const clipped = this.played(true, Math.max(from, last.mark + HEARD_FROM_MS), until) > 0;
-      for (const x of [...this.ready.filter(isLine).flatMap((line) => line.parts), ...this.parts]) if (clipped && x.mark === last.mark && !x.text.trim().startsWith(GAP)) x.text = ` ${GAP} ${x.text.trimStart()}`;
-      if (gone.length && !/[.!?…]["')\]]*$/.test(last.text.trim())) last.text = `${last.text.trimEnd()} ${GAP} `;
-      this.wordsTo = last.at;
-    }
+      for (const x of t.kept) if (clipped && x.mark === last.mark && !x.text.trim().startsWith(GAP)) x.text = ` ${GAP} ${x.text.trimStart()}`;
+      if (t.gone.length && !/[.!?…]["')\]]*$/.test(last.text.trim())) last.text = `${last.text.trimEnd()} ${GAP} `;
+    });
+    if (this.parts.length) this.wordsTo = this.parts.at(-1)!.at;
     this.words = this.parts.map((x) => x.text).join("");
-    if (after.length || (!wasOpen && this.open)) this.finish(undefined, after);
+    this.settle();
   }
 
   wasHeard(from: number | undefined) {

@@ -548,10 +548,31 @@ describe("what the call report says of speech that was stopped", () => {
     turns.maya(samples(RISKY));
     now += PIECE_MS;
     queued = 0;
-    turns.unplayed(200);
+    turns.unplayed(100);
     now += 400;
     turns.tick();
     expect(events).toEqual([["sentence", "First turn."], ["end"]]);
+  });
+
+  it("discards unheard words across multiple pending closed turns when flushed audio covers both", () => {
+    let now = 10_000;
+    const sentences: string[] = [];
+    let ends = 0;
+    let queued = 800;
+    const turns = new LiveTurns({ began: () => {}, sentence: (text) => void sentences.push(text), replyEnd: () => { ends++; }, replied: () => {}, stopped: () => {}, unheard: () => {} }, () => now, () => queued);
+    turns.delta("First turn.", now - 900);
+    for (let i = 0; i < 4; i++) { turns.maya(samples(RISKY)); now += PIECE_MS; }
+    turns.finish();
+    turns.delta("Second turn.", now - 900);
+    for (let i = 0; i < 4; i++) { turns.maya(samples(RISKY)); now += PIECE_MS; }
+    turns.finish();
+    queued = 0;
+    turns.unplayed(800);
+    now += 400;
+    turns.tick();
+    expect(sentences).toEqual([]);
+    expect(ends).toBe(2);
+    expect(turns.replying).toBe(false);
   });
 
   it("reports accurate stop latency when barge-in flushes buffered audio after an earlier burst", () => {
