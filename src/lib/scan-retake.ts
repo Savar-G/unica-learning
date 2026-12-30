@@ -11,18 +11,20 @@ type ScanDb = SupabaseClient<Database>;
 export async function retakeCandidate(
   db: ScanDb, parent: string, token: string, childOpen: (child: string) => Promise<boolean>, explicit: string | null,
 ) {
-  const page = await db.from("workbook_pages").select("id").eq("parent_id", parent).eq("qr_token", token).maybeSingle();
+  const page = await db.from("workbook_pages").select("id,workbook_id,page_number,book:workbooks!inner(number)").eq("parent_id", parent).eq("qr_token", token).maybeSingle();
   if (page.error || !page.data) return null;
   const held = await db.from("scan_photos").select("id,child_id,printed_revision,sent_at")
     .eq("parent_id", parent).eq("page_id", page.data.id).eq("state", "saved").maybeSingle();
   const old = held.data;
   if (held.error || !old || !await childOpen(old.child_id)) return null;
+  const { id: pageId, workbook_id: workbookId, page_number: pageNumber, book: { number: book } } = page.data;
+  const found = { id: old.id, child: old.child_id, page: pageId, workbookId, pageNumber, book };
 
   if (old.sent_at) {
     const job = await db.from("scan_marking_jobs").select("state,blocked_reason")
       .eq("parent_id", parent).eq("photo_id", old.id).maybeSingle();
     return !job.error && job.data?.state === "finished" && job.data.blocked_reason === "unfinished"
-      ? { id: old.id, child: old.child_id, page: page.data.id, kind: "unfinished" as const }
+      ? { ...found, kind: "unfinished" as const }
       : null;
   }
 
@@ -30,7 +32,7 @@ export async function retakeCandidate(
     .eq("parent_id", parent).eq("photo_id", old.id).maybeSingle();
   if (check.error || !check.data || check.data.printed_revision !== old.printed_revision) return null;
   if (check.data.state === "running" || (check.data.state === "ready" && old.id !== explicit)) return null;
-  return { id: old.id, child: old.child_id, page: page.data.id, kind: check.data.state };
+  return { ...found, kind: check.data.state };
 }
 
 export async function retakePlacement(

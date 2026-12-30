@@ -2,7 +2,7 @@ import { setProductObserver } from "@/lib/product-monitoring";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const f = vi.hoisted(() => ({ start: "started", identify: "identified" as string | string[], normalize: true, uploads: 0, calls: [] as string[], spread: false, unsplit: false, admit: "reserved" as string | string[], tokens: [] as string[], saved: [] as string[], refuse: "qr", storageFails: 0, recover: "pending", filed: "child" as string | string[], candidateChild: {} as Record<string, string>, closed: [] as string[],
-  held: null as null | { id: string; printed_revision: string; sent_at: string | null }, keep: false, calibration: null as null | { state: string; printed_revision: string }, deleted: [] as string[],
+  held: null as null | { id: string; child_id?: string; printed_revision: string; sent_at: string | null }, keep: false, calibration: null as null | { state: string; printed_revision: string }, deleted: [] as string[],
   job: null as null | { state: string; blocked_reason: string | null }, swap: "pending" as string, cleaned: [] as string[] }));
 const rejection = vi.hoisted(() => ({
   write: vi.fn<(args: { p_parent: string; p_id: string; p_reason: string }) =>
@@ -61,7 +61,7 @@ vi.mock("@/lib/scan-photo-server", () => ({
         if (layout && key === "parent_id") layoutRow.parent = value;
         return chain;
       },
-        maybeSingle: async () => ({ data: layout ? (token === "qrTokenLeft000000000" ? layoutRow.value : null) : table === "workbook_pages" ? { id: "page", page_number: 24, workbooks: f.candidateChild[token] ? { child_id: f.candidateChild[token] } : null } : table === "scan_photos" ? columns.includes("sent_at") ? f.held : { child_id: Array.isArray(f.filed) ? f.filed.shift() : f.filed } : table === "scan_calibrations" ? f.calibration : table === "scan_marking_jobs" ? f.job : null, error: null }) };
+        maybeSingle: async () => ({ data: layout ? (token === "qrTokenLeft000000000" ? layoutRow.value : null) : table === "workbook_pages" ? { id: "page", page_number: 24, workbook_id: "book", book: { number: 2 }, workbooks: f.candidateChild[token] ? { child_id: f.candidateChild[token] } : null } : table === "scan_photos" ? columns.includes("sent_at") ? f.held : { child_id: Array.isArray(f.filed) ? f.filed.shift() : f.filed } : table === "scan_calibrations" ? f.calibration : table === "scan_marking_jobs" ? f.job : null, error: null }) };
       return chain;
     } }),
     rpc: async (name: string, args: { p_parent: string; p_token?: string; p_id: string; p_kind?: string; p_old?: string; p_action?: string; p_reason: string }) => {
@@ -315,13 +315,13 @@ it("a new photo of a page whose photo the check refused replaces it, however it 
 
 it.each(["refused", "review"])("keeps a saved photo when the replacement has a %s placement result", async (result) => {
   f.identify = "duplicate";
-  f.held = { id: "old", printed_revision: "r1", sent_at: null };
+  f.held = { id: "old", child_id: "child", printed_revision: "r1", sent_at: null };
   f.calibration = { state: "refused", printed_revision: "r1" };
   later.retake = result === "refused" ? "refused" : "ready";
   later.retakeOriginal = result === "review";
   const answer = await put();
   expect(answer.status).toBe(422);
-  expect(await answer.json()).toEqual({ error: "flat" });
+  expect(await answer.json()).toEqual({ error: "flat", kept: { photoId: "old", child: "child", pageId: "page", workbookId: "book", book: 2, pageNumber: 24 } });
   expect(f.deleted).toEqual([]);
   expect(f.cleaned).toEqual([id]);
   expect(f.uploads).toBe(0);
@@ -331,12 +331,12 @@ it.each(["refused", "review"])("keeps a saved photo when the replacement has a %
 it("retains the second QR-matched refusal for opt-in review when the flag is on", async () => {
   vi.stubEnv("SCAN_MANUAL_REVIEW_ENABLED", "on");
   f.identify = "duplicate";
-  f.held = { id: "old", printed_revision: "r1", sent_at: null };
+  f.held = { id: "old", child_id: "child", printed_revision: "r1", sent_at: null };
   f.calibration = { state: "refused", printed_revision: "r1" };
   later.retake = "refused";
   const response = await put();
   expect(response.status).toBe(422);
-  expect(await response.json()).toEqual({ error: "flat" });
+  expect(await response.json()).toEqual({ error: "flat", kept: { photoId: "old", child: "child", pageId: "page", workbookId: "book", book: 2, pageNumber: 24 } });
   expect(f.uploads).toBe(1);
   expect(f.calls).toContain("retain_scan_manual_review");
   expect(f.calls).not.toContain("commit_scan_retake");
@@ -408,6 +408,15 @@ it("names the page of a duplicate, and the photo it may replace only when that o
   f.held = { id: "old", printed_revision: "r1", sent_at: "2026-11-14T10:00:00Z" };
   r = await put();
   expect(await r.json()).toEqual({ error: "duplicate", page: 24 });
+});
+it("names the page when the photo the parent chose instead of a ready one cannot be lined up, and keeps the ready one", async () => {
+  const old = "00000000-0000-4000-8000-0000000000aa";
+  f.identify = "duplicate"; f.held = { id: old, child_id: "child", printed_revision: "r1", sent_at: null }; f.calibration = { state: "ready", printed_revision: "r1" };
+  later.retake = "refused";
+  const answer = await putReplacing(old);
+  expect(answer.status).toBe(422);
+  expect(await answer.json()).toEqual({ error: "flat", kept: { photoId: old, child: "child", pageId: "page", workbookId: "book", book: 2, pageNumber: 24 } });
+  expect(f.deleted).toEqual([]);
 });
 it("replaces the page's ready photo, not sent, only when the parent chose this photo instead of it (#4)", async () => {
   f.identify = ["duplicate", "identified"]; f.held = { id: "old", printed_revision: "r1", sent_at: null }; f.calibration = { state: "ready", printed_revision: "r1" };

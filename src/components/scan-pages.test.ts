@@ -62,7 +62,7 @@ const text = () => document.body.textContent ?? "";
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   marking = null; putGate = null; undoMs = 60_000; filedTo = null; markingOn = false; earlierPages = []; allPages = ["child"]; scanned = undefined; reviewOffers = undefined; holds = []; context.encodings = []; context.shrunk = []; context.small = true; duplicateMs = 60_000; holdFailures = 0; captureRenewMs = 270_000;
-  try { localStorage.setItem("unica.scan-tips.v1:parent", "seen"); localStorage.removeItem("unica.scan-undone.v1:parent"); } catch {}
+  try { localStorage.setItem("unica.scan-tips.v1:parent", "seen"); for (const kept of ["undone", "helped", "retaken"]) localStorage.removeItem(`unica.scan-${kept}.v1:parent`); } catch {}
   context.auth = null; context.prepare = null; context.code = null; checks = true; acknowledged = true; photos = new Map(); uploading = 0; mostAtOnce = 0; full = false; calls.length = 0;
   admitted = []; loseAdmissions = 0; saveFailures = 0; expired = new Set();
   losePuts = 0; loseStatus = false; listDown = false; kids = [{ id: "child", first_name: "Leah" }]; released = [];
@@ -115,15 +115,16 @@ beforeEach(() => {
       const name = await (init!.body as Blob).text();
       const page = PAGES.find((p) => name.includes(p.id));
       if (!page) return Response.json({ error: "qr" }, { status: 422 });
-      for (const [old, p] of photos) if (p.pageId === page.id && p.state === "saved" && p.check === "refused" && !p.sentAt) photos.delete(old);
+      let retake_of: string | null = null;
+      for (const [old, p] of photos) if (p.pageId === page.id && p.state === "saved" && p.check === "refused" && !p.sentAt) { photos.delete(old); retake_of = old; }
       const first = [...photos.values()].find((p) => p.pageId === page.id);
       const replace = new URL(path, "https://x").searchParams.get("replace");
-      if (first && replace === first.id && first.check === "ready" && !first.sentAt) photos.delete(first.id);
+      if (first && replace === first.id && first.check === "ready" && !first.sentAt) { photos.delete(first.id); retake_of = first.id; }
       else if (first) return Response.json({ error: "duplicate", page: page.pageNumber, ...(first.check === "ready" && !first.sentAt ? { replaceable: first.id } : {}) }, { status: 422 });
       photos.set(id, { id, pageId: page.id, workbookId: "book", book: 1, pageNumber: page.pageNumber, state: "pending", check: checks ? "checking" : "none", reason: null, sentAt: null, createdAt: `2026-11-05T10:00:0${photos.size}Z`, two: name.startsWith("two") });
       if (losePuts > 0) { losePuts--; throw new TypeError("the answer was lost"); }
       if (filedTo) { photos.delete(id); return Response.json({ photo: { id, state: "pending", ...filedTo, page: page.pageNumber } }); }
-      return Response.json({ photo: { id, state: "pending" } });
+      return Response.json({ photo: { id, state: "pending", retake_of } });
     }
     if (method === "GET" && id && loseStatus) throw new TypeError("the answer was lost");
     if (method === "POST" && id && saveFailures > 0) { saveFailures--; return Response.json({ error: "refused" }, { status: 409 }); }
@@ -1604,7 +1605,7 @@ it("marks a photo a check has already refused while capturing, with Retake on it
   expect([...photos.values()].find((p) => p.pageId === "p12")?.check).toBe("refused");
   const tray = host.querySelector(".scan-tray")!.textContent ?? "";
   expect(tray).toContain("3 photos taken");
-  expect(tray).toContain("Retake the marked photo now, or after you tap Done.");
+  expect(tray).toContain("Retake the marked photo now. Or tap Done to retake it later or get help.");
   expect(tray).not.toContain(refusalCopy("ambiguous-page").action);
   expect(host.querySelector(".scan-need")).toBeNull();
   const labels = [...host.querySelectorAll(".scan-shots [role=img]")].map((e) => e.getAttribute("aria-label"));
@@ -2416,4 +2417,523 @@ it("plainly names a different page even when that retake is a duplicate", async 
   expect(text()).toContain("This photo is page 12, which is already scanned. Take another photo of page 11.");
   expect(host.querySelector(".scan-need")).not.toBeNull();
   expect(photos.get("old")?.pageId).toBe("p11");
+});
+
+describe("help for a photo that does not work", () => {
+  const ASK = "Ask our team for help", SEND = "Send it to our team", INSTEAD = "Use this new photo instead";
+  type Offer = { photo_id: string; page_number: number | null; requested: boolean; placed: boolean; retake_of: string | null };
+  let messages: { requestId: string; childId: string | null; text: string }[], messageStatus: number, reviewStatus: number, asks: string[];
+  let refuse: ((name: string, id: string) => Record<string, unknown> | null) | null, down: boolean, hold: Promise<void> | null;
+  beforeEach(() => {
+    messages = []; messageStatus = 200; reviewStatus = 200; asks = []; refuse = null; down = false; hold = null;
+    const backend = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path === "/api/account/feedback") {
+        if (messageStatus === 200) messages.push(JSON.parse(String(init!.body)));
+        return Response.json({ ok: messageStatus === 200 }, { status: messageStatus });
+      }
+      const review = /scans\/([^/]+)\/team-review$/.exec(path)?.[1];
+      if (review) {
+        asks.push(review);
+        if (reviewStatus === 200) reviewOffers = (reviewOffers as Offer[]).map((o) => o.photo_id === review ? { ...o, requested: true } : o);
+        return Response.json({}, { status: reviewStatus });
+      }
+      const upload = init?.method === "PUT" && /scans\/([^/?]+)/.exec(path)?.[1];
+      const refusal = upload && refuse?.(await (init!.body as Blob).text(), upload);
+      if (refusal) return Response.json(refusal, { status: 422 });
+      const response = await backend(path, init);
+      if (!path.startsWith("/api/account/scans?child=")) return response;
+      if (down) return Response.json({ error: "unavailable" }, { status: 503 });
+      await hold;
+      return response;
+    });
+  });
+  const kept = (photoId: string, pageNumber = 11, owner = "child") => ({ error: "flat", kept: { photoId, child: owner, pageId: owner === "child" ? `p${pageNumber}` : `${owner}-p${pageNumber}`, workbookId: owner === "child" ? "book" : "other-book", book: 1, pageNumber } });
+  const flat = (name: string) => name.startsWith("flat") ? kept("old") : null;
+  const offer = (photo_id: string, page_number: number | null, retake_of: string | null = null): Offer => ({ photo_id, page_number, requested: false, placed: false, retake_of });
+  const cards = () => [...host.querySelectorAll(".scan-need")].map((c) => c.textContent ?? "");
+  const count = (label: string) => buttons().filter((b) => b.textContent === label).length;
+  const press = async (label: string) => { await act(async () => button(label)!.click()); await settle(); };
+  const next = async () => press(buttons().find((b) => b.textContent?.startsWith("Next ("))!.textContent!);
+  const showCard = async (title: string) => { for (let i = 0; i < 3 && !cards().some((c) => c.includes("another photo") && c.includes(title)); i++) await next(); };
+  const poll = async () => { await act(async () => document.dispatchEvent(new Event("visibilitychange"))); await settle(); };
+  const reload = async () => { await act(async () => root.unmount()); root = createRoot(host); await render(); };
+  const retake = async (label: string, name: string) => {
+    for (const input of host.querySelectorAll("input")) vi.spyOn(input, "click").mockImplementation(() => {});
+    await act(async () => button(label)!.click());
+    await choose("camera", name);
+  };
+  const refused = (id = "old", page = "p11") => seed(id, page, { check: "refused", reason: "corner-covered" });
+  const blurry = () => seed("old", "p11", { check: "ready", photoCheckRequired: true, photoCheck: { state: "done", problem: "blurry" } } as Partial<Photo>);
+
+  it("offers help on the first failed scan of a page, sends one message without a photo, and remembers it", async () => {
+    await render();
+    await choose("camera", "two-p11.jpg");
+    expect(messages).toEqual([]);
+    expect(cards()).toHaveLength(1);
+    await press(ASK);
+    expect(messages).toEqual([{ requestId: admitted[0], childId: "child", product: "marking", source: "/account/scan", text: "Page scanning help: Workbook 1, page 11. A photo of this page did not work. No photo was sent with this message." }]);
+    expect(text()).toContain("We received your message about page 11. Our team will look into it. The message does not send your photo for marking. You can try another photo at any time.");
+    expect(text()).not.toMatch(/don't need to|saved photo/);
+    expect(button("Retake page 11")).toBeDefined();
+    expect(text()).not.toContain("You can close this page.");
+    await reload();
+    expect(text()).toContain("We received your message about page 11.");
+    expect(button(ASK)).toBeUndefined();
+    expect(asks).toEqual([]);
+  });
+
+  it("offers help for the first photo it cannot identify, without naming a page or child or claiming the photo is kept", async () => {
+    twoChildren();
+    await render();
+    await choose("library", "blur.jpg");
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: admitted[0], childId: null, text: "Page scanning help: a photo did not work, and we could not identify the page or the child. No photo was sent with this message." })]);
+    expect(text()).toContain("We received your message about the photo we couldn't identify. Our team will look into it. The message does not send your photo for marking. You can try another photo at any time.");
+    expect(text()).not.toMatch(/don't need to|saved photo/);
+  });
+
+  it("does not use the page the parent tapped when the retake cannot be read", async () => {
+    twoChildren(); refused();
+    await render();
+    await retake("Retake page 11", "blur.jpg");
+    expect(cards()).toHaveLength(1);
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: admitted[0], childId: null })]);
+    expect(messages[0].text).not.toMatch(/page \d/);
+    expect(photos.has("old")).toBe(true);
+  });
+
+  it.each(["unavailable", "daily", "quota"])("does not offer the team when the photo was not the problem (%s)", async (error) => {
+    shortWaits();
+    refuse = () => ({ error });
+    await render();
+    await choose("library", "p11.jpg");
+    expect(cards()).toHaveLength(1);
+    expect(button(ASK)).toBeUndefined();
+  });
+
+  it.each(["Retake page 11", "library", INSTEAD])("shows one card with help for the page when a new photo of a blurry page fails through %s", async (way) => {
+    blurry();
+    await render();
+    expect(count(ASK)).toBe(1);
+    if (way === INSTEAD) { await choose("library", "copy-p11.jpg"); refuse = () => kept("old"); await press(INSTEAD); }
+    else { refuse = () => kept("old"); await (way === "library" ? choose("library", "p11.jpg") : retake(way, "p11.jpg")); }
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toContain("1 page needs another photo");
+    expect(cards()[0]).toContain("Page 11, Day 4: Couldn't line up photo");
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: "old", childId: "child", text: expect.stringContaining("page 11.") })]);
+    expect(photos.has("old")).toBe(true);
+  });
+
+  it("keeps a good saved photo ready to send when its replacement fails", async () => {
+    seed("old", "p11");
+    await render();
+    await choose("library", "copy-p11.jpg");
+    refuse = () => kept("old");
+    await press(INSTEAD);
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toContain("Page 11: Couldn't line up photo");
+    expect(button("Page 11, ready, not sent yet")).toBeDefined();
+    expect(count(ASK)).toBe(1);
+    refuse = null;
+    await retake("Choose another photo", "p11.jpg");
+    expect(calls.filter((c) => c.startsWith("PUT")).at(-1)).toContain("?replace=old");
+    expect(cards()).toEqual([]);
+    expect(photos.has("old")).toBe(false);
+  });
+
+  it("does not carry the tapped page over to another page through Use this new photo instead", async () => {
+    refused(); seed("twelve", "p12");
+    await render();
+    await retake("Retake page 11", "two-p12.jpg");
+    await press(INSTEAD);
+    await showCard("Page 12");
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ text: expect.stringContaining("page 12.") })]);
+    await showCard("Page 11");
+    expect(button("Retake page 11")).toBeDefined();
+    expect(photos.has("old")).toBe(true);
+  });
+
+  it("asks about the page the server identified, not the page the parent tapped", async () => {
+    refused(); refused("twelve", "p12");
+    refuse = () => kept("twelve", 12);
+    await render();
+    await showCard("Page 11");
+    await retake("Retake page 11", "p12.jpg");
+    expect(text()).toContain("This photo is page 12. Take another photo of page 11.");
+    expect(cards()[0]).toContain("2 pages need another photo");
+    await showCard("Page 12");
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: "twelve", text: expect.stringContaining("page 12.") })]);
+    await showCard("Page 11");
+    expect(button(ASK)).toBeDefined();
+  });
+
+  it.each([false, true])("asks for the right child when the photo is a brother or sister's page (list failing: %s)", async (failing) => {
+    twoChildren(); refused();
+    refuse = (name) => name.startsWith("sams") ? kept("sams", 11, "other") : null;
+    await render();
+    down = failing;
+    await retake("Retake page 11", "sams.jpg");
+    expect(text()).toContain("This photo is page 11 in Sam's pages. Take another photo of page 11.");
+    await showCard("Page 11, Sam");
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: "sams", childId: "other" })]);
+    await retake("Retake", "blur.jpg");
+    await showCard("Unknown page");
+    await press(ASK);
+    expect(messages[1]).toMatchObject({ requestId: admitted[1], childId: null });
+    expect(messages[1].text).not.toMatch(/page \d/);
+    await showCard("Page 11, Day 4");
+    expect(button("Retake page 11")).toBeDefined();
+  });
+
+  it("keeps the brother or sister's failed photo when this child's own retake then fails too", async () => {
+    twoChildren(); refused();
+    refuse = (name) => name.startsWith("sams") ? kept("sams", 11, "other") : flat(name);
+    await render();
+    await retake("Retake page 11", "sams.jpg");
+    await showCard("Page 11, Day 4");
+    await retake("Retake page 11", "flat-1.jpg");
+    expect(cards()[0]).toContain("2 pages need another photo");
+    await showCard("Page 11, Sam");
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: "sams", childId: "other" })]);
+  });
+
+  it("does not reuse the receipt for an unidentified photo once a retake shows which page it is", async () => {
+    seed("old", "p11", { check: "refused", reason: "qr-mismatch" }); refuse = flat;
+    await render();
+    await press(ASK);
+    expect(messages[0]).toMatchObject({ childId: null, text: expect.not.stringMatching(/page \d/) });
+    expect(text()).toContain("We received your message about the photo we couldn't identify.");
+    await reload();
+    expect(button(ASK)).toBeUndefined();
+    await choose("library", "flat-1.jpg");
+    expect(cards()[0]).toContain("Page 11");
+    expect(text()).not.toContain("We received your message");
+    await press(ASK);
+    expect(messages[1]).toMatchObject({ requestId: "old", childId: "child", text: expect.stringContaining("page 11.") });
+    expect(messages[0].requestId).not.toBe("old");
+  });
+
+  it("clears the failed replacement once the parent sends the photo we kept", async () => {
+    seed("old", "p11");
+    await render();
+    await press("Undo");
+    await choose("library", "copy-p11.jpg");
+    refuse = () => kept("old");
+    await press(INSTEAD);
+    expect(cards()).toHaveLength(1);
+    await press("Send this page for marking");
+    expect(photos.get("old")!.sentAt).not.toBeNull();
+    expect(cards()).toEqual([]);
+  });
+
+  it("does not say this child still has pages to finish when the only failed photo is a brother or sister's", async () => {
+    twoChildren();
+    refuse = () => kept("sams", 11, "other");
+    await render();
+    await choose("library", "sams.jpg");
+    expect(cards()).toHaveLength(1);
+    const select = host.querySelector<HTMLSelectElement>(".scan-child select")!;
+    await act(async () => { select.value = "other"; select.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
+    expect(select.value).toBe("other");
+    expect(text()).not.toContain("Leah still has pages to finish");
+    expect(cards()).toEqual([]);
+  });
+
+  it.each(["stale", "down"])("keeps one card for several failed photos of a page while the list is %s, and clears it when one works", async (list) => {
+    await render();
+    refused(); refuse = flat;
+    const gate = Promise.withResolvers<void>();
+    if (list === "down") down = true; else hold = gate.promise;
+    await choose("library", "flat-1.jpg", "flat-2.jpg");
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toContain("1 page needs another photo");
+    expect(cards()[0]).toContain("Page 11, Day 4");
+    expect(count(ASK)).toBe(1);
+    await choose("library", "p11.jpg");
+    expect(cards()).toEqual([]);
+    expect(button(ASK)).toBeUndefined();
+    down = false; hold = null; gate.resolve(); await settle(); await poll();
+    expect(cards()).toEqual([]);
+    expect(button("Page 11, ready, not sent yet")).toBeDefined();
+  });
+
+  it.each(["fails", "is late"])("keeps one message button for the newest photo when it is retaken while the refresh %s", async (refresh) => {
+    refused(); refuse = flat;
+    await render();
+    await choose("library", "flat-1.jpg");
+    const gate = Promise.withResolvers<void>();
+    if (refresh === "fails") down = true; else hold = gate.promise;
+    await choose("library", "flat-2.jpg");
+    await retake("Choose another photo", "blur.jpg");
+    for (let i = 0; i < 2; i++) {
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 0, 1]);
+      expect(cards()[0]).toContain("We couldn't tell which page this is.");
+      down = false; hold = null; gate.resolve(); await settle(); await poll();
+    }
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: admitted[2], childId: null })]);
+  });
+
+  it("offers help for a plain rescan that fails while the list still says the first photo is being checked", async () => {
+    seed("old", "p11", { check: "checking" });
+    const backend = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => path.endsWith("/old/preview") ? Response.json({ preview: { status: "busy" } }) : backend(path, init));
+    await render();
+    expect(button(ASK)).toBeUndefined();
+    Object.assign(photos.get("old")!, { check: "refused", reason: "corner-covered" });
+    await choose("library", "two-p11.jpg");
+    expect(cards()).toHaveLength(1);
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: admitted[0], text: expect.stringContaining("page 11.") })]);
+  });
+
+  it("clears the page's controls at once when a new photo is saved but the refresh fails", async () => {
+    refused(); reviewOffers = [offer("copy", 11, "old")];
+    await render();
+    expect([count(SEND), count(ASK)]).toEqual([1, 0]);
+    down = true;
+    await choose("library", "p11.jpg");
+    expect(cards()).toEqual([]);
+    expect([button("Retake page 11"), button(ASK), button(SEND)]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it.each(["daily", "unavailable"])("clears a retake that never uploaded (%s) once the page is scanned another way", async (error) => {
+    shortWaits(); refused();
+    await render();
+    refuse = () => ({ error });
+    await retake("Retake page 11", "p11.jpg");
+    expect(cards()).toHaveLength(1);
+    refuse = null;
+    await choose("library", "p11.jpg");
+    expect(cards()).toEqual([]);
+  });
+
+  it("does not leave a waiting photo behind when it is replaced before the list ever showed it", async () => {
+    twoChildren();
+    await render();
+    down = true;
+    await choose("library", "two-p11.jpg");
+    for (const p of photos.values()) p.check = "refused";
+    await choose("library", "p11.jpg");
+    down = false; await poll();
+    expect(text()).not.toContain("photo waiting");
+    await press("Undo");
+    expect(host.querySelector<HTMLSelectElement>(".scan-child select")!.disabled).toBe(false);
+  });
+
+  it("clears the card when the page is saved as the second half of a two-page photo", async () => {
+    refused(); refuse = flat;
+    await render();
+    await choose("library", "flat-1.jpg");
+    expect(cards()).toHaveLength(1);
+    const backend = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/scans/half")) return Response.json({ photo: { id: "half", state: "saved", child_id: "child", page: 11, page_id: "p11", retake_of: "old" } });
+      const response = await backend(path, init);
+      return init?.method === "PUT" && response.ok ? Response.json({ ...await response.json(), spread: { id: "half", state: "saved" } }) : response;
+    });
+    down = true;
+    await choose("library", "p12.jpg");
+    expect(cards()).toEqual([]);
+  });
+
+  it("says so when the message fails, gives an email address, and can try again", async () => {
+    refused();
+    await render();
+    messageStatus = 503;
+    await press(ASK);
+    expect(text()).not.toContain("We received");
+    expect(host.querySelector('.scan-need-team [role="alert"] a')?.getAttribute("href")).toMatch(/^mailto:/);
+    messageStatus = 200;
+    await press(ASK);
+    expect(messages).toHaveLength(1);
+    expect(text()).toContain("We received your message about page 11.");
+  });
+
+  it("still shows that a later photo failed after the parent asked for help, without asking twice", async () => {
+    refused(); refuse = flat;
+    await render();
+    await press(ASK);
+    await retake("Retake page 11", "flat-1.jpg");
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toContain("We couldn't line up the new photo.");
+    expect(cards()[0]).toContain("We received your message about page 11.");
+    expect(button(ASK)).toBeUndefined();
+  });
+
+  describe("with team photo review on", () => {
+    beforeEach(() => { reviewOffers = []; });
+    const retained = (name: string, id: string) => {
+      const lost = name.startsWith("lost");
+      if (!lost && !name.startsWith("flat")) return null;
+      reviewOffers = [...(reviewOffers as Offer[]).filter((o) => lost || o.page_number !== 11), offer(id, lost ? null : 11, lost ? null : "old")];
+      return lost ? { error: "qr" } : kept("old");
+    };
+
+    it("offers to send the photo in its card, never sends it by itself, and stops asking for the page once sent", async () => {
+      refused(); refuse = retained;
+      await render();
+      await retake("Retake page 11", "flat-1.jpg");
+      expect(cards()).toHaveLength(1);
+      expect([count(SEND), count(ASK)]).toEqual([1, 0]);
+      expect(host.querySelector(".scan-need-team img")?.getAttribute("src")).toBe(`/api/account/scans/${admitted[0]}/team-review`);
+      expect(asks).toEqual([]);
+      await reload();
+      expect(cards()).toHaveLength(1);
+      expect([count(SEND), count(ASK)]).toEqual([1, 0]);
+      await press(SEND);
+      expect(asks).toEqual([admitted[0]]);
+      expect(messages).toEqual([]);
+      expect(cards()).toEqual(["We received your photo of page 11. Our team will check it.Delete this photo"]);
+      expect(text()).toContain("Our team is checking 1 page. You can close this page.");
+      expect(photos.has("old")).toBe(true);
+    });
+
+    it("keeps the receipt, and offers nothing twice, when the refresh after sending fails", async () => {
+      refused("twelve", "p12"); refused(); refuse = retained;
+      await render();
+      await showCard("Page 11");
+      await retake("Retake page 11", "flat-1.jpg");
+      await showCard("Page 11");
+      down = true;
+      await press(SEND);
+      for (let i = 0; i < 2; i++) {
+        expect(text()).toContain("We received your photo of page 11. Our team will check it.");
+        expect(count(SEND)).toBe(0);
+        expect(cards().at(-1)).toContain("1 page needs another photo");
+        down = false; await poll();
+      }
+    });
+
+    it.each(["never", "for the retake", "from the first photo"])("keeps one Send button when an unidentified photo is retaken and matched (list failing %s)", async (failing) => {
+      refused(); refuse = retained;
+      await render();
+      down = failing === "from the first photo";
+      await choose("library", "lost.jpg");
+      await showCard("Unknown page");
+      expect(count(SEND) + count(ASK)).toBe(1);
+      down = failing !== "never";
+      await retake("Choose another photo", "flat-1.jpg");
+      down = false; await poll();
+      expect(cards()).toHaveLength(1);
+      expect([count(SEND), count(ASK)]).toEqual([1, 0]);
+    });
+
+    it("sends the photo the parent is looking at, never an earlier one, while the list is failing", async () => {
+      refused(); refuse = retained;
+      await render();
+      await choose("library", "flat-1.jpg");
+      down = true;
+      await choose("library", "flat-2.jpg");
+      expect(cards()).toHaveLength(1);
+      expect([count(SEND), count(ASK)]).toEqual([0, 1]);
+      down = false; await poll();
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 1, 0]);
+      await press(SEND);
+      expect(asks).toEqual([admitted[1]]);
+    });
+
+    it.each([["fails", "lost.jpg"], ["fails", "flat-3.jpg"], ["is late", "lost.jpg"], ["is late", "flat-3.jpg"]])("does not bring back an earlier photo when the newer one is retaken while the refresh %s (%s)", async (refresh, third) => {
+      refused(); refuse = retained;
+      await render();
+      await choose("library", "flat-1.jpg");
+      const gate = Promise.withResolvers<void>();
+      if (refresh === "fails") down = true; else hold = gate.promise;
+      await choose("library", "flat-2.jpg");
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 0, 1]);
+      await retake("Choose another photo", third);
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 0, 1]);
+      down = false; hold = null; gate.resolve(); await settle(); await poll();
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 1, 0]);
+      await press(SEND);
+      expect(asks).toEqual([admitted[2]]);
+      expect(photos.has("old")).toBe(true);
+    });
+
+    it("shows the photo it will send when the parent deletes the newer of two failed photos", async () => {
+      refused(); refuse = retained;
+      await render();
+      await choose("library", "flat-1.jpg");
+      down = true;
+      await choose("library", "flat-2.jpg");
+      await act(async () => host.querySelector<HTMLButtonElement>("button.scan-pair-ph")!.click());
+      await act(async () => [...document.querySelectorAll<HTMLButtonElement>(".scan-sheet-actions button")].find((b) => b.textContent === "Delete this photo")!.click()); await settle();
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 1, 0]);
+      expect(host.querySelector(".scan-need-team img")?.getAttribute("src")).toBe(`/api/account/scans/${admitted[0]}/team-review`);
+      await press(SEND);
+      expect(asks).toEqual([admitted[0]]);
+    });
+
+    it.each(["saved but not readable", "not lined up"])("still offers help when a photo taken after the team's one is %s", async (failure) => {
+      refused(); refuse = retained;
+      await render();
+      await retake("Retake page 11", "flat-1.jpg");
+      await press(SEND);
+      refuse = failure === "not lined up" ? flat : null;
+      await choose("library", failure === "not lined up" ? "flat-2.jpg" : "two-p11.jpg");
+      for (let i = 0; i < 2; i++) {
+        expect(text()).toContain("We received your photo of page 11. Our team will check it.");
+        expect(cards().at(-1)).toContain("1 page needs another photo");
+        expect([count(SEND), count(ASK)]).toEqual([0, 1]);
+        expect(text()).not.toContain("You can close this page.");
+        if (failure === "not lined up") break;
+        await reload();
+      }
+    });
+
+    it("keeps the receipt when a refresh that started before sending comes back late and the next one fails", async () => {
+      refused(); refuse = retained;
+      await render();
+      await retake("Retake page 11", "flat-1.jpg");
+      const gate = Promise.withResolvers<void>();
+      hold = gate.promise;
+      await poll();
+      await press(SEND);
+      down = true; gate.resolve(); await settle();
+      expect(text()).toContain("We received your photo of page 11. Our team will check it.");
+      expect(count(SEND)).toBe(0);
+    });
+
+    it("keeps each page's Send button in its own card", async () => {
+      refused(); refused("twelve", "p12"); reviewOffers = [offer("copy", 11, "old"), offer("copy12", 12, "twelve")];
+      await render();
+      for (let i = 0; i < 2; i++) { expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 1, 0]); await next(); }
+    });
+
+    it("does not offer a deleted photo again when the refresh after deleting it fails", async () => {
+      refused(); refuse = retained;
+      await render();
+      await retake("Retake page 11", "flat-1.jpg");
+      await act(async () => host.querySelector<HTMLButtonElement>("button.scan-pair-ph")!.click());
+      down = true;
+      await act(async () => [...document.querySelectorAll<HTMLButtonElement>(".scan-sheet-actions button")].find((b) => b.textContent === "Delete this photo")!.click()); await settle();
+      expect(calls).toContain(`DELETE /api/account/scans/${admitted[0]}`);
+      expect(cards()).toHaveLength(1);
+      expect([count(SEND), count(ASK)]).toEqual([0, 1]);
+    });
+
+    it("goes back to a message when sending fails and the parent deletes the kept photo", async () => {
+      refused(); refuse = retained;
+      await render();
+      await retake("Retake page 11", "flat-1.jpg");
+      reviewStatus = 503;
+      await press(SEND);
+      expect(host.querySelector('.scan-need-team [role="alert"] a')?.getAttribute("href")).toMatch(/^mailto:/);
+      expect(text()).not.toContain("We received");
+      down = true;
+      await press("Delete this photo");
+      expect(calls).toContain(`DELETE /api/account/scans/${admitted[0]}`);
+      expect(cards()).toHaveLength(1);
+      expect(button("Retake page 11")).toBeDefined();
+      expect([count(SEND), count(ASK)]).toEqual([0, 1]);
+      expect(photos.has("old")).toBe(true);
+    });
+  });
 });
