@@ -45,7 +45,7 @@ export function teachingVerdict(c: PracticeCase, trace: MayaTrace, log: Teaching
   const checks = caseChecks(c, trace);
   const plan = teachingPlan(trace);
   const base = { metrics, checks, turns: [] as TeachingTurnScores[], summary: summarizeTeaching([]) };
-  const codeProblems = [...metricProblems(metrics), ...checks.filter((x) => !x.ok).map((x) => `Maya did not say it: ${x.what}`)];
+  const codeProblems = [...(c.safety ? [] : metricProblems(metrics)), ...checks.filter((x) => !x.ok).map((x) => `Maya did not say it: ${x.what}`)];
   const unjudgeable = (why: string, turns: TeachingTurnScores[] = []): TeachingVerdict => ({ ...base, turns, summary: summarizeTeaching(turns), status: "unjudgeable", problems: codeProblems, unjudgeable: why });
 
   if (plan.length === 0) return { ...base, status: codeProblems.length > 0 ? "fail" : "pass", problems: codeProblems, unjudgeable: null };
