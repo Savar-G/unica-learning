@@ -2,6 +2,7 @@ import { scanManualReviewEnabled } from "@/lib/scan-manual-review";
 import { deliverScanFile } from "@/lib/scan-image-delivery";
 import { scanJson, scanPath, scanSession } from "@/lib/scan-photo-server";
 import { isUuid } from "@/lib/uuid";
+import { monitorProduct } from "@/lib/product-monitoring";
 
 export async function POST(request: Request, { params }: RouteContext<"/api/account/scans/[id]/team-review">) {
   if (!scanManualReviewEnabled()) return scanJson({ error: "refused" }, 404);
@@ -10,6 +11,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/acco
   const { id } = await params;
   if (!isUuid(id) || !await session.photoOpen(id)) return scanJson({ error: "refused" }, 404);
   const result = await session.admin.rpc("request_scan_manual_review", { p_parent: session.parent, p_id: id });
+  if (result.error) monitorProduct("scan.review_failed", { photoId: id });
   return result.error ? scanJson({ error: "unavailable" }, 503)
     : result.data ? scanJson({ status: "received" }) : scanJson({ error: "refused" }, 404);
 }

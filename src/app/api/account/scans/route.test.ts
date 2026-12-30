@@ -27,12 +27,34 @@ vi.mock("@/lib/scan-photo-server", () => ({
   scanJson: (data: unknown, status = 200) => Response.json(data, { status }),
   scanSession: async () => ({ childOpen: async () => true, parent: "family", admin: children }),
 }));
-import { GET } from "./route";
+import { GET, POST } from "./route";
 
 const stack = async (child = CHILD) => (await GET(new Request(`https://unicalearning.com/api/account/scans?child=${child}`))).json();
+const admit = () => POST(new Request("https://unicalearning.com/api/account/scans", {
+  method: "POST", headers: { Origin: "https://unicalearning.com" },
+  body: JSON.stringify({ child: CHILD, id: OTHER_CHILD, bytes: 500 }),
+}));
 
 beforeEach(() => { Object.assign(f, { marked: false, plan: { open: true, reason: "open" }, asked: [] }); Object.assign(due, { asked: [], sent: [], order: [] }); later.length = 0; vi.stubEnv("SCAN_MARKING_ENABLED", "families"); });
 afterEach(() => { reviewOffers.mockReset(); vi.unstubAllEnvs(); });
+
+it.each(["size", "frequency", "daily", "quota", "busy", "page", "unknown"])("reports a refused reservation without needing a photo row: %s", async status => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  reviewOffers.mockResolvedValueOnce({ data: status }).mockResolvedValueOnce({ error: null });
+  expect((await admit()).status).toBe(429);
+  expect(reviewOffers).toHaveBeenCalledTimes(1);
+  await later[0]();
+  expect(reviewOffers).toHaveBeenLastCalledWith("queue_scan_obstacle", {
+    p_parent: "family", p_child: CHILD, p_reason: status === "page" ? "unmatched" : status === "unknown" ? "admission" : status,
+  });
+});
+
+it("does not queue a Slack message for preview uploads", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  reviewOffers.mockResolvedValueOnce({ data: "busy" });
+  expect((await admit()).status).toBe(429);
+  expect(later).toHaveLength(0);
+});
 
 it.each(["open", "ending_until_end"])("families mode gives a real family the checks while the child's plan is %s", async (reason) => {
   f.plan = { open: true, reason };

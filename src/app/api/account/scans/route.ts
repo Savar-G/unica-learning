@@ -2,6 +2,7 @@ import { monitorProduct, productAfter } from "@/lib/product-monitoring";
 import { markingAccess } from "@/lib/scan-marking-server";
 import { isUuid } from "@/lib/workbook-content";
 import { scanSession, scanJson } from "@/lib/scan-photo-server";
+import { admissionObstacle, scanObstacle } from "@/lib/scan-obstacle";
 import { scanChecksAccess } from "@/lib/scan-marking-access";
 import { scanManualReviewEnabled } from "@/lib/scan-manual-review";
 import { readScanStack } from "@/lib/scan-stack-server";
@@ -29,7 +30,10 @@ export async function POST(request: Request) {
     if (!await session.childOpen(child)) return scanJson({ error: "refused" }, 404);
     const { data, error } = await session.admin.rpc("admit_scan_photo_v2", { p_parent: session.parent, p_child: child, p_id: id, p_bytes: bytes });
     if (error) { monitorProduct("scan.upload_failed"); return scanJson({ error: "unavailable" }, 503); }
-    if (!["reserved", "processing", "pending", "saved"].includes(data)) return scanJson({ error: data }, 429);
+    if (!["reserved", "processing", "pending", "saved"].includes(data)) {
+      scanObstacle(session.admin, session.parent, child, admissionObstacle(data));
+      return scanJson({ error: data }, 429);
+    }
     return scanJson({ state: data, id });
   } catch { return scanJson({ error: "refused" }, 400); }
 }
