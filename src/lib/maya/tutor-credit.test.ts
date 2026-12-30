@@ -9,11 +9,12 @@ import { FIXTURES, type FixtureId } from "@/lib/maya-gate/fixtures";
 import { learningEvent, step, type Session } from "@/lib/maya";
 import { workedSteps, type OperationPackage, type QuestionPackage } from "@/lib/question-package";
 import { codeSentences, noteFacts } from "@/lib/maya-call-note";
+import type { TutorBrief } from "@/lib/maya/tutor-prompt";
 
 const SUBTRACT = SAMPLE_PACKAGES["subtract-52-28"];
 type Answer = (brief: TurnBrief, call: number) => unknown;
 
-function session(pkg: QuestionPackage, answer: Answer, stream = false) {
+function session(pkg: QuestionPackage, answer: Answer, stream = false, chat = false) {
   let now = Date.UTC(2026, 10, 15);
   const parts: string[] = [];
   let beforeEnd: string[] = [];
@@ -21,8 +22,9 @@ function session(pkg: QuestionPackage, answer: Answer, stream = false) {
     answer,
     ...(stream ? { stream: { chunk: 7, beforeEnd: async () => { await new Promise((r) => setTimeout(r, 30)); beforeEnd = [...parts]; } } } : {}),
   });
-  const s = createTextSession({ callId: "credit-c", package: pkg, model, clock: () => (now += 500), random: 3, tutor: true, mathReviewer: fakeMathReviewer(), reviewer: fakeTalkReviewer(), onSayPart: (x) => parts.push(x) });
-  return { s, parts, before: () => beforeEnd };
+  const math = fakeMathReviewer();
+  const s = createTextSession({ callId: "credit-c", package: pkg, model, clock: () => (now += 500), random: 3, tutor: true, mathReviewer: math, reviewer: fakeTalkReviewer(), onSayPart: (x) => parts.push(x), ...(chat ? { channel: "chat" as const } : {}) });
+  return { s, parts, math, model, before: () => beforeEnd };
 }
 
 const afterRight: Answer = (_brief, n) => (n === 0 ? reply("Yes, 24. What did you write?", "guide") : reply("Bye for now.", "close"));
@@ -189,6 +191,103 @@ describe("a late repeat of a done column's sum is not credit for the next column
     expect(r.done).toEqual(["ones", "tens"]);
     expect(r.verdict).toBe("right");
     expect(r.digits).toMatchObject([{ value, target: { column: "tens" } }]);
+  });
+
+  describe.each([["complete", false], ["streamed", true]] as const)("a trade told on chat, %s reply", (_name, stream) => {
+    async function told(child: string, { top = 72, bottom = 28, steps = ["12 minus 8 is 4."], asks = ["What is 12 minus 8?", "Yes, 12 minus 8 is 4, so write 4 in the ones. What is 6 tens minus 2 tens?"] } = {}) {
+      const pkg = structuredClone(SUBTRACT) as OperationPackage;
+      pkg.operation = { kind: "subtract", operands: [top, bottom] };
+      pkg.steps = workedSteps(pkg.operation);
+      pkg.answer = { ...pkg.answer, value: { type: "number", value: top - bottom } };
+      pkg.text = `${top} − ${bottom} = ?`;
+      const { s, math, model } = session(pkg, (_brief, n) => reply(asks[n] ?? "Yes, that's right! What is the whole answer?", "guide"), stream, true);
+      await s.start();
+      for (const x of ["I don't know how to start.", ...steps]) await s.child(x);
+      const said = (await s.child(child)).say.join(" ");
+      const brief = (model.briefs as unknown as TutorBrief[]).find((b) => b.childTurn === child)!;
+      const reviewed = math.requests.filter((r) => r.childTurn === child).map((r) => r.childAnswer);
+      return { brief, reviewed, said, session: s.session };
+    }
+
+    it.each([
+      "I took one from the tens place, so I got 4",
+      "I took one from the tens column, so I got 4",
+      "I borrowed one from the tens place, so I got 4",
+      "I took 1 from the tens place, so I got 4",
+      "I took one from the tens place, so I got 4 tens",
+      "I took one from the tens, so I got 4",
+      "I gave one to the ones place, so I got 4",
+    ])("the brief and the math review read the tens, not the traded 1: %s", async (child) => {
+      const r = await told(child);
+      expect(r.brief.childAnswer).toEqual({ value: 4, verdict: "right" });
+      expect(r.brief.asked).toMatchObject({ fits: "asked", childValue: 4 });
+      expect(r.reviewed.length).toBeGreaterThan(0);
+      for (const x of r.reviewed) expect(x).toEqual({ value: 4, verdict: "right", right: 44 });
+      expect(r.said).toContain("that's right");
+      expect(r.session.done).toEqual(["ones", "tens"]);
+      expect(r.session.turns.findLast((t) => t.speaker === "child")!.text).toBe(child);
+    });
+
+    it("a trade from the hundreds place reads the tens too", async () => {
+      const r = await told("I took one from the hundreds place, so it's 4", { top: 724, bottom: 281, steps: ["4 minus 1 is 3."], asks: ["What is 4 minus 1?", "Yes, 4 minus 1 is 3, so write 3 in the ones. What is 12 tens minus 8 tens?"] });
+      expect(r.brief.childAnswer).toEqual({ value: 4, verdict: "right" });
+      expect(r.session.done).toEqual(["ones", "tens"]);
+    });
+
+    it.each([
+      [72, 28, "I took one from the tens place"],
+      [72, 28, "I took one from the tens."],
+      [72, 28, "I borrowed 1 from the tens column."],
+      [72, 28, "I gave one to the ones place"],
+      [52, 38, "I took one from the tens place"],
+      [52, 38, "I took one from the tens"],
+    ])("on %i - %i, a trade alone is no wrong answer and earns no 1: %s", async (top, bottom, child) => {
+      const asks = ["What is 12 minus 8?", `Yes, 12 minus 8 is 4, so write 4 in the ones. What is ${top === 72 ? "6 tens minus 2 tens" : "4 tens minus 3 tens"}?`];
+      for (const steps of [["12 minus 8 is 4."], []]) {
+        const r = await told(child, { top, bottom, steps, asks });
+        expect(r.brief.childAnswer).toEqual({ value: null, verdict: "unknown" });
+        for (const x of r.reviewed) expect(x).toMatchObject({ value: null, verdict: "unknown" });
+        expect(r.session.done).toEqual(steps.length ? ["ones"] : []);
+        expect(r.session.tutor?.childFirst ?? []).not.toContain("tens");
+      }
+    });
+
+    it.each([
+      ["I took one from the tens place, so I got 5", 5],
+      ["I took one from the tens, so I got 5", 5],
+      ["I borrowed one from the tens column, so I got 5 tens", 5],
+      ["I took one from the tens place, so I got 1", 1],
+      ["I took one from the tens place, so I got 1 in the tens", 1],
+      ["I got 1 in the tens place", 1],
+    ])("a wrong tens result is the wrong answer, with no praise or credit: %s", async (child, value) => {
+      const r = await told(child);
+      expect(r.brief.childAnswer).toEqual({ value, verdict: "wrong" });
+      expect(r.said).not.toContain("that's right");
+      expect(r.session.done).toEqual(["ones"]);
+    });
+
+    it.each([
+      "I took one from the tens place, so I think I got 4",
+      "I took one from the tens place, so I got 4?",
+      "I took one from the tens place, so I got 4 in the ones",
+      "I took one from the tens place, so now it's 6",
+      "I took one from the ones place, so I got 4",
+    ])("an unsure, wrong-column or partway result stays unjudged: %s", async (child) => {
+      const r = await told(child);
+      expect(r.brief.childAnswer).toEqual({ value: null, verdict: "unknown" });
+      expect(r.session.done).toEqual(["ones"]);
+    });
+
+    it("a trade the question does not have is still the wrong answer", async () => {
+      const r = await told("I took one from the tens place, so I got 4", { top: 97, bottom: 52, steps: ["7 minus 2 is 5."], asks: ["What is 7 minus 2?", "Yes, 7 minus 2 is 5, so write 5 in the ones. What is 9 tens minus 5 tens?"] });
+      expect(r.brief.childAnswer).toEqual({ value: 1, verdict: "wrong" });
+      expect(r.session.done).toEqual(["ones"]);
+    });
+
+    it("a trade told after the right final answer does not take it back", async () => {
+      const r = await told("I took one from the tens place", { steps: ["The answer is 44."], asks: ["What is 12 minus 8?", "Yes, 44. How did you get the tens?"] });
+      expect(r.session.solved).toBe("child");
+    });
   });
 
   it("a zero said after the trade is the tens", async () => {
