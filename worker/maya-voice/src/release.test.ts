@@ -58,6 +58,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], now: START });
   now.voices.length = now.classic.length = 0;
   now.providersFail = false;
+  now.checks = { model: "check", json: async () => ({ safety: "none", unsafe_request: false, leaving: false, helped: false }) };
   globalThis.fetch = offline;
   for (const [name, value] of Object.entries({ MAYA_VOICE_MONITORING: "", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: "", SUPABASE_URL: "https://fake.invalid", SUPABASE_SECRET_KEY: "fake", LIVEKIT_API_KEY: "fake", LIVEKIT_API_SECRET: "fake", MAYA_STT: "inference", MAYA_TTS: "inference", INWORLD_API_KEY: "fake", MAYA_VOICE: "fake", MAYA_VOICE_PRIVACY_CONFIRMED: "livekit-inference-zdr,inworld-retention,child-use-approved" })) vi.stubEnv(name, value);
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -492,7 +493,6 @@ it("overlaps room connect with call load, open, and spend reservation on cold st
   vi.spyOn(f.money, "reserve").mockImplementation(async (req) => { await delay(50); mark("reserve"); return reserve(req); });
   vi.stubEnv("MAYA_VOICE_ENGINE", "live");
   vi.stubEnv("MAYA_TTS", "inference");
-  now.checks = { model: "check", json: async () => ({ safety: "none", unsafe_request: false, leaving: false, helped: false }) };
   const stops: (() => Promise<void>)[] = [];
   const child = { identity, attributes: { [ATTR.call]: id, [ATTR.parent]: PARENT, [ATTR.child]: CHILD }, trackPublications: new Map([["mic", { source: TrackSource.SOURCE_MICROPHONE }]]) };
   const page = createBoardReceiver({ sessionId: id, clock: Date.now });
