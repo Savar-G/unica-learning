@@ -141,6 +141,12 @@ describe("a late repeat of a done column's sum is not credit for the next column
     [96, 52, "The ones, four, so nine minus five is four"],
     [97, 52, "The ones, five, so I wrote four"],
     [96, 52, "I did the ones and got 5, no, 4 instead, and the tens is 4"],
+    [96, 52, "4 in the ones, and the tens is 4"],
+    [96, 52, "4 in the tens, so I wrote 4"],
+    [96, 52, "4 for the ones, then I got 4"],
+    [96, 52, "4 in the ones, so 9 minus 5 is 4"],
+    [96, 52, "I got 5 in the ones, no, 4, and the tens is 4"],
+    [97, 52, "5 in the ones, so I wrote 4"],
   ])("control: on %i - %i, %s is the tens, and its digit draws", async (top, bottom, child) => {
     const r = await next(top, bottom, child);
     expect(r).toMatchObject({ done: ["ones", "tens"], verdict: "right" });
@@ -154,6 +160,7 @@ describe("a late repeat of a done column's sum is not credit for the next column
     expect((await next(45, 42, "I did the ones column, so now 0")).verdict).toBe("right");
     expect(await next(45, 42, "5 minus 2 is 3, I got 0")).toMatchObject({ done: ["ones", "tens"], verdict: "right" });
     expect(await next(45, 42, "The ones, three, so I got 0")).toMatchObject({ done: ["ones", "tens"], verdict: "right" });
+    expect(await next(45, 42, "3 in the ones, so I got 0")).toMatchObject({ done: ["ones", "tens"], verdict: "right" });
   });
 
   it("control: the tens subtraction said before its written digit still draws", async () => {
@@ -214,6 +221,14 @@ describe("a late repeat of a done column's sum is not credit for the next column
     [96, 52, "The ones is four, so I wrote four"],
     [96, 52, "I did the ones and got 5, no, 4 instead"],
     [96, 52, "I did the ones and got 5, no, four instead."],
+    [96, 52, "4 in the ones, so I wrote 4"],
+    [96, 52, "I got 4 in the ones, so I put 4"],
+    [96, 52, "I got four in the ones, so I wrote four"],
+    [96, 52, "I wrote four in the ones, so I got four"],
+    [96, 52, "4 for the ones, so I wrote 4"],
+    [96, 52, "4 in the ones, so I wrote 4 and moved to the tens"],
+    [96, 52, "I got 5 in the ones, no, 4, so I wrote 4"],
+    [52, 41, "one in the ones column, so I wrote one"],
   ])("on %i - %i, %s again credits nothing and draws no tens digit", async (top, bottom, child) => {
     const r = await next(top, bottom, child);
     expect(r).toMatchObject({ done: ["ones"], verdict: "unknown", digits: [] });
