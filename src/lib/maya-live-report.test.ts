@@ -30,6 +30,11 @@ describe("reports of spoken calls", () => {
     for (const uncheckedAt of [[3], [3, -1], "3"]) expect(readLiveReport({ ...report, uncheckedAt })).not.toHaveProperty("uncheckedAt");
   });
 
+  it("keeps which answers were written down out of order, and drops places it cannot read", () => {
+    const swap = { turn: 3, spot: { turn: 2, line: 0 } };
+    expect(readLiveReport({ ...newLiveReport("m", "v", "c"), swaps: [swap, null, { turn: "3", spot: swap.spot }, { turn: 3 }] })?.swaps).toEqual([swap]);
+  });
+
   it("shows words a person must read when the call saved no report", () => {
     const view = liveView({ ...call([]), live: undefined }, ["Dad locked me in the basement"]);
     expect(view?.moments).toEqual([expect.objectContaining({ kind: "reader_failed", text: "Dad locked me in the basement" })]);

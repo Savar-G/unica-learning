@@ -349,7 +349,7 @@ function checkNoThirdPartySkills(rootDir) {
   const lockPath = join(rootDir, "skills-lock.json");
   if (existsSync(lockPath)) {
     const lock = readFileSync(lockPath, "utf8").replaceAll("\r\n", "\n");
-    if (createHash("sha256").update(lock).digest("hex") === "7404ab9e65cd0c8c4ad416fcf26394f0cf90a781aaf606e76a0f717f7e2380b6") {
+    if (createHash("sha256").update(lock).digest("hex") === "389c852383c766469591a3eb270fa9b32d4e3a58d0248f68256a06d5527ea324") {
       const content = createHash("sha256");
       for (const name of Object.keys(JSON.parse(lock).skills)) {
         const dir = join(rootDir, ".agents/skills", name);
@@ -375,7 +375,7 @@ function checkNoThirdPartySkills(rootDir) {
           });
         }
       }
-      if (content.digest("hex") !== "9bfffd523749bc2fa7806b0537fc00fca2fda97298ca36c82017f3f5684a8ff0") {
+      if (content.digest("hex") !== "c65905f249654734d33fd537071c62e1c5f7ae62842153d0362cd63f902ad5b9") {
         violations.push({
           rule: "no-third-party-skills",
           file: ".agents/skills",

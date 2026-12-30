@@ -64,6 +64,7 @@ export function heardMarks(mark: FinalMark | null, vadEndAt: number | null, onTu
 
 export interface VoiceTurnSample {
   turnId?: string;
+  interimHint?: "used" | "discarded" | null;
   outcome: TurnOutcome;
   firstSoundMs: number | null;
   answerMs: number | null;
@@ -199,6 +200,10 @@ export function voiceTurnReport(samples: readonly VoiceTurnSample[]) {
     interimEqualsFinal: samples.filter((s) => s.interimEqualsFinal === true).length,
     prepareLead: spread(samples.flatMap((s) => (s.prepareLeadMs === null ? [] : [s.prepareLeadMs]))),
     wait: spread(samples.flatMap((s) => (s.waitMs === null ? [] : [s.waitMs]))),
+    waitByInterimHint: {
+      used: spread(samples.flatMap((s) => (s.interimHint === "used" && s.waitMs !== null ? [s.waitMs] : []))),
+      discarded: spread(samples.flatMap((s) => (s.interimHint === "discarded" && s.waitMs !== null && s.parts && s.parts.modelMs > 0 ? [s.waitMs] : []))),
+    },
     stage: spread(samples.flatMap((s) => (s.stageMs === null ? [] : [s.stageMs]))),
     parts: Object.fromEntries(TURN_PARTS.map((k) => [k, spread(parts.map((p) => p[k]))])) as Record<keyof TurnParts, ReturnType<typeof spread>>,
   };

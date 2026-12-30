@@ -77,6 +77,11 @@ export const SHEET_CHECK_VERSION = 2;
 export const checkedReady = (result: { sheetCheck?: unknown } | null | undefined) =>
   typeof result?.sheetCheck === "number" && result.sheetCheck >= SHEET_CHECK_VERSION;
 
+export function reviewableRetake(reason: unknown, details?: { qrRead?: unknown; qrPatches?: unknown; retakeCause?: unknown }) {
+  return reason === "retake" && details?.qrRead === 2 && details.retakeCause === "unknown"
+    && typeof details.qrPatches === "number" && details.qrPatches >= 20;
+}
+
 export type ScanPreview =
   | { status: "ready"; straight: { part: string; width: number; height: number }; crops: { part: string; number: number; width: number; height: number }[]; notSupported: number[]; cutOff?: number[]; original?: true }
   | { status: "refused"; reason: ScanRefusal; retryInMs?: number; retakeCause?: RetakeCause }
@@ -113,6 +118,7 @@ export interface PhotoRef { parent: string; photo: string }
 
 export interface ScanCropStore {
   begin(o: PhotoRef & { token: string }): Promise<BeginAnswer>;
+  reopenRefusal(o: PhotoRef & { token: string; revision: string }): Promise<void>;
   reopen(o: PhotoRef & { token: string; sheetCheck: number }): Promise<BeginAnswer>;
   releaseTimeout(o: PhotoRef & { token: string }): Promise<boolean>;
   previewFrame(o: PhotoRef): Promise<ScanPreviewFrame | null>;
@@ -205,6 +211,7 @@ function previewOf(frame: ScanPreviewFrame | null, stored: StoredScanCalibration
   if (stored.state === "running") return { status: "busy" };
   if (stored.state === "refused") {
     const reason = stored.result?.reason ?? "failed";
+    if (!frame.photo.sent && reviewableRetake(reason, stored.result?.details)) return { status: "not-started" };
     const retakeCause = reason === "retake" ? readRetakeCause(stored.result?.details?.retakeCause) : undefined;
     return { status: "refused", reason, ...(retakeCause ? { retakeCause } : {}) };
   }
@@ -223,17 +230,20 @@ function previewOf(frame: ScanPreviewFrame | null, stored: StoredScanCalibration
 
 export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: string, o: { sheetCheckMs?: number; manualPlacement?: boolean; photoBytes?: Uint8Array } = {}): Promise<ScanPreview> {
   const started = Date.now(), deadline = started + (o.sheetCheckMs ?? SHEET_CHECK_MS);
-  const begin = await store.begin({ ...ref, token });
-  if (begin.status === "unavailable") return { status: "unavailable", reason: begin.reason };
-  if (begin.status === "terminal" || begin.status === "unknown") return { status: "unavailable", reason: "photo-ended" };
-  if (begin.status === "busy") return { status: "busy" };
-  let lease: BeginAnswer = begin;
-  if (begin.status === "ready" && !checkedReady((await store.calibration(ref))?.result)) {
-    lease = await store.reopen({ ...ref, token, sheetCheck: SHEET_CHECK_VERSION });
-    if (lease.status === "unavailable") return { status: "unavailable", reason: lease.reason };
-    if (lease.status === "busy") return { status: "busy" };
-    if (lease.status === "terminal" || lease.status === "unknown") return { status: "unavailable", reason: "photo-ended" };
+  let lease = await store.begin({ ...ref, token });
+  if (lease.status === "refused") {
+    const [frame, stored] = await Promise.all([store.previewFrame(ref), store.calibration(ref)]);
+    const preview = previewOf(frame, stored);
+    if (stored?.state !== "refused" || preview.status !== "not-started") return preview;
+    await store.reopenRefusal({ ...ref, token: stored.token, revision: stored.revision });
+    lease = await store.begin({ ...ref, token });
   }
+  if (lease.status === "ready" && !checkedReady((await store.calibration(ref))?.result)) {
+    lease = await store.reopen({ ...ref, token, sheetCheck: SHEET_CHECK_VERSION });
+  }
+  if (lease.status === "unavailable") return { status: "unavailable", reason: lease.reason };
+  if (lease.status === "busy") return { status: "busy" };
+  if (lease.status === "terminal" || lease.status === "unknown") return { status: "unavailable", reason: "photo-ended" };
   if (lease.status !== "started") return readScanPreview(store, ref);
   const previous = lease.previous, leased = Date.now();
   const timedOut = async (): Promise<ScanPreview> => {
@@ -281,7 +291,9 @@ export async function runScanCrops(store: ScanCropStore, ref: PhotoRef, token: s
   const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(frame.page.qrToken), writing, manualPlacement: o.manualPlacement });
   if (Date.now() >= deadline) return timedOut();
   if (result.status === "unavailable") return { status: "unavailable", reason: result.reason };
-  if (result.status === "refused" && !o.manualPlacement) return finished("refused", { reason: result.reason, details: result.details }, 0);
+  if (result.status === "refused" && !o.manualPlacement && !reviewableRetake(result.reason, result.details)) {
+    return finished("refused", { reason: result.reason, details: result.details }, 0);
+  }
   const calibration = result.status === "calibrated" ? result.calibration : null;
   let review: ScanCalibrationResult["review"] = result.status === "review" || result.status === "refused" ? result.reason : undefined;
   const planned = cropPlan(frame.page.questions, v2);

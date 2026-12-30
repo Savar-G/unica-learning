@@ -38,6 +38,8 @@ describe("the last child viewed", () => {
     expect(addressChild("/account/report/r1", null, [leah, omar])).toBe("leah");
     expect(addressChild("/account/report/unknown", null, [leah, omar])).toBeNull();
     expect(addressChild("/account/report/attempt-1", null, [leah, child("omar", { attemptIds: ["attempt-1"] })])).toBe("omar");
+    expect(addressChild("/account/scan", "omar", [leah, omar])).toBe("omar");
+    expect(addressChild("/account/scan", null, [leah, omar])).toBeNull();
     expect(addressChild("/account/plan", "omar", [leah, omar])).toBeNull();
   });
   it("keeps the remembered child only as an id, for the account pages", () => {

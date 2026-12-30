@@ -32,6 +32,7 @@ const KINDS: Partial<Record<ProductCode, Kind>> = {
   "scan.upload_failed": ["photos", "Photo uploads are failing", "A parent’s photo did not upload."],
   "scan.send_failed": ["photos", "Photos cannot be sent for marking", "A parent’s photos uploaded, but could not be sent for marking."],
   "scan.check_failed": ["photos", "Photo checks are failing", "The automatic check could not finish on a parent’s photo, so that photo is not marked yet."],
+  "scan.review_failed": ["photos", "A photo review failed", "Check the manual review queue for a photo that could not be requested, matched or dismissed."],
   "scan.team_mark_failed": ["photos", "Our team’s marks may not be saving", "A mark our team entered may not have saved. Check it and enter it again."],
   "scan.marking_failed": ["photos", "Marking is failing on sent photos", "Marking stopped before it finished on a parent’s photo."],
   "scan.recovery_failed": ["photos", "Follow-up work on sent photos is failing", "A step that runs after photos are sent did not finish."],
