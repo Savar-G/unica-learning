@@ -63,12 +63,14 @@ function easierSeen({ childId, pkg }: Pick<CostedCall, "childId" | "pkg">, at: n
 }
 
 function easierOffer(call: CostedCall) {
-  const { live, startedAt, endedAt, outcome } = call;
+  const { live, startedAt, endedAt, outcome, turns } = call;
   const report = readLiveReport(live);
   const event = report?.events.find((e) => e.kind === "fresh_offered");
+  const step = turns?.find((t) => t.kind === "maya" && t.output?.act === "example_step");
   const start = Date.parse(startedAt ?? "");
-  if (!report?.fresh && !event && outcome?.assistance !== "worked_example") return [];
-  return easierSeen(call, event && event.at <= (endedAt ? Date.parse(endedAt) : Infinity) ? Math.max(start, event.at) : start);
+  const time = (at: number) => (at <= (endedAt ? Date.parse(endedAt) : Infinity) ? Math.max(start, at) : start);
+  const offered = event || report?.fresh || (!step && outcome?.assistance === "worked_example");
+  return [...(offered ? easierSeen(call, event ? time(event.at) : start) : []), ...(step ? easierSeen(call, Number.isFinite(start) ? time(step.at) : step.at) : [])];
 }
 
 function easierWorked(row: CostInput["evidence"][number], call?: CostedCall) {

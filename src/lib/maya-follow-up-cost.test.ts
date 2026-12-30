@@ -263,6 +263,7 @@ describe("the cost of a follow-up solved alone", () => {
 
   const solo = { outcome: ended("solved", "independent") };
   const offered = (at = 1): Partial<Call> => ({ live: { ...report, events: [{ at, kind: "fresh_offered" }] } });
+  const stepped = (at = Date.parse(day(1))): Partial<Call> => ({ turns: [{ kind: "maya", at, state: "ASSESS", stateAfter: "MODEL_EXAMPLE", attempts: [], output: { act: "example_step", say: [], board: [] } }] });
   const nextOf = (calls: Call[], evidence: Row[]) => Object.fromEntries(Object.entries(run({ calls, evidence, costs: [] }).groups[0].next).filter(([, n]) => n));
 
   it.each<[string, Partial<Call>, boolean]>([
@@ -284,6 +285,8 @@ describe("the cost of a follow-up solved alone", () => {
     ["to another child", { childId: "other" }, { alone: 1 }],
     ["only later", { startedAt: day(6), endedAt: day(6) }, { alone: 1 }],
     ["in a call that never started", { startedAt: null, endedAt: null }, { alone: 1 }],
+    ["earlier, as an example step in a call with no saved start", { live: undefined, ...stepped(), startedAt: null }, { none: 1 }],
+    ["earlier, as an example step in a call with a start that cannot be read", { live: undefined, ...stepped(), startedAt: "soon" }, { none: 1 }],
   ])("keeps offers to their own child and time: %s", (_, more, next) => {
     const calls = [call("x", 1, "27 + 39", { ...offered(), ...more }), call("a", 2, "47 + 26"), call("b", 3, "18 + 5", solo)];
     expect(nextOf(calls, [lesson("a", 2, "47 + 26"), lesson("b", 3, "18 + 5", alone)])).toEqual(next);
@@ -306,28 +309,35 @@ describe("the cost of a follow-up solved alone", () => {
     ["before the page, to another child", 2, { childId: "other" }, { right: 1 }],
     ["after the page, with an end that cannot be read", 4, { endedAt: "soon" }, { none: 1 }],
     ["after its own call ended", 4, { endedAt: "2026-01-01T16:03:30Z" }, { none: 1 }],
+    ["before the page, in a call that failed after guided help", 2, { outcome: ended("technical_issue", "guided") }, { none: 1 }],
+    ["after the page, in a call that failed after a worked example", 4, { outcome: ended("technical_issue", "worked_example") }, { right: 1 }],
+    ["before the page, in a flagged call", 2, { outcome: ended("solved", "guided"), flag: { level: "unsafe_request", at: day(1) } }, { none: 1 }],
+    ["after the page, in a flagged call", 4, { outcome: ended("solved", "guided"), flag: { level: "unsafe_request", at: day(1) } }, { right: 1 }],
     ["at no known time", 4, { live: { ...report, fresh: { helped: false, tried: false, right: false } } }, { none: 1 }],
-  ])("uses the time of an offer in a call with no saved end: %s", (_, at, more, next) => {
+  ])("uses the time of an offer or example step in a call with no saved end: %s", (_, at, more, next) => {
     const minute = (n: number) => `2026-01-01T16:0${n}:00Z`;
-    const open = call("open", 1, "27 + 39", { ...offered(Date.parse(minute(at))), startedAt: minute(2), endedAt: null, outcome: null, ...more });
-    const calls = [call("a", 1, "27 + 39", { endedAt: minute(1) }), open];
     const evidence = [lesson("a", 1, "27 + 39", { at: minute(1) }), lesson("page", 1, "18 + 5", { at: minute(3), channel: "scan", result: "independent" })];
-    expect(nextOf(calls, evidence)).toEqual(next);
+    for (const how of [offered, stepped]) {
+      const open = call("open", 1, "27 + 39", { ...how(Date.parse(minute(at))), startedAt: minute(2), endedAt: null, outcome: null, ...more });
+      expect(nextOf([call("a", 1, "27 + 39", { endedAt: minute(1) }), open], evidence)).toEqual(next);
+    }
   });
 
   const turn = (more: Partial<Row["turns"][number]>): Row["turns"] => [{ ...first[0], check: "unknown", result: "unknown", ...more }];
   const worked = turn({ move: "example", help: "worked_example" });
-  it.each<[string, Row["turns"], string, boolean]>([
+  it.each<[string, Row["turns"], string, boolean, Partial<Call>?]>([
     ["a worked example", worked, "worked_example", true],
     ["its first step, before any other help", turn({ move: "example" }), "guided", true],
     ["an example with no record of its showing", turn({ help: "worked_example" }), "guided", true],
     ["an example after the last child turn", turn({}), "worked_example", true],
+    ["an example after guided help, in the call's own turns", turn({ help: "guided" }), "guided", true, stepped()],
+    ["guided help, with no turns saved", turn({ help: "guided" }), "guided", false],
     ["another kind of help", turn({ move: "small", help: "hint" }), "hint", false],
     ["no turns", [], "hint", false],
-  ])("takes 18 + 5 after 27 + 39 as a repeat only when Maya worked it: %s", (_, turns, assistance, repeat) => {
+  ])("takes 18 + 5 after 27 + 39 as a repeat only when Maya worked it: %s", (_, turns, assistance, repeat, own) => {
     for (const how of [{ channel: "chat" }, { channel: "voice", engine: "classic" }] as const) {
       const { channel } = how;
-      const calls = [call("a", 1, "27 + 39", { ...how, outcome: ended("solved", assistance) }), call("b", 3, "18 + 5", { ...how, ...solo }), call("c", 5, "37 + 25", how)];
+      const calls = [call("a", 1, "27 + 39", { ...how, ...own, outcome: ended("solved", assistance) }), call("b", 3, "18 + 5", { ...how, ...solo }), call("c", 5, "37 + 25", how)];
       const evidence = [lesson("a", 1, "27 + 39", { channel, turns }), lesson("b", 3, "18 + 5", { channel, ...alone }), lesson("c", 5, "37 + 25", { channel, result: "wrong" })];
       expect(nextOf(calls.slice(0, 2), evidence.slice(0, 2))).toEqual(repeat ? { none: 1 } : { alone: 1 });
       expect(nextOf(calls, evidence)).toEqual(repeat ? { missed: 1 } : { alone: 1 });
