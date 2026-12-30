@@ -4635,13 +4635,22 @@ function columnSaid(steps: readonly WorkedStep[], st: WorkedStep, value: number)
   ];
 }
 
-const SAME = "\\bsame\\b(?!\\s+(?:way|method|steps?|idea|trick|rule|strategy|kind|columns?|places?|question)\\b)";
+const SAME = "\\bsame\\b(?!\\s+(?:way|method|approach|steps?|idea|trick|rule|strategy|kind|columns?|places?|question)\\b)";
 const SAME_DIGIT = `(?<!\\b(?:do|does|doing|try|works?)\\s+(?:the\\s+)?)${SAME}|\\bsame\\s+(?:digit|number|answer)\\b|\\b(?:digits?|answers?|both|they)\\s+(?:(?:will|should|both|also|are)\\s+)*(?:match(?:es)?|identical|alike|equal|repeats?)\\b|\\b(?:write|put|use|get)\\s+(?:that|this|the)\\s+(?:digit|number|answer)\\s+again\\b|\\bdigit\\s+is\\s+equal\\s+to\\s+the\\s+(?:${OWN_PLACES})\\b|\\bcopy\\s+(?:that|the\\s+(?:${OWN_PLACES}))\\s+digit\\b`;
+
+const SAME_AS = new RegExp(`\\b(?:as|equal\\s+to|match(?:es)?|copy)\\s+(?:(?:in|for)\\s+)?(?:the\\s+)?(?:${OWN_PLACES})\\b`, "g");
+
+function sharesDigitWith(place: string, sentence: string): boolean {
+  if (!new RegExp(SAME_DIGIT).test(sentence)) return false;
+  const named: string[] = sentence.replace(/\b(?:what|how many)\b[^]*$/, "").replace(SAME_AS, " ").match(new RegExp(`\\b(?:${OWN_PLACES})\\b`, "g")) ?? [];
+  return named.includes(place) || named.every((p) => p === "ones") || /\b(?:all|each|every|next)\b/.test(sentence);
+}
 
 function hintsSameDigit(target: WorkedStep, text: string): boolean {
   if (target.kind !== "subtract-column") return false;
   const own = [...(target.bottom === null ? [] : [leakOperands(target).join(TAKE) + UNIT]), `(?:${target.place}|next|other|last)(?:\\s+(?:column|digit|place|one))?`].join("|");
-  return new RegExp(`${SAME_DIGIT}|\\bso\\s+(?:is|are|does)\\s+(?:the\\s+)?(?:${own})(?=\\s*(?:[.,!?;]|$|too\\b))`).test(digitWords(text.toLowerCase()));
+  const said = digitWords(text.toLowerCase());
+  return new RegExp(`\\bso\\s+(?:is|are|does)\\s+(?:the\\s+)?(?:${own})(?=\\s*(?:[.,!?;]|$|too\\b))`).test(said) || sentencesOf(said).some((x) => sharesDigitWith(target.place, x));
 }
 
 function withoutOtherColumns(steps: readonly WorkedStep[], target: WorkedStep, value: number, text: string): string {

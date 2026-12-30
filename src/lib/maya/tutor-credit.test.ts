@@ -398,6 +398,43 @@ describe("a late repeat of a done column's sum is not credit for the next column
     expect(await afterHint(hint)).toEqual(["ones"]);
   });
 
+  async function afterTensHint(hint: string) {
+    const pkg = structuredClone(SUBTRACT) as OperationPackage;
+    pkg.operation = { kind: "subtract", operands: [965, 521] };
+    pkg.steps = workedSteps(pkg.operation);
+    pkg.answer = { ...pkg.answer, value: { type: "number", value: 444 } };
+    pkg.text = "965 − 521 = ?";
+    const ask = "What is 6 tens minus 2 tens?";
+    const says = ["What is 5 minus 1?", `Yes, 5 minus 1 is 4, so write 4 in the ones. ${ask}`, hint.endsWith("?") ? hint : `${hint} ${ask}`, "That's right. What is 9 hundreds minus 5 hundreds?", "What is the whole answer?"];
+    const { s } = session(pkg, (_brief, n) => reply(says[n], "guide"));
+    await s.start();
+    for (const child of ["I don't know how to start.", "5 minus 1 is 4.", "Can you give me a hint?", "6 minus 2 is 4.", "9 minus 5 is 4."]) {
+      const out = await s.child(child);
+      s.boardFates(out.board.map((x) => ({ batchId: x.transactionId, fate: "shown" as const })));
+    }
+    expect(s.session.turns.filter((t) => t.speaker === "maya").map((t) => t.text).slice(1)).toEqual(says);
+    expect(s.session.done).toEqual(["ones", "tens", "hundreds"]);
+    return s.session.tutor?.childFirst;
+  }
+
+  it.each([
+    ["The tens digit is the same as the ones.", ["ones", "hundreds"]],
+    ["The ones and tens are the same.", ["ones", "hundreds"]],
+    ["The tens digit is the same.", ["ones", "hundreds"]],
+    ["The same digit goes in the tens.", ["ones", "hundreds"]],
+    ["The tens digit is the same as the ones, so what is 6 tens minus 2 tens?", ["ones", "hundreds"]],
+    ["The hundreds digit is the same as the ones.", ["ones", "tens"]],
+    ["All three digits are the same.", ["ones"]],
+    ["All the digits are the same as the ones.", ["ones"]],
+    ["The digits are the same, so what is 6 tens minus 2 tens?", ["ones"]],
+    ["Use the same method.", ["ones", "tens", "hundreds"]],
+    ["Use the same approach.", ["ones", "tens", "hundreds"]],
+    ["Let's do the same thing again.", ["ones", "tens", "hundreds"]],
+    ["What is 6 tens minus 2 tens?", ["ones", "tens", "hundreds"]],
+  ])("a shared-digit hint takes only the columns it names: %s", async (hint, own) => {
+    expect(await afterTensHint(hint)).toEqual(own);
+  });
+
   it("a shared-digit hint counts when Maya never said the ones digit", async () => {
     expect(await afterHint("Both digits are the same.", "Yes, that's right.")).toEqual(["ones"]);
   });
