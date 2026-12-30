@@ -356,6 +356,35 @@ describe("the cost of a follow-up solved alone", () => {
     expect(run({ calls, evidence, costs: [] }).groups[0].next.alone).toBe(credit);
   });
 
+  const minute = (n: number) => `2026-01-01T16:0${n}:00Z`;
+  const stepAt = (at: number) => stepped(Date.parse(minute(at)));
+  it.each<[string, Partial<Call>, Partial<Row>, object]>([
+    ["after the page", stepAt(4), {}, { right: 1 }],
+    ["after the page, in a call on the first question", { ...stepAt(4), question: "27 + 39" }, { question: "27 + 39" }, { right: 1 }],
+    ["as the page came", stepAt(3), {}, { alone: 1 }],
+    ["as the call started", stepAt(2), {}, { alone: 1 }],
+    ["before the page, then again after it", { turns: [...stepAt(3).turns!, ...stepAt(4).turns!] }, {}, { alone: 1 }],
+    ["after the page, in a call flagged later", { ...stepAt(4), flag: { level: "unsafe_request", at: day(1) } }, {}, { right: 1 }],
+    ["after the page, in a call with no saved end", { ...stepAt(4), endedAt: null, outcome: null }, {}, { right: 1 }],
+    ["at no saved time", {}, {}, { alone: 1 }],
+    ["at a time that cannot be read", stepped(NaN), {}, { alone: 1 }],
+    ["at a time after its call ended", stepAt(6), { at: minute(7) }, { alone: 1 }],
+    ["at a time after its lesson was saved", { ...stepAt(5), endedAt: minute(6) }, { at: minute(4) }, { alone: 1 }],
+    ["after the page, in a turn that failed", { turns: stepAt(4).turns!.map((t) => ({ ...t, output: null })) }, {}, { alone: 1 }],
+    ["after the page, in a call on another question", { ...stepAt(4), question: "21 + 43" }, {}, { alone: 1 }],
+    ["as the page came, in a call saved under another child", { ...stepAt(3), childId: "other" }, {}, { right: 1 }],
+    ["after the page, in a call saved under another child, with the lesson saved as the page came", { ...stepAt(4), childId: "other" }, { at: minute(3) }, { alone: 1 }],
+  ])("takes a page on 18 + 5 as a repeat only from the example step on, also when the lesson notes the example: %s", (_, more, row, next) => {
+    for (const how of [{ channel: "chat" }, { channel: "voice", engine: "classic" }] as const) for (const turns of [turn({ move: "example", help: "guided" }), turn({ help: "worked_example" }), worked]) {
+      const { channel } = how;
+      const x = call("x", 1, "21 + 34", { ...how, promptVersion: "2", startedAt: minute(2), endedAt: minute(5), outcome: ended("maya_closed", "guided"), ...more });
+      const calls = [call("a", 1, "27 + 39", { startedAt: minute(1), endedAt: minute(1) }), x, call("b", 2, "37 + 25", solo)];
+      const evidence = [lesson("a", 1, "27 + 39", { at: minute(1) }), lesson("page", 1, "18 + 5", { at: minute(3), channel: "scan", result: "independent" }), lesson("x", 1, "21 + 34", { at: minute(5), channel, turns, ...row }), lesson("b", 2, "37 + 25", alone)];
+      const { groups } = run({ calls, evidence, costs: [] });
+      expect(groups.find((g) => g.title.includes("carrying"))?.next).toEqual({ alone: 0, right: 0, missed: 0, unknown: 0, none: 0, ...next });
+    }
+  });
+
   it.each(["a/call", "a/call/call"])("does not lose a lesson with the ID %s to calls with no saved lesson", (id) => {
     const lost = ["a", "a/call"].filter((x) => x !== id).map((x) => call(x, 5, "72 - 28"));
     const calls = [call("first", 1, "52 - 28"), call(id, 3, "62 - 28", solo), ...lost];

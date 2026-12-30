@@ -62,21 +62,29 @@ function easierSeen({ childId, pkg }: Pick<CostedCall, "childId" | "pkg">, at: n
   return operation && Number.isFinite(at) && !isDeepStrictEqual(operation, pkg.operation) ? [{ childId, operation, at }] : [];
 }
 
+const exampleStep = ({ turns }: CostedCall) => turns?.find((t) => t.kind === "maya" && t.output?.act === "example_step");
+
+function timeIn({ startedAt, endedAt }: CostedCall, at: number) {
+  const start = Date.parse(startedAt ?? "");
+  return at <= (endedAt ? Date.parse(endedAt) : Infinity) ? Math.max(start, at) : start;
+}
+
 function easierOffer(call: CostedCall) {
-  const { live, startedAt, endedAt, outcome, turns } = call;
+  const { live, startedAt, outcome } = call;
   const report = readLiveReport(live);
   const event = report?.events.find((e) => e.kind === "fresh_offered");
-  const step = turns?.find((t) => t.kind === "maya" && t.output?.act === "example_step");
+  const step = exampleStep(call);
   const start = Date.parse(startedAt ?? "");
-  const time = (at: number) => (at <= (endedAt ? Date.parse(endedAt) : Infinity) ? Math.max(start, at) : start);
   const offered = event || report?.fresh || (!step && outcome?.assistance === "worked_example");
-  return [...(offered ? easierSeen(call, event ? time(event.at) : start) : []), ...(step ? easierSeen(call, Number.isFinite(start) ? time(step.at) : step.at) : [])];
+  return [...(offered ? easierSeen(call, event ? timeIn(call, event.at) : start) : []), ...(step ? easierSeen(call, Number.isFinite(start) ? timeIn(call, step.at) : step.at) : [])];
 }
 
 function easierWorked(row: CostInput["evidence"][number], call?: CostedCall) {
   if (!row.turns.some((t) => t.move === "example" || t.help === "worked_example")) return [];
-  const start = Date.parse((call?.childId === row.childId && call.startedAt) || "");
-  return easierSeen(row, Math.min(row.at, start || row.at));
+  if (call?.childId !== row.childId) return easierSeen(row, row.at);
+  const step = call.channel === row.channel && isDeepStrictEqual(call.pkg, row.pkg) ? exampleStep(call) : undefined;
+  const shown = timeIn(call, step && step.at <= row.at ? step.at : NaN);
+  return easierSeen(row, Math.min(row.at, shown || row.at));
 }
 
 const flagged = ({ flag, outcome }: CostedCall) => !!(flag || outcome?.safetyFlag || outcome?.safetySeverity);
