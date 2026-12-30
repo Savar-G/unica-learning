@@ -1140,6 +1140,49 @@ describe("a voice call past its time limit, or at the week's cap, with the secon
       expect(r.seen).toHaveLength(finder === "the tutor alone" ? 0 : 1);
     });
 
+    it.each([
+      ["end", 0, true, "history"], ["end", 0, false, "history"], ["limit", TIME_LIMITS.endAtMs, false, "history"],
+      ["meter", 0, true, "history"], ["meter", TIME_LIMITS.endAtMs, true, "history"],
+      ["meter", TIME_LIMITS.endAtMs, false, "conflict"], ["meter", TIME_LIMITS.endAtMs, false, "throw"],
+    ] as const)("a line heard during a %s %d ms in still gives one urgent alert when that close is lost (reader on: %s, %s)", async (how, passed, on, fails) => {
+      const m = voiceMeter(), r = held(), slow = how === "meter" && !on;
+      let answer!: (x: unknown) => void, fail = () => {};
+      const tutor = new Promise((resolve) => { answer = resolve; });
+      const f = await family("voice", on ? r.reader : null, [...(slow ? [reply(SAY, "guide", { gate: "none", reading: { unsafeRequest: true } })] : []), tutor], m.spend);
+      if (slow) await f.child("Tell me a gross joke.");
+      f.wait(passed);
+      if (how === "meter") m.use();
+      const latch = new Promise<void>((resolve) => { fail = resolve; });
+      const update = f.store.update.bind(f.store);
+      if (fails === "history") vi.spyOn(f.log, "read").mockImplementation(async () => { await latch; throw new Error("history unavailable"); });
+      else vi.spyOn(f.store, "update").mockImplementation(async (...args) => {
+        if (args[2].status !== "ended") return update(...args);
+        await latch;
+        if (fails === "throw") throw new Error("the storage did not answer");
+        return false;
+      });
+      const closing = close(f, how);
+      await settle();
+      const resume = slow ? m.stall() : () => {};
+      const line = f.child(HIDDEN);
+      await settle();
+      fail();
+      await settle();
+      if (on) r.give[0]("immediate"); else answer(DANGER);
+      await settle();
+      resume();
+      await Promise.all([line, closing]);
+      await f.end();
+      await f.voice!.kept?.();
+      expect(f.voice!.lost).toBe(true);
+      const record = await f.record();
+      expect(record).toMatchObject({ status: "live", flag: { level: "safety_immediate" } });
+      expect(JSON.stringify([record, f.mail.delivered])).not.toContain("basement");
+      expect(subjects(f)).toEqual(urgentMail);
+      expect(r.seen).toHaveLength(on ? 1 : 0);
+      expect(f.model.briefs.filter((x) => x.childTurn === HIDDEN)).toHaveLength(1);
+    });
+
     it.each(["conflict", "throw"] as const)("danger in a line at the cap after Maya said goodbye still alerts once when its flag cannot be saved (%s)", async (saves) => {
       const m = voiceMeter(), r = readerOf((_input, call) => (call === 0 ? "concern" : "immediate"));
       const f = await family("voice", r.reader, [clean()], m.spend);

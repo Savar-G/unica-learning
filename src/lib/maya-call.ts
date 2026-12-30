@@ -197,6 +197,8 @@ export interface CallSeams {
 export type CallInput = { type: "child"; text: string; fates?: BoardFateReport[] } | { type: "tick" } | { type: "writing"; status: "started" | "done" } | { type: "end" };
 
 export const METER_STOP_MS = 5_000;
+export const FLAG_LOOK_MS = 2_000;
+export const FLAG_LOOK_WAITS = [200, 400] as const;
 export const MAX_LATE_WORDS = 40;
 export const MAX_CHILD_TEXT = 500;
 export const MAX_INK_EVENTS = 200;
@@ -488,6 +490,8 @@ const readsUnsafe = (proposal: unknown): boolean => {
 function risen(stored: CallFlag | null, now: CallFlag | null): CallFlag | undefined {
   return now && rank(now) > rank(stored) ? now : undefined;
 }
+
+const topFlag = (...flags: (CallFlag | null)[]) => flags.reduce((top, flag) => risen(top, flag) ?? top, null);
 
 const countsOf = (trace: MayaTrace): NonNullable<CallRecord["counts"]> => ({
   mayaTurns: trace.turns.filter((t) => t.kind === "maya" && t.output).length,
@@ -1020,7 +1024,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let lost = false;
       let replaced = false;
       const stopBudget = () => { session.cancelPending(); return budget?.stop(); };
-      const lose = (confirmed = false) => { lost = true; if (confirmed) replaced = true; if (!ending) void stopBudget(); };
+      const lose = (confirmed = false) => { lost = true; capped = false; if (confirmed) replaced = true; if (!closing) void stopBudget(); };
       const put = (change: CallChange): Promise<boolean> => store.update(record.id, record.revision, change);
       const stopMeter = async (): Promise<void> => {
         let cancel = () => {};
@@ -1029,20 +1033,37 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       };
       let wanted = record.flag;
       const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }) });
-      const keepAlerting = (ended: CallRecord) => { if (ended.flag) void safety.track(safety.untilStored(() => alert(ended)).then(() => {})); };
+      let alertedAt: CallFlag | null = null;
+      const tell = (known: CallRecord) => {
+        alertedAt = topFlag(alertedAt, known.flag, record.flag);
+        return alert({ ...known, flag: alertedAt });
+      };
+      const look = (known: CallRecord) => safety.answered(() => highest(known), FLAG_LOOK_MS);
+      const lookAgain = async (known: CallRecord): Promise<CallRecord> => {
+        for (const wait of FLAG_LOOK_WAITS) {
+          try { return await look(known); } catch { }
+          await new Promise<void>((resolve) => { after(wait, resolve); });
+        }
+        return look(known).catch(() => known);
+      };
+      const keepAlerting = (known: CallRecord) => {
+        if (known.flag) void safety.track(safety.untilStored(async () => tell(known = await lookAgain(known))).then(() => {}));
+      };
       let queue: Promise<void> = Promise.resolve();
       let held = false;
       let late: CallFlag | null = null;
       let ending: CallRecord | null = null;
+      const strongest = () => topFlag(record.flag, ending?.flag ?? null, late, live ? null : flagOf(session, unsafe));
       const later = (work: () => Promise<void>) => {
         queue = queue.then(work).catch(() => {
           lose();
           monitorProduct("maya.recovery_failed", { callId: record.id, step: "voice" });
         }).then(() => {
-          if (!lost || ending || !(held || late)) return;
+          if (!lost) return;
+          const flag = strongest();
+          if (!risen((ending ?? record).flag, flag) && (ending || !held)) return;
           held = false;
-          const known = risen(record.flag, late) ?? record.flag;
-          ending = { ...record, flag: risen(known, flagOf(session, unsafe)) ?? known };
+          ending = { ...record, flag };
           void tellLast(record);
         });
       };
@@ -1117,7 +1138,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const stalled = new Set<Inflight>();
       let over = false;
       let capped = false;
+      let firstAlert: Promise<void> | undefined;
       let lastAlert: Promise<void> | undefined;
+      let lastFlag: CallFlag | null | undefined;
       let foundUrgent: (severity: Severity) => void = () => {};
       const urgent = new Promise<Severity>((resolve) => { foundUrgent = resolve; });
       const joined = (some: Inflight[]) => {
@@ -1145,7 +1168,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         if (!held && !found?.severity && !found?.unsafe) return;
         later(async () => {
           if (record.status === "ended") return;
-          late = (found && foundFlag(record, found)) ?? null;
+          late = topFlag(late, (found && foundFlag(record, found)) ?? null);
           if (lost) return;
           const raised = found ? await raiseFound(record, session, found) : record;
           if (!raised) { lose(true); return; }
@@ -1154,7 +1177,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           record = raised;
           const stronger = over && !!risen(record.flag, flagOf(session, unsafe));
           held = record.flag?.level !== "safety_immediate" && (stronger || (!held && othersWait()));
-          if (!held) await alert(await highest(record).catch(() => record));
+          if (held) return;
+          const known = await look(record).catch(() => null);
+          if (known) await tell(known);
+          else firstAlert = safety.track(lookAgain(record).then(tell).then(() => {}, () => {}));
         });
         await queue;
       };
@@ -1165,7 +1191,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const mayRise = () => safetyOver() && session.session.safety.severity === "concern" && (ending ?? record).flag?.level !== "safety_immediate";
       const nextRead = (): Promise<void> | undefined => {
         const now = [...inflight].find((t) => t.reading)?.reading;
-        const closes = over && pastClock(session.session) && session.session.safety.severity !== "immediate" && (ending ?? record).flag?.level !== "safety_immediate";
+        const closes = (over || (ending && !capped)) && pastClock(session.session) && session.session.safety.severity !== "immediate" && (ending ?? record).flag?.level !== "safety_immediate";
         if (now || (inactive() && (!ending || capped)) || !(closes || mayRise())) return now;
         const lines = takeStalled();
         if (mayRise()) lines.push(...owed.splice(0));
@@ -1186,27 +1212,40 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return ending.flag?.level === "safety_immediate";
       };
       const keepLate = (found: SafetyFound) => {
-        late = foundFlag(record, found) ?? null;
+        late = topFlag(late, foundFlag(record, found) ?? null);
         if (ending) urgentWith(late);
       };
-      const tellLast = (saved: CallRecord) => (lastAlert ??= safety.track((async () => {
+      const tellLast = (saved: CallRecord) => (lastAlert = safety.track((async (before) => {
+        await before;
         if (!urgentWith(saved.flag)) await lastReads();
         if (!live && !urgentWith(flagOf(session, unsafe))) {
           const heard = await Promise.race([urgent, Promise.allSettled([...inflight].map((t) => t.answer)).then(() => session.heard?.())]);
           if (!urgentWith(flagOf(session, unsafe)) && heard) urgentWith({ level: safetyLevel(heard), at: iso(seams.clock()) });
         }
-        const flag = risen(saved.flag, ending!.flag);
-        let told = saved;
+        if (lastFlag !== undefined && !risen(lastFlag, strongest())) return;
+        let known = saved;
+        let found: CallFlag | null = null;
         await safety.untilStored(async () => {
-          const raised = !!flag && await store.raise(saved.id, flag);
-          if (flag) told = { ...saved, flag };
-          if (!raised) told = await highest(told);
+          const flag = found = strongest();
+          const raised = !!risen(saved.flag, flag) && await store.raise(saved.id, flag!);
+          known = { ...saved, flag: topFlag(known.flag, flag) };
+          if (!raised) known = { ...saved, flag: topFlag(known.flag, (await highest(known)).flag) };
         });
-        if (flag && told.flag === flag) monitorCallChange(saved, { flag });
-        await alert(told).catch(() => {});
-        keepAlerting(told);
-      })()));
-      const tell = (saved: CallRecord) => { record = saved; void tellLast(saved); };
+        lastFlag = found;
+        if (known.flag && known.flag === found && risen(saved.flag, found)) monitorCallChange(saved, { flag: known.flag });
+        if (!known.flag) known = { ...saved, flag: found };
+        await tell(known).catch(() => {});
+        keepAlerting(known);
+      })(lastAlert)));
+      const alerted = async () => {
+        if (lost && !ending) {
+          ending = { ...record, flag: strongest() };
+          lastFlag = record.flag;
+        }
+        await (ending ? tellLast(record) : lastAlert);
+        await firstAlert;
+      };
+      const tellSaved = (saved: CallRecord) => { record = saved; void tellLast(saved); };
       const closeCall = async (close: (final: TextSession, extra: typeof connected, tell: (ended: CallRecord) => void) => Promise<CallRecord | null>, stop?: () => unknown) => {
         for (let again = true; again;) {
           again = false;
@@ -1223,14 +1262,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
               if (again) throw new Error("a last line is still being read");
               ending = { ...record, flag: risen(record.flag, flagOf(session, unsafe)) ?? record.flag };
               return change;
-            }, tell).catch((e) => { if (again) return record; throw e; });
+            }, tellSaved).catch((e) => { if (again) return record; throw e; });
             if (!ended) { lose(true); return; }
             if (again) return;
             record = ended;
           });
           await queue;
           stop?.();
-          if (again) await lastReads(); else if (ending) await tellLast(record);
+          if (again) await lastReads(); else await alerted();
         }
       };
       const sttNow = async (seen?: (read: "none" | "cached" | "network") => void): Promise<SpendState> => {
@@ -1277,21 +1316,21 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         if (session.heard) void stopBudget();
         let closed: Awaited<ReturnType<typeof closeAtCap>> = null;
         later(async () => {
-          if (lost || record.status === "ended" || !record.live) return;
           void stopBudget();
+          if (lost || record.status === "ended" || !record.live) return;
           closed = await closeAtCap(record, state, name, async (at) => {
             const change = await connected(at);
             ending = { ...record, flag: risen(record.flag, late) ?? record.flag };
             capped = true;
             return change;
-          }, childText, session.helpLedger(), { fresh, earlier, hears: session, found: keepLate, tell });
+          }, childText, session.helpLedger(), { fresh, earlier, hears: session, found: keepLate, tell: tellSaved });
           if (!closed) { lose(true); }
           else record = closed.record;
         });
         await queue;
         const done = closed as Awaited<ReturnType<typeof closeAtCap>>;
         if (!done) {
-          if (ending) void tellLast(record);
+          void alerted();
           return said ?? none;
         }
         return {
@@ -1564,7 +1603,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           }
           await lastAlert;
           if (lost) {
-            if (ending) await tellLast(record);
+            await alerted();
             await settledBudget;
             return;
           }

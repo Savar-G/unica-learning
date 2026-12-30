@@ -7,18 +7,20 @@ type Write = () => Promise<unknown>;
 
 export interface SafetyWrites {
   track(work: Promise<void>): Promise<void>;
+  answered<T>(ask: () => Promise<T>, ms?: number): Promise<T>;
   untilStored(write: Write): Promise<boolean>;
   settled(): Promise<void>;
 }
 
 export function safetyWrites({ after, clock, failed }: { after(ms: number, run: () => void): () => void; clock(): number; failed(): void }): SafetyWrites {
   const open = new Set<Promise<void>>();
-  const answered = async (write: Write) => {
+  const answered = async <T>(ask: () => Promise<T>, ms = TRY_MS): Promise<T> => {
     let cancel = () => {};
-    const late = new Promise<never>((_, reject) => { cancel = after(TRY_MS, () => reject(new Error("the storage did not answer"))); });
-    try { return await Promise.race([write(), late]); } finally { cancel(); }
+    const late = new Promise<never>((_, reject) => { cancel = after(ms, () => reject(new Error("the storage did not answer"))); });
+    try { return await Promise.race([ask(), late]); } finally { cancel(); }
   };
   return {
+    answered,
     track(work) {
       const kept = work.finally(() => void open.delete(kept));
       open.add(kept);
