@@ -4673,9 +4673,9 @@ const SAME_DIGIT = `(?<!\\b(?:do|does|doing|try|works?)\\s+(?:the\\s+)?)${SAME}|
 
 const TOTAL = "the\\s+(?:whole\\s+|total\\s+)?(?:number|value|total|amount)(?:\\s+\\d{2,})?";
 const COLUMN = `(?:${OWN_PLACES}|columns?|digits?|places?|(?:next|other|last)(?:\\s+one)?)`;
-const NOT_SHARED_BEFORE = `(?<!\\bboth\\b[^.!?]*)(?<!\\b(?:in|for|on|across)\\s+(?:(?:the|this|that|these|each|every|all|two|2|of|your|and|${COLUMN})\\s+)*${COLUMN}(?:\\s+too)?,?\\s+(?:it\\s+)?)`;
-const NOT_SHARED_AFTER = `\\b(?![^.!?]*\\bboth\\b)(?!,?\\s+(?:as|in|for|on|across)\\s+(?:the\\s+)?(?:${COLUMN}|each|every|all|two|2)\\b|\\s+(?:digit|number|answer)\\b)`;
-const TRADE_KEEPS = `(?:(?<!\\b${COLUMN}\\s+(?:(?:still|also)\\s+)?)|(?<=(?<!\\b(?:after|when|while|by)\\s+)\\b(?:(?:trad|regroup|swapp|exchang|borrow)ing|(?:a|the|this|each)\\s+trade)\\b[^,.!?;]*))\\bkeeps`;
+const NOT_SHARED_BEFORE = `(?<!(?<!\\b(?:trad|regroup|swap|exchang|borrow)\\w*\\s+)\\b(?:in|for|on|across)\\s+(?:(?:the|this|that|these|both|each|every|all|two|2|of|your|and|${COLUMN})\\s+)*(?:${COLUMN}|both|them)(?:\\s+too)?,?\\s+(?:it\\s+)?)`;
+const NOT_SHARED_AFTER = `\\b(?!,?\\s+(?!in\\s+all\\s*(?:[.,!?;]|$))(?:as|in|for|on|across)\\s+(?:the\\s+)?(?:${COLUMN}|both|each|every|all|two|2)\\b|\\s+(?:digit|number|answer)\\b)`;
+const TRADE_KEEPS = `(?:(?<!\\b${COLUMN}\\s+(?:(?:still|also)\\s+)?)|(?<=(?<!\\b(?:after|when|while|by)\\s+)\\b(?:(?:trad|regroup|swapp|exchang|borrow)ing|(?:a|the|this|each)\\s+trade)\\b(?:(?!\\b(?:and|but|so)\\s+the\\s+\\w+\\s+(?:column|digit|place)\\b)[^,.!?;])*))\\bkeeps`;
 const SAME_TOTAL = new RegExp(`${NOT_SHARED_BEFORE}(?:${[
   `\\b(?:${TOTAL}|\\d{2,})\\s+(?:still\\s+)?(?:stays|remains|is\\s+still)\\s+the\\s+same`,
   "\\b\\d{2,}\\s+is\\s+(?:still\\s+)?the\\s+same\\s+number",

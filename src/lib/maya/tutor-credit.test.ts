@@ -316,6 +316,12 @@ describe("a late repeat of a done column's sum is not credit for the next column
       "Trading a ten for ten ones keeps the same value.",
       "Trading from the tens column keeps the same value.",
       "Use the same method.",
+      "Trading changes both columns, but the total stays the same.",
+      "When we regroup both columns, the number stays the same.",
+      "The number stays the same when we regroup both columns.",
+      "When we trade in both columns, the total stays the same.",
+      "Both ways work because the number stays the same.",
+      "The total stays the same, in all.",
     ])("a hint that a trade keeps the number gives no digit: %s", async (hint) => {
       const r = await hinted(hint);
       expect(r.session.turns.some((t) => t.speaker === "maya" && t.text.startsWith(hint))).toBe(true);
@@ -348,6 +354,10 @@ describe("a late repeat of a done column's sum is not credit for the next column
       "Trading keeps the same value in both columns.",
       "One ten is the same as ten ones, and the tens digit is the same.",
       "The tens digit is the same as the ones, and 1 ten is the same as 10 ones.",
+      "In both columns, the number stays the same.",
+      "The number stays the same, in all columns.",
+      "The trade is done and the tens column keeps the same value.",
+      "The total stays the same, and both digits are the same.",
     ])("control: a hint that shares the digit still gives the tens: %s", async (hint) => {
       const r = await hinted(hint);
       expect(r.session.turns.some((t) => t.speaker === "maya" && t.text.startsWith(hint))).toBe(true);
