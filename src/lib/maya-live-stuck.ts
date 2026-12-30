@@ -34,6 +34,9 @@ const ASKS_TRY = new RegExp(`(?:^|,)(?:(?!\\b(?:how|why|what)\\b)[^?,])*\\b(?:ca
 const ONCE_MORE = /(?<!\b(?:why(?! (?:don['’]t|not)\b)|how(?! (?:about|much|many)\b))\b[^,.!?]*)\b(?:once more|one more time)\b/gi;
 const ASKS_PART = /\b(?:what|which|where|how)\b[^?]*\b(?:start|begin|first|step|loose|ones|tens|(?:want|like) to (?:try|do)|(?:would|will|should|could|can) (?:you|we) (?:try|do|solve))\b/i;
 const NOT_WHOLE = new RegExp(`\\b(?:${FIRST_STEP}|${HOW_OR_WHY})`, "i");
+const FIRST_NUMBER = /\bwhat\b[^?]*\bfirst\b|\bwhat \w+ (?:do|did|would|will|should|could|can) (?:you|we) (?:(?:want|like) to )?(?:start|begin)\b/i;
+const COUNT_HINT = /\b(?:count|jump)(?:ing)? (?:up|on|back|down|by|from|forwards?|backwards?)\b/i;
+const ONLY_NUMBER = new RegExp(`^(?:(?:um+|uh+|hmm+|oh|so|well|ok|okay|yeah|and|then|now)[,.]* )*${NUMBER_MARK}[.!]*$`);
 const ASKS_OR_HOW = /[?]|\bhow you /;
 const plain = (text: string) => text.trim().replace(/[’]/g, "'");
 
@@ -76,6 +79,15 @@ function falseSum(pkg: OperationPackage, heard: string): { on: string | null; va
     return { on: unsettled ? null : asksAll(pkg, asks) ? "whole" : askedStep(pkg, asks)?.step ?? null, value: e.result.q?.[0] ?? null };
   });
   return sums.find((x) => x.on) ?? sums[0] ?? (all.some((x) => x.quoted && x.e.result.q?.[0] === numbersIn(heard).at(-1)) ? { on: null, value: null } : null);
+}
+
+function countsByTens({ operation, answer }: OperationPackage, lines: readonly string[], heard: string, lone: number): boolean {
+  const hint = lines.slice(lines.findLastIndex((x) => x.includes("?")) + 1).findLast((x) => COUNT_HINT.test(x));
+  if (!hint || !ONLY_NUMBER.test(marked(heard)) || (operation.kind !== "add" && operation.kind !== "subtract") || answer.value.type !== "number") return false;
+  const whole = answer.value.value;
+  const [a, b] = operation.operands;
+  const counts = operation.kind === "add" ? operation.operands.map((n) => [n, whole]) : [/\b(?:back|down)/i.test(hint) ? [a, whole] : [b, a]];
+  return counts.some(([from, to]) => (lone - from) % 10 === 0 && lone > Math.min(from, to) && lone < Math.max(from, to));
 }
 
 function placeIn(line: string): string | null {
@@ -123,10 +135,10 @@ export function stuckSteps(pkg: OperationPackage) {
       const step = named && left.includes(named) ? named : left[0] ?? "end";
 
       const sinceMaya = childLines(talk, talk.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.length) + 1);
-      const starts = last !== null && NOT_WHOLE.test(ask) && !onOpening(pkg, talk);
+      const starts = last !== null && (NOT_WHOLE.test(ask) || (FIRST_NUMBER.test(ask) && !asksAll(pkg, ask))) && !onOpening(pkg, talk);
       const whole = !starts && (asksAll(pkg, question) || asksAll(pkg, ask) || (ask !== "" && !ASKS_PART.test(ask) && asksAll(pkg, toldAsk(cue)) && neutralTalk(pkg.text, ask)));
       const wanted = whole && pkg.answer.value.type === "number" ? { step: "whole", value: pkg.answer.value.value } : asked?.step === step ? asked : null;
-      const off = lone !== null && wanted && lone !== wanted.value && !(lone < 10 && wanted.value >= 10) && bareAnswer(heard) && sinceMaya.every(onlyChat);
+      const off = lone !== null && wanted && lone !== wanted.value && !(lone < 10 && wanted.value >= 10) && bareAnswer(heard) && sinceMaya.every(onlyChat) && !(whole && countsByTens(pkg, lines, heard, lone));
       const sum = falseSum(pkg, heard);
       const said = sum ?? (wrong ? { on: "whole", value: wrong.value } : off ? { on: wanted.step, value: lone } : null);
       const miss = said?.on ? { on: said.on, value: said.value } : null;
