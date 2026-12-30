@@ -5,7 +5,7 @@ import { scanSession, scanJson } from "@/lib/scan-photo-server";
 import { admissionObstacle, scanObstacle } from "@/lib/scan-obstacle";
 import { scanChecksAccess } from "@/lib/scan-marking-access";
 import { scanManualReviewEnabled } from "@/lib/scan-manual-review";
-import { readScanStack } from "@/lib/scan-stack-server";
+import { readScanStack, withTeamPages } from "@/lib/scan-stack-server";
 import { after } from "next/server";
 import { sendDuePhotos } from "@/lib/scan-send";
 import { markSentPhotos, sendMarkingStart } from "@/lib/scan-send-marking";
@@ -57,7 +57,8 @@ export async function GET(request: Request) {
     const placed = new Set(reviewOffers.filter((offer) => offer.placed).map((offer) => offer.photo_id));
     const photos = placed.size ? stack.photos.map((photo) => placed.has(photo.id) && !photo.sentAt
       ? { ...photo, check: "none", reason: null, photoCheckRequired: false } : photo) : stack.photos;
+    const scanned = await withTeamPages(session.admin, session.parent, stack.scanned, reviewOffers);
     if (marksReadyEmailOn()) productAfter(after, () => marksSeen(session.admin, session.parent, { child }), "scan.recovery_failed", { step: "notice" });
-    return scanJson({ checks, marking, ...stack, photos, ...(reviews ? { reviewOffers } : {}) });
+    return scanJson({ checks, marking, ...stack, photos, scanned, ...(reviews ? { reviewOffers } : {}) });
   } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return scanJson({ error: "unavailable" }, 503); }
 }

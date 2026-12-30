@@ -17,6 +17,7 @@ import { recordActivity } from "@/lib/customer-activity-client";
 import { scanEventTicket } from "@/lib/scan-track";
 import { nextUploads, REQUEST_TIMEOUT_MS, roomWait, ScanRetryPhotos, UPLOAD_TIMEOUT_MS, waitsForRoom } from "@/lib/scan-upload-queue";
 import { workbooksPath } from "@/lib/parent-shell";
+import { ScanGaps } from "@/components/scan-gaps";
 import { ScanManualReview } from "@/components/scan-manual-review";
 import { ScanRetakeCard } from "@/components/scan-retake-card";
 import { Sheet } from "@/components/scan-sheet";
@@ -30,7 +31,7 @@ type SiblingPhoto = { id: string; page: number | null; pageId?: string; childId:
 type PreviewAnswer = { preview?: { status?: string; reason?: string; original?: boolean }; photoCheck?: PhotoCheckView };
 type Local = StackUpload & { file: File; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
 
-export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[]; reviewOffers?: import("@/lib/scan-manual-review-copy").ScanReviewOffer[] };
+export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[]; scanned?: string[] | null; reviewOffers?: import("@/lib/scan-manual-review-copy").ScanReviewOffer[] };
 
 const UPLOAD_REFUSALS: readonly string[] = ["qr", "page", "duplicate", "flat", "image", "size", "frequency", "daily", "quota"];
 const uploadRefusal = (code: string): UploadRefusal => (UPLOAD_REFUSALS.includes(code) ? code as UploadRefusal : "unavailable");
@@ -113,7 +114,7 @@ const flagStore = (key: string) => ({
 
 const STRIP_FACE: Record<StripState, { glyph: ReactNode; word: string }> = {
   marked: { glyph: ICONS.check, word: "Marked" }, marking: { glyph: "⋯", word: "Marking" }, team: { glyph: ICONS.clock, word: "Team check" }, unfinished: { glyph: ICONS.pencil, word: "Unfinished" }, sent: { glyph: "↑", word: "Sent" },
-  ready: { glyph: ICONS.clock, word: "Ready" }, checking: { glyph: <span className="scan-spin" />, word: "Checking" }, saved: { glyph: ICONS.check, word: "Saved" },
+  ready: { glyph: ICONS.clock, word: "Ready" }, checking: { glyph: <span className="scan-spin" />, word: "Checking" }, saved: { glyph: ICONS.check, word: "Saved" }, scanned: { glyph: ICONS.check, word: "Scanned" },
   retake: { glyph: "!", word: "Retake" }, todo: { glyph: null, word: "To scan" },
 };
 
@@ -695,12 +696,19 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const thumbOf = (t: StackTile) => thumbs[t.photoId ?? t.uploadKey ?? ""];
   const phone = mode === "phone";
   const withTeam = useMemo(() => new Set((listing?.reviewOffers ?? []).filter((o) => o.requested).map((o) => o.photo_id)), [listing]);
-  const strip = useMemo(() => dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, withTeam }), [photos, listing, tiles, marking, withTeam]);
+  const stripOf = useCallback((back: number) => dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, back, withTeam, scanned: listing?.scanned && new Set(listing.scanned) }), [photos, listing, tiles, marking, withTeam]);
+  const strip = useMemo(() => stripOf(0), [stripOf]);
   const stripAt = `${child}|${strip?.workbookId ?? ""}|${strip?.day ?? ""}`;
   const [dayBack, setDayBack] = useState({ at: stripAt, n: 0 });
   const back = dayBack.at === stripAt ? dayBack.n : 0;
-  const shownStrip = useMemo(() => (back ? dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, back, withTeam }) : strip), [back, strip, photos, listing, tiles, marking, withTeam]);
+  const shownStrip = useMemo(() => (back ? stripOf(back) : strip), [back, strip, stripOf]);
   const stepDay = (by: number) => setDayBack({ at: stripAt, n: Math.max(0, back + by) });
+  const stripHeading = useRef<HTMLHeadingElement>(null);
+  const openGap = (gap: { back: number }) => {
+    setDayBack({ at: stripAt, n: gap.back });
+    stripHeading.current?.focus({ preventScroll: true });
+    stripHeading.current?.closest("section")?.scrollIntoView();
+  };
   const renderedAt = now();
   const today = todaysPages(photos, renderedAt, timeZone);
   const sentIds = useMemo(() => new Set(stack.sent.map((t) => t.key)), [stack.sent]);
@@ -1246,7 +1254,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }
 
   const noBook = listing !== null && !listing.pages.length && !photos.length;
-  if (phone && listing && !tipsSeen && !tipsDone && !photos.length && !uploads.length && !listing.reviewOffers?.length && !noBook) {
+  if (phone && listing && !tipsSeen && !tipsDone && !photos.length && !uploads.length && !listing.scanned?.length && !listing.reviewOffers?.length && !noBook) {
     return <div className="scan-pages is-start">
       {inputs}
       {listing.reviewOffers !== undefined && childPicker}
@@ -1271,7 +1279,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   </section>;
   const pageName = (p: StackPhoto) => { const d = listing?.pages.find((x) => x.id === p.pageId); return d?.name ? `Page ${p.pageNumber}, ${d.name}` : `Page ${p.pageNumber}`; };
   const stripTile = (t: StripTile) => <li key={t.pageId} className={`scan-strip-tile is-${t.state}`}>
-    <button type="button" aria-label={t.label} data-capture-opener={`strip:${t.pageId}`} onClick={(event) => (t.tileKey ? openTileSheet(t.tileKey, event.currentTarget) : phone ? scan("camera", `strip:${t.pageId}`) : undefined)} disabled={!t.tileKey && !phone}>
+    <button type="button" aria-label={t.label} data-capture-opener={`strip:${t.pageId}`} onClick={(event) => (t.tileKey ? openTileSheet(t.tileKey, event.currentTarget) : phone ? scan("camera", `strip:${t.pageId}`) : undefined)} disabled={!t.tileKey && (!phone || t.state === "scanned")}>
       <span className="scan-strip-page"><span className="scan-strip-glyph" aria-hidden="true">{STRIP_FACE[t.state].glyph}</span></span>
       <span className="scan-strip-n">Page {t.pageNumber}</span>
       <span className="scan-strip-w" aria-hidden="true">{t.state === "checking" && tiles.find((tile) => tile.key === t.tileKey)?.retake ? `Checking page ${t.pageNumber}…` : STRIP_FACE[t.state].word}</span>
@@ -1306,7 +1314,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       <div className="scan-strip-h">
         <div className="scan-strip-day">
           <button type="button" className="scan-strip-step" aria-label="Previous day" disabled={!shownStrip.hasPrevious} onClick={() => stepDay(1)}><span aria-hidden="true">‹</span></button>
-          <h2 aria-live="polite">{shownStrip.allDone ? "All pages of this workbook are done" : shownStrip.complete ? `${shownStrip.day} done` : shownStrip.day}{shownStrip.complete && <i className="scan-done-tick" aria-hidden="true">{ICONS.check}</i>}</h2>
+          <h2 ref={stripHeading} tabIndex={-1} aria-live="polite">{shownStrip.allDone ? "All pages of this workbook are done" : shownStrip.complete ? `${shownStrip.day} done` : shownStrip.day}{shownStrip.complete && <i className="scan-done-tick" aria-hidden="true">{ICONS.check}</i>}</h2>
           <button type="button" className="scan-strip-step" aria-label="Next day" disabled={shownStrip.back === 0} onClick={() => stepDay(-1)}><span aria-hidden="true">›</span></button>
         </div>
         <p className="scan-strip-count">{shownStrip.countText}</p>
@@ -1315,6 +1323,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       {shownStrip.nextDay && <p className="small">Next: {shownStrip.nextDay}. Scan its pages when they are finished. Any order is fine.</p>}
       {(phone || (!shownStrip.complete && shownStrip.back === 0)) && <p className="small scan-strip-foot">{!shownStrip.complete && shownStrip.back === 0 && <span>Any order is fine.</span>}{phone && howTo}</p>}
     </section>}
+    {strip && <ScanGaps gaps={strip.gaps} unplaced={stack.addingTiles.some((t) => !t.retake) || offers.some((o) => o.requested && !o.placed && o.page_number === null)} onOpen={openGap} />}
     {unkeptNote && <p className="scan-spread-note" role="status">{unkeptNote}</p>}
     {siblingNote(elsewhere.filter((p) => !siblingOpen(p)))}
     {duplicatesNote}

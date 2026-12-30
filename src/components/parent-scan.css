@@ -44,12 +44,12 @@
 .pd-scan .scan-score-line { margin: 0 0 12px; font: var(--parent-item-weight) var(--parent-body-size)/1.4 var(--sans); }
 .pd-scan .scan-pages .scan-results { border-top: 0; }
 .pd-scan .scan-results li { border-bottom: 0; border-top: 1px solid var(--line-soft); }
-.pd-scan :is(.scan-results a, .scan-results-row) { min-height: 44px; padding: 12px 0; }
+.pd-scan :is(.scan-results a, .scan-results button, .scan-results-row) { min-height: 44px; padding: 12px 0; }
 .pd-scan .scan-results b { font: var(--parent-item-weight) 15px/1.35 var(--sans); }
 .pd-scan :is(.scan-results span span, .scan-results-row span) { font: 400 13px/1.4 var(--sans); color: var(--ink-2); }
 .pd-scan .scan-results span span.is-good { color: var(--leaf-ink); }
-.pd-scan .scan-results a > span[aria-hidden] { color: var(--ink-3); font-size: 18px; }
-.pd-scan .scan-results a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.pd-scan .scan-results :is(a, button) > span[aria-hidden] { color: var(--ink-3); font-size: 18px; }
+.pd-scan .scan-results :is(a, button):hover b { text-decoration: underline; text-underline-offset: 3px; }
 .pd-scan .scan-today > .small { margin: 0; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--ink-2); }
 .pd-scan .scan-group-h h2 { font: var(--parent-item-weight) var(--parent-body-size)/1.3 var(--sans); }
 .pd-scan .scan-count { font: 400 13px/1 var(--sans); }

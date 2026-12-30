@@ -55,6 +55,7 @@ export interface DayPage {
   pageOfDay: number;
   pagesInDay: number;
   name: string | null;
+  required?: boolean;
 }
 
 const PAGE_KIND_NAMES: Readonly<Record<string, string>> = {
@@ -121,7 +122,7 @@ export interface Stack {
   guide: StackGuide | null;
 }
 
-export function dayPages(pages: readonly { id: string; workbookId: string; book: number; pageNumber: number; day: string | null; type?: string | null }[]): DayPage[] {
+export function dayPages(pages: readonly { id: string; workbookId: string; book: number; pageNumber: number; day: string | null; type?: string | null; required?: boolean }[]): DayPage[] {
   const byDay = new Map<string, typeof pages[number][]>();
   for (const p of pages) {
     if (!p.day) continue;
@@ -131,7 +132,7 @@ export function dayPages(pages: readonly { id: string; workbookId: string; book:
   const out: DayPage[] = [];
   for (const group of byDay.values()) {
     const sorted = [...group].sort((a, b) => a.pageNumber - b.pageNumber);
-    sorted.forEach((p, i) => out.push({ id: p.id, workbookId: p.workbookId, book: p.book, pageNumber: p.pageNumber, day: p.day!, pageOfDay: i + 1, pagesInDay: sorted.length, name: pageKindName(p.type) }));
+    sorted.forEach((p, i) => out.push({ id: p.id, workbookId: p.workbookId, book: p.book, pageNumber: p.pageNumber, day: p.day!, pageOfDay: i + 1, pagesInDay: sorted.length, name: pageKindName(p.type), ...(p.required ? { required: true } : {}) }));
   }
   return out.sort((a, b) => a.book - b.book || a.pageNumber - b.pageNumber);
 }
@@ -169,7 +170,7 @@ const REFUSALS: Record<StackReason, { short: string | null; title: string; actio
 
 export const refusalCopy = (reason: StackReason) => REFUSALS[reason] ?? REFUSALS.failed;
 
-const listed = (n: readonly number[]) => (n.length < 2 ? `${n[0]}` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
+export const listed = (n: readonly number[]) => (n.length < 2 ? `${n[0]}` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
 
 type Built = { photo: StackPhoto; tile: StackTile }[];
 

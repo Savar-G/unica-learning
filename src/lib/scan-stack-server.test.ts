@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
-import { pageMarks, readScanStack, stackCheck } from "@/lib/scan-stack-server";
+import { pageMarks, readScanStack, stackCheck, withTeamPages } from "@/lib/scan-stack-server";
 
 const REVISION = "a".repeat(28);
 const photo: Omit<StackPhoto, "check"> = {
@@ -180,5 +180,56 @@ describe("the stack's separate photo check", () => {
     expect(await stackPhoto()).toMatchObject({ check: "ready", manualSend: true });
     expect(await stackPhoto()).not.toHaveProperty("teamReview");
     expect((await readScanStack(db, "parent", "child", false, Date.parse("2026-11-15T10:01:00Z"))).photos[0]).not.toHaveProperty("photoCheck");
+  });
+});
+
+describe("pages scanned before the photos the stack lists", () => {
+  const NOW = Date.parse("2026-11-15T12:00:00Z"), sent = "2026-08-01T10:00:00Z";
+  const row = (id: string, fields: Record<string, unknown> = {}) => ({ id, page_id: `page-${id}`, workbook_id: "book", state: "saved", created_at: "2026-11-15T10:00:00Z", expires_at: "2027-01-01T00:00:00Z", printed_revision: REVISION, sent_at: null, photo_check: null, ...fields });
+  const database = (rows: ReturnType<typeof row>[], o: { listed?: number; fail?: boolean } = {}) => {
+    const asked: URL[] = [];
+    const db = createClient<Database>("https://stack.example.test", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input) => {
+      const url = new URL(String(input)), table = url.pathname.split("/").at(-1);
+      asked.push(url);
+      if (table === "scan_photos" && url.searchParams.has("or")) return o.fail ? new Response("busy", { status: 503 })
+        : Response.json(rows, { headers: { "content-range": `0-${rows.length - 1}/${rows.length}` } });
+      if (table === "scan_photos" && url.searchParams.has("limit")) return Response.json(rows.filter((r) => r.state === "saved" || r.state === "pending").slice(0, o.listed ?? 100));
+      if (table === "scan_photos") return Response.json([{ page_id: "page-team" }]);
+      if (table === "scan_marking_jobs" && url.searchParams.get("state") === "eq.finished") return Response.json([{ page_id: "page-deleted-marked" }]);
+      if (table === "workbooks") return Response.json(url.searchParams.has("limit") ? [{ id: "newer" }, { id: "book" }].slice(0, Number(url.searchParams.get("limit"))) : [{ id: "book", number: 1, print_manifest: { days: [{ day: 1, pages: [3] }] } }, { id: "newer", number: 2, print_manifest: null }]);
+      if (table === "workbook_pages") return Response.json(["book", "newer"].flatMap((id) => [3, 4].map((n) => ({ id: `${id}-${n}`, workbook_id: id, page_number: n, day_label: "Day 1", page_type: "practice" }))));
+      return Response.json([]);
+    } } });
+    return { db, asked };
+  };
+  it("counts live, submitted and marked pages, not ones whose photo went before it was sent or marked", async () => {
+    const { db, asked } = database([
+      row("listed"), row("past-the-list", { sent_at: sent }), row("expired-sent", { state: "expired", sent_at: sent }), row("out-of-date", { expires_at: "2026-11-01T00:00:00Z" }),
+      row("stale-pending", { state: "pending", created_at: "2026-11-10T10:00:00Z" }), row("deleted-marked", { state: "deleted", sent_at: sent }), row("deleted-unmarked", { state: "deleted", sent_at: sent }),
+    ], { listed: 1 });
+    expect((await readScanStack(db, "parent", "child", false, NOW)).scanned).toEqual(["page-past-the-list", "page-expired-sent", "page-deleted-marked"]);
+    const read = asked.find((url) => url.searchParams.has("or"))!.searchParams;
+    expect([read.get("parent_id"), read.get("child_id"), read.get("workbook_id")]).toEqual(["eq.parent", "eq.child", "in.(book,newer)"]);
+    const jobs = asked.find((url) => url.pathname.endsWith("/scan_marking_jobs"))!.searchParams;
+    expect([jobs.get("state"), jobs.get("or")]).toEqual(["eq.finished", "(blocked_reason.is.null,blocked_reason.eq.attempts)"]);
+  });
+  it("still reads the book before an unstarted newer one once none of its photos are listed", async () => {
+    const { db, asked } = database([row("deleted-marked", { state: "deleted", sent_at: sent })]);
+    const read = await readScanStack(db, "parent", "child", false, NOW);
+    expect([read.photos, read.scanned]).toEqual([[], ["page-deleted-marked"]]);
+    expect(asked.find((url) => url.searchParams.has("or"))!.searchParams.get("workbook_id")).toBe("in.(newer,book)");
+    expect(read.pages.map((p) => [p.workbookId, p.pageNumber, Boolean(p.required)])).toEqual([["book", 3, true], ["book", 4, false], ["newer", 3, false], ["newer", 4, false]]);
+  });
+  it("says it does not know when that read fails, and still gives the photos", async () => {
+    const read = await readScanStack(database([row("listed")], { fail: true }).db, "parent", "child", false, NOW);
+    expect([read.photos.length, read.scanned]).toEqual([1, null]);
+  });
+  it("adds the page of a photo our team is checking", async () => {
+    const offer = { photo_id: "asked", page_number: 7, requested: true, placed: false };
+    const { db, asked } = database([]);
+    expect(await withTeamPages(db, "parent", ["page-a"], [offer])).toEqual(["page-a", "page-team"]);
+    expect(asked.map((url) => url.searchParams.get("id"))).toEqual(["in.(asked)"]);
+    expect(await withTeamPages(db, "parent", [], [{ ...offer, requested: false }, { ...offer, placed: true }, { ...offer, page_number: null }])).toEqual([]);
+    expect(await withTeamPages(db, "parent", null, [offer])).toBeNull();
   });
 });

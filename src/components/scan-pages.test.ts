@@ -21,7 +21,7 @@ import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
 import { refusalCopy } from "@/lib/scan-stack";
 
 type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown; manualSend?: boolean; teamReview?: boolean };
-const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4 }));
+const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4, required: true }));
 let earlierPages: typeof PAGES = [];
 const allBookPages = () => [...earlierPages, ...PAGES];
 let root: Root, host: HTMLDivElement;
@@ -38,6 +38,7 @@ const UPLOAD_MS = 1;
 let undoMs: number;
 let filedTo: { child_id: string; child: string; page_id?: string } | null, markingOn: boolean;
 let allPages: string[];
+let scanned: string[] | null | undefined, reviewOffers: unknown[] | undefined;
 let holds: { ids: string[]; seconds?: number; undo?: boolean }[];
 let duplicateMs: number, holdFailures: number, captureRenewMs: number;
 
@@ -60,7 +61,7 @@ const text = () => document.body.textContent ?? "";
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  marking = null; putGate = null; undoMs = 60_000; filedTo = null; markingOn = false; earlierPages = []; allPages = ["child"]; holds = []; context.encodings = []; context.shrunk = []; context.small = true; duplicateMs = 60_000; holdFailures = 0; captureRenewMs = 270_000;
+  marking = null; putGate = null; undoMs = 60_000; filedTo = null; markingOn = false; earlierPages = []; allPages = ["child"]; scanned = undefined; reviewOffers = undefined; holds = []; context.encodings = []; context.shrunk = []; context.small = true; duplicateMs = 60_000; holdFailures = 0; captureRenewMs = 270_000;
   try { localStorage.setItem("unica.scan-tips.v1:parent", "seen"); localStorage.removeItem("unica.scan-undone.v1:parent"); } catch {}
   context.auth = null; context.prepare = null; context.code = null; checks = true; acknowledged = true; photos = new Map(); uploading = 0; mostAtOnce = 0; full = false; calls.length = 0;
   admitted = []; loseAdmissions = 0; saveFailures = 0; expired = new Set();
@@ -72,7 +73,7 @@ beforeEach(() => {
     if (path.startsWith("/api/account/scans?child=")) {
       if (listDown) return Response.json({ error: "unavailable" }, { status: 503 });
       if (path.includes("child=other")) return Response.json({ checks, pages: PAGES, photos: [] });
-      return Response.json({ checks, marking: markingOn, pages: allBookPages(), photos: [...photos.values()].map(({ two, ...p }) => { void two; return p; }) });
+      return Response.json({ checks, marking: markingOn, scanned, reviewOffers, pages: allBookPages(), photos: [...photos.values()].map(({ two, ...p }) => { void two; return p; }) });
     }
     if (path === "/api/account/scans" && method === "POST") {
       const asked: string = JSON.parse(String(init!.body)).id;
@@ -1380,7 +1381,7 @@ it("shows no page history and no link for a child whose Workbooks page would not
 });
 
 describe("the strip's ‹ and › step through the book's days (2026-11-14)", () => {
-  const day = (n: number, numbers: number[]) => numbers.map((p, i) => ({ id: `p${p}`, workbookId: "book", book: 1, pageNumber: p, day: `Day ${n}`, pageOfDay: i + 1, pagesInDay: numbers.length }));
+  const day = (n: number, numbers: number[]) => numbers.map((p, i) => ({ id: `p${p}`, workbookId: "book", book: 1, pageNumber: p, day: `Day ${n}`, pageOfDay: i + 1, pagesInDay: numbers.length, required: true }));
   const heading = () => host.querySelector(".scan-strip h2")!.textContent;
   const step = async (label: "Previous day" | "Next day") => { await act(async () => button(label)!.click()); await settle(); };
   const marks = { right: 3, scored: 4, total: 4, toPractise: 1, waiting: 0, complete: true };
@@ -1411,6 +1412,66 @@ describe("the strip's ‹ and › step through the book's days (2026-11-14)", ()
     await step("Next day"); expect(heading()).toBe("Day 2");
     await step("Next day"); await step("Next day"); expect(heading()).toBe("Day 4");
     expect((button("Next day") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  const gaps = () => [...host.querySelectorAll<HTMLButtonElement>(".scan-gaps li button")];
+  const gapTexts = () => gaps().map((b) => b.textContent);
+
+  it("lists the earlier pages with no photo by day, opens that day, and drops a page once it is scanned", async () => {
+    scanned = ["p6"];
+    await render();
+    expect(host.querySelector(".scan-gaps h2")!.textContent).toBe("Earlier pages still to scan");
+    expect(host.querySelector(".scan-gaps .scan-count")!.textContent).toBe("6 pages");
+    expect(gapTexts()).toEqual(["Day 2Pages 3, 4 and 5›", "Day 3Pages 8 and 9›", "Day 4Page 10›"]);
+    await act(async () => gaps()[0].click());
+    expect(heading()).toBe("Day 2");
+    expect(document.activeElement).toBe(host.querySelector(".scan-strip h2"));
+    await act(async () => gaps()[1].click());
+    expect(heading()).toBe("Day 3");
+    expect((button("Page 6, already scanned") as HTMLButtonElement).disabled).toBe(true);
+    const opened = vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
+    await act(async () => button("Page 8, still to scan")!.click());
+    expect(opened).toHaveBeenCalledOnce();
+    await act(async () => button("Done")!.click()); await settle();
+    expect(heading()).toBe("Day 3");
+    await act(async () => gaps()[2].click());
+    expect(heading()).toBe("Day 4");
+    await choose("library", "p10.jpg");
+    expect(gapTexts()).toEqual(["Day 2Pages 3, 4 and 5›", "Day 3Pages 8 and 9›"]);
+  });
+
+  it("shows the list on a new phone when every earlier photo is gone, instead of the first-time screen", async () => {
+    localStorage.removeItem("unica.scan-tips.v1:parent"); photos.clear(); scanned = ["p1", "p2", "p7"];
+    await render();
+    expect(gapTexts()).toEqual(["Day 2Pages 3, 4 and 5›", "Day 3Page 6›"]);
+  });
+
+  it("does not guess at earlier pages when older scans could not be read, and keeps siblings apart", async () => {
+    scanned = null;
+    await render();
+    expect(host.querySelector(".scan-gaps")).toBeNull();
+    await act(async () => root.unmount()); root = createRoot(host);
+    scanned = []; kids = [{ id: "child", first_name: "Leah" }, { id: "other", first_name: "Sam" }];
+    await render();
+    expect(gaps()).toHaveLength(3);
+    const pick = host.querySelector<HTMLSelectElement>(".scan-child select")!;
+    await act(async () => { pick.value = "other"; pick.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
+    expect(host.querySelector(".scan-gaps")).toBeNull();
+  });
+
+  it("says a listed page may be in a photo that has no page yet, while it uploads or our team checks it", async () => {
+    const note = "Some photos are not matched to a page yet. They may be on this list.";
+    scanned = []; reviewOffers = [{ photo_id: "unknown", page_number: null, requested: false, placed: false }];
+    const gate = Promise.withResolvers<void>(); putGate = gate.promise;
+    await render();
+    expect(text()).not.toContain(note);
+    await choose("library", "p10.jpg");
+    expect(text()).toContain(note);
+    await act(async () => gate.resolve()); await settle();
+    expect(text()).not.toContain(note);
+    reviewOffers = [{ photo_id: "unknown", page_number: null, requested: true, placed: false }];
+    await act(async () => root.unmount()); root = createRoot(host); await render();
+    expect(text()).toContain(note);
   });
 
   it("opens an earlier day's page results from its tile", async () => {
