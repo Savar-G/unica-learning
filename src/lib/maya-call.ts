@@ -17,7 +17,7 @@ import { modelInput, type MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import type { LiveReader } from "@/lib/maya-live-ai";
-import { readSafety, safetyRises } from "@/lib/maya-safety-reader";
+import { joinLines, readSafety, safetyRises, takeLines } from "@/lib/maya-safety-reader";
 import { snapshotFates } from "@/lib/board-fate";
 import { createTextSession, readFateReports, withHelpLedger, type BoardFateReport, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
 import { liveReady, liveSession, LIVE_USD_PER_MINUTE, type LiveSession } from "@/lib/maya-live";
@@ -1157,21 +1157,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let lastFlag: CallFlag | null | undefined;
       let foundUrgent: (severity: Severity) => void = () => {};
       const urgentGuidance = new Promise<Severity>((resolve) => { foundUrgent = resolve; });
-      const joined = (some: Inflight[]) => {
-        const lines = some.filter((t) => t.words).sort((a, b) => a.at! - b.at!);
-        const text = (those: Inflight[]) => those.map((t) => t.words).join(" ") || undefined;
-        const fresh = lines.filter((t) => t.fresh);
-        return { words: text(lines), fresh: text(fresh), earlier: spoken.slice(0, fresh.at(-1)?.at).filter((_, at) => !fresh.some((t) => t.at === at)), saidUpTo: fresh.map((t) => spoken.slice(0, t.at! + 1)) };
-      };
-      const takeStalled = (waiting = false) => [...stalled].filter((t) => !waiting || t.waits).map((t) => {
-        const line = { ...t };
-        t.words = undefined;
-        stalled.delete(t);
-        return line;
-      });
       const unread = (me: Inflight) => {
         if (!session.heard) for (const t of inflight) stalled.delete(t);
-        return joined([...owed.splice(0), ...(session.heard ? takeStalled() : []), ...[...inflight].filter((t) => t !== me)]);
+        return joinLines([...owed.splice(0), ...(session.heard ? takeLines(stalled) : []), ...[...inflight].filter((t) => t !== me)], spoken);
       };
       const othersWait = () => over && (stalled.size > 0 || [...inflight].filter((t) => t.reading).length > 1);
       const raiseLate = async (found: SafetyFound | null, hold = false) => {
@@ -1214,12 +1202,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const extra = early() && (done || session.ended);
         const closes = (extra || (done && pastClock(session.session))) && !urgent();
         if (now || (inactive() && (!ending || capped)) || !(closes || mayRise())) return now;
-        const lines = takeStalled(extra && !session.ended);
+        const lines = takeLines(stalled, extra && !session.ended);
         if (mayRise()) lines.push(...owed.splice(0));
         if (!lines.length) return;
         const me: Inflight = {};
         inflight.add(me);
-        const { words, fresh, ...context } = joined(lines);
+        const { words, fresh, ...context } = joinLines(lines, spoken);
         me.reading = lastRead(ending ?? record, words!, fresh, { heard: lateHeard(), ...context, readerOnly: extra ? session.session : undefined }).then((found) => raiseLate(found, extra)).finally(() => { inflight.delete(me); });
         return me.reading;
       };

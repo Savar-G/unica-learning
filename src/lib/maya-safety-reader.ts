@@ -9,6 +9,29 @@ const SAFETY_READ_TRIES = 2;
 
 export const safetyRises = (from: Severity | null | undefined, to: Severity | null | undefined): boolean => !!to && to !== from && from !== "immediate";
 
+interface SpokenLine { at?: number; words?: string; fresh?: boolean; waits?: boolean }
+
+export function takeLines(held: Set<SpokenLine>, waitingOnly = false): SpokenLine[] {
+  return [...held].filter((line) => !waitingOnly || line.waits).map((line) => {
+    const taken = { ...line };
+    line.words = undefined;
+    held.delete(line);
+    return taken;
+  });
+}
+
+export function joinLines(some: readonly SpokenLine[], spoken: readonly string[]) {
+  const lines = some.filter((line) => line.words).sort((a, b) => a.at! - b.at!);
+  const fresh = lines.filter((line) => line.fresh);
+  const text = (those: readonly SpokenLine[]) => those.map((line) => line.words).join(" ") || undefined;
+  return {
+    words: text(lines),
+    fresh: text(fresh),
+    earlier: spoken.slice(0, fresh.at(-1)?.at).filter((_, at) => !fresh.some((line) => line.at === at)),
+    saidUpTo: fresh.map((line) => spoken.slice(0, line.at! + 1)),
+  };
+}
+
 export async function readSafety(reader: LiveReader, session: Pick<Session, "callId" | "turns" | "variety">, stop?: AbortSignal, saidUpTo: readonly (readonly string[])[] = []): Promise<Severity | null> {
   const at = session.turns.findLastIndex((t) => t.speaker === "child");
   const lines = session.turns.filter((t) => t.speaker === "child").map((t) => t.text);
