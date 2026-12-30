@@ -19,6 +19,8 @@ export interface StackPhoto {
   check: CheckState;
   reason: ScanRefusal | null;
   retakeCause?: RetakeCause;
+  teamReview?: boolean;
+  manualSend?: boolean;
   sentAt: string | null;
   createdAt: string;
   marks?: PageMarks | null;
@@ -155,7 +157,7 @@ const REFUSALS: Record<StackReason, { short: string | null; title: string; actio
   failed: { short: "Cannot check", title: "We cannot line up this photo with the printed page.", action: WHOLE_PAGE_GOOD_LIGHT },
   qr: UNKNOWN_PAGE,
   page: { short: "Cannot add", title: "We cannot add this page to your scans.", action: "Take a photo of a page from a workbook you scan here." },
-  flat: { short: "Pages not flat", title: "The pages are not flat in this photo.", action: "Lay the book flat so both pages are flat, or take one page at a time. Then take another photo." },
+  flat: { short: "Couldn't line up photo", title: "We couldn't line up the new photo.", action: "We kept your earlier photo. If you try again, show one whole page with its code in view." },
   duplicate: { short: "Already scanned", title: "This page is already scanned.", action: "We kept its first photo." },
   image: { short: "Cannot open", title: "We cannot open this photo.", action: "Choose a JPG, PNG or WebP photo of one page." },
   size: { short: "Too large", title: "This photo is too large.", action: "Choose a photo smaller than 20 MB." },

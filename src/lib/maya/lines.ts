@@ -25,7 +25,9 @@ import { placeValueLines, type PlaceValueTemplateKey } from "./place-value-lines
 import { placeOpeningText } from "@/lib/question-package-place-value";
 import { frameInvite, frameLead, framedLines, frameWhy, MISSING_TEMPLATES, type FrameState, type FramedLines } from "./missing-number";
 import { showTrial, trialEquation, trialFeedback, trialHelp, trialRight, TRIAL_RESULT_KEY, TRIAL_TEMPLATES, type TrialLine } from "./trial-factor";
+import { comparisonOf } from "./comparison";
 import { COMPARISON_TEMPLATES, comparisonLines } from "./comparison-lines";
+import { ENGLISH_ONLY_LINES } from "./english-only";
 import { SPOT_TEMPLATES, spotLines, spotView } from "./spot-error";
 
 const valueText = (v: AnswerValue) => clockSaid(v) ?? baseValueText(v);
@@ -1142,7 +1144,8 @@ export function allLineTexts(given: OperationPackage, heardValues: readonly Answ
     ...l.together(), ...l.guess(), ...l.stepIds.flatMap(l.fix), ...l.patternClose(), ...(pkg.steps.some((st) => st.kind === "claim-compare") ? l.stepIds.flatMap((id) => l.rightStepShort(id)) : []), ...l.which(), ...l.honestClose(), ...(pkg.item?.regions.flatMap((r) => (r.kind === "choice" ? r.choices : [])) ?? []).flatMap(l.said),
   ];
   const extra = [...fixedOffers(), ...areaOffers(pkg), ...heldOffers(true)];
-  return [...new Set([...offers, ...offers.map(spokenOffer), ...extra].flatMap((o) => o.texts.map(sentence)))];
+  const fixed = comparisonOf(pkg) ? ENGLISH_ONLY_LINES : [];
+  return [...new Set([...[...offers, ...offers.map(spokenOffer), ...extra].flatMap((o) => o.texts.map(sentence)), ...fixed])];
 }
 
 export function heldOffers(hello: boolean): LineOffer[] {
