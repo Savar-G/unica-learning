@@ -58,7 +58,7 @@
 .pd-scan .scan-dock-row .btn { min-height: 44px; }
 @media (min-width: 900px) {
   .pd-scan .scan-pages > .scan-dock { position: static; padding: 0; background: none; }
-  .pd-scan .scan-dock-row .btn { min-width: 0; padding: 0 20px; }
+  .pd-scan .scan-dock-row .btn { flex: none; padding: 0 20px; }
 }
 
 .pd-scan .scan-away-stack { display: grid; gap: 16px; }

@@ -69,6 +69,7 @@ const ICONS = {
   light: <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="24" cy="24" r="8" fill="#ffc93c" /><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11 11l4 4M33 33l4 4M37 11l-4 4M15 33l-4 4" /></svg>,
   corners: <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M12 15V9h6M30 9h6v6M12 33v6h6M30 39h6v-6" /><rect x="17" y="15" width="14" height="18" fill="#fff" strokeWidth="1.2" /></svg>,
   camera: <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.5" /></svg>,
+  photos: <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="7.5" width="13" height="13" rx="2.5" /><path d="M7.5 4.5H17a3 3 0 0 1 3 3V17M3.5 17l4-4 5.5 5.5" /></svg>,
   check: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" /></svg>,
   anyOrder: <svg viewBox="0 0 48 48" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="14" fill="#e7f6ee" stroke="#16A06A" /><path d="M17.5 24.5l4.5 4.5 9-10" stroke="#16A06A" /></svg>,
   pencil: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 19l1-4.5L15.5 5 19 8.5 9.5 18z" /></svg>,
@@ -1051,7 +1052,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
   const retakeWords = (t: StackTile) => `Retake ${t.label.split(", ")[0].toLowerCase()}`;
   const dockRetake = phone && fix?.photoId && fix.status !== "checking" ? fix : null;
-  const sendNext = checks && plain.length > 0 && !dockRetake;
+  const canSend = checks && plain.length > 0;
   const retryCheck = (id: string) => {
     blurSince.current.delete(id);
     asked.current.delete(id); busyAsked.current.delete(id);
@@ -1134,7 +1135,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     <li>{ICONS.fold}<span><b>Open the book flat</b></span></li>
     <li>{ICONS.light}<span><b>Good light, no flash</b>Keep your hand&apos;s shadow off the page. If you see a shiny patch, tilt the book or step to the side.</span></li>
     <li>{ICONS.corners}<span><b>Fill the photo with the page</b>Hold the phone close, with the corners and the small code in view.</span></li>
-    <li>{ICONS.camera}<span><b>Snap all your pages, then tap Done</b>Already took photos? Pick them from the photo button in the camera.</span></li>
+    <li>{ICONS.camera}<span><b>Snap all your pages, then tap Done</b>Already took photos? Tap Upload existing photos and choose several at once.</span></li>
     <li>{ICONS.anyOrder}<span><b>Any order is fine</b>{checks ? <>We&apos;ll tell you if a page needs a retake.</> : <>We keep the photos to mark {name}&apos;s work later.</>}</span></li>
     {siblings && <li>{ICONS.check}<span><b>Scanning for {siblings}?</b>Snap any page. Each one goes to the right child.</span></li>}
   </ul>;
@@ -1159,6 +1160,15 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const inputs = phone && <>
     <input ref={camera} hidden aria-label="Take a photo of a page" type="file" accept="image/jpeg,image/png,image/webp,image/heic" capture="environment" onChange={(e) => { add(e.target.files, "camera"); e.target.value = ""; }} />
     <input ref={library} hidden aria-label="Choose photos of pages" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic" onChange={(e) => { add(e.target.files, "library"); e.target.value = ""; }} />
+  </>;
+
+  const addClass = `btn${dockRetake || canSend ? " ghost" : ""}`;
+  const addPhotos = phone && <>
+    <div className="scan-dock-row">
+      <button type="button" className={addClass} data-capture-opener="dock" disabled={!child} onClick={() => scan()}>{ICONS.camera}Take photos</button>
+      <button type="button" className={addClass} data-capture-opener="dock-library" aria-describedby="scan-several" disabled={!child} onClick={() => scan("library", "dock-library")}>{ICONS.photos}Upload existing photos</button>
+    </div>
+    <p id="scan-several" className="small">You can upload several photos at once.</p>
   </>;
 
   const status = message && <p role={message.failed ? "alert" : "status"} className={`acct-alert${message.failed ? "" : " acct-saved"}`}>{message.text}</p>;
@@ -1226,8 +1236,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
           </li>)}
         </ol>}
         <div className="scan-cam-foot">
-          <button type="button" className="scan-tray-go" onClick={() => open("camera")} aria-label={list.length ? "Take next page" : "Take a photo"}><span aria-hidden="true">◉</span> {list.length ? "Take next page" : "Take a photo"}</button>
-          <button type="button" className="scan-link" onClick={() => open("library")}>Choose from Photos</button>
+          <button type="button" className="scan-tray-go" onClick={() => open("camera")}>{ICONS.camera}{list.length ? "Take next page" : "Take a photo"}</button>
+          <button type="button" className="scan-tray-go" aria-describedby="scan-several" onClick={() => open("library")}>{ICONS.photos}Upload existing photos</button>
+          <p id="scan-several">You can upload several photos at once.</p>
         </div>
       </div>
       {notice}
@@ -1245,10 +1256,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       <p className="small scan-privacy-line">Photos are private and kept for 90 days. <button type="button" className="scan-link" onClick={() => setSheet({ kind: "notice", then: null })}>More about photos</button></p>
       {status}
       <div className="scan-dock">
-        <div className="scan-dock-row is-choice">
-          <button type="button" className="btn" data-capture-opener="start" disabled={!child} onClick={() => scan("camera", "start")}>Scan pages</button>
-          <button type="button" className="scan-link" data-capture-opener="start-library" disabled={!child} onClick={() => scan("library", "start-library")}>Choose from your photos</button>
-        </div>
+        {addPhotos}
       </div>
       {notice}
     </div>;
@@ -1279,6 +1287,8 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {focusLine}
     {noBook && <p className="scan-empty">No workbook to scan yet. Pages show here when {name}&apos;s first workbook arrives.</p>}
     {guidance}
+    {room && <p className="scan-still" role="status">{room}</p>}
+    {teamPages > 0 && <p className="scan-still">{teamPages === 1 ? "Our team can check the original photo. No retake needed." : `Our team can check ${teamPages} original photos. No retakes needed.`}</p>}
     <ScanManualReview offers={offers.filter((o) => o !== fixOffer)} refresh={load} getViewVersion={() => epoch.current} />
     {loadFailed && <p role="alert" className="acct-alert">We could not refresh the photos. <button type="button" className="scan-link" onClick={() => void load().catch(() => {})}>Retry</button></p>}
     {fix && <ScanRetakeCard tile={fix} thumb={thumbOf(fix)}
@@ -1309,7 +1319,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {siblingNote(elsewhere.filter((p) => !siblingOpen(p)))}
     {duplicatesNote}
     {status}
-    {undoBar}
     {!listing && <p className="small" role="status">Loading photos...</p>}
 
     {today.pages.length > 0 && <section className="scan-today" aria-label="Today's pages">
@@ -1328,14 +1337,13 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
     {marking && child && historyThere && <p className="small scan-all"><Link className="scan-link" href={allPagesPath(child)}>See all pages</Link></p>}
 
-    {listing && !noBook && (phone || (checks && plain.length > 0)) && <div className="scan-dock">
-      {room && <p className="small scan-room" role="status">{room}</p>}
-      {teamPages > 0 && <p className="small">{teamPages === 1 ? "Our team can check the original photo. No retake needed." : `Our team can check ${teamPages} original photos. No retakes needed.`}</p>}
-      <div className="scan-dock-row">
-        {dockRetake && <button type="button" className="btn is-retake" onClick={() => open("camera", dockRetake.photoId)}>{ICONS.camera}{retakeWords(dockRetake)}</button>}
-        {phone && <button type="button" className={`btn${dockRetake || sendNext ? " ghost" : ""}`} data-capture-opener="dock" disabled={!child} onClick={() => scan()}>{dockRetake ? null : ICONS.camera}Scan pages</button>}
-        {checks && plain.length > 0 && <button type="button" className={`btn${phone && !sendNext ? " ghost" : ""}`} disabled={sending} onClick={() => void send(plain)}>{sending ? "Sending..." : sendLabel(plain.length)}</button>}
-      </div>
+    {listing && !noBook && (phone || canSend) && <div className="scan-dock">
+      {undoBar}
+      {(dockRetake || canSend) && <div className="scan-dock-row">
+        {dockRetake && <button type="button" className="btn" onClick={() => open("camera", dockRetake.photoId)}>{ICONS.camera}{retakeWords(dockRetake)}</button>}
+        {canSend && <button type="button" className={`btn${dockRetake ? " ghost" : ""}`} disabled={sending} onClick={() => void send(plain)}>{sending ? "Sending..." : sendLabel(plain.length)}</button>}
+      </div>}
+      {addPhotos}
       {phone && !shownStrip && howTo}
     </div>}
     {tileSheet}
