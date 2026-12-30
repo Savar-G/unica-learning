@@ -194,7 +194,7 @@ describe("who speaks first", () => {
   it("lets a child who speaks first have the answer, with no hello from us", async () => {
     const c = await liveCall(FIRST);
     await c.join();
-    await c.clock.advance(3000);
+    await c.clock.advance(FIRST_WORDS_MS - 500);
     await sound(c, 300);
     expect(c.run.silent).toBe(false);
     await c.child("I got 56.");
@@ -240,7 +240,7 @@ describe("who speaks first", () => {
     expect(invited(c)).toBe(1);
   });
 
-  it.each([[0], [1000], [3600]])("asks to hear it again, with no hello on top, when words the child began after %i ms never arrive", async (after) => {
+  it.each([[0], [1000], [FIRST_WORDS_MS - 400]])("asks to hear it again, with no hello on top, when words the child began after %i ms never arrive", async (after) => {
     const c = await liveCall(FIRST);
     await c.join();
     await c.clock.advance(after);
@@ -262,14 +262,77 @@ describe("who speaks first", () => {
   it("waits for slow words when the child took a while to start", async () => {
     const c = await liveCall(FIRST);
     await c.join();
-    await c.clock.advance(3800);
+    await c.clock.advance(FIRST_WORDS_MS - 200);
     await sound(c, 2000);
     await c.clock.advance(2300);
     await c.child("I got 56.");
     expect(c.said("reply")).toEqual([]);
   });
 
-  it.each([["steady", 100, 0], ["on and off", 300, 2700]])("does not let %s noise keep Maya silent for long", async (_name, on, off) => {
+  it("waits for slow words even after a short first answer, without saying the hello", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(500);
+    await sound(c, 400);
+    await c.clock.advance(2300);
+    await c.child("66.");
+    expect(c.said("reply")).toEqual([]);
+  });
+
+  it("waits for slow words after a very brief 160 ms answer below the speaking threshold", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(500);
+    for (let i = 0; i < 8; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(2300);
+    await c.child("66.");
+    expect(c.said("reply")).toEqual([]);
+  });
+
+  it("still waits for slow words on a brief follow-up after an earlier hi transcript", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await sound(c, 300);
+    await c.child("Hi.");
+    await c.clock.advance(200);
+    for (let i = 0; i < 8; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(2300);
+    await c.child("66.");
+    expect(c.said("reply")).toEqual([]);
+  });
+
+  it("keeps the grace period when a delayed hi transcript finalizes after follow-up speech", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await sound(c, 300);
+    await c.clock.advance(480);
+    c.run.partial("Hi.", "h1", T0, T0 + 300);
+    await c.clock.advance(520);
+    for (let i = 0; i < 8; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(120);
+    c.run.heard("Hi.", "h1", T0, T0 + 300);
+    await settle();
+    await c.clock.advance(2180);
+    c.run.heard("66.", "h2", T0 + 1300, T0 + 1460);
+    await settle();
+    expect(c.said("reply")).toEqual([]);
+  });
+
+  it("yields cleanly when the child speaks as Maya begins greeting", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await c.clock.advance(FIRST_WORDS_MS);
+    expect(invited(c)).toBe(1);
+    await sound(c, 300);
+    expect(c.run.mayaAudio(LOUD)).toBe(false);
+    await c.child("I got 56.");
+    await c.clock.advance(500);
+    await c.maya("How did you add the ones?");
+    const lines = c.call.live!.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : t.kind === "maya" ? t.output!.say : []));
+    expect(lines).toEqual(["I got 56.", "How did you add the ones?"]);
+  });
+
+  it.each([["steady", 100, 0], ["on and off", 300, 2700], ["longer bursts", 1000, 2700]])("does not let %s noise keep Maya silent for long", async (_name, on, off) => {
     const c = await liveCall(FIRST);
     await c.join();
     const until = c.clock.timers.now() + 14_000;
@@ -314,7 +377,7 @@ describe("who speaks first", () => {
   it("waits again for a child who drops out before anyone has spoken", async () => {
     const c = await liveCall(FIRST);
     await c.join();
-    await c.clock.advance(3000);
+    await c.clock.advance(FIRST_WORDS_MS - 500);
     await c.run.childLeft("dropped");
     await c.clock.advance(2000);
     await c.run.childJoined();

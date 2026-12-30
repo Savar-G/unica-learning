@@ -905,4 +905,60 @@ describe("the admission interval of a voice turn (latency audit 2026-11-14)", ()
     const turn = await opened.call.child("I got 66.", undefined, { admission: () => { throw new Error("log failed"); } });
     expect(turn.say.length).toBeGreaterThan(0);
   });
+
+  it("overlaps spend state, wording history, and teaching reads when starting a voice call, while still refusing capped families", async () => {
+    const t = setup({ voiceIsTheChilds: true });
+    const waiting: string[] = [], go = Promise.withResolvers<void>();
+    const origState = t.seams.spend!.state.bind(t.seams.spend!);
+    const origHistory = t.seams.history.read.bind(t.seams.history);
+    const calls = mayaCalls({
+      ...t.seams,
+      canCallVoice: async () => true,
+      spend: { ...t.seams.spend!, state: async (call) => { waiting.push("spend"); await go.promise; return origState(call); } },
+      history: { ...t.seams.history, read: async (childId) => { waiting.push("history"); await go.promise; return origHistory(childId); } },
+      teaching: async () => { waiting.push("teaching"); await go.promise; return undefined; },
+    });
+    const starting = calls.startVoice({ kind: "family", parentId: PARENT, childId: CHILD, childName: "Leah", package: CHAT_PKG, startedBy: PARENT });
+    await vi.waitFor(() => expect(waiting).toHaveLength(3));
+    expect(waiting.sort()).toEqual(["history", "spend", "teaching"]);
+    go.resolve();
+    expect((await starting).ok).toBe(true);
+
+    t.leave(0);
+    const refused = await calls.startVoice({ kind: "family", parentId: PARENT, childId: CHILD, childName: "Leah", package: CHAT_PKG, startedBy: PARENT });
+    expect(refused).toEqual({ ok: false, error: "week_used" });
+    expect(t.store.rows()).toHaveLength(1);
+  });
+
+  it("holds a voice block without counting elapsed time until activated, and settles to zero if stopped first", async () => {
+    const t = setup({ voiceIsTheChilds: true });
+    const call = { id: "c-hold", kind: "family" as const, parentId: PARENT, childId: CHILD, budgetKey: "b1" };
+    const held = t.seams.spend!.voice(call);
+    expect(await held.ensure({ hold: true })).toBe("open");
+    expect(held.state()).toBeNull();
+    t.advance(5_000);
+    await held.stop();
+    const firstRows = t.spendStore.rows().filter((r) => r.callId === "c-hold");
+    expect(firstRows).toHaveLength(1);
+    expect(firstRows[0]).toMatchObject({ settled: true, cost: 0 });
+
+    const active = t.seams.spend!.voice({ ...call, id: "c-active" });
+    expect(await active.ensure({ hold: true })).toBe("open");
+    t.advance(5_000);
+    expect(await active.ensure()).toBe("open");
+    expect(active.state()).toBe("open");
+    t.advance(10_000);
+    await active.stop();
+    const activeRows = t.spendStore.rows().filter((r) => r.callId === "c-active");
+    expect(activeRows).toHaveLength(1);
+    expect(activeRows[0]).toMatchObject({ settled: true, cost: usdToMicros((10_000 / 60_000) * t.config.sttUsdPerMinute, t.config) });
+
+    t.leave(0);
+    const refused = t.seams.spend!.voice({ ...call, id: "c-refused" });
+    expect(await refused.ensure({ hold: true })).toBe("week_used");
+    expect(t.spendStore.rows().filter((r) => r.callId === "c-refused")).toHaveLength(0);
+    expect(await refused.ensure()).toBe("week_used");
+    expect(t.spendStore.rows().filter((r) => r.callId === "c-refused")).toHaveLength(1);
+    await refused.stop();
+  });
 });
