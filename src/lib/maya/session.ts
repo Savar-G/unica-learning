@@ -2481,7 +2481,7 @@ function namesOwnColumn(text: string, step: AddColumn): boolean {
 }
 
 const movesTo = (text: string, place: string): boolean =>
-  new RegExp(`\\b(?:now|next)\\b[^.!?]*\\b${place}\\b|(?:\\blet['’]s (?:do|try|add|look at|(?:go |move )(?:on )?to)|(?:^|[.!?]\\s+)(?:\\w+, )?on to) the ${place}(?: column| place)?(?: now)?[.!]`, "i").test(text);
+  new RegExp(`\\b(?:now|next)\\b[^.!?]*(?<!\\b(?:carry|goes)(?: \\w+){0,3} to the )\\b${place}\\b|(?:\\blet['’]s (?:do|try|add|look at|(?:go |move )(?:on )?to)|(?:^|[.!?]\\s+)(?:\\w+, )?(?:on to|time for|we can move on to)) the ${place}(?: column| place)?(?: now)?[.!]`, "i").test(text);
 
 function onlyAnswersOtherDigit(s: Session, step: AddColumn): boolean {
   const text = s.turn!.text;
