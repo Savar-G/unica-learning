@@ -57,13 +57,24 @@ function aiNeeds({ channel, engine, live }: CostedCall): SpendWhat[] {
   return (engine ? engine === "live" : readLiveReport(live)) ? ["speech_to_text"] : ["speech_to_text", "model", "voice"];
 }
 
-function easierOffer({ childId, pkg, live, startedAt, endedAt }: CostedCall) {
+function easierSeen({ childId, pkg }: Pick<CostedCall, "childId" | "pkg">, at: number) {
   const operation = pkg.easierExample?.operation;
+  return operation && Number.isFinite(at) && !isDeepStrictEqual(operation, pkg.operation) ? [{ childId, operation, at }] : [];
+}
+
+function easierOffer(call: CostedCall) {
+  const { live, startedAt, endedAt, outcome } = call;
   const report = readLiveReport(live);
   const event = report?.events.find((e) => e.kind === "fresh_offered");
   const start = Date.parse(startedAt ?? "");
-  if (!operation || !(report?.fresh || event) || !Number.isFinite(start) || isDeepStrictEqual(operation, pkg.operation)) return [];
-  return [{ childId, operation, at: event && event.at <= Date.parse(endedAt ?? "") ? Math.max(start, event.at) : start }];
+  if (!report?.fresh && !event && outcome?.assistance !== "worked_example") return [];
+  return easierSeen(call, event && event.at <= (endedAt ? Date.parse(endedAt) : Infinity) ? Math.max(start, event.at) : start);
+}
+
+function easierWorked(row: CostInput["evidence"][number], call?: CostedCall) {
+  if (!row.turns.some((t) => t.move === "example" || t.help === "worked_example")) return [];
+  const start = Date.parse((call?.childId === row.childId && call.startedAt) || "");
+  return easierSeen(row, Math.min(row.at, start || row.at));
 }
 
 const flagged = ({ flag, outcome }: CostedCall) => !!(flag || outcome?.safetyFlag || outcome?.safetySeverity);
@@ -146,7 +157,7 @@ export function followUpCost(input: CostInput): CostReport {
     if (same) row.pkg = { ...row.pkg, operation: same };
     else operations.push(row.pkg.operation);
   }
-  const offers = [...calls.values()].flatMap(easierOffer);
+  const offers = [...[...calls.values()].flatMap(easierOffer), ...evidence.flatMap((e) => easierWorked(e, calls.get(e.id)))];
   const followUps = new Map<string, FollowUp>();
   for (const [childId, rows] of Map.groupBy(placed, (e) => e.childId)) {
     const seen = (row: Evidence) => offers.some((o) => o.childId === childId && o.at <= row.at && isDeepStrictEqual(o.operation, row.pkg.operation));
