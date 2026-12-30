@@ -579,8 +579,16 @@ it.each((["limit", "end"] as const).flatMap((how) => (["once", "every time"] as 
   await ending.release();
   await Promise.all([next.turn, closing]);
   expect(raise.mock.calls.length).toBeGreaterThan(1);
-  expect((await f.done()).flag?.level).toBe(fails === "once" ? "safety_immediate" : "safety_concern");
-  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining(SUBJECTS.safety_immediate)]);
+  const level = fails === "once" ? "safety_immediate" : "safety_concern", urgent = [expect.stringContaining(SUBJECTS.safety_immediate)];
+  expect((await f.done()).flag?.level).toBe(level);
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual(urgent);
+  raise.mockRestore();
+  f.wait(SWEEP_GRACE_MS + 1_000);
+  await f.sweep();
+  const record = await f.store.get(f.voice.id);
+  expect(record?.flag?.level).toBe(level);
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual(urgent);
+  expect(JSON.stringify([record, f.mail.delivered])).not.toContain(HIDDEN);
 });
 
 it.each((["limit", "end"] as const).flatMap((how) => (["conflict", "throw"] as const).map((saves) => [how, saves] as const)))("a late urgent line still alerts when the ended call of %s could not be saved (%s)", async (how, saves) => {

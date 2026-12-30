@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { ADMIN_PATH } from "@/lib/admin-view";
 import { sendEmailOnce, type MailTransport, type SendLedger } from "@/lib/email-delivery";
-import type { AlertCall, AlertState, FlagLevel, OwedAlerts } from "@/lib/maya-call";
+import { FLAG_LEVELS, type AlertCall, type AlertState, type FlagLevel, type OwedAlerts } from "@/lib/maya-call";
 
 export interface AlertKey {
   callId: string;
@@ -90,8 +90,10 @@ export function callAlerts({ ledger, to, origin, transport, now = Date.now }: { 
       if (!calls.length) return [];
       const rows = await ledger.listOf(calls.map((x) => x.id));
       return calls.flatMap((call) => {
-        const row = rows.find((x) => x.callId === call.id && x.level === call.flag.level);
-        return row?.status === "sent" ? [] : [{ call, triedAt: row?.claimedAt ?? null }];
+        const own = rows.filter((x) => x.callId === call.id);
+        const enough = FLAG_LEVELS.slice(FLAG_LEVELS.indexOf(call.flag.level));
+        if (own.some((x) => x.status === "sent" && enough.includes(x.level))) return [];
+        return [{ call, triedAt: own.find((x) => x.level === call.flag.level)?.claimedAt ?? null }];
       });
     },
   };
