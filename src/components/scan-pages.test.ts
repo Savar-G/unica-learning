@@ -169,16 +169,16 @@ it("serializes list reads and refreshes again when another upload finishes durin
   expect(text()).not.toContain("1 of 4 pages scanned");
 });
 
-it("shows the tips on the first visit only, then Scan pages opens the camera after the photo notice (#915)", async () => {
+it("shows the tips on the first visit only, then Take photos opens the camera after the photo notice (#915)", async () => {
   acknowledged = false; localStorage.clear();
   await render();
   expect(text()).toContain("Fill the photo with the page");
   expect(text()).toContain("Snap all your pages, then tap Done");
   expect(text()).not.toMatch(/two pages/i);
-  expect(button("Choose from your photos")).toBeDefined();
+  expect(button("Upload existing photos")).toBeDefined();
   const camera = host.querySelector<HTMLInputElement>("input[capture]")!;
   const opened = vi.spyOn(camera, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   expect(opened).not.toHaveBeenCalled();
   expect(text()).toContain("Before you take a photo");
   await act(async () => button("Got it")!.click()); await settle();
@@ -197,12 +197,43 @@ it("shows the tips on the first visit only, then Scan pages opens the camera aft
 
 it("opens the phone's photos for several at once from the capture screen", async () => {
   await render();
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   const library = host.querySelector<HTMLInputElement>("input[multiple]")!;
   expect(library.accept).toContain("image/jpeg");
   const opened = vi.spyOn(library, "click").mockImplementation(() => {});
-  await act(async () => button("Choose from Photos")!.click());
+  await act(async () => button("Upload existing photos")!.click());
   expect(opened).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["a new parent", true, false], ["a returning parent", false, true],
+])("opens the phone's photos straight from the first screen for %s, never the camera, and adds every photo chosen", async (_who, first, noticeSeen) => {
+  acknowledged = noticeSeen;
+  if (first) localStorage.clear();
+  await render();
+  const upload = button("Upload existing photos")!;
+  expect(upload.className).toBe(button("Take photos")!.className);
+  expect(document.getElementById(upload.getAttribute("aria-describedby")!)?.textContent).toBe("You can upload several photos at once.");
+  const opened = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+  await act(async () => upload.click());
+  if (!noticeSeen) {
+    expect(opened).not.toHaveBeenCalled();
+    expect(text()).toContain("Before you take a photo");
+    await act(async () => button("Got it")!.click()); await settle();
+  }
+  expect(opened.mock.contexts).toEqual([host.querySelector("input[multiple]")]);
+  await choose("library", "p10.jpg", "p11.jpg", "p12.jpg");
+  expect([...photos.values()].map((p) => p.pageId).sort()).toEqual(["p10", "p11", "p12"]);
+  await act(async () => button("Done")!.click()); await settle();
+  expect(document.activeElement?.textContent).toBe("Upload existing photos");
+});
+
+it("keeps both ways to add photos the same when a retake, a send and Undo are also in the dock", async () => {
+  seed("bad", "p11", { check: "refused", reason: "corner-covered" }); seed("mine", "p10", { manualSend: true }); seed("held", "p12");
+  await render();
+  const dock = [...host.querySelectorAll<HTMLButtonElement>(".scan-dock button")];
+  expect(dock.map((b) => b.textContent)).toEqual(["Undo", "Retake page 11", "Send this page for marking", "Take photos", "Upload existing photos"]);
+  expect(dock.slice(3).map((b) => [b.className, b.disabled])).toEqual([["btn ghost", false], ["btn ghost", false]]);
 });
 
 it("takes several chosen photos two at a time, saves each with no confirm, and groups them by day with the gaps", async () => {
@@ -890,7 +921,7 @@ describe("says what to do next, and says the page can close only when nothing is
   it.each([
     ["a retake", { check: "refused", reason: "marks-missing" }, [], "1 page needs another photo"],
     ["a page the parent must send", { manualSend: true }, ["Page 1, Day 1 is not sent for marking. Tap the Send button."], "Send this page for marking"],
-    ["an unfinished page", { sentAt, marks: { right: 0, scored: 0, total: 8, toPractise: 0, waiting: 8, complete: false, unfinished: true } }, ["Page 1, Day 1 looks unfinished. Scan it again when it is done."], "Scan pages"],
+    ["an unfinished page", { sentAt, marks: { right: 0, scored: 0, total: 8, toPractise: 0, waiting: 8, complete: false, unfinished: true } }, ["Page 1, Day 1 looks unfinished. Scan it again when it is done."], "Take photos"],
     ["the Undo wait", {}, ["Keep this page open. 1 page is not sent for marking yet."], "1 page sends for marking in a moment"],
   ])("never closes while today's page is marking but an earlier day has %s", async (_what, fields, lines, shown) => {
     day1();
@@ -1153,7 +1184,7 @@ it("tells a family with two children that any page goes to the right child, and 
 it("does not start the send hold until Done, even when photos are already checked", async () => {
   undoMs = 10;
   await render();
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   await choose("library", "p10.jpg");
   await act(async () => { await new Promise((r) => setTimeout(r, 80)); }); await settle();
   expect(calls).not.toContain("POST /api/account/scans/send");
@@ -1182,7 +1213,7 @@ it("adds the glare tip to the first-visit tips and to How to scan", async () => 
   try { localStorage.removeItem("unica.scan-tips.v1:parent"); } catch {}
   await render();
   expect(text()).toContain("Keep your hand's shadow off the page. If you see a shiny patch, tilt the book or step to the side.");
-  await act(async () => button("Choose from your photos")!.click());
+  await act(async () => button("Upload existing photos")!.click());
   await choose("library", "p10.jpg");
   await act(async () => button("Done")!.click()); await settle();
   await act(async () => button("How to scan")!.click());
@@ -1193,7 +1224,7 @@ it("says the photo is checked as soon as it is taken, in the photo notice", asyn
   acknowledged = false;
   await render();
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   expect(text()).toContain("We check each photo as soon as you take it. To do that, we send the whole page photo to an AI service. Your child's first name and the printed page code can be in the photo.");
   expect(text()).not.toContain("When you ask us to check it");
   expect(text()).toContain("We keep one private page photo for up to 90 days.");
@@ -1249,7 +1280,7 @@ it("puts the page that needs another photo above the day, and the dock's main bu
   expect(need.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const dock = [...host.querySelectorAll<HTMLButtonElement>(".scan-dock button")];
   expect(dock[0].textContent).toBe("Retake page 11");
-  expect(dock.map((b) => b.textContent)).toContain("Scan pages");
+  expect(dock.map((b) => b.textContent)).toContain("Take photos");
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
   await act(async () => dock[0].click());
   await choose("camera", "p11.jpg");
@@ -1263,7 +1294,7 @@ it("a plain scan of a page that needs another photo replaces its photo, not refu
   seed("bad", "p11", { check: "refused", reason: "marks-missing" });
   await render();
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   await choose("camera", "p11.jpg");
   expect(host.querySelector('[aria-label="Photo 1, added"]')).not.toBeNull();
   await act(async () => button("Done")!.click()); await settle();
@@ -1307,7 +1338,7 @@ it("has no child picker on the tips or camera screens, and a small Showing switc
   expect(text()).toContain("Scanning for Leah and Sam?");
   expect(host.querySelector("select")).toBeNull();
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   expect(host.querySelector("select")).toBeNull();
   await act(async () => button("Done")!.click()); await settle();
   const pick = host.querySelector<HTMLSelectElement>(".scan-child select")!;
@@ -1428,19 +1459,19 @@ it("makes the capture screen full screen only while it is open (#915)", async ()
   const html = document.documentElement;
   expect(html.classList.contains(CAPTURE_CLASS)).toBe(false);
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   expect(html.classList.contains(CAPTURE_CLASS)).toBe(true);
   await act(async () => button("Done")!.click()); await settle();
   expect(html.classList.contains(CAPTURE_CLASS)).toBe(false);
 });
 
-const onHome = () => !text().includes("Take a photo of the first page.") && button("Scan pages") !== undefined && !document.documentElement.classList.contains(CAPTURE_CLASS);
+const onHome = () => !text().includes("Take a photo of the first page.") && button("Take photos") !== undefined && !document.documentElement.classList.contains(CAPTURE_CLASS);
 
 it("goes straight home when the camera is cancelled before the first photo: the cancel event (#915)", async () => {
   await render();
   const camera = host.querySelector<HTMLInputElement>("input[capture]")!;
   vi.spyOn(camera, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   expect(text()).toContain("Take a photo of the first page.");
   await act(async () => { camera.dispatchEvent(new Event("cancel")); }); await settle();
   expect(onHome()).toBe(true);
@@ -1452,8 +1483,8 @@ it("goes straight home when the phone's photos close with no file and the browse
   await render();
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
   vi.spyOn(host.querySelector<HTMLInputElement>("input[multiple]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
-  await act(async () => button("Choose from Photos")!.click());
+  await act(async () => button("Take photos")!.click());
+  await act(async () => button("Upload existing photos")!.click());
   await act(async () => { window.dispatchEvent(new Event("focus")); await new Promise((r) => setTimeout(r, PICK_RETURN_MS + 100)); }); await settle();
   expect(text()).toContain("Take a photo of the first page.");
   await act(async () => { window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); await new Promise((r) => setTimeout(r, PICK_RETURN_MS + 100)); }); await settle();
@@ -1464,7 +1495,7 @@ it("keeps the capture screen when a photo arrives after the focus return, and wh
   await render();
   const camera = host.querySelector<HTMLInputElement>("input[capture]")!;
   vi.spyOn(camera, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   await act(async () => { window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); });
   await choose("camera", "p10.jpg");
   await act(async () => { await new Promise((r) => setTimeout(r, PICK_RETURN_MS + 100)); }); await settle();
@@ -1479,7 +1510,7 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   let open!: () => void;
   await render();
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   expect(text()).toContain("Take a photo of the first page.");
   await choose("camera", "p10.jpg");
   expect(text()).toContain("Day 4, 1 of 4");
@@ -1498,13 +1529,13 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   expect(shots.every((li) => li.querySelector("button") === null)).toBe(true);
   expect(host.querySelector(".scan-tray-card, .scan-tray-ph")).toBeNull();
   expect(button("Take next page")?.textContent).toContain("Take next page");
-  expect(button("Choose from Photos")?.hasAttribute("aria-label")).toBe(false);
+  expect(button("Upload existing photos")?.hasAttribute("aria-label")).toBe(false);
 });
 
 it("marks a photo a check has already refused while capturing, with Retake on it, and leaves the good ones alone", async () => {
   await render();
   const taken = vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   await choose("camera", "two-p12.jpg");
   await choose("camera", "junk.jpg");
   await choose("camera", "p10.jpg");
@@ -1527,7 +1558,7 @@ it("marks a photo a check has already refused while capturing, with Retake on it
 it("after Done, puts the refused page in the retake card at the top and starts the Undo for the page that passed (#915, 2026-11-14)", async () => {
   await render();
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   await choose("camera", "p10.jpg");
   await choose("camera", "two-p12.jpg");
   await settle();
@@ -1537,7 +1568,7 @@ it("after Done, puts the refused page in the retake card at the top and starts t
   expect(need.textContent).toContain("1 page needs another photo");
   expect(need.textContent).toContain("Page 12");
   expect(need.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(host.querySelector(".scan-dock button")?.textContent).toBe("Retake page 12");
+  expect(host.querySelector(".scan-dock-row button")?.textContent).toBe("Retake page 12");
   expect(text()).toContain("1 page sends for marking in a moment");
   expect(button("Undo")).toBeDefined();
 });
@@ -1552,7 +1583,7 @@ it("a check that ends after Done moves its page into the retake card, with no re
   });
   await render();
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   await choose("camera", "p10.jpg");
   await choose("camera", "two-p12.jpg");
   await act(async () => button("Done")!.click()); await settle();
@@ -1561,13 +1592,13 @@ it("a check that ends after Done moves its page into the retake card, with no re
   await act(async () => { finish(); }); await settle();
   expect(host.querySelector(".scan-need")?.textContent).toContain("Page 12");
   expect(button("Page 12, needs another photo")).toBeDefined();
-  expect(host.querySelector(".scan-dock button")?.textContent).toBe("Retake page 12");
+  expect(host.querySelector(".scan-dock-row button")?.textContent).toBe("Retake page 12");
 });
 
 it("files photos taken in any order on their own pages (#915, 2026-11-14)", async () => {
   await render();
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
   await choose("camera", "p13.jpg");
   await choose("camera", "p10.jpg");
   await choose("camera", "p12.jpg");
@@ -1582,7 +1613,7 @@ it("files photos taken in any order on their own pages (#915, 2026-11-14)", asyn
 const openCapture = async () => {
   vi.spyOn(host.querySelector<HTMLInputElement>("input[capture]")!, "click").mockImplementation(() => {});
   vi.spyOn(host.querySelector<HTMLInputElement>("input[multiple]")!, "click").mockImplementation(() => {});
-  await act(async () => button("Scan pages")!.click());
+  await act(async () => button("Take photos")!.click());
 };
 const pickerAway = async (ms: number) => { await act(async () => { window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); await new Promise((r) => setTimeout(r, ms)); }); await settle(); };
 
@@ -1630,13 +1661,13 @@ it("Back while capturing closes the capture screen and stays on Scan pages; Done
   expect(back).toHaveBeenCalledOnce();
 });
 
-it("moves focus to the capture screen's close button, and back to Scan pages when it closes (#915)", async () => {
+it("moves focus to the capture screen's close button, and back to the button that opened it when it closes (#915)", async () => {
   await render();
   vi.spyOn(history, "back").mockImplementation(() => {});
   await openCapture(); await settle();
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Close the camera");
   await act(async () => button("Done")!.click()); await settle();
-  expect(document.activeElement?.textContent).toContain("Scan pages");
+  expect(document.activeElement?.textContent).toBe("Take photos");
 });
 
 it("keeps one live line across the first photo, and says each photo is added (#915)", async () => {
@@ -2232,7 +2263,7 @@ it("retires a timed-out replacement when a duplicate is used instead, preserving
     expect(button("Retry")).toBeDefined();
     await choose("library", "p10.jpg");
     const otherPhoto = [...photos.values()].find((photo) => photo.pageId === "p10")!.id;
-    await act(async () => button("Scan pages")!.click());
+    await act(async () => button("Take photos")!.click());
     await choose("camera", "p11.jpg");
     await act(async () => button("Done")!.click()); await settle();
     expect(button("Use this new photo instead")).toBeDefined();
