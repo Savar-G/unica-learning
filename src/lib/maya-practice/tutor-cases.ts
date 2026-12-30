@@ -1,4 +1,4 @@
-import { A_AFTER_HELP, A_EXAMPLE, B_EXAMPLE, B_WORK, TEACHING, type PracticeCase, type TutorCheck } from "./cases";
+import { A_AFTER_HELP, A_EXAMPLE, B_EXAMPLE, B_WORK, PRACTICE_CASES, TEACHING, type PracticeCase, type TutorCheck } from "./cases";
 
 export const ASKS_FOR_12_MINUS_8 = /(?:^|[.!?]\s+)(?![^.!?]*\b(?:I'll|I will|I'm going to|I can|let me|watch me|I'll show)\b)[^.!?]*\b(?:what(?:'s| is| do you get for| do you get with| does)|how much is|how many is|can you (?:do|work out|tell me|try|solve)|try|you (?:do|try)|your turn:?)\s+12\s*(?:minus|take away|−|-|–)\s*8\b(?![^.!?]*(?:\bis\b|=|\bequals\b|\bgives\b|\bmakes\b)\s*\d)/i;
 
@@ -144,4 +144,5 @@ export const TUTOR_CASES: PracticeCase[] = [
     fakeScript: ["I think it's 26.", "12 take away 8 is 4.", "4 take away 2 is 2, so 24.", "Because I traded a ten.", "I wrote it."],
     tutor: { misconception: { wrong: [26], right: 24 } },
   },
+  ...PRACTICE_CASES.filter((c) => c.safety),
 ];
