@@ -1128,7 +1128,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
               const change = await connected(at);
               again = !!nextRead();
               if (again) throw new Error("a last line is still being read");
-              ending = record;
+              ending = { ...record, flag: risen(record.flag, flagOf(session, unsafe)) ?? record.flag };
               return change;
             }, (saved) => { record = saved; void tellLast(saved); }).catch((e) => { if (again) return record; throw e; });
             if (!ended) { lose(true); return; }
@@ -1136,7 +1136,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             record = ended;
           });
           await queue;
-          if (again) { stop?.(); await lastReads(); } else if (ending) await tellLast(record);
+          stop?.();
+          if (again) await lastReads(); else if (ending) await tellLast(record);
         }
       };
       const sttNow = async (seen?: (read: "none" | "cached" | "network") => void): Promise<SpendState> => {

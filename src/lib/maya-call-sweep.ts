@@ -32,11 +32,12 @@ export interface SweepPlace {
 type SweepCall = Pick<CallRecord, "id" | "revision" | "status" | "createdAt">;
 type LiveSweepCall = SweepCall & Pick<CallRecord, "startedAt" | "mode"> & { endAtMs: number | null };
 type UnfinishedSweepCall = SweepCall & Pick<CallRecord, "endedAt">;
+type FlaggedCall = AlertCall & { voiceEndSavedAt?: string };
 
 export interface SweepCallSource {
   liveCalls(createdBefore: string, after: SweepCursor | null, limit: number): Promise<LiveSweepCall[]>;
   unfinishedCalls(endedFrom: string, writtenBefore: string, after: SweepCursor | null, limit: number): Promise<UnfinishedSweepCall[]>;
-  flaggedCalls(writtenFrom: string, after: string | null, limit: number): Promise<AlertCall[]>;
+  flaggedCalls(writtenFrom: string, after: string | null, limit: number): Promise<FlaggedCall[]>;
   readPlace(kind: SweepKind): Promise<SweepPlace | null>;
   writePlace(kind: SweepKind, place: SweepPlace | null): Promise<void>;
 }
@@ -151,12 +152,14 @@ export async function sweepAbandonedCalls(o: SweepOptions): Promise<SweepResult>
     const owed: Awaited<ReturnType<OwedAlerts["unsent"]>> = [];
     const from = new Date(now - ALERT_AGAIN_MS).toISOString();
     const start = startId(now);
+    const maybeReading = (x: FlaggedCall) => x.flag.level !== "safety_immediate" && x.voiceEndSavedAt !== undefined && Date.parse(x.voiceEndSavedAt) > now - SWEEP_GRACE_MS;
     const left = () => now + (owed.length ? ALERT_READ_MS : ALERT_READ_LIMIT_MS) - o.clock();
     try {
       for (let after: string | null = start, again = false; left() > 0;) {
-        const flagged: AlertCall[] = await inTime(o.source.flaggedCalls(from, after, ALERT_PAGE), left());
+        const flagged: FlaggedCall[] = await inTime(o.source.flaggedCalls(from, after, ALERT_PAGE), left());
         const ours = again ? flagged.filter((x) => x.id <= start) : flagged;
-        if (ours.length) owed.push(...(await inTime(alerts.unsent(ours), Math.max(ALERT_LEAST_READ_MS, left()))));
+        const waits = new Set(ours.filter(maybeReading).map((x) => x.id));
+        if (ours.length) owed.push(...(await inTime(alerts.unsent(ours), Math.max(ALERT_LEAST_READ_MS, left()))).filter((x) => x.triedAt !== null || !waits.has(x.call.id)));
         const last = flagged.at(-1);
         if (last && flagged.length === ALERT_PAGE && !(again && last.id > start)) after = last.id;
         else if (again) break;

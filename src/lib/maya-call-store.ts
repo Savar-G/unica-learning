@@ -266,11 +266,11 @@ export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSourc
       return (data ?? []).map((r) => ({ id: r.id, revision: r.revision, status: r.status, createdAt: r.created_at, endedAt: r.ended_at }));
     },
     async flaggedCalls(writtenFrom, after, limit) {
-      let q = admin.from("maya_calls").select("id, kind, parent_id, child_id, flag, flagged_at").not("flag", "is", null).not("flagged_at", "is", null).gte("updated_at", writtenFrom);
+      let q = admin.from("maya_calls").select("id, kind, parent_id, child_id, flag, flagged_at, mode, status, updated_at").not("flag", "is", null).not("flagged_at", "is", null).gte("updated_at", writtenFrom);
       if (after) q = q.gt("id", after);
       const { data, error } = await q.order("id", { ascending: true }).limit(limit);
       if (error) throw new Error(`maya flagged calls: ${error.message}`);
-      return (data ?? []).flatMap((r) => (r.flag && r.flagged_at ? [{ id: r.id, kind: r.kind, parentId: r.parent_id, childId: r.child_id, flag: { level: r.flag, at: r.flagged_at } }] : []));
+      return (data ?? []).flatMap((r) => (r.flag && r.flagged_at ? [{ id: r.id, kind: r.kind, parentId: r.parent_id, childId: r.child_id, flag: { level: r.flag, at: r.flagged_at }, ...(r.mode === "voice" && r.status === "ended" ? { voiceEndSavedAt: r.updated_at } : {}) }] : []));
     },
     async readPlace(kind) {
       const { data, error } = await admin.from("maya_call_sweep_cursors").select("at, call_id, until_at").eq("kind", kind).maybeSingle();

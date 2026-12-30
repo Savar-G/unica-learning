@@ -149,6 +149,13 @@ it("reads the flagged calls written lately, for alerts that are still owed", asy
   expect(urls[0].searchParams.get("select")).not.toMatch(/live|trace|words/);
 });
 
+it("tells the sweep when an ended voice call was last written, not a live call or a chat", async () => {
+  const row = { id: "a", kind: "family", parent_id: "p", child_id: "c", flag: "safety_concern", flagged_at: "2026-12-22T05:21:55.106Z", mode: "voice", status: "ended", updated_at: "2026-12-22T05:22:00.000Z" };
+  const { source, urls } = fixture([row, { ...row, id: "b", status: "live" }, { ...row, id: "c", mode: "text" }]);
+  expect((await source.flaggedCalls("2026-12-21T06:00:00.000Z", null, 100)).map((x) => x.voiceEndSavedAt)).toEqual([row.updated_at, undefined, undefined]);
+  expect(urls[0].searchParams.get("select")).toMatch(/mode,status,updated_at$/);
+});
+
 it("checks a chat's place in one small read, without its saved lesson", async () => {
   const id = "00000000-0000-4000-8000-0000000000aa";
   const at = (row: unknown) => fixture(row === null ? [] : [row]);
