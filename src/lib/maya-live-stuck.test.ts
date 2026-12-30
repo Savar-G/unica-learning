@@ -229,6 +229,12 @@ describe("what counts as a miss, and as help", () => {
       .flatMap((x) => ["15", "I don't know"].map((y): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, y]])),
     ...["Try 39 plus 27. Where would you start? What do you get?", "Try 39 plus 27. Can you solve it?"]
       .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, "65"]]),
+    ...["How would you start 27 plus 39?", "Where would you start with 39 plus 27?", "What would you do first for 27 plus 39?", "What's the first step in 39 plus 27?", "What’s the first step in 39 plus 27?", "What do you notice about 39 plus 27?", "What is 39 plus 27? How would you start 39 plus 27?", "Count on from 9. How would you start 27 plus 39?", ...["What do you notice?", "What are you thinking?", "What do you know?", "How many ones do you get?", "Can we start with the ones?"].map((x) => `Look at 39 plus 27. ${x}`)]
+      .flatMap((x) => ["15", "I don't know"].map((y): [boolean, "add-27-39", string[]] => [false, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, y]])),
+    ...["Try 39 plus 27. What do you get?", "Try 39 plus 27. Can you solve it?", "Try 39 plus 27. What does it come to?", "Count on from 9. How would you do 27 plus 39?"]
+      .flatMap((x) => ["15", "I don't know"].map((y): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, y]])),
+    ...["How would you start 27 plus 39 and what do you get?", "How would you start? What is 27 plus 39?"]
+      .map((x): [boolean, "add-27-39", string[]] => [true, "add-27-39", [WHOLE, "39 plus 27 is 56", `Maya: ${x}`, "15"]]),
     [false, "add-27-39", [ONES, "15", "Maya: Okay, why can you add 7 plus 9?", "14"]],
     ...["Can you try SUM again?", "Can you try SUM now?", "Can you try SUM for me?", "Can you please try SUM?", "I see how you did that, can you try SUM?"].flatMap((x): [boolean, "subtract-52-28" | "add-27-39", string[]][] => [
       [true, "add-27-39", [ONES, "15", `Maya: Count on from 9. ${x.replace("SUM", "7 plus 9")}`, "14"]],

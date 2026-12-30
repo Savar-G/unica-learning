@@ -29,6 +29,7 @@ const STEP_SUM = new RegExp(`${NUMBER_MARK}(?: (?:plus|and|minus|times|divided b
 const ASKS_TRY = new RegExp(`(?:^|,)(?:(?!\\b(?:how|why|what)\\b)[^?,])*\\b(?:can|could) you (?:please )?(?:try|add) (${STEP_SUM.source})(?: (?:again|now|for me))*[?]$`);
 const ONCE_MORE = /\b(?:once more|one more time)\b/gi;
 const ASKS_PART = /\b(?:what|which|where|how)\b[^?]*\b(?:start|begin|first|step|loose|ones|tens|(?:want|like) to (?:try|do)|(?:would|will|should|could|can) (?:you|we) (?:try|do|solve))\b/i;
+const ASKS_START = /\b(?:(?:how|where|what)(?:'d| (?:would|will|should|could|can|do)) (?:you|we) (?:start|begin|(?:do|try) first)|what(?:'s| is| would be) (?:the|your|our) first step|what (?:do you (?:notice|know)|are you thinking))\b(?![^?]*\b(?:what|how)\b)/i;
 const ASKS_OR_HOW = /[?]|\bhow you /;
 const plain = (text: string) => text.trim().replace(/[’]/g, "'");
 
@@ -111,7 +112,8 @@ export function stuckSteps(pkg: OperationPackage) {
       const step = named && left.includes(named) ? named : left[0] ?? "end";
 
       const sinceMaya = childLines(talk, talk.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.length) + 1);
-      const whole = asksAll(pkg, question) || asksAll(pkg, ask) || (ask !== "" && !ASKS_PART.test(ask) && asksAll(pkg, toldAsk(cue)) && neutralTalk(pkg.text, ask));
+      const starts = ASKS_START.test(plain(ask));
+      const whole = !starts && (asksAll(pkg, question) || asksAll(pkg, ask) || (ask !== "" && !ASKS_PART.test(ask) && asksAll(pkg, toldAsk(cue)) && neutralTalk(pkg.text, ask)));
       const wanted = whole && pkg.answer.value.type === "number" ? { step: "whole", value: pkg.answer.value.value } : asked?.step === step ? asked : null;
       const off = lone !== null && wanted && lone !== wanted.value && !(lone < 10 && wanted.value >= 10) && bareAnswer(heard) && sinceMaya.every(onlyChat);
       const sum = falseSum(pkg, heard);
@@ -130,7 +132,7 @@ export function stuckSteps(pkg: OperationPackage) {
       });
       if (last && !helped && !(since.length && value !== null && value !== last.value)) return [];
 
-      const asksWhole = whole || (!named && !ASKS_PART.test(ask) && (!inAsk.length || WHOLE.test(ask)) && !!last?.whole);
+      const asksWhole = whole || (!starts && !named && !ASKS_PART.test(ask) && (!inAsk.length || WHOLE.test(ask)) && !!last?.whole);
       const on = miss ? [miss.on] : asksWhole ? ["whole", step] : [step];
       last = { lines: lines.length, value: value ?? last?.value ?? null, whole: on[0] === "whole" };
       for (const x of on) misses.set(x, (misses.get(x) ?? 0) + 1);
