@@ -67,11 +67,11 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       }
       return data as unknown as BeginAnswer;
     },
-    async clearRefusal({ parent, photo, token, revision }) {
-      const { error } = await db.from("scan_calibrations").delete()
+    async reopenRefusal({ parent, photo, token, revision }) {
+      const { error } = await db.from("scan_calibrations").update({ state: "running", result: null, lease_until: new Date(0).toISOString(), attempts: 1 })
         .eq("parent_id", parent).eq("photo_id", photo).eq("state", "refused")
         .eq("printed_revision", revision).eq("lease_token", token).eq("result->>reason", "retake");
-      if (error) throw new Error("scan crops: clear refusal");
+      if (error && !error.message.includes("family_unavailable")) throw new Error("scan crops: reopen refusal");
     },
     async reopen({ parent, photo, token, sheetCheck }) {
       const { data, error } = await db.rpc("reopen_scan_calibration_v2", { p_parent: parent, p_id: photo, p_token: token, p_sheet_check: sheetCheck });
