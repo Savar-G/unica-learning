@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
-import { pageMarks, readScanStack, stackCheck, withSavedPhotos, withTeamPages } from "@/lib/scan-stack-server";
+import { pageMarks, readScanStack, stackCheck, withReviewPhotos } from "@/lib/scan-stack-server";
 
 const REVISION = "a".repeat(28);
 const photo: Omit<StackPhoto, "check"> = {
@@ -224,19 +224,14 @@ describe("pages scanned before the photos the stack lists", () => {
     const read = await readScanStack(database([row("listed")], { fail: true }).db, "parent", "child", false, NOW);
     expect([read.photos.length, read.scanned]).toEqual([1, null]);
   });
-  it("says which saved photo a photo our team can check was meant to replace", async () => {
-    const offers = [{ photo_id: "asked", page_number: 7, requested: true, placed: false }, { photo_id: "unmatched", page_number: null, requested: false, placed: false }];
+  it("reads our team's photos once, for the saved photo each was meant to replace and the pages being checked", async () => {
+    const offer = { photo_id: "asked", page_number: 7, requested: true, placed: false }, unmatched = { ...offer, photo_id: "unmatched", page_number: null };
     const { db, asked } = database([]);
-    expect(await withSavedPhotos(db, "parent", offers)).toEqual([{ ...offers[0], retake_of: "old" }, { ...offers[1], retake_of: null }]);
-    expect([asked[0].searchParams.get("parent_id"), asked[0].searchParams.get("id")]).toEqual(["eq.parent", "in.(asked,unmatched)"]);
-    expect([await withSavedPhotos(db, "parent", []), asked.length]).toEqual([[], 1]);
-  });
-  it("adds the page of a photo our team is checking", async () => {
-    const offer = { photo_id: "asked", page_number: 7, requested: true, placed: false, retake_of: null };
-    const { db, asked } = database([]);
-    expect(await withTeamPages(db, "parent", ["page-a"], [offer])).toEqual(["page-a", "page-team"]);
-    expect(asked.map((url) => url.searchParams.get("id"))).toEqual(["in.(asked)"]);
-    expect(await withTeamPages(db, "parent", [], [{ ...offer, requested: false }, { ...offer, placed: true }, { ...offer, page_number: null }])).toEqual([]);
-    expect(await withTeamPages(db, "parent", null, [offer])).toBeNull();
+    expect(await withReviewPhotos(db, "parent", ["page-a"], [offer, unmatched])).toEqual({ reviewOffers: [{ ...offer, retake_of: "old" }, { ...unmatched, retake_of: null }], scanned: ["page-a", "page-team"] });
+    expect(asked.map((url) => [url.searchParams.get("parent_id"), url.searchParams.get("id")])).toEqual([["eq.parent", "in.(asked,unmatched)"]]);
+    for (const other of [{ requested: false }, { placed: true }, { page_number: null }]) expect((await withReviewPhotos(db, "parent", [], [{ ...offer, ...other }])).scanned).toEqual([]);
+    expect((await withReviewPhotos(db, "parent", null, [offer])).scanned).toBeNull();
+    asked.length = 0;
+    expect([await withReviewPhotos(db, "parent", ["page-a"], []), asked.length]).toEqual([{ reviewOffers: [], scanned: ["page-a"] }, 0]);
   });
 });

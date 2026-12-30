@@ -618,7 +618,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const oldPhoto = listing?.photos.find((p) => p.id === replaces);
     const oldPage = listing?.pages.find((p) => p.id === oldPhoto?.pageId);
     const target = oldLocal?.target ?? (oldPhoto ? { photoId: oldPhoto.id, pageId: oldPhoto.pageId, workbookId: oldPhoto.workbookId, pageNumber: oldPhoto.pageNumber, day: oldPage?.day ?? null } : undefined);
-    keepRetaken([oldLocal?.reservation, ...offers.filter((o) => o.retake_of && o.retake_of === (oldLocal?.kept ?? target)?.photoId).map((o) => o.photo_id)].filter((id) => id !== undefined));
+    keepRetaken([oldLocal?.reservation, ...(listing?.reviewOffers ?? []).filter((o) => o.retake_of && o.retake_of === (oldLocal?.kept ?? target)?.photoId).map((o) => o.photo_id)].filter((id) => id !== undefined));
     if (replaces) list = retireUploads(replaces);
     const added: Local[] = [...files].map((file, i) => ({
       key: `local:${crypto.randomUUID()}`, file, status: "waiting" as const, source,

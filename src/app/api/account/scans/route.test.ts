@@ -18,7 +18,7 @@ vi.mock("@/lib/scan-send", () => ({ sendDuePhotos: async (_db: unknown, o: unkno
 vi.mock("@/lib/scan-send-marking", () => ({ sendMarkingStart: async (_db: unknown, _p: string, _c: string, sent: string[]) => sent, markSentPhotos: async () => ({}) }));
 const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", () => ({ after: (task: () => unknown) => { later.push(task); } }));
-vi.mock("@/lib/scan-stack-server", () => ({ readScanStack: async (_db: unknown, _parent: string, _child: string, checks: boolean) => { due.order.push("stack"); return { photos: [], pages: [], scanned: ["old"], echoed: checks }; }, withSavedPhotos: async (_db: unknown, _parent: string, offers: unknown[]) => offers, withTeamPages: async (_db: unknown, parent: string, scanned: string[], offers: { photo_id: string }[]) => [parent, ...scanned, ...offers.map((o) => o.photo_id)] }));
+vi.mock("@/lib/scan-stack-server", () => ({ readScanStack: async (_db: unknown, _parent: string, _child: string, checks: boolean) => { due.order.push("stack"); return { photos: [], pages: [], scanned: ["old"], echoed: checks }; }, withReviewPhotos: async (_db: unknown, parent: string, scanned: string[], offers: { photo_id: string }[]) => ({ reviewOffers: offers, scanned: [parent, ...scanned, ...offers.map((o) => o.photo_id)] }) }));
 const reviewOffers = vi.hoisted(() => vi.fn());
 const children = { rpc: reviewOffers, from: (table: string) => ({ select: () => ({ eq: (_c: string, id: string) => ({ eq: (_p: string, owner: string) => ({
   maybeSingle: async () => ({ data: table === "children" && owner === "family" && id === "22222222-2222-4222-8222-222222222222" ? { id } : null, error: null }),

@@ -2664,6 +2664,23 @@ describe("help for a photo that does not work", () => {
     expect(button("Page 11, ready, not sent yet")).toBeDefined();
   });
 
+  it.each(["fails", "is late"])("keeps one message button for the newest photo when it is retaken while the refresh %s", async (refresh) => {
+    refused(); refuse = flat;
+    await render();
+    await choose("library", "flat-1.jpg");
+    const gate = Promise.withResolvers<void>();
+    if (refresh === "fails") down = true; else hold = gate.promise;
+    await choose("library", "flat-2.jpg");
+    await retake("Choose another photo", "blur.jpg");
+    for (let i = 0; i < 2; i++) {
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 0, 1]);
+      expect(cards()[0]).toContain("We couldn't tell which page this is.");
+      down = false; hold = null; gate.resolve(); await settle(); await poll();
+    }
+    await press(ASK);
+    expect(messages).toEqual([expect.objectContaining({ requestId: admitted[2], childId: null })]);
+  });
+
   it("offers help for a plain rescan that fails while the list still says the first photo is being checked", async () => {
     seed("old", "p11", { check: "checking" });
     const backend = global.fetch;
@@ -2821,6 +2838,37 @@ describe("help for a photo that does not work", () => {
       expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 1, 0]);
       await press(SEND);
       expect(asks).toEqual([admitted[1]]);
+    });
+
+    it.each([["fails", "lost.jpg"], ["fails", "flat-3.jpg"], ["is late", "lost.jpg"], ["is late", "flat-3.jpg"]])("does not bring back an earlier photo when the newer one is retaken while the refresh %s (%s)", async (refresh, third) => {
+      refused(); refuse = retained;
+      await render();
+      await choose("library", "flat-1.jpg");
+      const gate = Promise.withResolvers<void>();
+      if (refresh === "fails") down = true; else hold = gate.promise;
+      await choose("library", "flat-2.jpg");
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 0, 1]);
+      await retake("Choose another photo", third);
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 0, 1]);
+      down = false; hold = null; gate.resolve(); await settle(); await poll();
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 1, 0]);
+      await press(SEND);
+      expect(asks).toEqual([admitted[2]]);
+      expect(photos.has("old")).toBe(true);
+    });
+
+    it("shows the photo it will send when the parent deletes the newer of two failed photos", async () => {
+      refused(); refuse = retained;
+      await render();
+      await choose("library", "flat-1.jpg");
+      down = true;
+      await choose("library", "flat-2.jpg");
+      await act(async () => host.querySelector<HTMLButtonElement>("button.scan-pair-ph")!.click());
+      await act(async () => [...document.querySelectorAll<HTMLButtonElement>(".scan-sheet-actions button")].find((b) => b.textContent === "Delete this photo")!.click()); await settle();
+      expect([cards().length, count(SEND), count(ASK)]).toEqual([1, 1, 0]);
+      expect(host.querySelector(".scan-need-team img")?.getAttribute("src")).toBe(`/api/account/scans/${admitted[0]}/team-review`);
+      await press(SEND);
+      expect(asks).toEqual([admitted[0]]);
     });
 
     it.each(["saved but not readable", "not lined up"])("still offers help when a photo taken after the team's one is %s", async (failure) => {
