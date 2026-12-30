@@ -13,6 +13,7 @@ let logged: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   vi.stubEnv("CRON_SECRET", "cron"); vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("SLACK_PRODUCT_ALERTS_WEBHOOK_URL", "https://hooks.slack.com/services/test/alerts/example");
+  vi.stubEnv("SLACK_CUSTOMER_ACTIVITY_WEBHOOK_URL", "");
   h.admin.mockReset().mockReturnValue({}); h.send.mockReset().mockResolvedValue({ sent: 2, failed: 0, unknown: 0 });
   logged = vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -34,7 +35,18 @@ it("claims and sends nothing outside production", async () => {
 
 it("sends the waiting messages and answers with counts", async () => {
   expect(await (await post()).json()).toEqual({ ok: true, sent: 2, failed: 0, unknown: 0 });
+  expect(h.send.mock.calls[0][1].activityWebhook).toBeUndefined();
   expect(logged).not.toHaveBeenCalled();
+});
+
+it("uses a dedicated activity webhook only when configured and validates both destinations", async () => {
+  const activity = "https://hooks.slack.com/services/test/activity/example";
+  vi.stubEnv("SLACK_CUSTOMER_ACTIVITY_WEBHOOK_URL", activity);
+  await post();
+  expect(h.send.mock.calls[0][1].activityWebhook).toEqual(new URL(activity));
+  vi.stubEnv("SLACK_CUSTOMER_ACTIVITY_WEBHOOK_URL", "https://example.test/secret");
+  await post();
+  expect(h.send.mock.calls[1][1].activityWebhook).toBeNull();
 });
 
 it("claims nothing without a usable Slack address", async () => {

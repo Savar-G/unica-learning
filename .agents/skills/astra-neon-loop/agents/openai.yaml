@@ -1,0 +1,7 @@
+interface:
+  display_name: "Astra Neon Loop"
+  short_description: "Review a change with GPT Astra and Gemini Neon"
+  default_prompt: "Use $astra-neon-loop to review this change with GPT Astra and Gemini Neon until both approve."
+
+policy:
+  allow_implicit_invocation: false

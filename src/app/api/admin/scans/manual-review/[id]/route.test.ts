@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { setProductObserver } from "@/lib/product-monitoring";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const db = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() } }));
@@ -33,7 +34,7 @@ beforeEach(() => {
   });
   deps.session.mockResolvedValue({ userId: "staff" });
 });
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { setProductObserver(null); vi.unstubAllEnvs(); });
 
 it("requires a same-origin admin session and the enabled switch", async () => {
   expect((await post("", "http://elsewhere")).status).toBe(403);
@@ -81,11 +82,26 @@ it("leaves unsupported pages and closed plans unplaced", async () => {
 });
 
 it("keeps an incomplete sheet check out of marking", async () => {
+  const observe = vi.fn(); setProductObserver(observe);
   db.rpc.mockResolvedValue({ data: [placed] });
   deps.crops.mockResolvedValue({ status: "busy" });
   expect((await post()).status).toBe(503);
   expect(db.rpc).toHaveBeenCalledTimes(1);
   expect(deps.after).not.toHaveBeenCalled();
+  expect(observe).toHaveBeenCalledWith({ code: "scan.check_failed", attributes: { photoId: id } });
+});
+
+it("distinguishes a failed placement from a placed page that could not be sent", async () => {
+  const observe = vi.fn(); setProductObserver(observe);
+  db.rpc.mockResolvedValueOnce({ error: { message: "PRIVATE" } })
+    .mockResolvedValueOnce({ data: [placed] }).mockResolvedValueOnce({ data: [] });
+  deps.crops.mockResolvedValue({ status: "ready" });
+  expect((await post()).status).toBe(503);
+  expect((await post()).status).toBe(503);
+  expect(observe.mock.calls).toEqual([
+    [{ code: "scan.review_failed", attributes: { photoId: id } }],
+    [{ code: "scan.send_failed", attributes: { photoId: id } }],
+  ]);
 });
 
 it("serves a bounded private thumbnail while preserving the original on request", async () => {
