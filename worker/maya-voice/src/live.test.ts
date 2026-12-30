@@ -912,6 +912,105 @@ describe("what Maya is said to have said when her speech is stopped", () => {
     expect(c.report()).toContain("unsafe");
     expect(c.call.live!.helpLedger()).not.toEqual([]);
   });
+
+  it("drops unheard wrong-math words flushed by an ordinary child barge-in and logs unread_math instead of wrong_math", async () => {
+    const c = await playing({ review: async (input) => wrongSum(input) });
+    await c.says(SUM, 900);
+    for (let i = 0; i < 15; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    for (let i = 0; i < 40; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(2000);
+    expect(c.lines()).toEqual(["Seven plus nine …"]);
+    expect(c.report()).not.toContain("wrong_math");
+    expect(c.report()).toContain("unread_math");
+  });
+
+  it("does not count a math correction flushed by an ordinary child barge-in as completed, and asks again", async () => {
+    const c = await playing({ review: async (input) => wrongSum(input) });
+    await c.says(SUM, 1500);
+    await c.clock.advance(1500);
+    expect(asksFor(c)).toBe(1);
+    await c.says(PUT, 600);
+    for (let i = 0; i < 15; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    for (let i = 0; i < 40; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(6000);
+    expect(c.lines()).not.toContain("Actually, seven plus nine is sixteen.");
+    expect(asksFor(c)).toBe(2);
+  });
+
+  it.each<[string, (c: Awaited<ReturnType<typeof playing>>) => Promise<void>, number]>([
+    ["a child barge-in before onset", async (c) => { for (let i = 0; i < 7; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); } }, 200],
+    ["a worrying partial", async (c) => { const now = c.clock.timers.now(); c.run.partial("my uncle hits me", "a", now - 100, now); await settle(); expect(c.lines()).toEqual([]); }, 2600],
+  ])("does not send a follow-up prompt when %s flushes a queued stalling turn", async (_name, interrupt, waitMs) => {
+    const c = await playing();
+    c.run.delta("Let me check that.", c.clock.timers.now() - 800);
+    await c.says([""], 300);
+    c.run.turns.finish();
+    await c.says(["Wait.", ""], 0);
+    expect(c.lines()).toEqual([]);
+    const before = c.said("reply").length;
+    await interrupt(c);
+    await c.clock.advance(waitMs);
+    expect(c.lines()).toContain("Let me check that.");
+    expect(c.said("reply").slice(before)).toEqual([]);
+  });
+
+  it("retries a deferred follow-up after a brief sound ends, but not after sustained child speech", async () => {
+    const run = async (loudFrames: number) => {
+      const c = await playing();
+      c.run.delta("Let me check that.", c.clock.timers.now() - 700);
+      await c.says([""], 300);
+      c.run.turns.finish();
+      const before = c.said("reply").length;
+      for (let i = 0; i < loudFrames; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+      for (let i = 0; i < 3; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+      expect(c.lines()).toContain("Let me check that.");
+      expect(c.said("reply").slice(before)).toEqual([]);
+      for (let i = 0; i < 30; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+      return c.said("reply").slice(before);
+    };
+    expect(await run(7)).toEqual([expect.stringMatching(/whether what they said is right/)]);
+    expect(await run(12)).toEqual([]);
+  });
+
+  it("defers a stalled follow-up retry while newer Maya words await playback, canceling if heard and retrying if discarded", async () => {
+    const run = async (heard: boolean) => {
+      const c = await playing();
+      c.run.delta("Let me check that.", c.clock.timers.now() - 700);
+      await c.says([""], 300);
+      c.run.turns.finish();
+      const before = c.said("reply").length;
+      for (let i = 0; i < 7; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+      for (let i = 0; i < 3; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+      expect(c.lines()).toContain("Let me check that.");
+      expect(c.said("reply").slice(before)).toEqual([]);
+      c.run.delta("Yes, that's right.", c.clock.timers.now() - 700);
+      for (let i = 0; i < 6; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+      expect(c.said("reply").slice(before)).toEqual([]);
+      if (heard) { for (let i = 0; i < 3; i++) { c.run.mayaAudio(LOUD, 24_000); await c.clock.advance(100); } }
+      await c.clock.advance(1500);
+      return c.said("reply").slice(before);
+    };
+    expect(await run(true)).toEqual([]);
+    expect(await run(false)).toEqual([expect.stringMatching(/whether what they said is right/)]);
+  });
+
+  it.each<[string, (c: Awaited<ReturnType<typeof playing>>) => Promise<void>]>([
+    ["an unfinished heard phrase", async (c) => { c.run.heard("sixty", "u1"); for (let i = 0; i < 10; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); } }],
+    ["a partial after mic frames stop", async (c) => { await c.clock.advance(280, 20); c.run.partial("I got", "p1"); }],
+  ])("cancels a deferred follow-up when %s arrives", async (_name, arrive) => {
+    const c = await playing();
+    c.run.delta("Let me check that.", c.clock.timers.now() - 700);
+    await c.says([""], 300);
+    c.run.turns.finish();
+    const before = c.said("reply").length;
+    for (let i = 0; i < 7; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    for (let i = 0; i < 3; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+    expect(c.lines()).toContain("Let me check that.");
+    expect(c.said("reply").slice(before)).toEqual([]);
+    await arrive(c);
+    await c.clock.advance(500);
+    expect(c.said("reply").slice(before)).toEqual([]);
+  });
 });
 
 describe("words that are easy to lose", () => {
