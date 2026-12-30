@@ -320,8 +320,8 @@ describe("what counts as a miss, and as help", () => {
     expect(STUCK.test((await play("subtract-83-46", ["Maya: What is 83 minus 46?", "I don't know", `Maya: ${hint}`, line])).last)).toBe(stuck);
   });
   it.each([
-    ...["Count up from 46 and write down each number.", "Jump up from 46 and write down each number.", "Write down each number as you count up from 46.", "Count by tens from 46 and write down each number.", "Count up from 46, then look back."].map((x) => [x, "56", "63"] as const),
-    ...["Jump back from 83.", "Count down from 83.", "Count backwards from 83.", "Count by tens back from 83.", "Count from 83 down to 46.", "Count back from 83 and write down each number."].map((x) => [x, "63", "56"] as const),
+    ...["Count up from 46 and write down each number.", "Jump up from 46 and write down each number.", "Write down each number as you count up from 46.", "Count by tens from 46 and write down each number.", "Count up from 46, then look back.", "Count up from forty six to eighty three.", "Count on your fingers from 46 and write down each number.", "Count by tens starting at 46 and write down each number.", "Write down each number and count by tens from forty-six."].map((x) => [x, "56", "63"] as const),
+    ...["Jump back from 83.", "Count down from 83.", "Count backwards from 83.", "Count by tens back from 83.", "Count from 83 down to 46.", "Count back from 83 and write down each number.", "Count from eighty three down to forty six.", "Count from eighty-three down to forty-six.", "Count by tens, back from 83.", "Count by tens starting at 83 and going back.", "Count on your fingers back from 83.", "Write down each number as you count from eighty three down to forty six."].map((x) => [x, "63", "56"] as const),
   ])("takes the direction from the count or jump: %s", async (hint, onTheWay, off) => {
     for (const first of ["I don't know", "47"]) {
       const last = async (line: string) => (await play("subtract-83-46", ["Maya: What is 83 minus 46?", first, `Maya: ${hint}`, line])).last;
@@ -331,8 +331,8 @@ describe("what counts as a miss, and as help", () => {
   });
 
   it.each([
-    ...["COUNT. Tell me your final answer.", "COUNT, and tell me your final answer.", "COUNT and tell me your final answer.", "COUNT. Now give me the answer.", "COUNT. Say the total.", "COUNT. Okay, tell me the whole answer now."].map((x) => [x, true] as const),
-    ...["COUNT.", "COUNT. Tell me each number.", "COUNT. Write down each number.", "COUNT. Keep going.", "COUNT. Don't tell me the answer yet.", "COUNT. When you get there, tell me the answer.", "COUNT until you get there, then tell me the answer.", "Tell me your final answer. COUNT."].map((x) => [x, false] as const),
+    ...["COUNT. Tell me your final answer.", "COUNT, and tell me your final answer.", "COUNT and tell me your final answer.", "COUNT. Now give me the answer.", "COUNT. Say the total.", "COUNT. Okay, tell me the whole answer now.", "COUNT. So tell me the final answer.", "COUNT. Okay tell me your answer.", "COUNT. Just tell me the answer."].map((x) => [x, true] as const),
+    ...["COUNT.", "COUNT. Tell me each number.", "COUNT. Write down each number.", "COUNT. Keep going.", "COUNT. Don't tell me the answer yet.", "COUNT. Don't just tell me the answer.", "COUNT. When you get there, just tell me the answer.", "COUNT. Just tell me each number.", "COUNT. Okay keep going.", "COUNT. When you get there, tell me the answer.", "COUNT until you get there, then tell me the answer.", "Tell me your final answer. COUNT."].map((x) => [x, false] as const),
   ])("hears a number on the way as an answer only when Maya asks for the whole answer: %s %s", async (say, stuck) => {
     for (const [problem, asks, first, count, line] of [["subtract-52-28", TAKE, "36", "Count up from 28", "38"], ["add-27-39", WHOLE, "56", "Count on from 39", "49"]] as const) {
       for (const opening of [...hellos(problem), asks]) {
