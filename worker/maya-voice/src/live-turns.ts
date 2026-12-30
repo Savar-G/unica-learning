@@ -47,7 +47,7 @@ export const loud = (samples: Int16Array, level: number): boolean => {
 };
 
 interface Piece { text: string; at: number; mark: number; sure: boolean }
-interface Line { parts: Piece[]; from: number; heard: number }
+interface Line { parts: Piece[]; from: number }
 interface After { run(): void; by: number }
 
 const lineOf = ({ parts, from }: Line): Required<HeldLine> => ({ text: parts.map((x) => x.text).join("").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim(), from, to: parts.at(-1)!.at });
@@ -204,12 +204,14 @@ export class LiveTurns {
   unplayed(ms: number | undefined) {
     if (ms === undefined) return;
     const now = this.now(), from = now - ms;
+    let cut = false;
     this.spans = this.spans.flatMap((x) => {
       if (x.muted || x.to <= from) return [x];
+      cut = true;
       const lost = { ...x, from: Math.max(x.from, from), muted: true };
       return x.from < from ? [{ ...x, to: from }, lost] : [lost];
     });
-    if (ms > 0 && this.listening && this.spans.some((x) => !x.muted && from - x.to <= YIELD_END_MS)) this.cutAt = Math.max(this.cutAt, now);
+    if (cut && this.listening && this.spans.some((x) => !x.muted && from - x.to <= YIELD_END_MS)) this.cutAt = Math.max(this.cutAt, now);
     this.unsay(from, now);
   }
 
@@ -246,15 +248,15 @@ export class LiveTurns {
     turns.forEach((t, i) => {
       const last = t.kept.at(-1);
       if (!last) return;
-      const afterMark = t.gone.find((x) => x.mark >= last.mark)?.mark ?? turns[i + 1]?.firstMark;
-      const until = afterMark === undefined ? Infinity : Math.max(afterMark + HEARD_FROM_MS, last.mark + HEARD_TO_MS);
+      const goneAfter = t.gone.find((x) => x.mark >= last.mark);
+      const nextTurn = turns[i + 1];
+      const until = goneAfter ? Math.max(goneAfter.mark + HEARD_FROM_MS, last.mark + HEARD_TO_MS) : nextTurn ? nextTurn.firstMark + HEARD_FROM_MS : Infinity;
       const clipped = this.played(true, Math.max(from, last.mark + HEARD_FROM_MS), until) > 0;
       for (const x of t.kept) if (clipped && x.mark === last.mark && !x.text.trim().startsWith(GAP)) x.text = ` ${GAP} ${x.text.trimStart()}`;
       if (t.gone.length && !/[.!?…]["')\]]*$/.test(last.text.trim())) last.text = `${last.text.trimEnd()} ${GAP} `;
     });
     if (this.parts.length) this.wordsTo = this.parts.at(-1)!.at;
     this.words = this.parts.map((x) => x.text).join("");
-    this.settle();
   }
 
   wasHeard(from: number | undefined) {
@@ -309,7 +311,7 @@ export class LiveTurns {
     if (idle && !cont && this.words.trim()) this.events.began(from);
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
       const end = m[1].length;
-      this.ready.push({ parts: [...this.parts.slice(0, -1), ...(end > known ? [{ ...piece, text: m[1].slice(Math.max(0, known)) }] : [])], from: this.wordsFrom, heard: this.wordsHeard });
+      this.ready.push({ parts: [...this.parts.slice(0, -1), ...(end > known ? [{ ...piece, text: m[1].slice(Math.max(0, known)) }] : [])], from: this.wordsFrom });
       this.words = this.words.slice(end);
       this.parts = [{ ...piece, text: this.words }];
       known -= end;
@@ -365,11 +367,10 @@ export class LiveTurns {
     if (startsAt === undefined ? idle : startsAt < from) this.finish();
   }
 
-  finish(before?: number, after: readonly After[] = []) {
+  finish(before?: number) {
     this.settleLate(true);
-    if (this.words.trim()) this.ready.push({ parts: this.parts, from: this.wordsFrom, heard: this.wordsHeard });
+    if (this.words.trim()) this.ready.push({ parts: this.parts, from: this.wordsFrom });
     if (this.open) this.ready.push(null);
-    this.ready.push(...after);
     this.words = "";
     this.parts = [];
     this.open = false;

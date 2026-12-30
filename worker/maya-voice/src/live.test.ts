@@ -936,6 +936,23 @@ describe("what Maya is said to have said when her speech is stopped", () => {
     expect(c.lines()).not.toContain("Actually, seven plus nine is sixteen.");
     expect(asksFor(c)).toBe(2);
   });
+
+  it.each<[string, (c: Awaited<ReturnType<typeof playing>>) => Promise<void>, number]>([
+    ["a child barge-in before onset", async (c) => { for (let i = 0; i < 7; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); } }, 200],
+    ["a worrying partial", async (c) => { const now = c.clock.timers.now(); c.run.partial("my uncle hits me", "a", now - 100, now); await settle(); expect(c.lines()).toEqual([]); }, 2600],
+  ])("does not send a follow-up prompt when %s flushes a queued stalling turn", async (_name, interrupt, waitMs) => {
+    const c = await playing();
+    c.run.delta("Let me check that.", c.clock.timers.now() - 800);
+    await c.says([""], 300);
+    c.run.turns.finish();
+    await c.says(["Wait.", ""], 0);
+    expect(c.lines()).toEqual([]);
+    const before = c.said("reply").length;
+    await interrupt(c);
+    await c.clock.advance(waitMs);
+    expect(c.lines()).toContain("Let me check that.");
+    expect(c.said("reply").slice(before)).toEqual([]);
+  });
 });
 
 describe("words that are easy to lose", () => {

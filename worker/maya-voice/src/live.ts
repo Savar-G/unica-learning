@@ -357,6 +357,7 @@ export class LiveCallRun {
     if (on && !this.alarmed) this.save();
     this.alarmed = on;
     this.quiet();
+    if (on) this.turns.settle();
     if (cleared && this.talking) this.ask(`${this.math.owed()} Answer the last thing the child said, kindly and briefly.`.trim());
     this.open();
   }
@@ -425,7 +426,7 @@ export class LiveCallRun {
   private get busy() { return this.turns.mayaSpeaking || this.turns.childSpeaking || this.turns.replying || this.turns.pending; }
 
   private follow() {
-    if (this.followed || !this.talking || this.going || this.childOpen || this.turns.childWaits || this.turns.childSpeaking || !this.lastSaid || !stalls(this.lastSaid)) return;
+    if (this.followed || !this.talking || this.going || this.childOpen || this.turns.childWaits || this.turns.childSpeaking || this.turns.listening || this.cutOff || !this.lastSaid || !stalls(this.lastSaid)) return;
     this.followed = true;
     this.options.mouth.reply("You said you would check, and the child is waiting. Say now, in one or two short sentences, whether what they said is right and why, then go on. Don't say you are checking.");
   }
@@ -438,7 +439,7 @@ export class LiveCallRun {
   private goodbye(cause: LiveEnd) { void this.finish({ reason: "child_stopped" }, { cause }); }
 
   private tick() {
-    this.turns.tick(this.retry.broke()); this.cut();
+    this.cut(); this.turns.tick(this.retry.broke()); this.cut();
     if (!this.talking || this.live.ended) return;
     const { busy } = this, now = this.timers.now(), session = this.live.peek;
     if (!this.wrapped && session.startedAt !== null && now - session.startedAt >= limitsOf(session).closingAtMs) {

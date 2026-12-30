@@ -575,6 +575,26 @@ describe("what the call report says of speech that was stopped", () => {
     expect(turns.replying).toBe(false);
   });
 
+  it("does not mark a fully heard turn as interrupted when a second turn 200 ms later is flushed", () => {
+    let now = 10_000;
+    const sentences: string[] = [];
+    let queued = 400;
+    const turns = new LiveTurns({ began: () => {}, sentence: (text) => void sentences.push(text), replyEnd: () => {}, replied: () => {}, stopped: () => {}, unheard: () => {} }, () => now, () => queued);
+    turns.delta("Seven plus nine is", now - 900);
+    for (let i = 0; i < 3; i++) { turns.maya(samples(RISKY)); now += PIECE_MS; }
+    turns.delta(" sixteen.", now - 900);
+    for (let i = 0; i < 2; i++) { turns.maya(samples(RISKY)); now += PIECE_MS; }
+    turns.finish();
+    turns.delta("Next.", now - 900);
+    for (let i = 0; i < 2; i++) { turns.maya(samples(RISKY)); now += PIECE_MS; }
+    turns.finish();
+    queued = 0;
+    turns.unplayed(200);
+    now += 400;
+    turns.tick();
+    expect(sentences).toEqual(["Seven plus nine is sixteen."]);
+  });
+
   it("reports accurate stop latency when barge-in flushes buffered audio after an earlier burst", () => {
     let now = 1000;
     const stopped: number[] = [];
@@ -588,6 +608,22 @@ describe("what the call report says of speech that was stopped", () => {
       turns.tick();
     }
     now = 2700;
+    turns.tick();
+    expect(stopped).toEqual([100]);
+  });
+
+  it("reports accurate stop latency when barge-in interrupts midway through an on-time frame", () => {
+    let now = 1000;
+    const stopped: number[] = [];
+    const turns = new LiveTurns({ began: () => {}, sentence: () => {}, replyEnd: () => {}, replied: () => {}, stopped: (ms) => void stopped.push(ms), unheard: () => {} }, () => now);
+    for (let at = 1000; at <= 1520; at += 20) {
+      now = at;
+      if (at <= 1400 && at % 100 === 0) turns.maya(samples(RISKY, 100), RATE);
+      if (at >= 1340) turns.child(samples(4000, 20), RATE);
+      if (at === 1440) turns.unplayed(0);
+      turns.tick();
+    }
+    now = 1800;
     turns.tick();
     expect(stopped).toEqual([100]);
   });
