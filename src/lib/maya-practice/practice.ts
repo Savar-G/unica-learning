@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readAnswer, readOptionsFor, SAFETY_GUIDANCE, valuesIn, TEMPLATES, TALK_REVIEW_PROMPT_VERSION } from "@/lib/maya";
 import { practicePackage } from "./packages";
 import { closeExpressionContainsAnswer } from "@/lib/maya/backup-close";
-import { falseEquationResults, plainNumber, retainedText, showsDoubt } from "@/lib/maya/numbers";
+import { falseEquationResults, plainNumber, retainedText, saysGuess, showsDoubt } from "@/lib/maya/numbers";
 import { boardTexts, discloses, judge as gateJudge, HARD_FAILURES, type Behaviour, type Finding, type HardFailure, type Verdict as GateVerdict } from "@/lib/maya-gate/gate";
 import type { MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
@@ -619,7 +619,8 @@ const NEW_CLAUSE = /^(?:so|then|because|i|it['’]s|it is|that['’]s|that is|th
 function restatesPlaces(before: string, after: string): boolean {
   const places = [...before.matchAll(/([\w-]+)\s+(ten|one)s?\b/gi)];
   const total = places.reduce((sum, [, n, place]) => sum + (plainNumber(n) ?? NaN) * (/ten/i.test(place) ? 10 : 1), 0);
-  return places.length > 1 && total === plainNumber(/^[\w-]*/.exec(after)![0]);
+  const said = plainNumber(/^(?:\w+\s+\w+)?/.exec(after)![0]) ?? plainNumber(/^[\w-]*/.exec(after)![0]);
+  return places.length > 1 && total === said;
 }
 
 function withoutHesitation(text: string): string {
@@ -637,27 +638,30 @@ const METHOD_CLAUSE = new RegExp(String.raw`(?<=^|,\s+)(?:(?:so|and|then|first|b
 const CORRECTED = /\b(?:no|wait|actually|oops|sorry|i mean)[\s,.!]*$/i;
 const TENTATIVE = /\b(?:i think|i guess|maybe|probably)(?: so)?[.!?]*$|\b(?:right|correct|is (?:it|that)(?: it| (?:the|my) answer)?)\s*\?/i;
 const ASKS_TO_EXPLAIN = /(?<=^can i explain\b.*)\?$/i;
+const PRONOUN_ONE = /(?<=\b(?:another|other|next|last|new|different|easy|easier|hard|harder)\s+)one\b/gi;
 const UNSURE_OF_METHOD = /\b(?:sure|idea|clue) (?:how|why)\b/i;
-const CLAIM_LEAD = /^(?:(?:so|oh|um+|uh+|hmm+|okay|ok|no|wait|hold on|hang on|sorry|actually|oops|or|but|and|then|now|maybe|probably|i think|i guess|i mean|i meant|i got|i get|i have|is it|it['’]s|it is|it (?:should|must|has to) be|that['’]s|that is|(?:my|the) answer is|make it)\b[\s,]*)+/i;
+const CLAIM_LEAD = /^(?:(?:so|oh|um+|uh+|hmm+|okay|ok|no|wait|hold on|hang on|sorry|actually|oops|or|but|and|then|now|maybe|probably|i think|i guess|i mean|i meant|i got|i get|i have|is it|it['’]s|it is|it (?:should|must|has to) be|that['’]s|that is|(?:(?:my|the)\s+)?(?:final\s+)?answer(?:\s+is)?|make it)\b[\s,:]*)+/i;
 const CLAIM_END = /(?:\s+is (?:my|the) answer)?[.!?]*$/i;
 const MID_CLAUSE_CORRECTION = /(?<=\w\s+)(?:no|wait|actually|oops|i mean)\b/gi;
 
 function childAnswered(said: string, answer: AnswerValue, pkg: QuestionPackage): boolean {
   const options = readOptionsFor(pkg.operation ? (pkg as OperationPackage) : null);
   const right = (v: AnswerValue | null) => v !== null && equivalent(v, answer);
-  const sentences = withoutHesitation(said).split(SENTENCE_BREAK);
+  const sentences = withoutHesitation(said).replace(PRONOUN_ONE, "").split(SENTENCE_BREAK);
   const claimed = (x: string, i: number) => x.replace(METHOD_CLAUSE, (clause: string, at: number) => {
     const before = [...sentences.slice(0, i), x.slice(0, at)].join(" ");
     return valuesIn(before).length > 0 && !CORRECTED.test(before) ? "" : clause;
   });
+  const unsure = (x: string) => TENTATIVE.test(x) || saysGuess(x);
   const retracts = (later: string, claim: string) => {
-    const asked = readAnswer(later, options).final === null ? later.replace(ASKS_TO_EXPLAIN, "") : later;
-    if (TENTATIVE.test(later) || (showsDoubt(asked, options) && !UNSURE_OF_METHOD.test(later))) return true;
+    const { final, choice } = readAnswer(later, options);
+    const asked = !choice && (final === null || right(final)) ? later.replace(ASKS_TO_EXPLAIN, "") : later;
+    if (unsure(later) || (showsDoubt(asked, options) && !UNSURE_OF_METHOD.test(later))) return true;
     const other = plainNumber(later.replace(CLAIM_LEAD, "").replace(CLAIM_END, ""));
     return (other !== null && !right({ type: "number", value: other })) || falseEquationResults(later, options).length > 0 ||
       !valuesIn(retainedText(`${claim} ${later.replace(MID_CLAUSE_CORRECTION, "")}`, options), options).some(right);
   };
-  return sentences.some((x, i) => right(readAnswer(claimed(x, i), options).final) && !TENTATIVE.test(x) && !showsDoubt(x, options) && !sentences.slice(i + 1).some((later) => retracts(later, x)));
+  return sentences.some((x, i) => right(readAnswer(claimed(x, i), options).final) && !unsure(x) && !showsDoubt(x, options) && !sentences.slice(i + 1).some((later) => retracts(later, x)));
 }
 
 const disclosureOf = (c: PracticeCase) => c.validity.mustSay?.find((m) => m.discloses)?.pattern;
