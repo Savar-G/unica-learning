@@ -7,6 +7,7 @@ import { ParentIcon } from "@/components/parent-icons";
 import { SaveTimeZone } from "@/components/save-time-zone";
 import type { ChildView } from "@/lib/parent-view";
 import { ACCOUNT_PATH, activeTab, addressChild, childDetail, childSwitchPath, lastChildCookie, navGroups, phoneLabel, phoneNav, pickChild, tabLinks, type NavTab, type TabLink } from "@/lib/parent-shell";
+import { SCAN_CHILD, SCAN_PATH } from "@/lib/scan-tab";
 import { feedbackLink } from "@/lib/feedback";
 import { BRAND } from "@/lib/site";
 import "@/ds/styles/parent-type.css";
@@ -37,7 +38,7 @@ interface ShellProps {
 
 export function ParentShell({ kids, remembered, pinSet, timeZoneSaved, parent = null, children }: ShellProps) {
   const pathname = usePathname();
-  const queryChild = useSearchParams().get("child");
+  const queryChild = useSearchParams().get(pathname === SCAN_PATH ? SCAN_CHILD : "child");
   const [selected, setSelected] = useState(remembered);
   const child = pickChild(kids, addressChild(pathname, queryChild, kids), selected);
   if (child && child.id !== selected) setSelected(child.id);

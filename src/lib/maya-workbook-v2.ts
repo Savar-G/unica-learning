@@ -64,7 +64,7 @@ export function v2ItemOf(row: V2ItemRow, key: V2ItemKey): V2Item | null {
   };
 }
 
-export async function resolveV2Question(reader: V2ItemReader, at: { parent: string; child: string; workbook: string; page: number; question: number }, pkg: QuestionPackage | null): Promise<V2Resolution> {
+export async function resolveV2Question(reader: V2ItemReader, at: { parent: string; child: string; workbook: string; page: number; question: number }, pkg: QuestionPackage | null | Promise<QuestionPackage | null>): Promise<V2Resolution> {
   if (!isUuid(at.workbook)) return { kind: "refused", reason: "missing" };
   const book = await reader.book(at.workbook);
   if (!book || book.parentId !== at.parent || book.childId !== at.child) return { kind: "refused", reason: "missing" };
@@ -75,7 +75,8 @@ export async function resolveV2Question(reader: V2ItemReader, at: { parent: stri
   if (!row) return { kind: "refused", reason: "missing" };
   const item = v2ItemOf(row, key);
   if (!item) return { kind: "refused", reason: "invalid" };
-  if (!pkg || pkg.id !== item.itemId || pkg.text !== item.prompt || pkg.textSource !== "code" || pkg.ref.source !== "workbook" || pkg.ref.page !== item.page || pkg.ref.question !== item.question) return { kind: "refused", reason: "mismatch" };
+  const resolved = await pkg;
+  if (!resolved || resolved.id !== item.itemId || resolved.text !== item.prompt || resolved.textSource !== "code" || resolved.ref.source !== "workbook" || resolved.ref.page !== item.page || resolved.ref.question !== item.question) return { kind: "refused", reason: "mismatch" };
   return { kind: "v2", item };
 }
 

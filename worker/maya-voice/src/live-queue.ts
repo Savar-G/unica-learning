@@ -18,7 +18,9 @@ export class LiveQueue {
 
   get stopped() { return this.off; }
   get queued(): number | undefined {
-    const ms = this.unplayed((x) => x.loud);
+    const now = this.settle(), next = this.playing.find((x) => x.loud);
+    const from = next ? next.came + Math.max(0, now - next.ends + next.ms) : this.waiting[0]?.came ?? now;
+    const ms = Math.max(0, now - Math.max(from, this.playedTo));
     return this.read || ms < UNREAD_MS ? ms : undefined;
   }
 
@@ -26,23 +28,18 @@ export class LiveQueue {
     if (this.off) return;
     const piece = { came: this.now(), ms: (frame.samplesPerChannel * 1000) / frame.sampleRate, loud: loud(frame.data, MAYA_LEVEL) };
     this.known.set(frame, piece);
-    this.waiting.push(piece);
+    if (piece.loud) this.waiting.push(piece);
   }
 
-  stop(): number {
-    const unplayed = this.unplayed(() => true);
+  stop(): number | undefined {
+    const unplayed = this.queued;
     this.off = true;
     this.known = new WeakMap();
     this.waiting = [];
     this.playing = [];
     this.last?.data.fill(0);
+    this.last = null;
     return unplayed;
-  }
-
-  private unplayed(counts: (piece: Piece) => boolean): number {
-    const now = this.settle(), next = this.playing.find(counts);
-    const from = next ? next.came + Math.max(0, now - next.ends + next.ms) : this.waiting.find(counts)?.came ?? now;
-    return Math.max(0, now - Math.max(from, this.playedTo));
   }
 
   resume() { this.off = false; }
@@ -65,7 +62,8 @@ export class LiveQueue {
     for await (const frame of audio) {
       const piece = this.known.get(frame);
       if (!piece) continue;
-      this.waiting.splice(0, this.waiting.indexOf(piece) + 1);
+      const at = this.waiting.indexOf(piece);
+      if (at >= 0) this.waiting.splice(0, at + 1);
       const now = this.settle();
       this.playing.push({ ...piece, ends: (this.playing.at(-1)?.ends ?? now) + piece.ms });
       this.last = frame;

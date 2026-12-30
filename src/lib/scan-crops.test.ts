@@ -309,10 +309,10 @@ describe("refusals and books with no contract", () => {
   it("keeps the newer result when a competing recheck replaces a saved refusal", async () => {
     const m = setup();
     savedRetake(m);
-    const store: ScanCropStore = { ...m.store, async clearRefusal(old) {
-      await m.store.clearRefusal(old);
+    const store: ScanCropStore = { ...m.store, async reopenRefusal(old) {
+      await m.store.reopenRefusal(old);
       await m.store.begin({ ...ref, token: token(2) });
-      await m.store.clearRefusal(old);
+      await m.store.reopenRefusal(old);
     } };
     expect(await runScanCrops(store, ref, token(1))).toEqual({ status: "busy" });
     expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "running", token: token(2) });
@@ -320,14 +320,33 @@ describe("refusals and books with no contract", () => {
 
   it("does not retry a known photo problem or a sent page", async () => {
     const m = setup();
-    const clear = vi.spyOn(m.store, "clearRefusal");
+    const reopen = vi.spyOn(m.store, "reopenRefusal");
     for (const sent of [false, true]) {
       m.photos.get(PHOTO)!.sent = sent;
       const retakeCause = sent ? "unknown" : "clipped";
       savedRetake(m, retakeCause);
       expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "refused", reason: "retake", retakeCause });
     }
-    expect(clear).not.toHaveBeenCalled();
+    expect(reopen).not.toHaveBeenCalled();
+  });
+
+  it("keeps an interrupted recheck marked as previously checked, so a later run can finish it", async () => {
+    const m = setup();
+    savedRetake(m);
+    const checkedAt = 123;
+    m.calibrations.get(PHOTO)!.finishedAt = checkedAt;
+    const interruptions: Partial<ScanCropStore>[] = [
+      { begin: async () => m.calibrations.get(PHOTO)?.state === "refused" ? { status: "refused" } : { status: "busy" } },
+      { photoBytes: async () => { throw new Error("storage"); } },
+    ];
+    for (const [i, interruption] of interruptions.entries()) {
+      await runScanCrops({ ...m.store, ...interruption }, ref, token(i + 1)).catch(() => {});
+      expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "running", finishedAt: checkedAt });
+      m.advance(91_000);
+    }
+    expect(await runScanCrops(m.store, ref, token(3), { sheetCheckMs: 0 })).toMatchObject({ reason: "check-timeout" });
+    expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "running", finishedAt: checkedAt });
+    expect((await runScanCrops(m.store, ref, token(4))).status).toBe("ready");
   });
 
   it("a legacy book keeps its photo and makes no files", async () => {

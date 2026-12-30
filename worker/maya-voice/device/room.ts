@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { ReadableStream, type ReadableStreamDefaultController } from "node:stream/web";
-import { initializeLogger, type tts } from "@livekit/agents";
+import { initializeLogger, voice, type tts } from "@livekit/agents";
 import type { GPTLiveModel } from "@livekit/agents/llm/openai_realtime/gpt_live_model";
 import { AudioFrame } from "@livekit/rtc-node";
 import { vi } from "vitest";
@@ -29,6 +29,7 @@ const GAP_MS = 60;
 const hzOf = (word: string) => 300 + 50 * WORDS.indexOf(word);
 const WORD_ENDS_MS = 120;
 const MAYA_CHUNK_MS = 100;
+const ROOM_BUFFER_MS = 200;
 const MAYA_LEVEL = 3000;
 const MAYA_HZ = 150;
 const WORDS_LATE_MS = 900;
@@ -68,7 +69,7 @@ export class PretendLine extends EventEmitter {
   private word: { text: string; from: number; to: number; frames: number } | null = null;
   private out!: ReadableStreamDefaultController<{ frame: AudioFrame }>;
   readonly audioStream = new ReadableStream<{ frame: AudioFrame }>({ start: (to) => { this.out = to; } });
-  private mouth: { from: number; to: number } | null = null;
+  private mouth: { from: number; to: number; sent: number } | null = null;
   private readonly beat = setInterval(() => this.sound(), MAYA_CHUNK_MS);
   constructor(private readonly reopenMs: number) { super(); setTimeout(() => this.open(), 200); }
 
@@ -123,7 +124,7 @@ export class PretendLine extends EventEmitter {
 
   says(text: string, ms: number) {
     const from = Date.now() + MAYA_MARKED_EARLY_MS;
-    this.mouth = { from, to: from + ms };
+    this.mouth = { from, to: from + ms, sent: from };
     const words = text.split(/(?<=\s)/);
     words.forEach((word, i) => setTimeout(() => { if (this.mouth?.from === from && !this.frozen) this.emit("transcript_delta", { text: word, startMs: this.clock }); }, (i * ms) / words.length));
   }
@@ -131,8 +132,17 @@ export class PretendLine extends EventEmitter {
   private sound() {
     if (!this.sessionStarted || this.frozen) return;
     this.emit("openai_server_event_received", { type: "session.output_audio.delta" });
-    const talks = this.mouth && Date.now() >= this.mouth.from && Date.now() < this.mouth.to;
-    const pcm = talks ? toneWord(MAYA_HZ, MAYA_CHUNK_MS, MAYA_LEVEL) : silence(MAYA_CHUNK_MS);
+    const now = Date.now();
+    if (this.mouth && now >= this.mouth.from && this.mouth.sent < this.mouth.to) {
+      const target = Math.min(this.mouth.to, now + MAYA_CHUNK_MS + ROOM_BUFFER_MS);
+      while (this.mouth.sent < target) {
+        const pcm = toneWord(MAYA_HZ, MAYA_CHUNK_MS, MAYA_LEVEL);
+        this.out.enqueue({ frame: new AudioFrame(pcm, RATE, 1, pcm.length) });
+        this.mouth.sent += MAYA_CHUNK_MS;
+      }
+      return;
+    }
+    const pcm = silence(MAYA_CHUNK_MS);
     this.out.enqueue({ frame: new AudioFrame(pcm, RATE, 1, pcm.length) });
   }
 
@@ -179,7 +189,26 @@ export async function deviceRoom(options: RoomOptions = {}) {
   const duplex = parts.model.session() as unknown as PretendLine;
 
   const played: { at: number; pcm: Int16Array }[] = [];
-  void (async () => { for await (const { frame } of duplex.audioStream) played.push({ at: Date.now(), pcm: frame.data }); })();
+  let queued: { at: number; pcm: Int16Array }[] = [];
+  let playTo = -Infinity;
+  const drain = (at: number) => { while (queued[0]?.at <= at) played.push(queued.shift()!); };
+  class RoomAudio extends voice.AudioOutput {
+    constructor() { super(RATE); }
+    override async captureFrame() {}
+    override clearBuffer() { queued = []; playTo = -Infinity; }
+  }
+  parts.session.output.audio = new RoomAudio();
+  const output = await parts.agent.realtimeAudioOutputNode((async function* () { for await (const { frame } of duplex.audioStream) yield frame; })(), {} as never);
+  void (async () => {
+    for await (const frame of output as AsyncIterable<AudioFrame>) {
+      const now = Date.now();
+      if (rms(frame.data) === 0 && !queued.length) { played.push({ at: now, pcm: frame.data }); continue; }
+      const at = Math.max(now, playTo);
+      playTo = at + MAYA_CHUNK_MS;
+      if (at <= now) played.push({ at, pcm: frame.data });
+      else queued.push({ at, pcm: frame.data });
+    }
+  })();
 
   let voices: { at: number; pcm: Int16Array }[] = [];
   const speaker = (at: number) => {
@@ -204,12 +233,14 @@ export async function deviceRoom(options: RoomOptions = {}) {
   const pass = async (ms: number) => {
     for (const end = Date.now() + ms; Date.now() < end;) {
       const at = Date.now();
+      drain(at);
       const due = options.network ? options.network(at - START, packet) : at - START;
       packet++;
       if (due !== null) { last = Math.max(last, due + START); network.push({ due: last, pcm: microphone(at) }); }
       await vi.advanceTimersByTimeAsync(FRAME_MS);
       while (network[0]?.due <= at) { const { pcm } = network.shift()!; duplex.pushAudio(new AudioFrame(pcm, RATE, 1, FRAME)); }
       await new Promise<void>((done) => setImmediate(done));
+      drain(Date.now());
       voices = voices.filter((x) => x.at + msOf(x.pcm) > at);
     }
   };

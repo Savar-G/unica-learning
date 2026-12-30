@@ -67,11 +67,11 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
       }
       return data as unknown as BeginAnswer;
     },
-    async clearRefusal({ parent, photo, token, revision }) {
-      const { error } = await db.from("scan_calibrations").delete()
+    async reopenRefusal({ parent, photo, token, revision }) {
+      const { error } = await db.from("scan_calibrations").update({ state: "running", result: null, lease_until: new Date(0).toISOString(), attempts: 1 })
         .eq("parent_id", parent).eq("photo_id", photo).eq("state", "refused")
         .eq("printed_revision", revision).eq("lease_token", token).eq("result->>reason", "retake");
-      if (error) throw new Error("scan crops: clear refusal");
+      if (error && !error.message.includes("family_unavailable")) throw new Error("scan crops: reopen refusal");
     },
     async reopen({ parent, photo, token, sheetCheck }) {
       const { data, error } = await db.rpc("reopen_scan_calibration_v2", { p_parent: parent, p_id: photo, p_token: token, p_sheet_check: sheetCheck });
@@ -144,7 +144,10 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
     },
     async printedBytes(path) {
       const { data, error } = await db.storage.from(WORKBOOK_FILES_BUCKET).download(path);
-      return error ? null : new Uint8Array(await data.arrayBuffer());
+      if (!error) return new Uint8Array(await data.arrayBuffer());
+      const { status, statusCode } = error as { status?: number; statusCode?: string };
+      if (status === 404 || statusCode === "404") return null;
+      throw new Error("scan crops: printed page");
     },
     async put({ parent, photo, token, part, bytes }) {
       const { error } = await bucket().upload(scanPartPath(parent, photo, token, part), bytes, { contentType: "image/jpeg", upsert: false, cacheControl: "0" });

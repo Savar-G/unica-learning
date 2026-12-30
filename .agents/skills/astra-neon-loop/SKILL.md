@@ -1,9 +1,9 @@
 ---
-name: sol-loop
-description: Review a change with GPT Astra and Gemini Neon in rounds until both approve. Use for every non-trivial PR, or when the user says "sol loop".
+name: astra-neon-loop
+description: Review a change with GPT Astra and Gemini Neon in rounds until both approve. Use for every non-trivial PR, or when the user says "astra neon loop".
 ---
 
-# sol-loop
+# Astra Neon Loop
 
 Two reviewers from different model families check the same commit for two
 things: is it sound, and can it be simpler? Fix, then re-review until both
@@ -118,7 +118,7 @@ Approval here is not permission to merge.
 
 On a PR, add above the model blurb:
 
-`Reviewed with sol-loop: <N> rounds with <Astra name> and <Neon name>. Verdict: <both approved | not approved: reason>. Confirmed findings: Astra only <n>, Neon only <n>, both <n>.`
+`Reviewed with Astra Neon Loop: <N> rounds with <Astra name> and <Neon name>. Verdict: <both approved | not approved: reason>. Confirmed findings: Astra only <n>, Neon only <n>, both <n>.`
 
 Confirmed means you agreed and fixed it. Count a merged duplicate once, as both.
 

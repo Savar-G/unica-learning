@@ -8,6 +8,13 @@
       "skillPath": "skills/engineering/ask-matt/SKILL.md",
       "computedHash": "7ff2383b40fe9d8f3e753d267d964fb2b44d120a948fd2a57c3b26ddfc318370"
     },
+    "astra-neon-loop": {
+      "source": "t3dotgg/tstack",
+      "commit": "b4260d887cf22bd26617cdf86847138577d46414",
+      "sourceType": "github",
+      "skillPath": "skills/sol-loop/SKILL.md",
+      "computedHash": "51532ad0cfc97e7cece0cf616e6322d855789ad1b90448b0f74372f82f1ed415"
+    },
     "babysit-pr": {
       "source": "t3dotgg/tstack",
       "commit": "b4260d887cf22bd26617cdf86847138577d46414",
@@ -175,13 +182,6 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
       "computedHash": "9659e7025d4cf1c0a0b40ddff32ed4b8debb87a4b20d7a52ff89c506a638df69"
-    },
-    "sol-loop": {
-      "source": "t3dotgg/tstack",
-      "commit": "b4260d887cf22bd26617cdf86847138577d46414",
-      "sourceType": "github",
-      "skillPath": "skills/sol-loop/SKILL.md",
-      "computedHash": "51532ad0cfc97e7cece0cf616e6322d855789ad1b90448b0f74372f82f1ed415"
     },
     "takeover": {
       "source": "t3dotgg/tstack",
