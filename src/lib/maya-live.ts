@@ -5,16 +5,18 @@ import { asksSum, neutralTalk } from "@/lib/maya/neutral-talk";
 import { childTurnFacts, childAnswerOf, liveHelp, withHelp, withoutSolved } from "@/lib/maya/session";
 import { doneReply } from "@/lib/maya/teaching-reads";
 import { isTutorQuestion, stepFacts } from "@/lib/maya/tutor";
+import { unfamiliarMethod, withoutCause } from "@/lib/maya/unfamiliar-method";
 import { aboutEarlier, bareAnswer, changesAnswer, changesNew, cleanAnswer, givesOther, goesBack, inQuestion, onTheWay, outsideHelp, toldHelp, ownTry, plainAnswer, sumText, trueStep, turnsBack } from "@/lib/maya-live-answer";
 import { changesParts, childLines, givesHelp, heardTalk, helpedLate, lastAsked, knownValues, onlyWaits, readable, saidJustBefore, statesWhole, triedBeforeHelp } from "@/lib/maya-live-asked";
 import { numbersIn, spokenDrawing } from "@/lib/maya-live-board";
 import { asSaid, isUnsure, joinedLine, joinedTens, oneNumber, spelled, unsureNumbers } from "@/lib/maya-live-line";
-import { earliest, endOf, hearing, keepMarks, mayStart, recoverMoments, talkBefore, type Said } from "@/lib/maya-live-talk";
+import { earliest, endOf, hearing, keepMarks, mayStart, recoverMoments, swapsOf, talkBefore, type Said, type TalkMarks } from "@/lib/maya-live-talk";
 import { sameSpot, spotId, type LiveCheck, type MathFix, type Spot } from "@/lib/maya-live-math";
+import { openMistakes } from "@/lib/maya-live-mistakes";
 import { holdNote, settledLine } from "@/lib/maya-live-settled";
 import { stuckSteps } from "@/lib/maya-live-stuck";
 import { standsAlone } from "@/lib/maya-live-sums";
-import { MAX_LIVE_EVENTS, newLiveReport, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
+import { MAX_LIVE_EVENTS, newLiveReport, withSwaps, type LiveEventKind, type LiveReport } from "@/lib/maya-live-report";
 import { answerText, ASKS_HELP, askWhy, bothWays, CODE_LABEL, GUESSED, JUDGES, NEUTRAL_CUT, NOT_THE_STEP, ONE_MORE, PART_MORE, PLAIN, PRAISES, UNSURE_FACT, words } from "@/lib/maya-live-words";
 import type { HeldLine, LiveHeard, LiveSaid, OwedWords } from "@/lib/maya-live-types";
 import { createTextSession, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
@@ -64,7 +66,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const turns: TraceTurn[] = structuredClone(resume.turns);
   const board = structuredClone(resume.board);
   const obligations = structuredClone(resume.obligations ?? []);
-  const report: LiveReport = structuredClone(resume.live ?? newLiveReport(LIVE_MODEL, options.voice ?? LIVE_VOICE, options.checker ?? null));
+  const report: LiveReport = withSwaps(structuredClone(resume.live ?? newLiveReport(LIVE_MODEL, options.voice ?? LIVE_VOICE, options.checker ?? null)));
   let scene = createScene();
   for (const b of board) {
     const applied = applyBatch(scene, b as Batch);
@@ -175,12 +177,18 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const spelling = (text: string, turn: number, line?: number) => report.dashes?.[line === undefined ? String(turn) : spotId({ turn, line })] ?? text;
   const mayaLines = (turn: number) => { const t = turns[turn]; return t?.kind === "maya" ? t.output?.say ?? [] : []; };
   const marks = () => report.marks ?? { child: [], maya: [] };
+  const mark = (child: TalkMarks["child"], maya: TalkMarks["maya"]) => {
+    const old = marks();
+    const swaps = [...swapsOf(child, old.maya), ...swapsOf(old.child, maya)];
+    if (swaps.length) report.swaps = [...(report.swaps ?? []), ...swaps];
+    report.marks = keepMarks({ child: [...old.child, ...child], maya: [...old.maya, ...maya] });
+  };
   const talkOf = (spot: Spot, open: readonly Said[] = []) => talkBefore(turns, spelling, spot, marks(), open.map(hidden), hide);
   const checkOf = (sentence: string, spot: Spot, open: readonly Said[] = []): LiveCheck => {
     const facts = mathReviewInput(session, sentence);
     const example = facts.easierExample;
     const { talk, before, other } = talkOf(spot, open);
-    const owed = openFixes(spot).map((x) => ({ id: spotId(x.spot), said: hide(x.wrong), truth: hide(x.reason) }));
+    const owed = openFixes(spot, RECAP_TURNS).map((x) => ({ id: spotId(x.spot), said: hide(x.wrong), truth: hide(x.reason) }));
     moments.set(spotId(spot), JSON.stringify([talk, before, other]));
     return {
       question: facts.question, answer: facts.answer, steps: facts.steps,
@@ -224,22 +232,11 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
   const fixFor = (spot: Spot, sentence: string, reason: string): MathFix => {
     const { praise, judges } = judging(sentence);
     const theirs = session.solved !== "child" && praise;
-    return { spot, wrong: sentence, reason, judges: judges || !standsAlone(sentence), ask: `You just said "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence that starts with "Actually,", ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.` };
+    return { spot, wrong: sentence, reason, judges: judges || !standsAlone(sentence), ask: `${turns.length - spot.turn > RECAP_TURNS ? "Earlier you said" : "You just said"} "${safe(sentence)}" That is wrong: ${safe(reason)} Correct it out loud now in one short sentence that starts with "Actually,", ${theirs ? "without telling them the answer. Then ask for their next step" : "with the right number"}.` };
   };
   const checks = (turn: number) => { const t = turns[turn]; return t?.kind === "maya" ? t.attempts[0]?.math ?? [] : []; };
   const verdictAt = (spot: Spot) => checks(spot.turn).find((m) => m.line === spot.line);
-  const openFixes = (until: Spot = { turn: turns.length, line: 0 }): MathFix[] => {
-    let found: MathFix[] = [];
-    for (let turn = Math.max(0, turns.length - RECAP_TURNS); turn <= until.turn && turn < turns.length; turn++) {
-      mayaLines(turn).forEach((text, line) => {
-        if (turn === until.turn && line >= until.line) return;
-        const result = verdictAt({ turn, line });
-        found = found.filter((x) => !result?.corrects?.includes(spotId(x.spot)));
-        if (result?.verdict === "false") found.push(fixFor({ turn, line }, text, result.reason));
-      });
-    }
-    return found;
-  };
+  const openFixes = (until: Spot = { turn: turns.length, line: 0 }, recentTurns = 0): MathFix[] => openMistakes(turns, until, recentTurns, report.swaps).map((x) => fixFor(x.spot, x.sentence, x.reason));
   const offeredAt = () => report.fresh?.at ?? turns.findLastIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)));
   const triedFresh = () => turns.slice(turns.findIndex((t) => t.kind === "maya" && !!t.output?.say.some((x) => asksSum(easy.text, x)))).some((t) => t.kind === "child" && numbersIn(t.text).length > 0);
   const takeBack = (fresh: NonNullable<LiveReport["fresh"]>, kind: LiveEventKind = "fresh_right") => {
@@ -305,7 +302,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     childSaid = numbersIn(newest);
     const last = marks().child.at(-1);
     const goesOn = !apart || (!!said && !!last && !marks().maya.some((x) => x.from > last.from && hearing(x, said.from) === "all"));
-    if (said) report.marks = keepMarks({ child: [...marks().child, { ...hidden(said), turn: turns.length }], maya: marks().maya });
+    if (said) mark([{ ...hidden(said), turn: turns.length }], []);
     keepDashes(String(turns.length), dashed);
     turns.push({ kind: "child", at, text: line });
     const leaving = (clearStop(heard) && words(heard) !== "stop") || (session.solved === "child" && doneReply(heard));
@@ -387,8 +384,10 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
     const guess = typeof right === "number" && before.solved === null && session.solved === null && !guessed && !unsure && childSaid.at(-1) === right && GUESSED.test(heard);
     if (guess) { guessed = "whole"; notes.push(askWhy(right)); }
     const movedOn = session.solved !== "child" && childSaid.includes(right as number) && givesOther(heard, pkgSum, right, { known, step: false });
-    const told = movedOn ? facts.filter((fact) => !numbersIn(fact).includes(right as number)) : facts;
+    const theirs = guess || session.solved || session.done.length > before.done.length ? [] : unfamiliarMethod(pkg, heard, childLines(talk));
+    const told = (movedOn ? facts.filter((fact) => !numbersIn(fact).includes(right as number)) : facts).map((fact) => (theirs.length ? withoutCause(fact) : fact));
     if (told.length && !guess) notes.push(`Checked facts about what they just said: ${told.join(" ")}`);
+    if (theirs.length) return { notes: [...notes, ...theirs], board: drawn, leaving };
     if (session.solved && !before.solved) {
       log("right");
       rightFrom.whole = said?.from ?? -Infinity;
@@ -429,7 +428,7 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
       }
       Object.assign(spot, { turn: turns.indexOf(turn), line: turn.output!.say.length });
       unreadCut(text, spot);
-      if (from !== undefined) report.marks = keepMarks({ child: marks().child, maya: [...marks().maya, { spot, from, ...(to === undefined ? {} : { to }) }] });
+      if (from !== undefined) mark([], [{ spot, from, ...(to === undefined ? {} : { to }) }]);
       keepDashes(spotId(spot), spelled(sentence.trim()));
       const review = checkable(text) ? checkOf(text, spot, open) : null;
       reply.push(text);
@@ -536,7 +535,9 @@ export function liveSession(options: TextSessionOptions & { resume: SavedTextSes
         return say.length ? [`You: ${say.join(" ")}`] : [];
       }).slice(-RECAP_TURNS);
       const lines = last.map(safe).join("\n").slice(-1200);
-      return `The call dropped for a moment and you are both back. So far:\n${lines}\nSay you're back in a few words. ${fix ? `${fix} Then pick up where you stopped.` : "Then pick up where you stopped."}`;
+      const left = stepFacts(pkg).filter((s) => !session.done.includes(s.id)).map((s) => s.id);
+      const shown = session.solved === "child" ? "They have the right whole answer to their workbook question.\n" : session.done.length ? `They have shown: ${session.done.join(", ")}.${left.length ? ` Still to do: ${left.join(", ")}.` : ""}\n` : "";
+      return `The call dropped for a moment and you are both back. So far:\n${lines}\n${shown}Say you're back in a few words. ${fix ? `${fix} Then pick up where you stopped.` : "Then pick up where you stopped."}`;
     },
     close(cause) {
       settleBoard();
