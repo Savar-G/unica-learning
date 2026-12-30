@@ -305,6 +305,17 @@ describe("a late repeat of a done column's sum is not credit for the next column
       "The total stays the same.",
       "1 ten is the same as 10 ones.",
       "When we trade from the tens, the number 72 stays the same.",
+      "One ten is the same as ten ones.",
+      "10 ones is the same as 1 ten.",
+      "Ten ones is the same as one ten.",
+      "6 tens and 12 ones is the same as 72.",
+      "7 tens and 2 ones is the same as 6 tens and 12 ones.",
+      "72 is still the same number.",
+      "When we trade 1 ten for 10 ones, the value stays the same.",
+      "Every time we trade, the total stays the same.",
+      "Trading a ten for ten ones keeps the same value.",
+      "Trading from the tens column keeps the same value.",
+      "Use the same method.",
     ])("a hint that a trade keeps the number gives no digit: %s", async (hint) => {
       const r = await hinted(hint);
       expect(r.session.turns.some((t) => t.speaker === "maya" && t.text.startsWith(hint))).toBe(true);
@@ -323,6 +334,20 @@ describe("a late repeat of a done column's sum is not credit for the next column
       "The number stays the same for both.",
       "The tens number stays the same.",
       "Both numbers stay the same.",
+      "For both digits, the number stays the same.",
+      "For both columns, the number stays the same.",
+      "For both, the value stays the same.",
+      "In each column, the number stays the same.",
+      "For the next one, the number stays the same.",
+      "The number stays the same in every column.",
+      "The number stays the same, so both digits are the same.",
+      "The tens column keeps the same value.",
+      "The tens column keeps the number the same.",
+      "After trading, the tens column still keeps the same value.",
+      "For the tens, it keeps the same value.",
+      "Trading keeps the same value in both columns.",
+      "One ten is the same as ten ones, and the tens digit is the same.",
+      "The tens digit is the same as the ones, and 1 ten is the same as 10 ones.",
     ])("control: a hint that shares the digit still gives the tens: %s", async (hint) => {
       const r = await hinted(hint);
       expect(r.session.turns.some((t) => t.speaker === "maya" && t.text.startsWith(hint))).toBe(true);

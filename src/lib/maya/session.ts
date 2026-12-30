@@ -4672,11 +4672,24 @@ const SAME = "\\bsame\\b(?!\\s+(?:way|method|approach|steps?|idea|trick|rule|str
 const SAME_DIGIT = `(?<!\\b(?:do|does|doing|try|works?)\\s+(?:the\\s+)?)${SAME}|\\bsame\\s+(?:digit|number|answer)\\b|\\b(?:digits?|answers?|both|they)\\s+(?:(?:will|should|both|also|are)\\s+)*(?:match(?:es)?|identical|alike|equal|repeats?)\\b|\\b(?:write|put|use|get)\\s+(?:that|this|the)\\s+(?:digit|number|answer)\\s+again\\b|\\bdigit\\s+is\\s+equal\\s+to\\s+the\\s+(?:${OWN_PLACES})\\b|\\bcopy\\s+(?:that|the\\s+(?:${OWN_PLACES}))\\s+digit\\b`;
 
 const TOTAL = "the\\s+(?:whole\\s+|total\\s+)?(?:number|value|total|amount)(?:\\s+\\d{2,})?";
-const SAME_TOTAL = new RegExp([
-  `(?<!\\b(?:in|for|on)\\s+(?:(?:the\\s+)?(?:${OWN_PLACES})\\s+and\\s+)?(?:the\\s+)?(?:${OWN_PLACES})(?:\\s+(?:column|place))?,?\\s+)\\b(?:(?:${TOTAL}|\\d{2,})\\s+(?:still\\s+)?(?:stays|remains|is\\s+still)|keeps\\s+${TOTAL})\\s+the\\s+same\\b(?!\\s+(?:(?:as|in|for|on)\\s+(?:the\\s+)?(?:${OWN_PLACES}|both|each|next|other)\\b|digit|number|answer))`,
-  "\\bkeeps\\s+the\\s+same\\s+(?:value|total|amount)\\b",
-  "\\b1\\s+ten\\s+is\\s+the\\s+same\\s+as\\s+(?:10|ten)\\s+ones\\b",
-].join("|"), "g");
+const COLUMN = `(?:${OWN_PLACES}|columns?|digits?|places?|(?:next|other|last)(?:\\s+one)?)`;
+const NOT_SHARED_BEFORE = `(?<!\\bboth\\b[^.!?]*)(?<!\\b(?:in|for|on|across)\\s+(?:(?:the|this|that|these|each|every|all|two|2|of|your|and|${COLUMN})\\s+)*${COLUMN}(?:\\s+too)?,?\\s+(?:it\\s+)?)`;
+const NOT_SHARED_AFTER = `\\b(?![^.!?]*\\bboth\\b)(?!,?\\s+(?:as|in|for|on|across)\\s+(?:the\\s+)?(?:${COLUMN}|each|every|all|two|2)\\b|\\s+(?:digit|number|answer)\\b)`;
+const TRADE_KEEPS = `(?:(?<!\\b${COLUMN}\\s+(?:(?:still|also)\\s+)?)|(?<=(?<!\\b(?:after|when|while|by)\\s+)\\b(?:(?:trad|regroup|swapp|exchang|borrow)ing|(?:a|the|this|each)\\s+trade)\\b[^,.!?;]*))\\bkeeps`;
+const SAME_TOTAL = new RegExp(`${NOT_SHARED_BEFORE}(?:${[
+  `\\b(?:${TOTAL}|\\d{2,})\\s+(?:still\\s+)?(?:stays|remains|is\\s+still)\\s+the\\s+same`,
+  "\\b\\d{2,}\\s+is\\s+(?:still\\s+)?the\\s+same\\s+number",
+  `${TRADE_KEEPS}\\s+(?:${TOTAL}\\s+the\\s+same|the\\s+same\\s+(?:value|total|amount))`,
+].join("|")})${NOT_SHARED_AFTER}`, "g");
+
+const UNITS = "(?:\\d+|ten)\\s+(?:hundreds?|tens?|10|ones?)\\b";
+const AMOUNT = `(?:${UNITS}(?:\\s+and\\s+${UNITS})*|\\d{2,})`;
+const SAME_AMOUNT = new RegExp(`\\b(${AMOUNT})\\s+(?:is|are|has)\\s+(?:still\\s+)?(?:worth\\s+)?the\\s+same\\s+(?:(?:value|amount|number)\\s+)?as\\s+(${AMOUNT})`, "g");
+const amountOf = (text: string): number =>
+  [...text.matchAll(/(\d+|ten)(?:\s+(hundred|ten|10|one)s?\b)?/g)].reduce((sum, [, n, unit]) => sum + (n === "ten" ? 10 : Number(n)) * (unit === "hundred" ? 100 : unit === "ten" || unit === "10" ? 10 : 1), 0);
+
+const withoutSameTotal = (said: string): string =>
+  said.replace(SAME_AMOUNT, (m, a: string, b: string) => (amountOf(a) >= 10 && amountOf(a) === amountOf(b) ? " " : m)).replace(SAME_TOTAL, " ");
 
 const SAME_AS = new RegExp(`\\b(?:as|equal\\s+to|match(?:es)?|copy)\\s+(?:(?:in|for)\\s+)?(?:the\\s+)?(?:${OWN_PLACES})\\b`, "g");
 
@@ -4689,13 +4702,13 @@ function sharesDigitWith(place: string, sentence: string): boolean {
 function hintsSameDigit(target: WorkedStep, text: string): boolean {
   if (target.kind !== "subtract-column") return false;
   const own = [...(target.bottom === null ? [] : [leakOperands(target).join(TAKE) + UNIT]), `(?:${target.place}|next|other|last)(?:\\s+(?:column|digit|place|one))?`].join("|");
-  const said = digitWords(text.toLowerCase()).replace(SAME_TOTAL, " ");
+  const said = withoutSameTotal(digitWords(text.toLowerCase()));
   return new RegExp(`\\bso\\s+(?:is|are|does)\\s+(?:the\\s+)?(?:${own})(?=\\s*(?:[.,!?;]|$|too\\b))`).test(said) || sentencesOf(said).some((x) => sharesDigitWith(target.place, x));
 }
 
 function withoutOtherColumns(steps: readonly WorkedStep[], target: WorkedStep, value: number, text: string): string {
   const said = digitWords(text.toLowerCase());
-  if (target.kind !== "subtract-column" || new RegExp(`${SAME}|\\b(?:both|each|every|all|also|too|again)\\b`).test(said.replace(SAME_TOTAL, " "))) return text;
+  if (target.kind !== "subtract-column" || new RegExp(`${SAME}|\\b(?:both|each|every|all|also|too|again)\\b`).test(withoutSameTotal(said))) return text;
   const others = steps.flatMap((st) => (st.id === target.id ? [] : columnSaid(steps, st, value)));
   if (others.length === 0) return text;
   const shared = new RegExp(`\\b(?:${target.place}|next|other|second|last|left)\\b`);
