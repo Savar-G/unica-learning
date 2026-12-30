@@ -113,6 +113,13 @@ it("raises a flag only over a lower one, and leaves the call's revision alone", 
   expect(bodies.some((b) => "revision" in (b as object))).toBe(false);
 });
 
+it("raises a flag for a call that was left alone only while its revision stands", async () => {
+  const { store, urls, bodies } = fixture([]);
+  expect(await store.raise("00000000-0000-4000-8000-0000000000aa", { level: "safety_concern", at: "2026-12-22T05:21:55.106Z" }, 7)).toBe(false);
+  expect(Object.fromEntries(urls[0].searchParams)).toMatchObject({ revision: "eq.7", or: "(flag.is.null,flag.in.(unsafe_request))" });
+  expect(bodies[0]).not.toHaveProperty("revision");
+});
+
 it("keeps an old worker's words beside the call, without touching its revision or another writer's words", async () => {
   const seen = "2026-12-22T05:21:55.106413+00:00";
   const asked: { url: URL; body: Record<string, unknown> }[] = [];

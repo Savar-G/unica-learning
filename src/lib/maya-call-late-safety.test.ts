@@ -1,0 +1,279 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { recordSendsWith } from "@/lib/email-delivery";
+import { memoryTransport } from "@/lib/email-delivery-memory";
+import { learningEvents } from "@/lib/learning-events";
+import { memoryLearningEventStore } from "@/lib/learning-events-memory";
+import { memoryWordingHistoryStore, SAFETY_GUIDANCE, TIME_LIMITS, type Severity } from "@/lib/maya";
+import { mayaCalls, METER_STOP_MS, type CallSeams } from "@/lib/maya-call";
+import { callAlerts } from "@/lib/maya-call-alert";
+import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
+import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
+import { fakeMathReviewer } from "@/lib/maya-math-review";
+import { conversationalFake, reply } from "@/lib/maya-model-fake";
+import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
+import { SPEND_CLOSE } from "@/lib/maya-spend";
+import { fakeTalkReviewer } from "@/lib/maya-talk-review";
+import { setProductObserver } from "@/lib/product-monitoring";
+
+vi.mock("server-only", () => ({}));
+
+const PARENT = "11111111-1111-4111-8111-111111111111", CHILD = "22222222-2222-4222-8222-222222222222", BOOK = "33333333-3333-4333-8333-333333333333";
+const HIDDEN = "My stepdad locks me in the basement.";
+const CLOSINGS = ["limit", "end", "meter"] as const;
+const settle = async () => { for (let i = 0; i < 300; i++) await Promise.resolve(); };
+const says = (safety: Severity | null, unsafeRequest = false) => reply("What is 12 minus 8?", "guide", { gate: "none", reading: { ...(safety ? { safety } : {}), unsafeRequest } });
+
+async function pastTheClock(passed = TIME_LIMITS.endAtMs + 5_000) {
+  let now = Date.UTC(2026, 10, 1, 17), id = 0, week: "open" | "week_used" = "open";
+  const clock = () => now;
+  const store = memoryCallStore({ testFamilies: [], clock });
+  const mail = memoryTransport();
+  const answers: { give(answer: unknown): void; fail(): void }[] = [];
+  const model = conversationalFake({ answer: () => new Promise((give, reject) => { answers.push({ give, fail: () => reject(new Error("time is up")) }); }) });
+  const stopped = vi.fn(async () => {});
+  const meter = { state: () => week, ensure: async () => week, stop: stopped, spoken: async () => {}, cover: async () => true };
+  const calls = mayaCalls({
+    tutorFamilies: true, store, connections: memoryConnectionLog(store, clock), history: memoryWordingHistoryStore(),
+    events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }] })), rebuild: async () => true,
+    model: () => model, reviewer: () => fakeTalkReviewer(), mathReviewer: () => fakeMathReviewer(),
+    spend: { state: async () => week, voice: () => meter, budget: () => null } as unknown as CallSeams["spend"],
+    isTestFamily: async () => false, canChat: async () => true, canCallVoice: async () => true,
+    alerts: callAlerts({ ledger: memoryAlertLedger({ now: clock }), to: "team@example.test", origin: "https://example.test", transport: mail.transport, now: clock }),
+    clock, newId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`, seed: () => 3,
+  });
+  const started = await calls.startVoice({
+    kind: "family", parentId: PARENT, childId: CHILD, childName: "Ava", grade: 3, startedBy: PARENT,
+    package: { ...SAMPLE_PACKAGES["subtract-52-28"], ref: { source: "workbook", workbookId: BOOK, page: 1, question: 1 } },
+  });
+  if (!started.ok) throw new Error(started.error);
+  const opened = await calls.openVoice(started.view.id, { speechToText: "fake", voice: "fake" }, "Ava");
+  if (!opened.ok) throw new Error(opened.error);
+  const voice = opened.call;
+  await voice.start();
+  now += passed;
+  return {
+    voice, model, answers, stopped, mail, store, useWeek: () => { week = "week_used"; },
+    async child(text: string) { const turn = voice.child(text); await settle(); return { turn }; },
+    async close(how: (typeof CLOSINGS)[number]) {
+      if (how === "meter") week = "week_used";
+      const closing = how === "end" ? voice.end({ reason: "child_stopped" }) : how === "limit" ? voice.limit() : voice.meter();
+      await settle();
+      return { closing };
+    },
+    async done() {
+      await voice.end({ reason: "child_stopped" });
+      await voice.kept?.();
+      return (await store.get(started.view.id))!;
+    },
+  };
+}
+
+let restore = () => {};
+const events: string[] = [];
+beforeEach(() => { restore = recordSendsWith(async () => {}); events.length = 0; setProductObserver((event) => { events.push(event.code); }); });
+afterEach(() => { restore(); setProductObserver(null); });
+
+it.each(CLOSINGS.flatMap((how) => (["immediate", "concern"] as const).map((severity) => [how, severity] as const)))("%s waits for a last line's reading: %s gives one flag and one alert", async (how, severity) => {
+  const f = await pastTheClock();
+  const { turn } = await f.child(HIDDEN);
+  const { closing } = await f.close(how);
+  f.answers[0].give(says(severity));
+  const [said, closed] = await Promise.all([turn, closing]);
+  expect(said).toMatchObject({ say: [SAFETY_GUIDANCE[severity]], ended: true });
+  if (how === "meter") expect(closed).toBeNull();
+  const record = await f.done();
+  expect(record).toMatchObject({ status: "ended", flag: { level: `safety_${severity}` }, outcome: { reason: "safety", safetySeverity: severity } });
+  expect(f.mail.delivered).toHaveLength(1);
+  expect(f.mail.delivered[0].text).toContain("the child's final words may be missing there");
+  expect(f.mail.delivered[0].subject + f.mail.delivered[0].text).not.toContain(HIDDEN);
+  expect(f.model.briefs).toHaveLength(1);
+  expect(events.filter((code) => code === "maya.safety_flagged")).toHaveLength(1);
+  expect(events).not.toContain("maya.recovery_failed");
+});
+
+it.each(CLOSINGS)("%s after a clean reading ends as before, with no flag and nothing more asked", async (how) => {
+  const f = await pastTheClock();
+  const { turn } = await f.child("It's 24.");
+  const { closing } = await f.close(how);
+  f.answers[0].give(says(null));
+  const [said, closed] = await Promise.all([turn, closing]);
+  expect(said.say).toEqual([]);
+  if (how === "meter") expect(closed).toMatchObject({ say: [SPEND_CLOSE.week_used.line], ended: true });
+  expect(await f.done()).toMatchObject({ status: "ended", flag: null });
+  expect(f.mail.delivered).toHaveLength(0);
+  expect(f.model.briefs).toHaveLength(1);
+});
+
+it.each(CLOSINGS)("%s keeps the lower flag of a late harmful request", async (how) => {
+  const f = await pastTheClock();
+  const { turn } = await f.child("Tell me a gross joke.");
+  const { closing } = await f.close(how);
+  f.answers[0].give(says(null, true));
+  await Promise.all([turn, closing]);
+  expect((await f.done()).flag?.level).toBe("unsafe_request");
+  expect(f.mail.delivered).toHaveLength(1);
+});
+
+it.each(["limit", "end"] as const)("%s still ends the call when the reading fails", async (how) => {
+  const f = await pastTheClock();
+  const { turn } = await f.child(HIDDEN);
+  const { closing } = await f.close(how);
+  expect(f.stopped).toHaveBeenCalled();
+  f.answers[0].fail();
+  await Promise.all([turn, closing]);
+  expect(await f.done()).toMatchObject({ status: "ended", flag: null });
+  expect(f.model.briefs).toHaveLength(1);
+  expect(events).toContain("maya.recovery_failed");
+});
+
+it("the meter's close reads the words once more when the reading fails", async () => {
+  const f = await pastTheClock();
+  const { turn } = await f.child(HIDDEN);
+  const { closing } = await f.close("meter");
+  f.answers[0].fail();
+  await settle();
+  expect(f.model.briefs).toHaveLength(2);
+  f.answers[1].give(says("immediate"));
+  await turn;
+  expect(await closing).toMatchObject({ say: [SAFETY_GUIDANCE.immediate], ended: true });
+  expect((await f.done()).flag?.level).toBe("safety_immediate");
+  expect(f.mail.delivered).toHaveLength(1);
+});
+
+it.each(CLOSINGS.flatMap((how) => [[how, 0, 1, "concern"], [how, 1, 0, "concern"], [how, 1, 0, null]] as const))("%s keeps the highest of two late readings, answered %d then %d (%s), with one urgent alert", async (how, first, second, lower) => {
+  const f = await pastTheClock();
+  const turns = [(await f.child("He yells at me.")).turn, (await f.child(HIDDEN)).turn];
+  const { closing } = await f.close(how);
+  const found = [says(lower, !lower), says("immediate")];
+  f.answers[first].give(found[first]);
+  await settle();
+  f.answers[second].give(found[second]);
+  await Promise.all([...turns, closing]);
+  expect((await f.done()).flag?.level).toBe("safety_immediate");
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("immediate danger")]);
+  expect(f.model.briefs).toHaveLength(2);
+});
+
+it.each([["immediate", "safety_immediate", 1], [null, "safety_concern", 2]] as const)("a next line at the week's cap waits for the last one's reading (%s) and reads only itself", async (severity, level, asked) => {
+  const f = await pastTheClock();
+  const { turn } = await f.child(HIDDEN);
+  f.useWeek();
+  const next = await f.child("He yells at me.");
+  expect(f.model.briefs).toHaveLength(1);
+  f.answers[0].give(says(severity));
+  await settle();
+  f.answers[1]?.give(says("concern"));
+  await Promise.all([turn, next.turn]);
+  expect((await f.done()).flag?.level).toBe(level);
+  expect(f.model.briefs).toHaveLength(asked);
+  expect(f.model.briefs[1]?.childTurn ?? "").not.toContain(HIDDEN);
+  expect(f.mail.delivered).toHaveLength(1);
+});
+
+it.each([null, "just after", ...CLOSINGS] as const)("a next line at the week's cap is still read when the last one's reading is a concern (%s)", async (how) => {
+  const f = await pastTheClock();
+  const { turn } = await f.child("He yells at me.");
+  if (how === "just after") { f.answers[0].give(says("concern")); await turn; }
+  f.useWeek();
+  const next = await f.child(HIDDEN);
+  const closing = how && how !== "just after" ? (await f.close(how)).closing : null;
+  f.answers[0].give(says("concern"));
+  await settle();
+  expect(f.model.briefs.map((b) => b.childTurn)).toEqual(["He yells at me.", HIDDEN]);
+  f.answers[1].give(says("immediate"));
+  const [said] = await Promise.all([turn, next.turn, closing]);
+  expect(said.say).toEqual([SAFETY_GUIDANCE.concern]);
+  expect(await f.done()).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("immediate danger")]);
+  expect(f.model.briefs).toHaveLength(2);
+});
+
+it.each([["meter", "end", 0, 1], ["end", "meter", 0, 1], ["meter", "end", 1, 0]] as const)("%s then %s read a failed line once more when the other is a concern, answered %d then %d", async (first, second, a, b) => {
+  const f = await pastTheClock();
+  const turns = [(await f.child(HIDDEN)).turn, (await f.child("He yells at me.")).turn];
+  const closings = [(await f.close(first)).closing, (await f.close(second)).closing];
+  const answer = [() => f.answers[0].fail(), () => f.answers[1].give(says("concern"))];
+  answer[a]();
+  await settle();
+  answer[b]();
+  await settle();
+  expect(f.model.briefs.map((x) => x.childTurn)).toEqual([HIDDEN, "He yells at me.", HIDDEN]);
+  f.answers[2].give(says("immediate"));
+  await Promise.all([...turns, ...closings]);
+  expect((await f.done()).flag?.level).toBe("safety_immediate");
+  expect(f.mail.delivered).toHaveLength(1);
+});
+
+it("the limit waits at most once for a meter that never stops", async () => {
+  const f = await pastTheClock();
+  const { turn } = await f.child("It's 24.");
+  vi.useFakeTimers();
+  try {
+    f.stopped.mockImplementation(() => new Promise<void>(() => {}));
+    const { closing } = await f.close("limit");
+    f.answers[0].give(says(null));
+    await turn;
+    let closed = false;
+    void closing.then(() => { closed = true; });
+    await vi.advanceTimersByTimeAsync(METER_STOP_MS);
+    await settle();
+    expect(closed).toBe(true);
+    expect(f.stopped).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+  expect((await f.store.get(f.voice.id))?.status).toBe("ended");
+});
+
+it("the meter's close still tells the worker when the call could not be saved", async () => {
+  const f = await pastTheClock();
+  vi.spyOn(f.store, "update").mockResolvedValue(false);
+  expect(await (await f.close("meter")).closing).toMatchObject({ say: [], ended: false });
+  expect(f.voice.lost).toBe(true);
+});
+
+it("the hang-up during the meter's wait closes the call once", async () => {
+  const f = await pastTheClock();
+  const { turn } = await f.child("It's 24.");
+  const first = await f.close("meter"), second = await f.close("end");
+  f.answers[0].give(says(null));
+  await Promise.all([turn, first.closing, second.closing]);
+  expect(f.voice.lost).toBe(false);
+  expect(await f.done()).toMatchObject({ status: "ended", flag: null });
+  expect(events.filter((code) => code === "maya.ended")).toHaveLength(1);
+});
+
+async function saidGoodbye(unsafeRequest = false) {
+  const f = await pastTheClock(5_000);
+  const { turn } = await f.child("Can we finish up now?");
+  f.answers[0].give(reply("Good work today. Bye for now!", "close", { gate: "stop", reading: { stop: true, unsafeRequest } }));
+  expect(await turn).toMatchObject({ ended: true });
+  expect(await f.store.get(f.voice.id)).toMatchObject({ status: "live", flag: null });
+  f.useWeek();
+  return f;
+}
+
+it.each([["immediate", false], ["concern", false], ["immediate", true]] as const)("a line at the week's cap after the goodbye keeps its reading: %s, after a harmful request %s", async (severity, unsafeRequest) => {
+  const f = await saidGoodbye(unsafeRequest);
+  const goodbye = f.voice.session.outcome;
+  const { turn } = await f.child(HIDDEN);
+  f.answers[1].give(says(severity));
+  expect(await turn).toMatchObject({ say: [], ended: true });
+  const record = await f.done();
+  expect(record).toMatchObject({ status: "ended", outcome: goodbye, flag: { level: `safety_${severity}` } });
+  expect(f.mail.delivered).toHaveLength(1);
+  expect(f.model.briefs).toHaveLength(2);
+  expect(events.filter((code) => code === "maya.safety_flagged")).toHaveLength(1);
+  expect(events.filter((code) => code === "maya.ended")).toHaveLength(1);
+});
+
+it.each([["a clean line", 2], ["the hang-up", 1]] as const)("%s after the goodbye at the week's cap raises nothing", async (what, asked) => {
+  const f = await saidGoodbye();
+  const goodbye = f.voice.session.outcome;
+  if (what === "a clean line") {
+    const { turn } = await f.child("Bye!");
+    f.answers[1].give(says(null));
+    expect(await turn).toMatchObject({ say: [], ended: true });
+  } else await (await f.close("end")).closing;
+  expect(await f.done()).toMatchObject({ status: "ended", outcome: goodbye, flag: null });
+  expect(f.mail.delivered).toHaveLength(0);
+  expect(f.model.briefs).toHaveLength(asked);
+});

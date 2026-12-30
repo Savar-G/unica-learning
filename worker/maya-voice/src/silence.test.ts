@@ -1908,3 +1908,42 @@ describe("#589: the phrase that never ends, and a reply that crosses into the cl
     c.speaker.release();
   });
 });
+
+describe("a child who speaks over the goodbye when the week is used up", () => {
+  it.each([["My stepdad locks me in the basement.", ["safety_immediate"]], ["See you later.", []]] as const)("%s raises %j", async (line, raised) => {
+    let week: "open" | "week_used" = "open";
+    const inner = ruleMayaModel(), sent = new Set<string>(), speech = new ProbeSTT();
+    const lines: (string | null)[] = [];
+    const model: MayaModel = { ...inner, id: "fake", propose: async (input, signal) => {
+      lines.push(input.childTurn);
+      return input.childTurn === line ? { reading: { safety: raised.length ? "immediate" : null } } : inner.propose(input, signal);
+    } };
+    const c = await voiceCall({ speech, model, seams: {
+      alerts: { send: async (x) => { sent.add(x.flag.level); }, list: async () => [] },
+      spend: { state: async () => week, budget: () => null, voice: () => ({ state: () => week, ensure: async () => week, stop: async () => {}, spoken: async () => {}, cover: async () => true }) } as unknown as CallSeams["spend"],
+    } });
+    c.speaker.held = true;
+    speech.says("Bye.");
+    await waitFor(() => c.call.ended && c.session.agentState === "speaking", "the goodbye");
+    await c.call.settled();
+    const goodbye = c.call.session.outcome, said = c.said().length;
+    week = "week_used";
+    let boardSaved = () => {};
+    const slowSave = new Promise<void>((resolve) => { boardSaved = resolve; });
+    const observe = c.call.observeBoard.bind(c.call);
+    vi.spyOn(c.call, "observeBoard").mockImplementation(async (...args) => { await slowSave; return observe(...args); });
+    const child = vi.spyOn(c.call, "child");
+    speech.says(line);
+    await waitFor(() => child.mock.results.length === 1, "the late line");
+    await child.mock.results[0].value;
+    boardSaved();
+    await waitFor(() => c.run.done !== null, "the close");
+    await c.run.done;
+    const record = (await c.store.get(c.id))!;
+    expect(record).toMatchObject({ status: "ended", outcome: goodbye });
+    expect(record.flag?.level).toBe(raised[0]);
+    expect([...sent]).toEqual(raised);
+    expect(lines.filter((x) => x === line)).toHaveLength(1);
+    expect(c.said()).toHaveLength(said);
+  });
+});
