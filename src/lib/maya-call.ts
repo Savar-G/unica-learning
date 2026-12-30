@@ -17,7 +17,7 @@ import { modelInput, type MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import type { LiveReader } from "@/lib/maya-live-ai";
-import { joinLines, readParts, readSafety, safetyRises, splitWords, takeLines } from "@/lib/maya-safety-reader";
+import { joinLines, lineKeeper, readParts, readSafety, safetyRises, takeLines } from "@/lib/maya-safety-reader";
 import { snapshotFates } from "@/lib/board-fate";
 import { createTextSession, readFateReports, withHelpLedger, type BoardFateReport, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
 import { liveReady, liveSession, LIVE_USD_PER_MINUTE, type LiveSession } from "@/lib/maya-live";
@@ -1150,6 +1150,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const inflight = new Set<Inflight>();
       const owed: Inflight[] = [];
       const stalled = new Set<Inflight>();
+      const { lineOf, heldLines, park } = lineKeeper(spoken, stalled, MAX_CHILD_TEXT);
       const claimed: Inflight[] = [];
       let over = false;
       let capped = false;
@@ -1218,13 +1219,6 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         readParts(lines, spoken, ({ words, fresh, ...context }, danger) => lastRead(known, words!, fresh, { ...how, ...context, danger }));
       const lastReads = async (enough = () => false) => { for (let next; !enough() && (next = nextRead());) await next; };
       const closesEarly = () => !!session.overhear && !pastClock(session.session) && (over || session.ended);
-      const lineOf = (words?: string): Inflight => {
-        const me: Inflight = { at: spoken.length, words, fresh: true };
-        if (words) spoken.push(words);
-        return me;
-      };
-      const heldLines = (text: string): Inflight[] => splitWords(text, MAX_CHILD_TEXT).map((piece, _, all) => Object.assign(lineOf(piece), { part: all.length > 1 }));
-      const park = (lines: readonly Inflight[]) => { for (const line of lines) { line.waits = true; stalled.add(line); } };
       const overEarly = () => early() && session.ended;
       const afterBye = () => overEarly() && !over && !capping;
       const overhear = (lines: readonly Inflight[], readerOnly?: Session) => {
@@ -1389,7 +1383,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       };
       const turn = async (run: () => Promise<TextOutput>, childText?: string, say?: VoiceSay, need: 1 | 2 = 1): Promise<VoiceTurn> => {
         if (inactive()) return none;
-        const me = lineOf(childText);
+        const me: Inflight = lineOf(childText);
         if (childText && (capping || closesEarly())) {
           const ended = afterBye() && !session.session.safety.flagged;
           overhear([me]);
@@ -1403,6 +1397,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           gate.done = true;
           try { say!.admission!({ startedAt: gate.startedAt, endedAt: seams.clock(), stt: gate.stt, sttMs: gate.sttMs, block: gate.block, blockMs: gate.blockMs, outcome }); } catch { }
         };
+        const capNow = (state: Exclude<SpendState, "open">) => { report("cap"); inflight.delete(me); return capClose(state, null, childText, me); };
         if (childText) stalled.add(me);
         me.waits = !!meter && meter.state() !== "open";
         if (over && session.heard) void lastReads();
@@ -1411,7 +1406,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const stt = await sttNow(gate ? (read) => { gate.stt = read; } : undefined);
         if (gate) gate.sttMs = seams.clock() - sttStart;
         if (left()) { report("inactive"); return none; }
-        if (stt !== "open") { report("cap"); return capClose(stt, null, childText, me); }
+        if (stt !== "open") return capNow(stt);
         if (inactive()) { report("inactive"); return none; }
         inflight.add(me);
         let ticket: Handle | null = null;
@@ -1432,14 +1427,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
                 if (gate) gate.sttMs += seams.clock() - coverageStart;
                 if (inactive() || left()) { report("inactive"); return none; }
                 const current = meter.state();
-                if (coverage !== "open") { report("cap"); return capClose(coverage, null, childText, me); }
-                if (current !== "open") { report("cap"); return capClose(current ?? "paused", null, childText, me); }
+                if (coverage !== "open") return await capNow(coverage);
+                if (current !== "open") return await capNow(current ?? "paused");
               }
               ticket = state === "open" ? budget.admit(need) : null;
               if (!ticket) {
                 report("cap");
                 if (!childText && (inflight.size > 1 || budget.attempts() >= 1)) return none;
-                return capClose(state === "open" ? "week_used" : state, null, childText, me);
+                return await capNow(state === "open" ? "week_used" : state);
               }
             }
             budget.newTurn();

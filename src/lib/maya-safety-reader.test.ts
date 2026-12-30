@@ -2490,6 +2490,43 @@ describe("a line that waits past the time limit after a goodbye, while the line 
     expect(got).toEqual({ said: [], flag: found && `safety_${found}`, read: [OK, HIDDEN], asked: [OK, HIDDEN], subjects: [...(slow && order === "the slow answer first" ? CONCERN : []), ...(found === "immediate" ? URGENT : found ? CONCERN : [])] });
   });
 
+  it.each((["minutes", "model budget", "model budget, then the minutes"] as const).flatMap((wait) => (["end", "limit"] as const).flatMap((how) => ([null, "concern"] as const).map((slow) => [wait, how, slow] as const))))("for the %s holds the close at the %s until its own slow answer, with one alert (line before it: %s)", async (wait, how, slow) => {
+    const give = new Map<string, (x: Severity | null) => void>(), nothing = async () => {}, m = voiceMeter();
+    let block: Promise<void> | null = null, resume = () => {}, ended = false;
+    const r = readerOf((input) => (input.child === OK || input.child === HIDDEN ? new Promise<Severity | null>((resolve) => { give.set(input.child, resolve); }) : null));
+    const budget = { seam: { take: () => null }, open: nothing, tick() {}, newTurn() {}, release() {}, attempts: () => 0, admit: () => (block ? null : {}), ensure: async () => { await block; return wait === "model budget" && block ? "week_used" : "open"; }, stop: nothing, drained: nothing };
+    const f = await family("voice", r.reader, [clean()], { ...m.spend, budget: () => budget } as unknown as CallSeams["spend"]);
+    await f.child("I want to stop now.");
+    const writes = vi.spyOn(f.store, "update");
+    f.wait(TIME_LIMITS.endAtMs);
+    const lines = [f.child(OK)];
+    await settle();
+    if (wait === "minutes") resume = m.stall();
+    else block = new Promise<void>((resolve) => { resume = resolve; });
+    lines.push(f.child(HIDDEN));
+    await settle();
+    if (wait !== "model budget") m.use();
+    resume();
+    await settle();
+    const closing = (how === "end" ? f.end() : f.voice!.limit()).then(() => { ended = true; });
+    await settle();
+    give.get(OK)!(slow);
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await settle();
+    expect([ended, (await f.record()).status, f.mail.delivered]).toEqual([false, "live", []]);
+    give.get(HIDDEN)!("immediate");
+    expect((await Promise.all(lines)).flat()).toEqual([]);
+    await closing;
+    await f.voice!.kept?.();
+    await settle();
+    const record = await f.record();
+    expect(record).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+    expect(f.mail.delivered.map((x) => x.subject)).toEqual(URGENT);
+    expect(r.seen.slice(1).map((x) => x.child)).toEqual([OK, HIDDEN]);
+    expect(JSON.stringify([record, writes.mock.calls, f.voice!.session, f.mail.delivered])).not.toMatch(/basement|Okay then/);
+  });
+
   it.each(WAITS.flatMap((wait) => ORDERS.map((order) => [wait, order] as const)))("for the %s is left as before with the reader off (%s)", async (wait, order) => {
     expect(await lastLines(false, wait, null, null, order)).toEqual({ said: [], flag: null, read: [], asked: order === "the slow answer first" ? [OK, HIDDEN] : [OK], subjects: [] });
   });

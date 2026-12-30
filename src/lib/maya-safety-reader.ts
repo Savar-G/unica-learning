@@ -14,6 +14,24 @@ interface SpokenLine { at?: number; words?: string; fresh?: boolean; waits?: boo
 export const splitWords = (text: string, most: number): string[] =>
   (text.match(new RegExp(`\\S[^]{0,${most - 1}}(?=\\s|$)|\\S{${most}}`, "g")) ?? []).map((piece) => piece.trim());
 
+export function lineKeeper(spoken: string[], waiting: Set<SpokenLine>, most: number) {
+  const lineOf = (words?: string): SpokenLine => {
+    const line = { at: spoken.length, words, fresh: true };
+    if (words) spoken.push(words);
+    return line;
+  };
+  return {
+    lineOf,
+    heldLines: (text: string): SpokenLine[] => splitWords(text, most).map((piece, _, all) => ({ ...lineOf(piece), part: all.length > 1 })),
+    park(lines: readonly SpokenLine[]) {
+      for (const line of lines) {
+        line.waits = true;
+        waiting.add(line);
+      }
+    },
+  };
+}
+
 export function takeLines(held: Set<SpokenLine>, waitingOnly = false): SpokenLine[] {
   return [...held].filter((line) => !waitingOnly || line.waits).map((line) => {
     const taken = { ...line };
