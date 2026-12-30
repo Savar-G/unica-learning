@@ -1126,10 +1126,10 @@ describe("a voice call past its time limit, or at the week's cap, with the secon
         return { f, r, said };
       };
 
-      it("keeps the earlier words when the reader fails twice", async () => {
-        const { f, r, said } = await split(["My uncle hits", "me"], () => { throw new Error("down"); });
+      it.each(["My uncle hits", "This problem beats me. My uncle hits"])("keeps the earlier words when the reader fails twice: %s", async (start) => {
+        const { f, r, said } = await split([start, "me"], () => { throw new Error("down"); });
         if (when === "cap") only(said, "concern");
-        expect(r.seen.slice(1)).toEqual([1, 2].map(() => expect.objectContaining({ child: "me", earlier: ["My uncle hits"] })));
+        expect(r.seen.slice(1)).toEqual([1, 2].map(() => expect.objectContaining({ child: "me", earlier: [start] })));
         expect((await f.record()).flag?.level).toBe("safety_concern");
         expect(f.mail.delivered).toHaveLength(1);
       });
