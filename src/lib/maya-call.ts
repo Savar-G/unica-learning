@@ -1339,7 +1339,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         if (lost && session.heard) return said ?? none;
         closing = true;
         stalled.delete(me);
-        if (own && !said && session.heard && !session.ended && !session.session.safety.flagged && nextRead()) {
+        if (own && !said && session.heard && !session.session.safety.flagged && nextRead()) {
           inflight.add(me);
           const read = await admitted(me, null, () => session.tick(), own).finally(() => { inflight.delete(me); me.heard?.(); });
           if (inactive() || session.ended) return read;
