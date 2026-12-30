@@ -36,6 +36,8 @@ const ASKS_PART = /\b(?:what|which|where|how)\b[^?]*\b(?:start|begin|first|step|
 const NOT_WHOLE = new RegExp(`\\b(?:${FIRST_STEP}|${HOW_OR_WHY})`, "i");
 const FIRST_NUMBER = /\bwhat\b[^?]*\bfirst\b|\bwhat \w+ (?:do|did|would|will|should|could|can) (?:you|we) (?:(?:want|like) to )?(?:start|begin)\b/i;
 const COUNT_HINT = /\b(?:count|jump)(?:ing)? (?:up|on|back|down|by|from|forwards?|backwards?)\b/i;
+const COUNTS_BACK = /\b(?:count|jump)(?:ing)?(?:,? (?:(?:by|from) [\w-]+|going))* (?:back|down)/i;
+const TELL_WHOLE = /^(?!.*\b(?:when|once|after|until|if)\b)(?:.*(?:[,.!]|\b(?:and|then|now|please)) )?(?:tell me|give me|say) (?:the|your) (?:(?:final|whole) )?(?:answer|total)(?: (?:now|please|again))*[.!]*$/i;
 const ONLY_NUMBER = new RegExp(`^(?:(?:um+|uh+|hmm+|oh|so|well|ok|okay|yeah|and|then|now)[,.]* )*${NUMBER_MARK}[.!]*$`);
 const ASKS_OR_HOW = /[?]|\bhow you /;
 const plain = (text: string) => text.trim().replace(/[’]/g, "'");
@@ -82,11 +84,12 @@ function falseSum(pkg: OperationPackage, heard: string): { on: string | null; va
 }
 
 function countsByTens({ operation, answer }: OperationPackage, lines: readonly string[], heard: string, lone: number): boolean {
-  const hint = lines.slice(lines.findLastIndex((x) => x.includes("?")) + 1).findLast((x) => COUNT_HINT.test(x));
-  if (!hint || !ONLY_NUMBER.test(marked(heard)) || (operation.kind !== "add" && operation.kind !== "subtract") || answer.value.type !== "number") return false;
+  const since = lines.slice(lines.findLastIndex((x) => x.includes("?")) + 1);
+  const at = since.findLastIndex((x) => COUNT_HINT.test(x));
+  if (at < 0 || since.slice(at).some((x) => TELL_WHOLE.test(x)) || !ONLY_NUMBER.test(marked(heard)) || (operation.kind !== "add" && operation.kind !== "subtract") || answer.value.type !== "number") return false;
   const whole = answer.value.value;
   const [a, b] = operation.operands;
-  const counts = operation.kind === "add" ? operation.operands.map((n) => [n, whole]) : [/\b(?:back|down)/i.test(hint) ? [a, whole] : [b, a]];
+  const counts = operation.kind === "add" ? operation.operands.map((n) => [n, whole]) : [COUNTS_BACK.test(since[at]) ? [a, whole] : [b, a]];
   return counts.some(([from, to]) => (lone - from) % 10 === 0 && lone > Math.min(from, to) && lone < Math.max(from, to));
 }
 

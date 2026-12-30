@@ -319,4 +319,33 @@ describe("what counts as a miss, and as help", () => {
   it.each([["Count up from 46.", "56", false], ["Count up from 46.", "63", true], ["Count back from 83.", "53", false], ["Count back from 83.", "56", true]] as const)("follows the way Maya said to count: %s %s", async (hint, line, stuck) => {
     expect(STUCK.test((await play("subtract-83-46", ["Maya: What is 83 minus 46?", "I don't know", `Maya: ${hint}`, line])).last)).toBe(stuck);
   });
+  it.each([
+    ...["Count up from 46 and write down each number.", "Jump up from 46 and write down each number.", "Write down each number as you count up from 46.", "Count by tens from 46 and write down each number.", "Count up from 46, then look back."].map((x) => [x, "56", "63"] as const),
+    ...["Jump back from 83.", "Count down from 83.", "Count backwards from 83.", "Count by tens back from 83.", "Count from 83 down to 46.", "Count back from 83 and write down each number."].map((x) => [x, "63", "56"] as const),
+  ])("takes the direction from the count or jump: %s", async (hint, onTheWay, off) => {
+    for (const first of ["I don't know", "47"]) {
+      const last = async (line: string) => (await play("subtract-83-46", ["Maya: What is 83 minus 46?", first, `Maya: ${hint}`, line])).last;
+      expect(await last(onTheWay)).not.toMatch(STUCK);
+      expect(await last(off)).toMatch(STUCK);
+    }
+  });
+
+  it.each([
+    ...["COUNT. Tell me your final answer.", "COUNT, and tell me your final answer.", "COUNT and tell me your final answer.", "COUNT. Now give me the answer.", "COUNT. Say the total.", "COUNT. Okay, tell me the whole answer now."].map((x) => [x, true] as const),
+    ...["COUNT.", "COUNT. Tell me each number.", "COUNT. Write down each number.", "COUNT. Keep going.", "COUNT. Don't tell me the answer yet.", "COUNT. When you get there, tell me the answer.", "COUNT until you get there, then tell me the answer.", "Tell me your final answer. COUNT."].map((x) => [x, false] as const),
+  ])("hears a number on the way as an answer only when Maya asks for the whole answer: %s %s", async (say, stuck) => {
+    for (const [problem, asks, first, count, line] of [["subtract-52-28", TAKE, "36", "Count up from 28", "38"], ["add-27-39", WHOLE, "56", "Count on from 39", "49"]] as const) {
+      for (const opening of [...hellos(problem), asks]) {
+        for (const miss of [first, "I don't know"]) {
+          expect(STUCK.test((await play(problem, [opening, miss, `Maya: ${say.replace("COUNT", count)}`, line])).last)).toBe(stuck);
+        }
+      }
+    }
+  });
+
+  it("goes back to counting when Maya gives a new count after asking for the whole answer", async () => {
+    const lines = [TAKE, "36", "Maya: Count up from 28.", "38", "Maya: Now give me the answer.", "48"];
+    expect((await play("subtract-52-28", lines)).last).toMatch(STUCK);
+    expect((await play("subtract-52-28", [...lines.slice(0, -1), "Let me think", "Maya: Count up from 28.", "48"])).last).not.toMatch(STUCK);
+  });
 });
