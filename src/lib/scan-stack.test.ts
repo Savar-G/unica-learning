@@ -274,8 +274,9 @@ describe("two-page photos (#965)", () => {
     expect(spreadNote([24])).toBe("Page 24 was in a photo of two pages, but we could not keep it. Take a photo of that page on its own.");
     expect(spreadNote([24, 26])).toBe("Pages 24 and 26 were in a photo of two pages, but we could not keep them. Take a photo of each on its own.");
   });
-  it("tells the parent to lay the book flat when the pages are not flat", () => {
-    expect(refusalCopy("flat")).toMatchObject({ short: "Pages not flat", title: "The pages are not flat in this photo." });
+  it("explains a failed replacement without assuming the page was bent", () => {
+    expect(refusalCopy("flat").title).toBe("We couldn't line up the new photo.");
+    expect(refusalCopy("flat").action).toContain("We kept your earlier photo.");
   });
 });
 
