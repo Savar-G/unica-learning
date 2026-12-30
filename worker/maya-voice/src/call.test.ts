@@ -440,6 +440,13 @@ describe("final words the worker holds when a Classic call closes", () => {
     "a hang-up": ["child_stopped", 0, (c: Awaited<ReturnType<typeof held>>) => c.run.hangUp()],
     "a worker stop": ["technical_issue", 0, (c: Awaited<ReturnType<typeof held>>) => c.run.workerShutdown()],
   } as const;
+  const LONG = ["I think I could use addition. ".repeat(10).trim(), "I am still thinking about it. ".repeat(9).trim(), HIDDEN];
+  const expectWhole = (seen: ReturnType<typeof readerOf>["seen"], on: boolean) => {
+    expect(seen.map(x => x.child).join(" ")).toBe(on ? LONG.join(" ") : "");
+    expect(seen).toHaveLength(on ? 2 : 0);
+    for (const { child } of seen) expect(child.length).toBeLessThanOrEqual(500);
+    if (on) expect(seen[1].earlier).toEqual([seen[0].child]);
+  };
   async function held(options: Parameters<typeof voiceCall>[0], beforeJoin?: (call: VoiceCall) => void) {
     const speech = new ProbeSTT();
     const rule = ruleMayaModel();
@@ -526,6 +533,19 @@ describe("final words the worker holds when a Classic call closes", () => {
       expect(c.child).toHaveBeenCalledTimes(on ? 0 : 1);
     });
 
+    it.each([true, false])("a long wait is read to its last word, reader on=%s", async (on) => {
+      const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+      const c = await capped(on ? r.reader : undefined);
+      await c.holds(LONG.join(" "));
+      c.use();
+      await c.clock.advance(15);
+      await c.over();
+      expectWhole(r.seen, on);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: on ? { level: "safety_immediate" } : null });
+      expect(c.alerts).toHaveLength(on ? 1 : 0);
+      expect(c.kept()).not.toContain("basement");
+    });
+
     it("a line held behind one that waits for the minutes check is read with that one as context", async () => {
       const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
       const c = await capped(r.reader);
@@ -571,6 +591,80 @@ describe("final words the worker holds when a Classic call closes", () => {
       expect(c.store.rows()[0]).toMatchObject({ outcome: ended.outcome, flag: null });
       expect(c.alerts).toEqual([]);
     });
+  });
+
+  it.each((["a hang-up", "the time limit"] as const).flatMap(how => (["many finals", "one final"] as const).flatMap(finals => [true, false].map(on => [how, finals, on] as const))))("are read to the last word at %s when they are long, in %s, reader on=%s", async (how, finals, on) => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+    const c = await held({ endpointingMs: NEVER_MS, ...(on ? { reader: r.reader } : {}) });
+    const [reason, at, close] = CLOSES[how], asked = c.propose.mock.calls.length;
+    c.clock.jump(at);
+    await c.says(...(finals === "one final" ? [LONG.join(" ")] : LONG));
+    await close(c);
+    expectWhole(r.seen, on);
+    expect(c.propose).toHaveBeenCalledTimes(asked + (on && how === "the time limit" ? 2 : 0));
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome: { reason }, flag: on ? { level: "safety_immediate" } : null });
+    expect(c.alerts).toHaveLength(on ? 1 : 0);
+    expect(c.kept()).not.toContain("basement");
+  });
+
+  it.each((["conflict", "error"] as const).flatMap(how => [true, false].map(on => [how, on] as const)))("are read once when renewing the connection loses the call (%s), reader on=%s", async (how, on) => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+    const c = await held({ endpointingMs: NEVER_MS, ...(on ? { reader: r.reader } : {}) });
+    const asked = c.propose.mock.calls.length;
+    await c.says(HIDDEN);
+    const before = structuredClone(c.store.rows()[0]);
+    vi.spyOn(c.connections, "append").mockImplementationOnce(async () => {
+      if (how === "error") throw new Error("the storage did not answer");
+      return null;
+    });
+    await c.clock.advance(5.1);
+    await c.run.done;
+    await c.call.kept?.();
+    expect(c.call.lost).toBe(true);
+    expect(r.seen.map(x => x.child)).toEqual(on ? [HIDDEN] : []);
+    expect(c.alerts).toHaveLength(on ? 1 : 0);
+    expect(c.store.rows()[0]).toEqual({ ...before, flag: on ? expect.objectContaining({ level: "safety_immediate" }) : null });
+    expect(c.propose).toHaveBeenCalledTimes(asked);
+    expect(c.kept()).not.toContain("basement");
+  });
+
+  it("with none held, a line that waits for the real minutes check is read by the reader alone while the leave is still being saved", async () => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+    let minutes!: ReturnType<typeof memorySpendStore>, n = 0, open = () => {}, save = () => {};
+    const c = await held({ reader: r.reader, spend: (clock) => {
+      minutes = memorySpendStore({ clock });
+      const ledger = createSpendLedger({ store: minutes, clock, config: spendConfig({}), zone: async () => "America/Vancouver" });
+      return callSpend(ledger, { clock, newId: () => `10000000-0000-4000-8000-${String(++n).padStart(12, "0")}` });
+    } });
+    const said = c.said().length, asked = c.propose.mock.calls.length, turns = c.call.session.turns;
+    const checked = new Promise<void>(resolve => { open = resolve; }), saved = new Promise<void>(resolve => { save = resolve; });
+    const reserve = minutes.reserve.bind(minutes), append = c.connections.append.bind(c.connections);
+    const reserves = vi.spyOn(minutes, "reserve").mockImplementation(async (hold) => { await checked; return reserve(hold); });
+    const appends = vi.spyOn(c.connections, "append").mockImplementation(async (event, revision) => { await saved; return append(event, revision); });
+    c.clock.jump(60_000);
+    await c.says(HIDDEN);
+    await waitFor(() => c.child.mock.calls.length === 1 && reserves.mock.calls.length > 0, "the minutes check");
+    const closing = c.run.hangUp();
+    await waitFor(() => appends.mock.calls.some(([event]) => event.kind === "child_left"), "the leave");
+    open();
+    await waitFor(() => c.alerts.length === 1, "the alert");
+    expect(c.store.rows()[0].status).toBe("live");
+    save();
+    await closing;
+    expect(r.seen.map(x => x.child)).toEqual([HIDDEN]);
+    expect([c.said().length, c.propose.mock.calls.length]).toEqual([said, asked]);
+    expect(c.call.session.turns).toEqual(turns);
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome: { reason: "child_stopped" }, flag: { level: "safety_immediate" } });
+    expect(c.alerts).toHaveLength(1);
+    expect(c.kept()).not.toContain("basement");
+  });
+
+  it("are never made up: a hang-up with nothing said asks for no reading", async () => {
+    const r = readerOf(() => "immediate");
+    const c = await held({ reader: r.reader });
+    await c.run.hangUp();
+    expect(r.seen).toEqual([]);
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: null });
   });
 
   it("are read together when more than one waits, and interim words are never read", async () => {
@@ -648,7 +742,7 @@ describe("final words the worker holds when a Classic call closes", () => {
     const opening = c.said().length;
     speaker.held = true;
     await c.says("He yells at me.");
-    await waitFor(() => c.call.ended && c.session.agentState === "speaking", "the guidance");
+    await waitFor(() => c.call.ended && c.session.agentState === "speaking" && c.said().slice(opening).join(" ") === SAFETY_GUIDANCE.concern, "the whole guidance");
     const { turns, outcome } = c.call.session, asked = c.propose.mock.calls.length;
     await c.says(HIDDEN);
     await waitFor(() => c.closed.mock.calls.length === 1, "the end");

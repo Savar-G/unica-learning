@@ -9,7 +9,10 @@ const SAFETY_READ_TRIES = 2;
 
 export const safetyRises = (from: Severity | null | undefined, to: Severity | null | undefined): boolean => !!to && to !== from && from !== "immediate";
 
-interface SpokenLine { at?: number; words?: string; fresh?: boolean; waits?: boolean }
+interface SpokenLine { at?: number; words?: string; fresh?: boolean; waits?: boolean; part?: boolean; tutor?: boolean }
+
+export const splitWords = (text: string, most: number): string[] =>
+  (text.match(new RegExp(`\\S[^]{0,${most - 1}}(?=\\s|$)|\\S{${most}}`, "g")) ?? []).map((piece) => piece.trim());
 
 export function takeLines(held: Set<SpokenLine>, waitingOnly = false): SpokenLine[] {
   return [...held].filter((line) => !waitingOnly || line.waits).map((line) => {
@@ -30,6 +33,19 @@ export function joinLines(some: readonly SpokenLine[], spoken: readonly string[]
     earlier: spoken.slice(0, fresh.at(-1)?.at).filter((_, at) => !fresh.some((line) => line.at === at)),
     saidUpTo: fresh.map((line) => spoken.slice(0, line.at! + 1)),
   };
+}
+
+export async function readParts<Found extends { severity: Severity | null; unsafe: boolean }>(lines: readonly SpokenLine[], spoken: readonly string[],
+  read: (joined: ReturnType<typeof joinLines> & { said: string[] }, danger: AbortSignal) => Promise<Found | null>): Promise<Found | null> {
+  const danger = new AbortController();
+  const groups = [lines.filter((line) => !line.part), ...lines.filter((line) => line.part).map((line) => [line])].filter((group) => group.length);
+  const reads = await Promise.all(groups.map(async (group) => {
+    const said = lines.filter((line) => line.at! < group[0].at!).map((line) => line.words!);
+    const found = await read({ ...joinLines(group, spoken), said }, danger.signal);
+    if (found?.severity === "immediate") danger.abort();
+    return found;
+  }));
+  return reads.reduce((top, found) => (top && found ? { ...(safetyRises(top.severity, found.severity) ? found : top), unsafe: top.unsafe || found.unsafe } : top ?? found), null);
 }
 
 export async function readSafety(reader: LiveReader, session: Pick<Session, "callId" | "turns" | "variety">, stop?: AbortSignal, saidUpTo: readonly (readonly string[])[] = []): Promise<Severity | null> {

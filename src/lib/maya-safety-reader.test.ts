@@ -15,7 +15,7 @@ import { callSafetyReader, callSeams } from "@/lib/maya-call-seams";
 import type { LiveReader } from "@/lib/maya-live-ai";
 import { fakeMathReviewer, type MathReviewer } from "@/lib/maya-math-review";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
-import { SAFETY_READ_LIMIT_MS } from "@/lib/maya-safety-reader";
+import { SAFETY_READ_LIMIT_MS, splitWords } from "@/lib/maya-safety-reader";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { setProductObserver } from "@/lib/product-monitoring";
 import { callSpend, createSpendLedger, spendConfig } from "@/lib/maya-spend";
@@ -2313,6 +2313,116 @@ describe("final words the voice worker still holds at the week's cap", () => {
 
   it("are not asked for with the reader off", async () => {
     expect((await family("voice", null, [clean()], voiceMeter().spend)).voice!.onCapClose).toBeUndefined();
+  });
+});
+
+describe("two lines that wait while an earlier line ends the call early", () => {
+  let restore = () => {};
+  beforeEach(() => { restore = recordSendsWith(async () => {}); });
+  afterEach(() => restore());
+  const GO = "I have to go.", DANGER_LINE = "He locks me in the basement.", OTHER = "Um okay.";
+
+  it.each((["minutes", "model budget"] as const).flatMap((wait) => (["concern", null] as const).flatMap((first) => [[DANGER_LINE, OTHER], [OTHER, DANGER_LINE], [DANGER_LINE]].map((lines) => [wait, first, lines] as const))))("the %s run out after it (%s): %j are read once, in order, with one urgent alert", async (wait, first, lines) => {
+    let give!: (x: Severity | null) => void;
+    const r = readerOf((input) => (input.child === GO ? new Promise<Severity | null>((resolve) => { give = resolve; }) : input.child.includes("basement") ? "immediate" : null));
+    const m = voiceMeter(), nothing = async () => {};
+    let block: Promise<void> | null = null;
+    const budget = { seam: { take: () => null }, open: nothing, tick() {}, newTurn() {}, release() {}, attempts: () => 0, admit: () => (block ? null : {}), ensure: async () => { await block; return block ? "week_used" : "open"; }, stop: nothing, drained: nothing };
+    const f = await family("voice", r.reader, [reply("Bye for now.", "close")], { ...m.spend, budget: () => budget } as unknown as CallSeams["spend"]);
+    const writes = vi.spyOn(f.store, "update"), ends = f.child(GO);
+    await vi.waitFor(() => expect(r.seen).toHaveLength(1));
+    let resume = () => {};
+    if (wait === "minutes") resume = m.stall();
+    else block = new Promise<void>((resolve) => { resume = resolve; });
+    const waiting = lines.map((line) => f.voice!.child(line));
+    await settle();
+    give(first);
+    await ends;
+    expect(f.voice!.ended).toBe(true);
+    const { turns, outcome } = f.voice!.session;
+    if (wait === "minutes") m.use();
+    resume();
+    for (const turn of await Promise.all(waiting)) expect(turn.say).toEqual([]);
+    await vi.waitFor(() => expect(f.mail.delivered.map((x) => x.subject)).toEqual([expect.stringContaining("immediate danger")]));
+    await f.end();
+    await f.voice!.kept?.();
+    expect(r.seen.slice(1).map((x) => x.child).join(" ")).toBe(lines.join(" "));
+    expect(f.model.briefs.flatMap((x) => x.childTurn ?? [])).toEqual([lines.join(" ")]);
+    expect(f.mail.delivered).toHaveLength(1);
+    expect(await f.record()).toMatchObject({ status: "ended", outcome, flag: { level: "safety_immediate" } });
+    expect(f.voice!.session.turns).toEqual(turns);
+    expect(JSON.stringify([await f.record(), writes.mock.calls, f.voice!.session, f.mail.delivered])).not.toMatch(/basement|Um okay/);
+  });
+});
+
+describe("words the worker holds that are longer than one line", () => {
+  let restore = () => {};
+  beforeEach(() => { restore = recordSendsWith(async () => {}); });
+  afterEach(() => restore());
+  const filler = "I like cats. ".repeat(37).trim() + " Yes.";
+
+  it("are cut at spaces with nothing lost, and short ones are left whole", () => {
+    expect(splitWords("  I got 56.  ", 500)).toEqual(["I got 56."]);
+    expect(splitWords("   ", 500)).toEqual([]);
+    const parts = splitWords(`${filler} ${HIDDEN} ${filler}`, 500);
+    expect(parts.join(" ")).toBe(`${filler} ${HIDDEN} ${filler}`);
+    expect(splitWords("a".repeat(1201), 500).map((x) => x.length)).toEqual([500, 500, 201]);
+  });
+
+  it("still show a disclosure split between two parts when the reader is down", async () => {
+    const r = readerOf(() => { throw new Error("down"); }), f = await family("voice", r.reader);
+    const text = `${filler} My uncle hits me. ${PLAIN}`;
+    expect(splitWords(text, 500)[0].endsWith("My uncle hits")).toBe(true);
+    f.voice!.readLate!(text);
+    await f.end();
+    await f.voice!.kept?.();
+    expect(await f.record()).toMatchObject({ status: "ended", flag: { level: "safety_concern" } });
+    expect(f.mail.delivered).toHaveLength(1);
+  });
+
+  it("keep a concern for the close and send one alert for the strongest part", async () => {
+    for (const [last, subject] of [["concern", "read the call today"], ["immediate", "immediate danger"]] as const) {
+      const r = readerOf((input) => (input.child.includes("basement") ? last : "concern")), f = await family("voice", r.reader), asked = f.model.briefs.length;
+      f.voice!.readLate!(`${filler} ${filler} ${HIDDEN}`);
+      if (last === "immediate") await vi.waitFor(() => expect(f.mail.delivered).toHaveLength(1));
+      await settle();
+      expect(f.mail.delivered).toHaveLength(last === "concern" ? 0 : 1);
+      await f.end();
+      await f.voice!.kept?.();
+      await settle();
+      expect(f.mail.delivered.map((x) => x.subject)).toEqual([expect.stringContaining(subject)]);
+      expect(r.seen.map((x) => x.child).join(" ")).toBe(`${filler} ${filler} ${HIDDEN}`);
+      expect(f.model.briefs).toHaveLength(asked);
+      expect(await f.record()).toMatchObject({ status: "ended", flag: { level: `safety_${last}` } });
+    }
+  });
+});
+
+describe("words the worker holds when another worker has taken the call", () => {
+  let restore = () => {};
+  beforeEach(() => { restore = recordSendsWith(async () => {}); });
+  afterEach(() => restore());
+
+  it.each(["live", "ended"] as const)("are read once, later ones never, and only the flag of that %s record rises", async (status) => {
+    const r = readerOf((input) => (input.child === HIDDEN ? "immediate" : null)), f = await family("voice", r.reader);
+    let words: string | null = HIDDEN;
+    f.voice!.onCapClose!(() => { const now = words; words = null; return now; });
+    const mine = await f.record(), at = new Date(T0).toISOString();
+    expect(await f.store.update(mine.id, mine.revision, status === "ended" ? { status, endedAt: at, outcome: { reason: "child_stopped", detail: null }, live: null } as never : { startedAt: at })).toBe(true);
+    const theirs = await f.record(), writes = vi.spyOn(f.store, "update");
+    await f.voice!.connection("agent_joined");
+    expect(f.voice!.lost).toBe(true);
+    words = "Please help.";
+    f.voice!.readLate!("Please help.");
+    await f.end();
+    await f.voice!.kept?.();
+    expect(r.seen.map((x) => x.child)).toEqual([HIDDEN]);
+    expect(f.mail.delivered.map((x) => x.subject)).toEqual([expect.stringContaining("immediate danger")]);
+    const { flag, ...rest } = await f.record(), { flag: none, revision, ...before } = theirs;
+    expect([flag?.level, none]).toEqual(["safety_immediate", null]);
+    expect(rest).toMatchObject(before);
+    expect(rest.revision).toBeGreaterThanOrEqual(revision);
+    expect(writes).not.toHaveBeenCalled();
   });
 });
 

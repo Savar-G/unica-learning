@@ -1170,8 +1170,7 @@ export class VoiceCallRun {
       if (scope) this.stopBoard(scope);
       this.closeMark(entry, reason, "media_close");
       const closing = this.session.close().catch(() => {});
-      const unread = this.call.readLate && this.agent.takeUnpassed(true);
-      if (unread) this.call.readLate?.(unread);
+      this.call.readLate?.(this.agent.takeUnpassed(true));
       let failed = this.call.lost;
       try {
         if (this.childHere) {
