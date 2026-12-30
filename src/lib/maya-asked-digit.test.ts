@@ -118,12 +118,12 @@ describe.each([["chat", chat], ["live voice", voice]] as const)("a digit the chi
     expect(await run([...START, ["16", ASK_TENS], [said, ASK_TENS], ["1 plus 2 plus 3, that makes 6", ASK_WHOLE]])).toEqual(tensDone);
   });
 
-  it.each(["I added the ones, that makes 6", "I added the ones, so I got 6"])("does not earn the tens from the ones sum said by name: %s", async (said) => {
+  it.each(["I added the ones, that makes 6", "I added the ones, so I got 6", "the ones total is 6", "the ones sum is 6", "the total for the ones is 6", "the ones total is 16", "the written digit for the ones is 6"])("does not earn the tens from the ones sum said by name: %s", async (said) => {
     expect(await run([...START, ["16", ASK_TENS], [said, ASK_TENS]])).toEqual(open);
     expect(await run([...START, ["16", ASK_TENS], [said, ASK_TENS], ["I got 6 in the tens", ASK_WHOLE]])).toEqual(tensDone);
   });
 
-  it.each(["I added the ones, and 1 plus 2 plus 3 is 6", "I got 6 in the tens", "After I added the ones, I got 6", "I added the ones, so now the tens, that makes 6", "I added the ones and moved on to the tens, that makes 6"])("control: the tens work earns the tens after the ones is named: %s", async (said) => {
+  it.each(["I added the ones, and 1 plus 2 plus 3 is 6", "I got 6 in the tens", "After I added the ones, I got 6", "I added the ones, so now the tens, that makes 6", "I added the ones and moved on to the tens, that makes 6", "the tens total is 6"])("control: the tens work earns the tens after the ones is named: %s", async (said) => {
     expect(await run([...START, ["16", ASK_TENS], [said, ASK_WHOLE]])).toEqual(tensDone);
   });
 

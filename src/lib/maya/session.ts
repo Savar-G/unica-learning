@@ -2461,6 +2461,8 @@ function otherColumnAsked(s: Session, step: AddColumn, text: string): { column: 
 const numbersIn = (column: AddColumn): number[] => [...column.digits, column.carryIn, column.carryOut, column.total, column.write];
 
 function namesColumnSum(text: string, column: AddColumn): boolean {
+  const stated = spokenNumbers(new RegExp(`\\bthe ${column.place} (?:total|sum) is (.*)`, "i").exec(text)?.[1] ?? "");
+  if (stated.length === 1 && stated[0] === column.write) return true;
   const result = new RegExp(`(?<!\\b(?:after|once|since|when|that) )\\b(?:i|we) add(?:ed)?(?: up)? the ${column.place}\\b(?: column| place| again)*[,.]? ((?:that|which|it|so|and|i|we)\\b.*)`, "i").exec(text)?.[1] ?? "";
   return !new RegExp(`\\b(?:now|then|${COLUMN_WORDS})\\b`, "i").test(result) && spokenNumbers(result).some((n) => n === column.write || n === column.total);
 }
