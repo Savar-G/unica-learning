@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { buildLookAlikeRows, storeLookAlikeRows } from "@/lib/scan-look-alikes-store";
 import { publishV2Book } from "@/lib/workbook-v2-publish/job";
@@ -88,6 +88,23 @@ const earlyPrintContract = {
 
 describe("reading a saved scan preview", () => {
   const ref = { parent: PARENT, photo: PHOTO };
+  it("only clears the exact refused check that was read, leaving photos and newer checks alone", async () => {
+    const requests: { path: string; method?: string; filters: Record<string, string> }[] = [];
+    const db = createClient<Database>("https://scan.example.test", "synthetic", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async (input, init) => {
+        const url = new URL(String(input));
+        requests.push({ path: url.pathname, method: init?.method, filters: Object.fromEntries(url.searchParams) });
+        return new Response(null, { status: 204 });
+      } },
+    });
+    await scanCropStore(db).clearRefusal({ ...ref, token: "prior", revision: "r" });
+    expect(requests).toEqual([{ path: "/rest/v1/scan_calibrations", method: "DELETE", filters: {
+      parent_id: `eq.${PARENT}`, photo_id: `eq.${PHOTO}`, printed_revision: "eq.r", lease_token: "eq.prior",
+      state: "eq.refused", "result->>reason": "eq.retake",
+    } }]);
+  });
+
   const crop = { part: "crop-1", number: 1, width: 230, height: 180 };
   const ready = { status: "ready", straight: { part: "straight", width: 1275, height: 1650 }, crops: [crop], notSupported: [2], cutOff: [3] };
   function saved() {
