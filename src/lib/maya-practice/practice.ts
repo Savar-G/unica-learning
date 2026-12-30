@@ -638,7 +638,11 @@ const METHOD_CLAUSE = new RegExp(String.raw`(?<=^|,\s+)(?:(?:so|and|then|first|b
 const CORRECTED = /\b(?:no|wait|actually|oops|sorry|i mean)[\s,.!]*$/i;
 const TENTATIVE = /\b(?:i think|i guess|maybe|probably|i was (?:just )?guessing|not certain|i don['’]t know)(?: so)?[.!?]*$|\b(?:right|correct|is (?:it|that)(?: it| (?:the|my) answer)?)\s*\?/i;
 const ASKS_TO_EXPLAIN = /(?<=^can i (?:explain|show you)\b.*)\?$/i;
-const PRONOUN_ONE = /(?<=\b(?:another|other|next|last|new|different|easy|easier|hard|harder)\s+)one\b|(?<=\b(?:can|could) (?:i|we) (?:try|have) )one(?= more(?: problem| question)?(?:[.!?]|$))/gi;
+const OTHER_PROBLEM = String.raw`(?:(?:an?|the|another)\s+)*(?:another|other|next|last|new|different)\s+`;
+const ASKS_FOR_PROBLEM = String.raw`\b(?:try|do|doing|start|solve|practi[cs]e|pick|choose|want|work on|ask for|(?:go|move|skip)(?: on)? to|(?:give|show) (?:me|us)|(?:time|ready) for|you have|(?:can|could|may) (?:i|we) (?:\w+ )?(?:have|get|see|answer)|what(?:['’]s| is))\s+${OTHER_PROBLEM}`;
+const NAMES_PROBLEM = String.raw`(?:^|[,.!?]\s+)(?:another|(?:the )?next)\s+|\b(?:what|how) about (?:an?|the)?\s*(?:another|next|new|different)\s+|\b(?:is|was|will) (?:(?:that|this) )?(?:a|the) (?:next|last|new)\s+`;
+const MATHS_AFTER = String.raw`\s+(?:(?:from|in) the (?:tens|ones)|to (?:add|subtract|borrow|carry|take|trade))\b`;
+const PRONOUN_ONE = new RegExp(String.raw`(?<=\b(?:easy|easier|hard|harder)\s+)one\b|(?<=${ASKS_FOR_PROBLEM}|${NAMES_PROBLEM})one\b(?!${MATHS_AFTER})|(?<=\bis there ${OTHER_PROBLEM})one(?=[.!?]|$)|(?<=\b(?:can|could) (?:i|we) (?:try|have) )one(?= more(?: problem| question)?(?:[.!?]|$))`, "gi");
 const UNSURE_OF_METHOD = /\b(?:sure|idea|clue) (?:how|why)\b/i;
 const CLAIM_LEAD = /^(?:(?:so|oh|um+|uh+|hmm+|okay|ok|no|wait|hold on|hang on|sorry|actually|oops|or|but|and|then|now|maybe|probably|i think|i guess|i mean|i meant|i got|i get|i have|is it|it['’]s|it is|it was|it (?:should|must|has to) be|that['’]s|that is|(?:(?:my|the)\s+)?(?:(?:final|right)\s+)?answer(?:\s+is)?|make it)\b[\s,:]*)+/i;
 const CLAIM_END = /(?:\s+is (?:my|the) answer)?[.!?]*$/i;
