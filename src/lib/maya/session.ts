@@ -2724,7 +2724,7 @@ export function scopedMiss(s: Session): { value: number; step: string } | null {
   const trade = tradeSaid(s);
   const after = trade && tradeMiss(s, trade);
   if (after) return after;
-  for (const b of boundNumbers(s.package, trade ? trade.rest : s.turn.text)) {
+  for (const b of boundNumbers(s.package, trade ? sureOnly(s, trade.rest) : s.turn.text)) {
     if (!b.bound || !b.single || !b.place) continue;
     const st = placeStep(s, b.place);
     if (st && !stepAnswers(st).some((v) => v.type === "number" && v.value === b.value)) return { value: b.value, step: st.id };
@@ -2842,13 +2842,16 @@ function tradeSaid(s: Session): Trade | null {
   if (!s.tutor || !s.package || !s.turn) return null;
   const steps = workSteps(s.package);
   const text = digitWords(s.turn!.text.trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\bone ten\b/g, "a ten")).replace(SPOKEN_ONE, "1");
-  const trade = new RegExp(`^(?:(?:okay|ok|well|um|uh|first|so|yes|yeah)[,\\s]+)*i\\s+(?:(?:gave|moved|traded)\\s+1(?:0|\\s+ten)?\\s+to|put\\s+1(?:0|\\s+ten)\\s+(?:in|into)|(took|borrowed)\\s+1(?:0|\\s+ten)?\\s+from)\\s+(?:the\\s+)?(${OWN_PLACES})\\b(?:\\s+(?:column|place)\\b)?`).exec(text);
+  const trade = new RegExp(`^(?:(?:okay|ok|well|um|uh|first|so|yes|yeah)[,\\s]+)*i\\s+(?:(?:gave|moved|traded)\\s+1(?:0|\\s+ten)?\\s+to|put\\s+1(?:0|\\s+ten)\\s+(?:in|into)|(took|borrowed)\\s+1(?:0|\\s+ten)?\\s+from)\\s+(?:the\\s+)?(${OWN_PLACES})\\b(?:\\s+(?:column|place)\\b)?(?:\\s+and\\s+(?:gave|moved)\\s+it\\s+to\\s+(?:the\\s+)?(${OWN_PLACES})\\b(?:\\s+(?:column|place)\\b)?)?`).exec(text);
   if (!trade) return null;
   const at = steps.findIndex((st) => "place" in st && st.place === trade[2]) + (trade[1] ? 0 : 1);
   const [prior, target] = [steps[at - 1], steps[at]];
-  if (prior?.kind !== "subtract-column" || target?.kind !== "subtract-column" || !prior.regrouped) return null;
-  return { target, rest: text.slice(trade[0].length) };
+  if (prior?.kind !== "subtract-column" || target?.kind !== "subtract-column" || !prior.regrouped || (trade[3] && (!trade[1] || trade[3] !== prior.place))) return null;
+  return { target: s.done.includes(prior.id) ? target : prior, rest: text.slice(trade[0].length) };
 }
+
+const sureOnly = (s: Session, text: string): string =>
+  sentencesOf(text).filter((x) => !/\?\s*$/.test(x) && !hedgedTurn({ ...s, turn: { ...s.turn!, text: x } })).join(" ");
 
 const tradeOnly = (s: Session): boolean => /^[\s.!]*$/.test(tradeSaid(s)?.rest ?? "-");
 
@@ -4660,13 +4663,20 @@ function columnSaid(steps: readonly WorkedStep[], st: WorkedStep, value: number)
   const end = "(?![\\d.]*\\d)";
   return [
     ...(own ? [`${operands[0]}${TAKE}${operands[1]}${end}${UNIT}(?:\\s*(?:is|equals?|makes?|leaves?|=)\\s*${value}${end}(?:\\s+${st.place}\\b)?)?`] : []),
-    `${value}\\s+(?:(?:goes\\s+)?(?:in|for|under)\\s+(?:the\\s+)?)?${st.place}\\b`,
+    `${value}\\s+(?:(?:(?:goes|stays)\\s+)?(?:in|for|under)\\s+(?:the\\s+)?)?${st.place}\\b`,
     `${st.place}(?:\\s+(?:column|digit|place))?\\s+(?:is|are)\\s+${value}${end}`,
   ];
 }
 
 const SAME = "\\bsame\\b(?!\\s+(?:way|method|approach|steps?|idea|trick|rule|strategy|kind|columns?|places?|question)\\b)";
 const SAME_DIGIT = `(?<!\\b(?:do|does|doing|try|works?)\\s+(?:the\\s+)?)${SAME}|\\bsame\\s+(?:digit|number|answer)\\b|\\b(?:digits?|answers?|both|they)\\s+(?:(?:will|should|both|also|are)\\s+)*(?:match(?:es)?|identical|alike|equal|repeats?)\\b|\\b(?:write|put|use|get)\\s+(?:that|this|the)\\s+(?:digit|number|answer)\\s+again\\b|\\bdigit\\s+is\\s+equal\\s+to\\s+the\\s+(?:${OWN_PLACES})\\b|\\bcopy\\s+(?:that|the\\s+(?:${OWN_PLACES}))\\s+digit\\b`;
+
+const TOTAL = "the\\s+(?:whole\\s+|total\\s+)?(?:number|value|total|amount)(?:\\s+\\d{2,})?";
+const SAME_TOTAL = new RegExp([
+  `(?<!\\b(?:in|for|on)\\s+(?:(?:the\\s+)?(?:${OWN_PLACES})\\s+and\\s+)?(?:the\\s+)?(?:${OWN_PLACES})(?:\\s+(?:column|place))?,?\\s+)\\b(?:(?:${TOTAL}|\\d{2,})\\s+(?:still\\s+)?(?:stays|remains|is\\s+still)|keeps\\s+${TOTAL})\\s+the\\s+same\\b(?!\\s+(?:(?:as|in|for|on)\\s+(?:the\\s+)?(?:${OWN_PLACES}|both|each|next|other)\\b|digit|number|answer))`,
+  "\\bkeeps\\s+the\\s+same\\s+(?:value|total|amount)\\b",
+  "\\b1\\s+ten\\s+is\\s+the\\s+same\\s+as\\s+(?:10|ten)\\s+ones\\b",
+].join("|"), "g");
 
 const SAME_AS = new RegExp(`\\b(?:as|equal\\s+to|match(?:es)?|copy)\\s+(?:(?:in|for)\\s+)?(?:the\\s+)?(?:${OWN_PLACES})\\b`, "g");
 
@@ -4679,13 +4689,13 @@ function sharesDigitWith(place: string, sentence: string): boolean {
 function hintsSameDigit(target: WorkedStep, text: string): boolean {
   if (target.kind !== "subtract-column") return false;
   const own = [...(target.bottom === null ? [] : [leakOperands(target).join(TAKE) + UNIT]), `(?:${target.place}|next|other|last)(?:\\s+(?:column|digit|place|one))?`].join("|");
-  const said = digitWords(text.toLowerCase());
+  const said = digitWords(text.toLowerCase()).replace(SAME_TOTAL, " ");
   return new RegExp(`\\bso\\s+(?:is|are|does)\\s+(?:the\\s+)?(?:${own})(?=\\s*(?:[.,!?;]|$|too\\b))`).test(said) || sentencesOf(said).some((x) => sharesDigitWith(target.place, x));
 }
 
 function withoutOtherColumns(steps: readonly WorkedStep[], target: WorkedStep, value: number, text: string): string {
   const said = digitWords(text.toLowerCase());
-  if (target.kind !== "subtract-column" || new RegExp(`${SAME}|\\b(?:both|each|every|all|also|too|again)\\b`).test(said)) return text;
+  if (target.kind !== "subtract-column" || new RegExp(`${SAME}|\\b(?:both|each|every|all|also|too|again)\\b`).test(said.replace(SAME_TOTAL, " "))) return text;
   const others = steps.flatMap((st) => (st.id === target.id ? [] : columnSaid(steps, st, value)));
   if (others.length === 0) return text;
   const shared = new RegExp(`\\b(?:${target.place}|next|other|second|last|left)\\b`);
