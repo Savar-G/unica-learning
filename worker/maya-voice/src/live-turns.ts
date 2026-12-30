@@ -109,6 +109,7 @@ export class LiveTurns {
   get awaiting() { return this.waiting; }
   get replying() { return this.open; }
   get pending() { return this.ready.length > 0; }
+  get unsure() { return this.late.length > 0; }
   private get startsAt() { return this.words.trim() ? this.wordsHeard : this.late[0] && this.late[0].mark + HEARD_AFTER_MS; }
   get childWaits() { return this.ready.some(isAfter); }
   private get queuedLines() { return this.ready.filter(isLine).map(lineOf).filter(saysWords); }
