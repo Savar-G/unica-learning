@@ -992,7 +992,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }) });
       let alertedAt: CallFlag | null = null;
       const tell = (known: CallRecord) => {
-        alertedAt = topFlag(alertedAt, known.flag, record.flag);
+        alertedAt = topFlag(alertedAt, known.flag, strongest());
         return alert({ ...known, flag: alertedAt });
       };
       const look = (known: CallRecord) => safety.answered(() => highest(known), FLAG_LOOK_MS);
@@ -1011,6 +1011,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let late: CallFlag | null = null;
       let ending: CallRecord | null = null;
       const strongest = () => topFlag(record.flag, ending?.flag ?? null, late, live ? null : flagOf(session, unsafe));
+      const urgent = () => strongest()?.level === "safety_immediate";
       const later = (work: () => Promise<void>) => {
         queue = queue.then(work).catch(() => {
           lose();
@@ -1018,8 +1019,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         }).then(() => {
           if (!lost) return;
           const flag = strongest();
-          if (!risen((ending ?? record).flag, flag) && (ending || !held)) return;
-          held = false;
+          if (ending ? !risen(ending.flag, flag) : live || !flag) return;
           ending = { ...record, flag };
           void tellLast(record);
         });
@@ -1102,19 +1102,20 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       };
       const othersWait = () => over && (stalled.size > 0 || [...inflight].filter((t) => t.reading).length > 1);
       const raiseLate = async (found: SafetyFound | null) => {
+        late = topFlag(late, (found && foundFlag(ending ?? record, found)) ?? null);
+        const sent = urgent() ? safety.track(tell(record).then(() => {}, () => {})) : undefined;
+        firstAlert = sent ?? firstAlert;
         if (ending) {
-          const flag = found && foundFlag(ending, found);
-          if (flag) ending = { ...ending, flag };
+          if (!risen(ending.flag, late)) return;
+          ending = { ...ending, flag: late };
+          if (inactive()) void tellLast(record);
           return;
         }
         if (!held && !found?.severity && !found?.unsafe) return;
         later(async () => {
-          if (record.status === "ended") return;
-          late = topFlag(late, (found && foundFlag(record, found)) ?? null);
-          if (lost) return;
+          if (inactive()) return;
           const raised = found ? await raiseFound(record, session, found) : record;
           if (!raised) { lose(true); return; }
-          late = null;
           if (raised === record && !held) return;
           record = raised;
           const stronger = over && !!risen(record.flag, flagOf(session, unsafe));
@@ -1125,15 +1126,17 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           else firstAlert = safety.track(lookAgain(record).then(tell).then(() => {}, () => {}));
         });
         await queue;
+        await sent;
       };
       const raiseUrgent = async () => {
         if (over && session.session.safety.severity === "immediate" && [...inflight].some((t) => t.reading)) await raiseLate({ proposal: null, severity: "immediate", unsafe: false });
       };
       const safetyOver = () => session.ended && pastClock(session.session) && session.session.safety.flagged;
-      const mayRise = () => safetyOver() && session.session.safety.severity === "concern" && (ending ?? record).flag?.level !== "safety_immediate";
+      const mayRise = () => safetyOver() && session.session.safety.severity === "concern" && !urgent();
       const nextRead = (): Promise<void> | undefined => {
-        const now = [...inflight].find((t) => t.reading)?.reading;
-        const closes = (over || ending) && pastClock(session.session) && session.session.safety.severity !== "immediate" && (ending ?? record).flag?.level !== "safety_immediate";
+        const readings = [...inflight].flatMap((t) => t.reading ?? []);
+        const now = readings.length ? Promise.race(readings) : undefined;
+        const closes = (over || ending) && pastClock(session.session) && !urgent();
         if (now || (inactive() && !ending) || !(closes || mayRise())) return now;
         const words = [...stalled].map((t) => { const text = t.words!; t.words = undefined; return text; });
         stalled.clear();
@@ -1144,14 +1147,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         me.reading = safetyRead(ending ?? record, words.join(" ")).then(raiseLate).finally(() => { inflight.delete(me); });
         return me.reading;
       };
-      const lastReads = async () => { for (let next = nextRead(); next; next = nextRead()) await next; };
+      const lastReads = async (enough = () => false) => { for (let next; !enough() && (next = nextRead());) await next; };
       const lateLine = async (text: string): Promise<VoiceTurn> => {
         if (mayRise()) { owed.push(text); await lastReads(); }
         return none;
       };
       const tellLast = (saved: CallRecord) => (lastAlert = safety.track((async (before) => {
         await before;
-        await lastReads();
+        await lastReads(urgent);
         if (lastFlag !== undefined && !risen(lastFlag, strongest())) return;
         let known = saved;
         let found: CallFlag | null = null;
@@ -1167,7 +1170,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         await tell(known).catch(() => {});
         keepAlerting(known);
       })(lastAlert)));
-      const alerted = async () => { await (ending ? tellLast(record) : lastAlert); await firstAlert; };
+      const alerted = async () => {
+        if (ending) void tellLast(record);
+        await lastReads();
+        await lastAlert;
+        await firstAlert;
+      };
       const closeCall = async (close: (extra: typeof connected, tell: (ended: CallRecord) => void) => Promise<CallRecord | null>, stop?: () => unknown) => {
         for (let again = true; again;) {
           again = false;
