@@ -352,9 +352,3 @@ export function roomNote(stack: Stack): string | null {
   if (stack.counts.ready) return `There is no room for more photos yet. Send these pages for marking first, then add more. ${keep}.`;
   return `There is no room for more photos yet. ${keep} and ${stack.held === 1 ? "goes" : "go"} when there is room.`;
 }
-
-export function waitingNote(stack: Stack): string | null {
-  const n = stack.counts.checking;
-  if (!n) return null;
-  return `${n === 1 ? "1 page is" : `${n} pages are`} still being checked. ${n === 1 ? "It stays" : "They stay"} here.`;
-}

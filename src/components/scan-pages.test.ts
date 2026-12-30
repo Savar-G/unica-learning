@@ -36,7 +36,7 @@ let marking: number | null;
 let putGate: Promise<void> | null;
 const UPLOAD_MS = 1;
 let undoMs: number;
-let filedTo: { child_id: string; child: string } | null, markingOn: boolean;
+let filedTo: { child_id: string; child: string; page_id?: string } | null, markingOn: boolean;
 let allPages: string[];
 let holds: { ids: string[]; seconds?: number; undo?: boolean }[];
 let duplicateMs: number, holdFailures: number, captureRenewMs: number;
@@ -656,9 +656,9 @@ it("shows and deletes a sent photo when the only open page is one ready photo", 
 });
 
 const shortWaits = () => { const real = setTimeout; vi.stubGlobal("setTimeout", (run: () => void, ms?: number) => real(run, Math.min(ms ?? 0, 1))); };
-const changeChild = async () => {
+const changeChild = async (to = "other") => {
   const select = host.querySelector<HTMLSelectElement>(".scan-child select")!;
-  select.value = "other";
+  select.value = to;
   await act(async () => { select.dispatchEvent(new Event("change", { bubbles: true })); });
   await settle();
 };
@@ -860,6 +860,203 @@ it("ends on today's marks: a score per page linking to its results, and the day'
   expect(text()).toContain("You can close this page. The marks will be here when you come back.");
   await render(true);
   expect(text()).toContain("You can close this page. If you do, we email you when the marks are ready.");
+});
+
+describe("says what to do next, and says the page can close only when nothing is left", () => {
+  const sentAt = "2026-11-05T12:00:00Z";
+  const CLOSE = "You can close this page.";
+  const guide = () => [...host.querySelectorAll(".scan-still")].map((e) => e.textContent);
+  const day1 = () => { earlierPages = [1, 2].map((n, i) => ({ ...PAGES[0], id: `p${n}`, pageNumber: n, day: "Day 1", pageOfDay: i + 1, pagesInDay: 2 })); };
+  beforeEach(() => { markingOn = true; });
+
+  it("closes when every page is sent, counting other days", async () => {
+    day1();
+    seed("a", "p1", { sentAt }); seed("b", "p10", { sentAt });
+    await render();
+    expect(guide()).toEqual([`2 pages are sent for marking. ${CLOSE} The marks will be here when you come back.`]);
+  });
+
+  it("closes with sent, team and saved pages counted apart, and says nothing once all are marked", async () => {
+    const marks = { right: 5, scored: 6, total: 8, toPractise: 1, waiting: 2, complete: false, automaticPending: 0 };
+    seed("a", "p10", { sentAt }); seed("b", "p11", { sentAt, marks }); seed("c", "p12", { check: "unavailable" });
+    await render();
+    expect(guide()).toEqual([`1 page is sent for marking. Our team is checking 1 page. 1 page is saved, not sent. ${CLOSE} The marks will be here when you come back.`]);
+    photos.delete("b"); photos.delete("c");
+    photos.get("a")!.marks = { ...marks, waiting: 0, complete: true };
+    await act(async () => root.unmount()); root = createRoot(host); await render();
+    expect(guide()).toEqual([]);
+  });
+
+  it.each([
+    ["a retake", { check: "refused", reason: "marks-missing" }, [], "1 page needs another photo"],
+    ["a page the parent must send", { manualSend: true }, ["Page 1, Day 1 is not sent for marking. Tap the Send button."], "Send this page for marking"],
+    ["an unfinished page", { sentAt, marks: { right: 0, scored: 0, total: 8, toPractise: 0, waiting: 8, complete: false, unfinished: true } }, ["Page 1, Day 1 looks unfinished. Scan it again when it is done."], "Scan pages"],
+    ["the Undo wait", {}, ["Keep this page open. 1 page is not sent for marking yet."], "1 page sends for marking in a moment"],
+  ])("never closes while today's page is marking but an earlier day has %s", async (_what, fields, lines, shown) => {
+    day1();
+    seed("earlier", "p1", fields as Partial<Photo>); seed("today", "p10", { sentAt });
+    await render();
+    expect(button("Page 10, marking")).toBeDefined();
+    expect(guide()).toEqual(lines);
+    expect(text()).toContain(shown);
+    expect(text()).not.toContain(CLOSE);
+  });
+
+  it("keeps the page open while one page uploads and another is checked, beside a page that is marking", async () => {
+    seed("today", "p10", { sentAt }); seed("slow", "p11", { check: "checking" });
+    const server = global.fetch;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    onTestFinished(() => release());
+    putGate = gate;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => { if (path === "/api/account/scans/slow/preview") await gate; return server(path, init); });
+    await render();
+    await choose("library", "p12.jpg");
+    await act(async () => button("Done")?.click());
+    expect(guide()).toEqual(["Keep this page open. 1 photo has not uploaded yet. 1 page is still being checked."]);
+    await act(async () => release()); await settle();
+    expect(guide()).toEqual(["Keep this page open. 2 pages are not sent for marking yet."]);
+  });
+
+  it("does not close after a failed upload, and does not call it a bad photo", async () => {
+    seed("today", "p10", { sentAt });
+    context.prepare = async () => { throw new Error("unavailable"); };
+    await render();
+    await choose("library", "p11.jpg");
+    expect(host.querySelector(".scan-need h2")?.textContent).toBe("1 photo did not upload");
+    expect(text()).not.toContain(CLOSE);
+  });
+
+  it("names the page a partial send left behind, even when the next refresh fails", async () => {
+    seed("a", "p10", { manualSend: true }); seed("b", "p11", { manualSend: true });
+    const server = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path !== "/api/account/scans/send") return server(path, init);
+      listDown = true;
+      return Response.json({ sent: ["a"], marking: 1 });
+    });
+    await render();
+    await act(async () => button("Send 2 pages for marking")!.click()); await settle();
+    expect(text()).toContain("1 page sent for marking. 1 page was not sent. Try again.");
+    expect(guide()).toEqual(["Page 11, Day 4 is not sent for marking. Tap the Send button."]);
+    expect(text()).not.toContain(CLOSE);
+  });
+
+  it.each([["sent", "ready"], ["refused", "refused"], ["undone", "ready"]])("follows a sibling's page until it is %s", async (end, status) => {
+    undoMs = end === "undone" ? 60_000 : 30;
+    twoChildren();
+    seed("today", "p10", { sentAt });
+    const server = global.fetch;
+    let sibling = "";
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (sibling && path === `/api/account/scans/${sibling}/preview`) return Response.json({ preview: { status }, photoCheck: null });
+      if (path === "/api/account/scans/send") return Response.json({ sent: JSON.parse(String(init!.body)).ids, marking: 1 });
+      if (init?.method === "PUT") sibling = path.split("/").at(-1)!;
+      return server(path, init);
+    });
+    await render();
+    filedTo = { child_id: "other", child: "Sam" };
+    await choose("library", "p12.jpg");
+    if (end === "undone") {
+      expect(guide()).toEqual(["Keep this page open. 1 page is not sent for marking yet."]);
+      await act(async () => button("Undo")!.click());
+    }
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); await settle();
+    if (end === "sent") {
+      expect(text()).toContain("Page 12 went to Sam's pages and is sent for marking.");
+      expect(guide()).toEqual([`Leah: 1 page is sent for marking. ${CLOSE} The marks will be here when you come back.`]);
+    } else {
+      expect(guide()).toEqual([`Page 12 went to Sam's pages. Open them to ${end === "undone" ? "send" : "check"} it.`]);
+      expect(text()).not.toContain(CLOSE);
+    }
+  });
+
+  it("follows both pages of a two-page photo filed to a sibling", async () => {
+    undoMs = 30; twoChildren();
+    const server = global.fetch, sent: string[] = [];
+    const page = (id: string) => ({ id, state: "saved", child_id: "other", child: "Sam", page: id === "second" ? 13 : 12, page_id: id === "second" ? "p13" : "p12" });
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      const id = path.split("/")[4];
+      if (init?.method === "PUT") return Response.json({ photo: page(id), spread: { id: "second", state: "saved" } });
+      if (path === "/api/account/scans/second") return Response.json({ photo: page("second") });
+      if (path.endsWith("/preview")) return Response.json({ preview: { status: id === "second" ? "refused" : "ready" }, photoCheck: null });
+      if (path === "/api/account/scans/send") { sent.push(...JSON.parse(String(init!.body)).ids); return Response.json({ sent, marking: 1 }); }
+      return init?.method === "POST" && id && id !== "hold" ? Response.json({ photo: page(id) }) : server(path, init);
+    });
+    await render();
+    await choose("library", "p12.jpg");
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); await settle();
+    expect(sent).toHaveLength(1);
+    expect(guide()).toEqual(["Page 13 went to Sam's pages. Open them to check it."]);
+  });
+
+  it("drops a sibling's refused photo once the same page is scanned again and sent", async () => {
+    undoMs = 30; twoChildren();
+    const server = global.fetch;
+    let status = "refused";
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/preview")) return Response.json({ preview: { status }, photoCheck: null });
+      if (path === "/api/account/scans/send") return Response.json({ sent: JSON.parse(String(init!.body)).ids, marking: 1 });
+      return server(path, init);
+    });
+    filedTo = { child_id: "other", child: "Sam", page_id: "p12" };
+    await render();
+    await choose("library", "p12.jpg");
+    expect(guide()).toEqual(["Page 12 went to Sam's pages. Open them to check it."]);
+    status = "ready";
+    await choose("library", "p12.jpg");
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); await settle();
+    expect(guide()).toEqual([`Leah: ${CLOSE} The marks will be here when you come back.`]);
+  });
+
+  it("closes when Undo comes too late for a sibling's page", async () => {
+    twoChildren();
+    const server = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.endsWith("/preview")) return Response.json({ preview: { status: "ready" }, photoCheck: null });
+      if (path === "/api/account/scans/hold" && String(init?.body).includes("undo")) return Response.json({ released: [] });
+      return server(path, init);
+    });
+    filedTo = { child_id: "other", child: "Sam", page_id: "p12" };
+    await render();
+    await choose("library", "p12.jpg");
+    await act(async () => button("Undo")!.click()); await settle();
+    expect(text()).toContain("1 page was already sent for marking.");
+    expect(guide()).toEqual([`Leah: ${CLOSE} The marks will be here when you come back.`]);
+  });
+
+  it("counts a photo our team has, and says nothing once a page they placed is marked", async () => {
+    const server = global.fetch;
+    let reviewOffers = [{ photo_id: "gone", page_number: 11, requested: true, placed: false }];
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      const response = await server(path, init);
+      return path.startsWith("/api/account/scans?child=") ? Response.json({ ...await response.json(), reviewOffers }) : response;
+    });
+    await render();
+    expect(guide()).toEqual([`Our team is checking 1 page. ${CLOSE}`]);
+    reviewOffers = [{ photo_id: "a", page_number: 11, requested: true, placed: true }];
+    seed("a", "p11", { sentAt, marks: { right: 8, scored: 8, total: 8, toPractise: 0, waiting: 0, complete: true } });
+    await act(async () => root.unmount()); root = createRoot(host); await render();
+    expect(guide()).toEqual([]);
+  });
+
+  it("remembers the first child's open pages after switching to a sibling, even past a failed load", async () => {
+    twoChildren();
+    seed("bad", "p10", { check: "refused", reason: "marks-missing" });
+    const server = global.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => path.startsWith("/api/account/scans?child=other")
+      ? Response.json({ checks, marking: true, pages: PAGES, photos: [{ id: "sam", pageId: "p11", workbookId: "book", book: 1, pageNumber: 11, state: "saved", check: "ready", reason: null, sentAt, createdAt: sentAt }] })
+      : server(path, init));
+    await render();
+    await changeChild();
+    expect(button("Page 11, marking")).toBeDefined();
+    expect(guide()).toEqual(["Leah still has pages to finish. Open Leah's pages."]);
+    listDown = true;
+    await changeChild("child");
+    expect(text()).toContain("We cannot load photos.");
+    await changeChild();
+    expect(guide()).toEqual(["Leah still has pages to finish. Open Leah's pages."]);
+  });
 });
 
 it("checks two photos at once, never three and never the same one twice, and a failed check does not stop the other", async () => {
@@ -1773,7 +1970,7 @@ it("shows a retake checking on its tile and card without a gap from upload throu
     expect(host.querySelector(".scan-need .scan-spin")).not.toBeNull();
     expect(text()).not.toContain("Hold closer");
     expect(host.querySelector(".scan-need h2")?.textContent).toBe("Checking your new photo of page 11…");
-    expect(host.querySelector('.scan-need[aria-label="Pages that need another photo"]')).toBeNull();
+    expect(host.querySelector('.scan-need[aria-label*="another photo"]')).toBeNull();
     expect(text()).not.toContain("1 page needs another photo");
   };
   checking();
