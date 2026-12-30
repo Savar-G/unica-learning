@@ -2717,6 +2717,7 @@ const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|ten)${TAKE}(\\d+|ten)${UNIT}\\s*
 const SPOKEN_ONE = /(?<!\b(?:\d+|the|this|that|next|other|last|first)\s+)\bone\b/g;
 const correctedColumn = (text: string) => correctedText(digitWords(text).replace(SPOKEN_ONE, "1"));
 const PLACE_LABEL = new RegExp(`${LABEL}$`);
+const TRADED = new RegExp(`\\b(?:(?:gave|took|moved|borrowed|traded)\\s+10?|put\\s+1(?:0|\\s+ten))${PLACED_IN}$`);
 function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sentence: string, at: number, n: number, written: boolean): boolean {
   if (target.kind !== "subtract-column") return false;
   const said = [...sentence.matchAll(DIFFERENCE)].findLast((m) => m.index <= at);
@@ -2725,10 +2726,11 @@ function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sente
   const named = said[4] ?? said[6] ?? said[9];
   const same = (st: WorkedStep) => st.kind === "subtract-column" && (named ? st.place === named : leakOperands(st).join(",") === operands);
   const prior = steps.find(same);
-  if (same(target) || !prior) return false;
+  if (same(target) || prior?.kind !== "subtract-column") return false;
   const end = said.index + said[0].length;
-  if (at < end) return true;
-  if (Number(said[3] ?? said[5] ?? said[7] ?? said[8]) !== n && !placeValues(prior).includes(n)) return false;
+  if (at < end) return !(said[6] && new RegExp(`^\\s+${target.place}\\b`).test(sentence.slice(at + String(n).length)));
+  const trade = TRADED.test(sentence.slice(0, end)) && (/\sfrom\s/.test(said[0]) ? prior.lent && prior.bottom !== 1 : prior.regrouped);
+  if (Number(said[3] ?? said[5] ?? said[7] ?? said[8]) !== n && (trade || !placeValues(prior).includes(n))) return false;
   const tail = sentence.slice(end, at);
   if (!written && !/\b(?:so|got|get|have|(?:that|it)(?:'s|\s+is))\s+$/.test(tail)) return false;
   const moved = new RegExp(`\\b(?:${target.place}|the\\s+(?:next|other|second|last|left)${written && !said[4] ? "" : "|then|now|next|after"})\\b`).test(tail) || leakOperands(target).every((x) => new RegExp(`\\b${x}\\b`).test(tail));
