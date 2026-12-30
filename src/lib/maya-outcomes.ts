@@ -20,7 +20,10 @@ type Method = Approach & {
   later: Count;
   recent: { at: number; right: boolean; delayed: boolean }[];
 };
+export type FollowUp = "alone" | "right" | "missed" | "unknown" | "none";
+type OnFollowUp = (lesson: Evidence, next: FollowUp, by?: Evidence) => void;
 type Lesson = {
+  row: Evidence;
   at: number;
   format: string;
   method?: Method;
@@ -42,7 +45,7 @@ function approach(row: Evidence) {
   return { channel: row.channel, move: last.move, step: last.step, help: last.help, result: last.result };
 }
 
-function measureGroup(key: string, rows: Evidence[]) {
+function measureGroup(key: string, rows: Evidence[], onFollowUp?: OnFollowUp, seen?: (row: Evidence) => boolean) {
   const last = rows[rows.length - 1];
   const firstTry = empty(), independent = empty(), followUp = empty(), transfer = empty();
   const retention = retentionDays.map(empty);
@@ -56,7 +59,7 @@ function measureGroup(key: string, rows: Evidence[]) {
   for (const row of rows) {
     const context = row.review;
     const calculation = JSON.stringify(row.pkg.operation);
-    const fresh = !items.has(row.item) && !calculations.has(calculation);
+    const fresh = !items.has(row.item) && !calculations.has(calculation) && !seen?.(row);
     items.add(row.item);
     calculations.add(calculation);
     const format = row.pkg.item?.format ?? "write-number";
@@ -89,6 +92,7 @@ function measureGroup(key: string, rows: Evidence[]) {
       const i = retentionDays.findLastIndex(d => days >= d);
       if (!lesson.checked) {
         lesson.checked = true;
+        onFollowUp?.(lesson.row, !known ? "unknown" : !right ? "missed" : checked && first.check === "right" ? "alone" : "right", row);
         if (known) {
           add(followUp, right);
           if (lesson.method) {
@@ -130,7 +134,8 @@ function measureGroup(key: string, rows: Evidence[]) {
         }
         if (result !== "unknown") add(method.immediate, result === "progress");
       }
-      lesson = { at: row.at, method, checked: false, confirmed: false, transfer: false, format, intervals: new Set() };
+      onFollowUp?.(row, "none");
+      lesson = { row, at: row.at, method, checked: false, confirmed: false, transfer: false, format, intervals: new Set() };
       review = context ? { ...context, at: row.at + 7 * DAY, days: 7 } : null;
     } else if (fresh && known && context) {
       if (!right) {
@@ -154,7 +159,7 @@ function measureGroup(key: string, rows: Evidence[]) {
 
 export type SkillOutcomes = ReturnType<typeof measureGroup>;
 
-export function measureLearning(rows: Evidence[], now: number): SkillOutcomes[] {
+export function measureLearning(rows: Evidence[], now: number, onFollowUp?: OnFollowUp, seen?: (row: Evidence) => boolean): SkillOutcomes[] {
   const groups = new Map<string, Evidence[]>();
   const current = [...new Map(rows.map(r => [r.id, r])).values()].filter(r => Number.isFinite(r.at) && r.at <= now);
   current.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
@@ -165,7 +170,7 @@ export function measureLearning(rows: Evidence[], now: number): SkillOutcomes[] 
     group.push(row);
     groups.set(key, group);
   }
-  return [...groups].map(([key, group]) => measureGroup(key, group)).sort((a, b) => b.lastAt - a.lastAt);
+  return [...groups].map(([key, group]) => measureGroup(key, group, onFollowUp, seen)).sort((a, b) => b.lastAt - a.lastAt);
 }
 
 export function reviewCandidates(groups: SkillOutcomes[], now: number) {
