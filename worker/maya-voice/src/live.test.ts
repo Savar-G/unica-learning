@@ -318,6 +318,21 @@ describe("who speaks first", () => {
     expect(c.said("reply")).toEqual([]);
   });
 
+  it("keeps the grace period for a brief follow-up answer spoken right after hi", async () => {
+    const c = await liveCall(FIRST);
+    await c.join();
+    await sound(c, 300);
+    await c.clock.advance(200);
+    for (let i = 0; i < 8; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(120);
+    c.run.heard("Hi.", "h1", T0, T0 + 300);
+    await settle();
+    await c.clock.advance(2180);
+    c.run.heard("66.", "h2", T0 + 500, T0 + 660);
+    await settle();
+    expect(c.said("reply")).toEqual([]);
+  });
+
   it("yields cleanly when the child speaks as Maya begins greeting", async () => {
     const c = await liveCall(FIRST);
     await c.join();
@@ -2148,6 +2163,30 @@ describe("an answer on each side of Maya's question", () => {
     c.run.heard("Six.", "two");
     await c.clock.advance(2000);
     expect(c.said("think").join(" ")).toMatch(/right whole answer/);
+  });
+
+  it("keeps two answers apart when a new reply after a cut starts lowercase", async () => {
+    const c = await liveCall();
+    await c.join();
+    c.run.delta("Try adding", T0);
+    await c.clock.advance(900);
+    c.run.mayaAudio(LOUD);
+    await c.clock.advance(100);
+    c.run.turns.unplayed(200);
+    c.run.turns.finish();
+    await c.clock.advance(200);
+    const first = c.clock.timers.now();
+    c.run.heard("sixty", "one", first, first + 200);
+    await c.clock.advance(400);
+    const mid = c.clock.timers.now();
+    c.run.delta("x equals five.", mid);
+    for (let i = 0; i < 4; i++) { c.run.mayaAudio(LOUD); await c.clock.advance(100); }
+    await c.clock.advance(100);
+    const second = c.clock.timers.now();
+    c.run.heard("six.", "two", second, second + 200);
+    await c.clock.advance(2000);
+    expect(c.call.live!.trace().turns.flatMap((t) => (t.kind === "child" ? [t.text] : []))).toEqual(["sixty", "six."]);
+    expect(c.call.live!.session.solved).toBeNull();
   });
 });
 

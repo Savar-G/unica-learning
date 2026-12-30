@@ -299,6 +299,7 @@ export class LiveTurns {
     const torn = this.wasHeard(mark) && this.mutedFor(mark) >= HEARD_FOR_MS;
     const before = this.words.trim();
     const idle = !before;
+    const wasOpen = this.open;
     if (idle) { this.wordsFrom = from; this.wordsHeard = mark + HEARD_AFTER_MS; }
     let known = this.words.length;
     this.wordsTo = from;
@@ -309,7 +310,7 @@ export class LiveTurns {
     this.parts.push({ ...piece, text: added });
     this.lastDelta = this.now();
     this.open = true;
-    if (idle && !cont && this.words.trim()) this.events.began(from);
+    if (idle && !(wasOpen && cont) && this.words.trim()) this.events.began(from);
     for (let m = COMPLETE.exec(this.words); m; m = COMPLETE.exec(this.words)) {
       const end = m[1].length;
       this.ready.push({ parts: [...this.parts.slice(0, -1), ...(end > known ? [{ ...piece, text: m[1].slice(Math.max(0, known)) }] : [])], from: this.wordsFrom });
