@@ -1216,7 +1216,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return me.reading;
       };
       const lastReads = async (enough = () => false) => { for (let next; !enough() && (next = nextRead());) await next; };
-      const closesEarly = () => !!session.overhear && !pastClock(session.session) && (over || (session.ended && session.session.safety.flagged));
+      const closesEarly = () => !!session.overhear && !pastClock(session.session) && (over || session.ended);
       const lateLine = async (me: Inflight, words: string): Promise<VoiceTurn> => {
         if (mayRise()) { owed.push({ at: me.at, words, fresh: true }); await lastReads(); }
         return none;
