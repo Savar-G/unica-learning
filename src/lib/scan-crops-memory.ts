@@ -15,7 +15,7 @@ export interface MemoryScanPhoto {
 
 export function memoryScanCropStore(o: { now: () => number }) {
   const photos = new Map<string, MemoryScanPhoto>();
-  const calibrations = new Map<string, StoredScanCalibration & { leaseUntil: number; attempts: number }>();
+  const calibrations = new Map<string, StoredScanCalibration & { leaseUntil: number; attempts: number; finishedAt?: number }>();
   const objects = new Map<string, Uint8Array>();
   const printed = new Map<string, Uint8Array>();
   const frozen = new Set<string>();
@@ -40,15 +40,15 @@ export function memoryScanCropStore(o: { now: () => number }) {
       }
       if (c.state !== "running") return { status: c.state };
       if (c.leaseUntil > o.now()) return { status: "busy" };
-      if (c.attempts >= 5) { c.state = "refused"; c.result = { reason: "failed" }; return { status: "refused" }; }
+      if (c.attempts >= 5) { c.state = "refused"; c.result = { reason: "failed" }; c.finishedAt = o.now(); return { status: "refused" }; }
       const previous = c.token;
       c.token = ref.token; c.leaseUntil = o.now() + SCAN_LEASE_MS; c.attempts++;
       return { status: "started", previous };
     },
-    async clearRefusal(ref) {
+    async reopenRefusal(ref) {
       const c = calibrations.get(ref.photo);
       if (own(ref) && c?.state === "refused" && c.result?.reason === "retake" && c.token === ref.token && c.revision === ref.revision) {
-        calibrations.delete(ref.photo);
+        Object.assign(c, { state: "running", result: null, leaseUntil: 0, attempts: 1 });
       }
     },
     async reopen(ref): Promise<BeginAnswer> {
@@ -62,7 +62,7 @@ export function memoryScanCropStore(o: { now: () => number }) {
       const version = (c.result as { sheetCheck?: unknown } | null)?.sheetCheck;
       if (c.state !== "ready" || (typeof version === "number" && version >= ref.sheetCheck)) return store.begin(ref);
       const previous = c.token;
-      Object.assign(c, { state: "running", result: null, token: ref.token, leaseUntil: o.now() + SCAN_LEASE_MS, attempts: 1 });
+      Object.assign(c, { state: "running", result: null, token: ref.token, leaseUntil: o.now() + SCAN_LEASE_MS, attempts: 1, finishedAt: undefined });
       return { status: "started", previous };
     },
     async releaseTimeout(ref) {
@@ -121,7 +121,7 @@ export function memoryScanCropStore(o: { now: () => number }) {
         if (parts.some((part) => !objects.has(scanPartPath(ref.parent, ref.photo, ref.token, part)))) return "missing";
         p.storedBytes += ref.bytes;
       }
-      c.state = ref.state; c.result = ref.result as ScanCalibrationResult;
+      c.state = ref.state; c.result = ref.result as ScanCalibrationResult; c.finishedAt = o.now();
       return ref.state;
     },
   };

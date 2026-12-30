@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Client } from 'pg';
 
 const CHANGE = '20261227093000_customer_alerts.sql';
+const SCANS = '20261230052225_scan_activity_alerts.sql';
 const JOB_ALERTS = '20261120035121_workbook_job_alerts.sql';
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -37,9 +38,18 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
       create table plan_control_operations(id uuid, kind text, state text, weeks int, parent_id uuid, child_id uuid, finished_at timestamptz);
       create table child_plan_states(child_id uuid primary key, parent_id uuid, kind text, event_id text, event_at timestamptz);
       create table workbooks(id uuid primary key, number int);
-      create table scan_photos(id uuid primary key, parent_id uuid, child_id uuid, workbook_id uuid, page_id uuid, state text, sent_at timestamptz);
-      create table scan_marking_jobs(photo_id uuid primary key, state text, blocked_reason text);
-      create table scan_marking_items(workbook_id uuid, child_id uuid, page_id uuid, observation jsonb, expected jsonb, model text);
+      create table scan_photos(id uuid primary key, parent_id uuid, child_id uuid, workbook_id uuid, page_id uuid, state text, sent_at timestamptz,
+        created_at timestamptz default now(), expires_at timestamptz default now()+interval '90 days', send_undone_at timestamptz,
+        terminal_at timestamptz, reject_reason text, photo_check jsonb, printed_revision text default 'v1');
+      create table scan_marking_jobs(photo_id uuid primary key, state text, blocked_reason text, created_at timestamptz default now());
+      create table scan_marking_items(workbook_id uuid, child_id uuid, page_id uuid, observation jsonb, expected jsonb, model text,
+        printed_revision text default 'v1', evidence_at timestamptz default now(), id uuid default gen_random_uuid());
+      create table scan_calibrations(photo_id uuid primary key, state text, result jsonb, finished_at timestamptz default now(), printed_revision text default 'v1');
+      create table scan_mark_changes(id bigserial, parent_id uuid, child_id uuid, item_id uuid, actor text, changed_at timestamptz default now());
+      create view customer_activity_history as
+        select 'photo:'||id as key, created_at as at, parent_id, child_id, workbook_id, 'scan' as type, 'parent' as actor,
+          null::uuid actor_id, 'Photo upload recorded' as label, '/admin/scans' as href, null::text as note from scan_photos
+        union all select 'account:'||id, created_at, id, null, null, 'account', 'parent', null, 'Account', '/', null from parents;
       create table scan_manual_reviews(photo_id uuid, parent_id uuid, requested_at timestamptz, placed_at timestamptz, dismissed_at timestamptz);
       create table workbook_delivery_receipts(workbook_id uuid, parent_id uuid, child_id uuid, number int, delivered_at timestamptz, recorded_at timestamptz);
       create table workbook_scan_receipts(workbook_id uuid);
@@ -92,6 +102,83 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
     await db.query("update customer_alerts set at=now()-interval '29 minutes' where kind='scan'");
     await db.query("delete from scan_photos"); await photo(5, '16 minutes'); await job(5, 'queued');
     assert.equal((await next())[0].detail.late, 1, 'late marking is reported after 15 minutes');
+
+    await db.query(migration(SCANS));
+    assert.equal(await queue(), false, 'no replay of the previous scan alerts');
+    await db.query("delete from scan_photos; delete from scan_marking_items; delete from scan_marking_jobs; update scan_alerts.installation set at=now()-interval '28 minutes'");
+    const stages = (rows) => rows.map(r => r.detail.stage).sort();
+    const upload = (n, state, age = 4, reason = null) => db.query(`insert into scan_photos
+      (id, parent_id, child_id, workbook_id, page_id, state, created_at, reject_reason)
+      values ($1,$2,$3,$4,$5,$6, now()-make_interval(mins => $7),$8)`,
+      [id(100 + n), id(1), id(11), book, id(200 + n), state, age, reason]);
+    await upload(1, 'saved', 17); await upload(2, 'pending'); await upload(3, 'rejected', 4, 'qr');
+    await upload(4, 'saved', 19); await upload(5, 'processing', 17); await upload(6, 'deleted', 17);
+    await db.query("update scan_photos set send_undone_at=now() where id=$1", [id(104)]);
+    for (let n = 10; n < 40; n++) {
+      await upload(n, n % 2 ? 'saved' : 'deleted');
+      await db.query(`insert into scan_calibrations values($1,'refused','{"reason":"retake","details":{"secret":"private"}}')`, [id(100 + n)]);
+    }
+    rows = await next();
+    assert.equal(rows.filter(r => r.detail.stage === 'alignment').length, 30, 'the claim includes the whole batch, even replaced attempts');
+    assert.deepEqual(stages(rows.filter(r => r.detail.stage !== 'alignment')), ['interrupted','saved','saved','unmatched','unsent','uploaded']);
+    assert.ok(rows.every(r => !JSON.stringify(r).includes('private')));
+    assert.equal(await queue(), false, 'no repeats after a busy session');
+    const history = async n => (await db.query("select label from customer_activity_history where key=$1", [n])).rows.map(r => r.label);
+    assert.deepEqual(await history('photo:' + id(101)), ['Page saved but not sent for marking.']);
+    assert.deepEqual(await history('photo:' + id(110)), ['Retake requested. The page did not line up.']);
+    assert.deepEqual(await history('account:' + id(1)), ['Account']);
+    await db.query("update scan_photos set sent_at=now()-interval '16 minutes' where id=$1", [id(101)]);
+    assert.deepEqual(stages(await next()), ['no_job', 'submitted']);
+    assert.match((await history('submission:' + id(101)))[0], /No marking job/);
+    await job(1, 'queued', 'budget');
+    assert.deepEqual(stages(await next()), ['blocked']);
+    await job(1, 'running');
+    assert.deepEqual(stages(await next()), ['late']);
+    await job(1, 'finished');
+    assert.equal(await queue(), false, 'a finished job without marks is not success');
+    await db.query(`insert into scan_marking_items values($1,$2,$3,'{"state":"pending","certainty":"uncertain"}','{"method":"code"}','m')`, [book,id(11),id(201)]);
+    rows = await next();
+    assert.deepEqual(stages(rows), ['team']);
+    assert.equal(rows[0].detail.waiting, 1);
+    await job(1, 'finished', 'attempts');
+    assert.deepEqual(stages(await next()), ['failed']);
+    await db.query(`update scan_marking_items set observation='{"state":"parent-checked","actor":"admin","result":"right"}', evidence_at=now();
+      insert into scan_mark_changes(parent_id,child_id,item_id,actor) select '${id(1)}',child_id,id,'admin' from scan_marking_items`);
+    assert.deepEqual(stages(await next()), ['complete','manual'], 'a later team mark closes a previously failed page');
+    assert.match((await history('submission:' + id(101)))[0], /complete/);
+    await db.query("insert into scan_manual_reviews values($1,$2,now(),null,null),($3,$2,now(),null,now())", [id(103), id(1), id(110)]);
+    assert.deepEqual(stages(await next()), ['dismissed','requested','requested']);
+    await db.query("update scan_manual_reviews set placed_at=now() where photo_id=$1", [id(103)]);
+    await db.query("update scan_photos set state='saved',reject_reason=null,sent_at=now() where id=$1", [id(103)]);
+    await job(3, 'finished', 'unfinished');
+    assert.deepEqual(stages(await next()), ['placed','submitted','unfinished']);
+    await photo(7, '1 minute'); await job(7, 'finished');
+    await db.query(`insert into scan_marking_items values($1,$2,$3,'{"state":"scored","result":"right","regions":[{"regionId":"a"}]}','{"method":"code","scoredRegions":["a"]}','m','v1'),
+      ($1,$2,$3,'{"state":"parent-pending"}','{"method":"parent"}','m','old')`, [book, id(11), id(207)]);
+    assert.deepEqual(stages(await next()), ['complete','submitted'], 'ignore old print revisions');
+    await photo(8, '1 minute'); await job(8, 'queued', 'pending');
+    assert.deepEqual(stages(await next()), ['deferred', 'submitted']);
+    await job(8, 'finished');
+    await db.query(`insert into scan_marking_items values($1,$2,$3,'{"state":"scored","result":"right","regions":[{"regionId":"a"}]}','{"method":"code","scoredRegions":["a","b"]}','m')`, [book, id(11), id(208)]);
+    assert.equal(await queue(), false, 'a partial reading is not a complete page');
+    await db.query("update scan_photos set sent_at=now()-interval '16 minutes' where id=$1", [id(108)]);
+    assert.deepEqual(stages(await next()), ['late']);
+    await db.query(`update scan_marking_items set observation='{"state":"scored","result":"right","regions":[{"regionId":"b"},{"regionId":"a"}]}' where page_id=$1`, [id(208)]);
+    assert.deepEqual(stages(await next()), ['complete']);
+    const obstacle = (parent, reason) => db.query('select queue_scan_obstacle($1,$2,$3)', [id(parent), id(11), reason]);
+    await obstacle(2, 'size'); await obstacle(1, 'sensitive'); await obstacle(1, 'size'); await obstacle(1, 'size'); await obstacle(1, 'send_closed');
+    assert.deepEqual(stages(await next()), ['send_closed','size']);
+    await upload(9, 'saved', 1500);
+    assert.equal(await queue(), false, 'an old unsent page stays quiet at install');
+    await db.query(`insert into scan_calibrations values($1,'refused','{"reason":"marks-missing"}')`, [id(109)]);
+    assert.deepEqual(stages(await next()), ['alignment'], 'a fresh check can fail on a previously uploaded photo');
+    await db.query("update scan_calibrations set state='ready', result='{}', finished_at=now() where photo_id=$1", [id(109)]);
+    assert.deepEqual(stages(await next()), ['saved'], 'a recovered check makes an old saved page available again');
+    await upload(40, 'saved');
+    await db.query(`insert into scan_calibrations values($1,'ready','{"review":"retake"}')`, [id(140)]);
+    assert.deepEqual(stages(await next()), ['review_ready'], 'a reviewable retake needs an explicit send');
+    assert.match((await history('photo:' + id(140)))[0], /tap Send/);
+    assert.equal(await queue(), false);
 
     await db.query("insert into parents(id,name,created_at) values($1,'  Mei   Lin ',now()-interval '3 minutes'),($2,'Omar',now()-interval '20 minutes')", [id(4), id(5)]);
     await db.query("insert into children values($1,$2,'Leo',3,now()-interval '3 minutes'),($3,$2,'Ana',5,now()-interval '3 minutes'+interval '1 second'),($4,$5,'Zed',6,now()-interval '1 minute')", [id(14), id(4), id(15), id(16), id(5)]);
@@ -163,11 +250,14 @@ export default async function checkCustomerAlerts({ db: host, migration }) {
 
     assert.equal((await db.query("select string_agg(column_name,',') c from information_schema.columns where table_name='customer_alerts'")).rows[0].c.includes('name'), false);
     await db.query('set role service_role');
+    await assert.rejects(db.query('select * from scan_alerts.photos'), /permission denied/);
+    await assert.rejects(db.query('select * from customer_activity_history'), /permission denied/);
     await assert.rejects(db.query('select * from customer_alerts'), /permission denied/);
     await assert.rejects(db.query('select queue_customer_alerts()'), /permission denied/);
     await db.query('select claim_customer_alerts()');
     await db.query('select claim_workbook_job_alerts_v2()');
     await db.query('set role authenticated');
+    await assert.rejects(obstacle(1, 'busy'), /permission denied/);
     await assert.rejects(db.query('select claim_workbook_job_alerts_v2()'), /permission denied/);
     await assert.rejects(db.query('select claim_customer_alerts()'), /permission denied/);
     await db.query('reset role');

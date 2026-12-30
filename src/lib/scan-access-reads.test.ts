@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase-auth", () => ({
     },
   }),
 }));
-vi.mock("@/lib/scan-stack-server", () => ({ readScanStack: async () => ({ photos: [], pages: [] }) }));
+vi.mock("@/lib/scan-stack-server", () => ({ readScanStack: async () => ({ photos: [], pages: [] }), withTeamPages: async () => null }));
 import { GET } from "@/app/api/account/scans/route";
 
 const planRow = (kind: string) => ({ child_id: child, parent_id: parent, kind, next_charge_at: null, ends_at: null, monthly_cents: 7999, ending_free: false });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { replacementVerdict, scanPollDelay, scanWorkPending, spreadNote, addingCount, buildStack, dayPages, duplicateNote, refusalCopy, roomNote, sendLabel, stackSummary, waitingNote, type StackPhoto, type StackUpload } from "@/lib/scan-stack";
+import { replacementVerdict, scanPollDelay, scanWorkPending, spreadNote, addingCount, buildStack, dayPages, duplicateNote, refusalCopy, roomNote, sendLabel, stackSummary, type StackPhoto, type StackUpload } from "@/lib/scan-stack";
 
 const BOOK = "book-1";
 const pages = dayPages([
@@ -56,7 +56,7 @@ describe("buildStack", () => {
     expect(stack.days[1].tiles[0].reason).toBe("Cannot be checked");
     expect(stack.adding).toBe(2);
     expect(sendLabel(stack.counts.ready)).toBe("Send 2 pages for marking");
-    expect(waitingNote(stack)).toBe("4 pages are still being checked. They stay here.");
+    expect(stack.counts.checking).toBe(4);
   });
 
   it("moves sent pages out of the days into their own group; they are neither ready nor gaps", () => {
@@ -124,7 +124,6 @@ describe("words", () => {
     expect(stackSummary(none, true)).toBe("1 photo. No pages are ready to send yet.");
     const withSent = buildStack({ photos: [photo("old", 9, { sentAt: "2026-11-05T11:00:00Z" }), photo("a", 10)], uploads: [], pages, checks: true });
     expect(stackSummary(withSent, true)).toBe("1 photo. 1 page is ready to send.");
-    expect(waitingNote(buildStack({ photos: [photo("a", 10)], uploads: [], pages, checks: true }))).toBeNull();
   });
 
   it("gives every refusal a short reason, a title and what to do, and fold-the-book-back for two sheets", () => {
