@@ -50,7 +50,7 @@ export async function scanSession({ shareReads = false }: { shareReads?: boolean
 export function scanJson(data: unknown, status = 200) { return Response.json(data, { status, headers: SCAN_HEADERS }); }
 
 export async function scanView(db: SupabaseClient<Database>, parent: string, id: string) {
-  const { data: photo, error } = await db.from("scan_photos").select("id,child_id,page_id,workbook_id,state,created_at,expires_at,width,height")
+  const { data: photo, error } = await db.from("scan_photos").select("id,child_id,page_id,workbook_id,state,created_at,expires_at,width,height,retake_of")
     .eq("id", id).eq("parent_id", parent).maybeSingle();
   if (error) throw new Error("scan_read");
   if (!photo) return null;
