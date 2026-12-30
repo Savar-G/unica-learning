@@ -10,6 +10,7 @@ import { memoryScanCropStore } from "@/lib/scan-crops-memory";
 import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, drawTextContent, fillBox, greyRaster, pagePng, photoJpeg, photographed, readDigit, shadowed, uprightCorners } from "@/lib/scan-synthetic";
 import { SCAN_MARKS, sha256Hex, type Box, type PagePrintContract, type Point } from "@/lib/workbook-print-contract";
 import { pageUrl } from "@/lib/workbook-render";
+import { scanLayoutPixels } from "@/lib/workbook-print-layout";
 
 const W = 1275, H = 1650, REVISION = "a".repeat(28);
 const PARENT = "00000000-0000-4000-8000-0000000000f1", PHOTO = "00000000-0000-4000-8000-0000000000a1";
@@ -272,6 +273,63 @@ describe("results made before the sheet check", () => {
 });
 
 describe("refusals and books with no contract", () => {
+  const savedRetake = (m: ReturnType<typeof setup>, retakeCause: "unknown" | "clipped" = "unknown") => {
+    m.calibrations.set(PHOTO, { state: "refused", token: token(0), revision: REVISION, attempts: 1, leaseUntil: 0,
+      result: { reason: "retake", details: { qrRead: 2, qrPatches: 44, retakeCause } } });
+  };
+
+  it.each(["new", "previously refused"])("keeps a %s identified worksheet for team review when its printed anchors cannot be aligned", async (source) => {
+    const layout = { version: 3, side: "front" } as const;
+    const sheet = blankPage(W, H);
+    drawTextContent(sheet);
+    const { qr } = scanLayoutPixels(layout, sheet);
+    drawQr(sheet, qr, pageUrl(TOKEN));
+    for (const { box } of ANSWERS) drawBoxOutline(sheet, box);
+    const png = await pagePng(sheet);
+    for (const { box, digit } of ANSWERS) drawDigit(sheet, box, digit);
+    fillBox(sheet, 0, 0, W, 145, 248);
+    const page = { ...contract, layout, fingerprints: { ...contract.fingerprints, image: await sha256Hex(png) } };
+    const m = setup({ contract: page, bytes: await photoJpeg(sheet) });
+    m.printed.set("page.png", png);
+    if (source === "previously refused") {
+      savedRetake(m);
+      expect(await readScanPreview(m.store, ref)).toEqual({ status: "not-started" });
+    }
+    const preview = await runScanCrops(m.store, ref, token(1));
+    expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
+    expect(await m.store.calibration(ref)).toMatchObject({ state: "ready", token: token(1), result: {
+      review: "retake", details: { qrRead: 2, retakeCause: "unknown" }, parts: ["straight"],
+    } });
+    expect(m.calibrations.get(PHOTO)?.result?.calibration).toBeUndefined();
+    expect(await readScanPreview(m.store, ref)).toEqual(preview);
+    expect(await runScanCrops(m.store, ref, token(2))).toEqual(preview);
+    expect(m.filesOf(PHOTO)).toEqual([`${token(1)}-straight.jpg`]);
+  });
+
+  it("keeps the newer result when a competing recheck replaces a saved refusal", async () => {
+    const m = setup();
+    savedRetake(m);
+    const store: ScanCropStore = { ...m.store, async clearRefusal(old) {
+      await m.store.clearRefusal(old);
+      await m.store.begin({ ...ref, token: token(2) });
+      await m.store.clearRefusal(old);
+    } };
+    expect(await runScanCrops(store, ref, token(1))).toEqual({ status: "busy" });
+    expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "running", token: token(2) });
+  });
+
+  it("does not retry a known photo problem or a sent page", async () => {
+    const m = setup();
+    const clear = vi.spyOn(m.store, "clearRefusal");
+    for (const sent of [false, true]) {
+      m.photos.get(PHOTO)!.sent = sent;
+      const retakeCause = sent ? "unknown" : "clipped";
+      savedRetake(m, retakeCause);
+      expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "refused", reason: "retake", retakeCause });
+    }
+    expect(clear).not.toHaveBeenCalled();
+  });
+
   it("a legacy book keeps its photo and makes no files", async () => {
     const m = setup({ book: null, contract: null, photoRevision: "2026-11-01 10:00:00+00" });
     expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "unavailable", reason: "no-contract" });

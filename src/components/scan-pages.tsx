@@ -716,6 +716,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }
 
   const auto = phone && checks;
+  const manualOnly = useMemo(() => new Set(photos.filter((p) => p.manualSend).map((p) => p.id)), [photos]);
   const holdOnServer = useCallback((ids: string[], seconds: number) => {
     if (!ids.length) return;
     void api("/api/account/scans/hold", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, seconds }) }).catch(() => {});
@@ -743,13 +744,13 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }, [listing, undone, unholdOnServer]);
   useEffect(() => {
     if (!auto || capturing) return;
-    const fresh = [...stack.readyIds, ...siblingPages].filter((id) => !held.current.has(id) && !undone.has(id) && !problems[id]);
+    const fresh = [...stack.readyIds, ...siblingPages].filter((id) => !held.current.has(id) && !manualOnly.has(id) && !undone.has(id) && !problems[id]);
     if (!fresh.length) return;
     const at = Date.now();
     for (const id of fresh) { held.current.add(id); heldAt.current.set(id, at); }
     setBatch((b) => [...b, ...fresh.filter((id) => !b.includes(id))]);
     holdOnServer(fresh, holdSeconds(undoMs));
-  }, [auto, capturing, stack.readyIds, siblingPages, undone, undoMs, holdOnServer, problems]);
+  }, [auto, capturing, stack.readyIds, siblingPages, manualOnly, undone, undoMs, holdOnServer, problems]);
   useEffect(() => {
     const stopped = batch.filter((id) => problems[id]);
     if (!stopped.length) return;
@@ -976,8 +977,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const fixTip = fix ? tipFor(fix) : undefined;
   const offers = listing?.reviewOffers ?? [];
   const fixOffer = fix?.photoId ? offers.find((o) => o.photo_id === fix.photoId && !o.requested && !o.placed) : undefined;
-  const manual = stack.readyIds.filter((id) => !auto || (!batch.includes(id) && (undone.has(id) || Boolean(problems[id]) || tried.has(id))));
+  const manual = stack.readyIds.filter((id) => !auto || (!batch.includes(id) && (manualOnly.has(id) || undone.has(id) || Boolean(problems[id]) || tried.has(id))));
   const plain = manual.filter((id) => !problems[id]);
+  const teamPages = photos.filter((p) => p.teamReview && plain.includes(p.id)).length;
 
   const retakeWords = (t: StackTile) => `Retake ${t.label.split(", ")[0].toLowerCase()}`;
   const dockRetake = phone && fix?.photoId && fix.status !== "checking" ? fix : null;
@@ -1002,8 +1004,11 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     return <button type="button" className={className} onClick={() => open(input, retakeKey(t))}>{t.uploadKey ? input === "camera" ? "Retake" : "Choose another photo" : retake}</button>;
   };
 
-  const openPageId = openTile ? photos.find((p) => p.id === openTile.photoId)?.pageId : undefined;
-  const openState = openTile?.status === "sent" && marking ? markState(photos.find((p) => p.id === openTile.photoId)?.marks) : null;
+  const selectedPhoto = openTile ? photos.find((p) => p.id === openTile.photoId) : undefined;
+  const openPageId = selectedPhoto?.pageId;
+  const openState = openTile?.status === "sent" && marking ? markState(selectedPhoto?.marks) : null;
+  const readyTitle = checkProblem?.photo === openTile?.photoId ? "Check this photo."
+    : selectedPhoto?.teamReview ? "Our team can check this photo." : "We can read this page.";
   const sheetTip = openTile && tipFor(openTile);
   const sheetImage = openTile ? (fullImage && fullImage.id === openTile.photoId ? fullImage.url : thumbOf(openTile)) : undefined;
   const tileSheet = openTile && <Sheet label={openTile.title} opener={sheet?.kind === "tile" ? sheet.opener : undefined} onClose={() => setSheet(null)}>
@@ -1025,7 +1030,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       <h2>{openTile.hint === "room" ? "There is no room for this photo yet." : "This photo is waiting its turn."}</h2>
       <p>{roomNote(stack) ?? "It keeps its place and goes on its own."}</p>
     </> : <>
-      <h2>{openTile.status === "ready" ? (checkProblem?.photo === openTile.photoId ? "Check this photo." : "We can read this page.") : openTile.status === "sent" ? SENT_TITLES[openState ?? "marking"] : openTile.status === "unavailable" ? "We cannot check pages of this printing yet." : openTile.status === "saved" ? "Photo saved." : "We are checking this page."}</h2>
+      <h2>{openTile.status === "ready" ? readyTitle : openTile.status === "sent" ? SENT_TITLES[openState ?? "marking"] : openTile.status === "unavailable" ? "We cannot check pages of this printing yet." : openTile.status === "saved" ? "Photo saved." : "We are checking this page."}</h2>
       {openTile.status === "unavailable" && <p>The photo stays here.</p>}
       {openState === "unfinished" && <>
         <p>Some answers look empty. Scan the page again when it is finished.</p>
@@ -1252,6 +1257,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
     {listing && !noBook && (phone || (checks && plain.length > 0)) && <div className="scan-dock">
       {room ? <p className="small scan-room" role="status">{room}</p> : checks && !auto && note && <p className="small">{note}</p>}
+      {teamPages > 0 && <p className="small">{teamPages === 1 ? "Our team can check the original photo. No retake needed." : `Our team can check ${teamPages} original photos. No retakes needed.`}</p>}
       <div className="scan-dock-row">
         {dockRetake && <button type="button" className="btn is-retake" onClick={() => open("camera", dockRetake.photoId)}>{ICONS.camera}{retakeWords(dockRetake)}</button>}
         {phone && <button type="button" className={`btn${dockRetake ? " ghost" : ""}`} data-capture-opener="dock" disabled={!child} onClick={() => scan()}>{dockRetake ? null : ICONS.camera}Scan pages</button>}

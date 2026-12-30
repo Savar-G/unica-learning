@@ -20,7 +20,7 @@ import type { RetakeCause } from "@/lib/scan-retake-cause";
 import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
 import { refusalCopy } from "@/lib/scan-stack";
 
-type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown };
+type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown; manualSend?: boolean; teamReview?: boolean };
 const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4 }));
 let earlierPages: typeof PAGES = [];
 const allBookPages = () => [...earlierPages, ...PAGES];
@@ -406,6 +406,20 @@ const seed = (id: string, pageId: string, fields: Partial<Photo> = {}) => {
   photos.set(id, { id, pageId, workbookId: "book", book: 1, pageNumber: page.pageNumber, state: "saved", check: "ready", reason: null, sentAt: null, createdAt: `2026-11-05T09:00:0${photos.size}Z`, two: false, ...fields });
 };
 const saves = (id: string) => calls.filter((c) => c === `POST /api/account/scans/${id}`).length;
+
+it("lets a parent send recovered and previously stopped pages together without retaking or automatically sending them", async () => {
+  seed("recovered", "p10", { manualSend: true, teamReview: true });
+  seed("stopped", "p11", { manualSend: true });
+  await render();
+  expect(holds).toEqual([]);
+  expect(text()).not.toContain("Retake");
+  expect(text()).toContain("Our team can check the original photo");
+  await act(async () => button("Send 2 pages for marking")!.click());
+  await settle();
+  expect(photos.get("recovered")?.sentAt).toBeTruthy();
+  expect(photos.get("stopped")?.sentAt).toBeTruthy();
+  expect(admitted).toEqual([]);
+});
 
 it("reuses the reservation when Try again follows a lost admission answer, so no second upload slot is taken", async () => {
   loseAdmissions = 2;
