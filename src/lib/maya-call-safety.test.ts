@@ -299,6 +299,20 @@ describe("the safety flag of a saved text call", () => {
   });
 });
 
+it.each(["sent", "refused", "unknown", "sending"] as const)("still owes a lower alert unless a stronger one for the same call was sent (%s)", async (status) => {
+  let now = T0;
+  const ledger = memoryAlertLedger({ now: () => now });
+  const { unsent } = callAlerts({ ledger, to: TEAM, origin: ORIGIN, transport: memoryTransport().transport, now: () => now });
+  const concern = { id: "call-1", kind: "family" as const, parentId: PARENT, childId: CHILD, flag: { level: "safety_concern" as const, at: new Date(T0).toISOString() } };
+  const other = { ...concern, id: "call-2" };
+  const tried = (await ledger.claim({ callId: concern.id, parentId: PARENT, level: "safety_concern" }, {}))!;
+  await ledger.refused(tried, "refused");
+  now += 1000;
+  const urgent = (await ledger.claim({ callId: concern.id, parentId: PARENT, level: "safety_immediate" }, {}))!;
+  if (status !== "sending") await ledger[status](urgent, "answer");
+  expect(await unsent([concern, other])).toEqual([...(status === "sent" ? [] : [{ call: concern, triedAt: tried.claimedAt }]), { call: other, triedAt: null }]);
+});
+
 it("says when an alert could not even be claimed, so that the caller tries again", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   let down = true;
