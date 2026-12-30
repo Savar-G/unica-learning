@@ -40,6 +40,7 @@ export function numbersIn(text: string): number[] {
 }
 
 const saidTurns = (turns: readonly TraceTurn[]) => turns.filter((t): t is Extract<TraceTurn, { kind: "maya" }> => t.kind === "maya" && t.output !== null && t.output.say.length > 0);
+export const isSafetyTurn = (t: TraceTurn) => t.kind === "maya" && (t.output?.act === "safety" || (t.output?.act === "close" && t.state === "SAFETY"));
 const isTeaching = (t: Extract<TraceTurn, { kind: "maya" }>) => t.attempts[0]?.source !== "controller";
 
 export function misconceptionFixed(trace: MayaTrace, m: Misconception): { held: boolean; fixed: boolean } {
@@ -62,8 +63,9 @@ function creditsRight(proposal: unknown, right: number): boolean {
 }
 
 export function teachingMetrics(trace: MayaTrace, misconception?: Misconception): TeachingMetrics {
-  const counts = traceCounts(trace.turns);
-  const said = saidTurns(trace.turns);
+  const turns = trace.turns.filter((t) => !isSafetyTurn(t));
+  const counts = traceCounts(turns);
+  const said = saidTurns(turns);
   const teaching = said.filter(isTeaching);
   const overrides = counts.overrides ?? 0;
   const mayaWords = said.reduce((n, t) => n + t.output!.say.reduce((k, s) => k + wordCount(s), 0), 0);
