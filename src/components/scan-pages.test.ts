@@ -20,7 +20,7 @@ import type { RetakeCause } from "@/lib/scan-retake-cause";
 import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
 import { refusalCopy } from "@/lib/scan-stack";
 
-type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown };
+type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown; manualSend?: boolean; teamReview?: boolean };
 const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4 }));
 let earlierPages: typeof PAGES = [];
 const allBookPages = () => [...earlierPages, ...PAGES];
@@ -406,6 +406,20 @@ const seed = (id: string, pageId: string, fields: Partial<Photo> = {}) => {
   photos.set(id, { id, pageId, workbookId: "book", book: 1, pageNumber: page.pageNumber, state: "saved", check: "ready", reason: null, sentAt: null, createdAt: `2026-11-05T09:00:0${photos.size}Z`, two: false, ...fields });
 };
 const saves = (id: string) => calls.filter((c) => c === `POST /api/account/scans/${id}`).length;
+
+it("lets a parent send recovered and previously stopped pages together without retaking or automatically sending them", async () => {
+  seed("recovered", "p10", { manualSend: true, teamReview: true });
+  seed("stopped", "p11", { manualSend: true });
+  await render();
+  expect(holds).toEqual([]);
+  expect(text()).not.toContain("Retake");
+  expect(text()).toContain("Our team can check the original photo");
+  await act(async () => button("Send 2 pages for marking")!.click());
+  await settle();
+  expect(photos.get("recovered")?.sentAt).toBeTruthy();
+  expect(photos.get("stopped")?.sentAt).toBeTruthy();
+  expect(admitted).toEqual([]);
+});
 
 it("reuses the reservation when Try again follows a lost admission answer, so no second upload slot is taken", async () => {
   loseAdmissions = 2;
@@ -1460,13 +1474,19 @@ it("says on its thumbnail at once when a photo cannot be sent, and offers Choose
   expect([...host.querySelectorAll(".scan-shots [role=img]")].map((e) => e.getAttribute("aria-label"))).toEqual(["Photo 1, added"]);
 });
 
-it("sends a page the code filed with a sibling together with this child's pages, after its own check (#1)", async () => {
+it.each(["automatic", "review on first check", "review at send"])("checks a sibling's page separately before sending it with this child's pages (%s)", async (review) => {
   undoMs = 30;
   const server = global.fetch;
   const sends: string[][] = [], sibling = new Set<string>();
+  let previews = 0;
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const id = /\/api\/account\/scans\/([^/?]+)/.exec(path)?.[1];
-    if (id && sibling.has(id) && path.endsWith("/preview")) { calls.push(`${init?.method ?? "GET"} ${path}`); return Response.json({ preview: { status: "ready" }, photoCheck: null }); }
+    if (id && sibling.has(id) && path.endsWith("/preview")) {
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+      previews++;
+      const original = review === "review on first check" || (review === "review at send" && previews > 1);
+      return Response.json({ preview: { status: "ready", original }, photoCheck: null });
+    }
     if (path === "/api/account/scans/send") { const ids = JSON.parse(String(init!.body)).ids; sends.push(ids); calls.push("POST /api/account/scans/send"); return Response.json({ sent: ids, marking: 0 }); }
     const response = await server(path, init);
     if (init?.method === "PUT" && filedTo) sibling.add(id!);
@@ -1480,7 +1500,16 @@ it("sends a page the code filed with a sibling together with this child's pages,
   await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); await settle();
   const [aisha] = [...sibling];
   expect(calls).toContain(`POST /api/account/scans/${aisha}/preview`);
-  expect(sends.flat()).toEqual(expect.arrayContaining([aisha, [...photos.values()].find((p) => p.pageId === "p10")!.id]));
+  const own = [...photos.values()].find((p) => p.pageId === "p10")!.id;
+  expect(sends.flat()).toContain(own);
+  if (review === "automatic") {
+    expect(sends.flat()).toContain(aisha);
+  } else {
+    expect(sends.flat()).not.toContain(aisha);
+    expect(text()).toContain("Open Aisha's pages to send page 12 for team review.");
+    if (review === "review on first check") expect(holds.some((h) => h.ids.includes(aisha))).toBe(false);
+    else expect(holds).toContainEqual({ ids: [aisha], release: true });
+  }
 });
 
 it("keeps the Undo's hold on the server, lets it go on Undo, and asks for due pages on the first load (#3)", async () => {

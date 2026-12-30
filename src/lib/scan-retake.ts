@@ -34,12 +34,13 @@ export async function retakeCandidate(
 }
 
 export async function retakePlacement(
-  db: ScanDb, parent: string, old: { id: string; child: string }, photo: string, bytes: Uint8Array,
+  db: ScanDb, parent: string, old: NonNullable<Awaited<ReturnType<typeof retakeCandidate>>>, photo: string, bytes: Uint8Array,
 ): Promise<{ status: "accepted" | "unavailable" } | { status: "flat"; retakeCause?: RetakeCause }> {
   if (!await scanChecksAccess(db, parent, process.env, { child: old.child })) return { status: "accepted" };
   const store = scanCropStore(db);
   let frame: ReturnType<typeof store.frame> | undefined;
   let calibration: StoredScanCalibration | null = null;
+  let replacesRefusal = false;
   const preview = await runScanCrops({
     ...store,
     begin: async () => ({ status: "started", previous: null }),
@@ -52,10 +53,11 @@ export async function retakePlacement(
     clearAll: async () => {},
     finish: async ({ token, state, result }) => {
       calibration = { state, token, result, revision: (await frame)?.photo.printedRevision ?? "" };
+      replacesRefusal = old.kind === "refused" && result.review === "retake";
       return state;
     },
   }, { parent, photo }, randomUUID());
-  if (preview.status === "ready" && preview.original) return { status: "flat" };
+  if (preview.status === "ready" && preview.original && !replacesRefusal) return { status: "flat" };
   if (preview.status === "ready" || (preview.status === "unavailable" && preview.reason === "no-contract")) return { status: "accepted" };
   return preview.status === "refused" && preview.reason !== "check-timeout"
     ? { status: "flat", retakeCause: preview.retakeCause }
