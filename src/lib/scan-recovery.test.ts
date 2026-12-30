@@ -19,12 +19,15 @@ const refused = (n: number, change = {}) => ({
 });
 const interrupted = (n: number, attempts: number) => refused(n, { state: "running", attempts, reason: null, retakeCause: null, qrRead: null, qrPatches: null });
 
-function database(rows: ReturnType<typeof refused>[]) {
+function database(rows: ReturnType<typeof refused>[], holds: { deleting?: string; reviews?: { retake_hint: string | null; scan_photos: { retake_of: string | null } }[] } = {}) {
   const requests: { path: string; method?: string; filters: [string, string][] }[] = [];
   const db = createClient<Database>("https://scan.example.test", "synthetic", {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: async (input, init) => {
-      const url = new URL(String(input)), after = url.searchParams.get("photo_id")!.slice(3);
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/child_deletions")) return Response.json(url.searchParams.get("child_id") === `eq.${holds.deleting}` ? [{ child_id: holds.deleting }] : []);
+      if (url.pathname.endsWith("/scan_manual_reviews")) return Response.json(holds.reviews ?? []);
+      const after = url.searchParams.get("photo_id")!.slice(3);
       requests.push({ path: url.pathname, method: init?.method, filters: [...url.searchParams].filter(([key]) => key !== "select") });
       return Response.json(rows.filter((row) => row.photo_id > after).slice(0, 2));
     } },
@@ -73,9 +76,19 @@ it("skips a closed child, and a failed or busy photo does not stop the rest", as
   expect(f.monitor).toHaveBeenCalledExactlyOnceWith("scan.recovery_failed", { photoId: id(2), step: "check" });
 });
 
-it("starts no photo after its time is up", async () => {
+it("leaves a child being deleted and a page whose newer photo is with the team", async () => {
+  const { db } = database([refused(1), refused(2), refused(3), refused(4)], {
+    deleting: "child-1", reviews: [{ retake_hint: id(2), scan_photos: { retake_of: null } }, { retake_hint: null, scan_photos: { retake_of: id(3) } }],
+  });
+  await recoverRefusedScans(db, NOW + 1000);
+  expect(checked()).toEqual([id(4)]);
+  expect(f.monitor).not.toHaveBeenCalled();
+});
+
+it.each(["access check", "photo check"])("starts no photo once a slow %s uses up its time", async (slow) => {
   const { db } = database([refused(1), refused(2)]);
+  if (slow === "access check") f.access.mockImplementation(async () => { vi.setSystemTime(NOW + 1000); return true; });
   f.crops.mockImplementation(async () => { vi.setSystemTime(NOW + 1000); return { status: "ready" }; });
   await recoverRefusedScans(db, NOW + 1000);
-  expect(checked()).toEqual([id(1)]);
+  expect(checked()).toEqual(slow === "access check" ? [] : [id(1)]);
 });

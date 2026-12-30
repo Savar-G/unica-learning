@@ -144,7 +144,10 @@ export function scanCropStore(db: SupabaseClient<Database>): ScanCropStore {
     },
     async printedBytes(path) {
       const { data, error } = await db.storage.from(WORKBOOK_FILES_BUCKET).download(path);
-      return error ? null : new Uint8Array(await data.arrayBuffer());
+      if (!error) return new Uint8Array(await data.arrayBuffer());
+      const { status, statusCode } = error as { status?: number; statusCode?: string };
+      if (status === 404 || statusCode === "404") return null;
+      throw new Error("scan crops: printed page");
     },
     async put({ parent, photo, token, part, bytes }) {
       const { error } = await bucket().upload(scanPartPath(parent, photo, token, part), bytes, { contentType: "image/jpeg", upsert: false, cacheControl: "0" });

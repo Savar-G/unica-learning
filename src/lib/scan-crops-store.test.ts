@@ -106,6 +106,16 @@ describe("reading a saved scan preview", () => {
     } }]);
   });
 
+  it.each([[500, {}], [400, { statusCode: "404" }]])("retries a printed page it could not download, unless it is gone (%s)", async (status, body) => {
+    const db = createClient<Database>("https://scan.example.test", "synthetic", {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async () => Response.json({ message: "synthetic", ...body }, { status }) },
+    });
+    const read = scanCropStore(db).printedBytes("page.png");
+    if (status === 400) expect(await read).toBeNull();
+    else await expect(read).rejects.toThrow("scan crops: printed page");
+  });
+
   const crop = { part: "crop-1", number: 1, width: 230, height: 180 };
   const ready = { status: "ready", straight: { part: "straight", width: 1275, height: 1650 }, crops: [crop], notSupported: [2], cutOff: [3] };
   function saved() {
