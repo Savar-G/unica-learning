@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { scanChecksDecision, type Env } from "@/lib/scan-marking-access";
 import { openMarksReadyNotice } from "@/lib/marks-ready-server";
+import { scanObstacle } from "@/lib/scan-obstacle";
 
 export const HOLD_SECONDS = 10;
 export const MAX_HOLD_SECONDS = 600;
@@ -44,7 +45,11 @@ export async function sendGroups(db: SupabaseClient<Database>, parent: string, g
   let failed = 0, tried = 0;
   for (const [child, ids] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
     const decision = await decide(parent, child);
-    if (!decision.open) { out.closed.push({ child, ids: [...ids], reason: decision.reason }); continue; }
+    if (!decision.open) {
+      scanObstacle(db, parent, child, "send_closed");
+      out.closed.push({ child, ids: [...ids], reason: decision.reason });
+      continue;
+    }
     out.open = true; tried++;
     const args = { p_parent: parent, p_child: child, p_ids: [...new Set(ids)] };
     const { data, error } = send === "send_scan_photos"
@@ -54,6 +59,7 @@ export async function sendGroups(db: SupabaseClient<Database>, parent: string, g
     const receipt = send === "send_scan_photos" && Array.isArray(data) && typeof data[0] === "object" ? data[0] : null;
     const sent = receipt ? receipt.sent : send === "send_due_scan_photos" && Array.isArray(data) ? data as string[] : [];
     const newlySent = receipt ? receipt.newly_sent : send === "send_due_scan_photos" ? sent : [];
+    if (send === "send_scan_photos" && sent.length < args.p_ids.length) scanObstacle(db, parent, child, "send_refused");
     out.byChild.push({ child, sent });
     out.sent.push(...sent);
     if (newlySent.length) {
