@@ -17,7 +17,7 @@ const REFUSALS: Record<ScanRefusal, true> = {
 };
 const refusal = (r: unknown): ScanRefusal => (typeof r === "string" && Object.hasOwn(REFUSALS, r) ? r as ScanRefusal : "failed");
 
-type StackCalibration = {
+export type StackCalibration = {
   state: string; printed_revision: string; sheetCheck?: unknown; reason?: unknown;
   qrRead?: unknown; qrPatches?: unknown; retakeCause?: unknown;
 };
@@ -38,11 +38,26 @@ export function pageMarks(view: { completion: { status: string; total: number };
   return { right, scored: view.counts.scored, total: view.completion.total, toPractise, waiting: view.counts.pending + view.counts.teamChecks, automaticPending: view.counts.pending, complete: view.completion.status === "complete" };
 }
 
+const CHUNK = 100;
+const MAX_SEND = 200;
+
+export async function byIds<T>(ids: readonly string[], read: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const chunks = Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK));
+  const answers = await Promise.all(chunks.map((chunk) => read(chunk)));
+  return answers.flatMap(({ data, error }) => {
+    if (error || !data) throw new Error("scan_stack_read");
+    return data;
+  });
+}
+
 export interface StackRead { photos: StackPhoto[]; pages: DayPage[] }
 
 export async function readScanStack(db: SupabaseClient<Database>, parent: string, child: string, checks: boolean, now = Date.now()): Promise<StackRead> {
-  const rows = await db.from("scan_photos").select("id,page_id,workbook_id,state,created_at,expires_at,printed_revision,sent_at,send_undone_at,photo_check")
-    .eq("parent_id", parent).eq("child_id", child).in("state", ["pending", "saved"]).order("created_at", { ascending: false }).limit(100);
+  const newestPhotos = (limit: number) => db.from("scan_photos").select("id,page_id,workbook_id,state,created_at,expires_at,printed_revision,sent_at,send_undone_at,photo_check")
+    .eq("parent_id", parent).eq("child_id", child).in("state", ["pending", "saved"])
+    .order("sent_at", { ascending: false, nullsFirst: true }).order("created_at", { ascending: false }).limit(limit);
+  let rows = await newestPhotos(CHUNK);
+  if (rows.data?.length === CHUNK && !rows.data[CHUNK - 1].sent_at) rows = await newestPhotos(MAX_SEND);
   if (rows.error) throw new Error("scan_stack_read");
   const live = rows.data.filter((p) => p.page_id && p.workbook_id && scanPhotoIsActive(p, now));
   let newestIds: string[] = [];
@@ -57,14 +72,12 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
   const [workbooks, printed, calibrations] = await Promise.all([
     db.from("workbooks").select("id,number").eq("parent_id", parent).in("id", books),
     db.from("workbook_pages").select("id,workbook_id,page_number,day_label,page_type").eq("parent_id", parent).in("workbook_id", books),
-    checks && live.length
-      ? db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck,review:result->>review,retakeCause:result->details->>retakeCause,qrRead:result->details->qrRead,qrPatches:result->details->qrPatches").eq("parent_id", parent).in("photo_id", live.map((p) => p.id))
-      : Promise.resolve({ data: [], error: null }),
+    byIds(checks ? live.map((p) => p.id) : [], (ids) => db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck,review:result->>review,retakeCause:result->details->>retakeCause,qrRead:result->details->qrRead,qrPatches:result->details->qrPatches").eq("parent_id", parent).in("photo_id", ids)),
   ]);
-  if (workbooks.error || printed.error || calibrations.error) throw new Error("scan_stack_read");
+  if (workbooks.error || printed.error) throw new Error("scan_stack_read");
   const number = new Map(workbooks.data.map((w) => [w.id, w.number]));
   const pageNumber = new Map(printed.data.map((p) => [p.id, p.page_number]));
-  const calibration = new Map((calibrations.data ?? []).map((c) => [c.photo_id, c]));
+  const calibration = new Map(calibrations.map((c) => [c.photo_id, c]));
   const sent = checks ? live.filter((p) => p.sent_at) : [];
   const marksOf = new Map<string, PageMarks>();
   if (sent.length) {
