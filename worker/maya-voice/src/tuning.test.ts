@@ -350,7 +350,7 @@ describe("a call where the child may speak first", () => {
     await waitFor(() => c.call.session.turns.length === 1, "the child's um");
     await settle(c);
     expect(c.said()).toEqual([]);
-    await c.clock.advance(PAUSES.firstWordsMs - 500);
+    await c.clock.advance(3_500);
     await pause();
     expect(c.said()).toEqual([]);
     await c.clock.advance(500);
@@ -379,7 +379,7 @@ describe("a call where the child may speak first", () => {
     c.speech.send(stt.SpeechEventType.END_OF_SPEECH);
     await waitFor(() => c.session.userState !== "speaking", "the end of the sound");
     await c.clock.advance(1_000);
-    await c.clock.advance(PAUSES.firstWordsMs - 1_500);
+    await c.clock.advance(2_500);
     await pause();
     expect(c.said()).toEqual([]);
     await c.clock.advance(500);
@@ -391,7 +391,8 @@ describe("a call where the child may speak first", () => {
     await c.clock.advance(PAUSES.firstWordsMs - 500);
     c.speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "So I think");
     await pause();
-    await c.clock.advance(PAUSES.firstWordsMs - 500);
+    await c.clock.advance(3_000);
+    await c.clock.advance(500);
     await pause();
     expect(c.said()).toEqual([]);
   });
@@ -429,7 +430,7 @@ describe("a call where the child may speak first", () => {
     speech.says("Um...");
     await waitFor(() => c.call.session.turns.length === 1, "the child's um");
     await settle(c);
-    await c.clock.advance(PAUSES.firstWordsMs);
+    await c.clock.advance(4_000);
     await waitFor(() => heard(c.said()) === HELLO, "the hello");
     expect(shown()).toEqual([`${c.id}-b1`]);
   });
@@ -538,23 +539,23 @@ describe("the wait before the hello", () => {
     return { w, to: (ms: number) => { at = ms; } };
   };
 
-  it("is two seconds of quiet, counted again after each sound and each word", () => {
+  it("is two seconds of initial quiet, and four seconds after each sound and each word", () => {
     const { w, to } = wait();
     expect(w.leftMs()).toBe(2_000);
     to(1_500); w.sound(); to(2_000); w.soundEnded();
-    expect(w.leftMs()).toBe(2_000);
+    expect(w.leftMs()).toBe(4_000);
     to(3_000); w.words(); to(4_000);
-    expect(w.leftMs()).toBe(1_000);
-    to(5_000);
+    expect(w.leftMs()).toBe(3_000);
+    to(7_000);
     expect(w.leftMs()).toBe(0);
   });
 
   it("is a shorter pause once noise has gone on for six seconds without a word", () => {
     const { w, to } = wait();
     to(1_000); w.sound(); to(7_000); w.soundEnded();
-    expect(w.leftMs()).toBe(1_000);
+    expect(w.leftMs()).toBe(2_500);
     w.words();
-    expect(w.leftMs()).toBe(2_000);
+    expect(w.leftMs()).toBe(4_000);
   });
 });
 

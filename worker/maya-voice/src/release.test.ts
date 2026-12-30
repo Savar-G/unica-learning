@@ -22,13 +22,16 @@ import { ATTR, childIdentity, CONNECTION_LEASE_MS, voiceRoom } from "@/lib/maya-
 import type { LiveCallRun } from "./live";
 import { FIRST_WORDS_MS } from "./live-times";
 
-const now = vi.hoisted(() => ({ seams: null as unknown, store: null as unknown, checks: null as unknown, voices: [] as unknown[], classic: [] as string[] }));
+const now = vi.hoisted(() => ({ seams: null as unknown, store: null as unknown, checks: null as unknown, voices: [] as unknown[], classic: [] as string[], providersFail: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { first_name: "Leah" } }) }) }) }) }) }) }));
 vi.mock("@/lib/maya-call-store", () => ({ mayaCallStore: () => now.store }));
 vi.mock("@/lib/maya-call-seams", () => ({ callSeams: () => now.seams }));
 vi.mock("./live-service", () => ({ livekitService: () => ({ voice: () => ({}), checks: now.checks, math: now.checks }) }));
-vi.mock("./providers", () => ({ makeProviders: async () => ({ stt: { provider: "fake" }, tts: { provider: "fake", prewarm() {} }, fake: true, fakeSpeech: null, patience: null }) }));
+vi.mock("./providers", () => ({ makeProviders: async () => {
+  if (now.providersFail) throw new Error("provider setup failed");
+  return { stt: { provider: "fake" }, tts: { provider: "fake", prewarm() {} }, fake: true, fakeSpeech: null, patience: null };
+} }));
 vi.mock("./live-mouth", () => ({ liveVoice: () => {
   const voice = { run: null as unknown, said: [] as string[], closedAt: 0 };
   now.voices.push(voice);
@@ -54,6 +57,7 @@ type Voice = { run: LiveCallRun; said: string[]; closedAt: number };
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], now: START });
   now.voices.length = now.classic.length = 0;
+  now.providersFail = false;
   globalThis.fetch = offline;
   for (const [name, value] of Object.entries({ MAYA_VOICE_MONITORING: "", SLACK_PRODUCT_ALERTS_WEBHOOK_URL: "", SUPABASE_URL: "https://fake.invalid", SUPABASE_SECRET_KEY: "fake", LIVEKIT_API_KEY: "fake", LIVEKIT_API_SECRET: "fake", MAYA_STT: "inference", MAYA_TTS: "inference", INWORLD_API_KEY: "fake", MAYA_VOICE: "fake", MAYA_VOICE_PRIVACY_CONFIRMED: "livekit-inference-zdr,inworld-retention,child-use-approved" })) vi.stubEnv(name, value);
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -537,7 +541,27 @@ it("settles a pre-reserved spend block when room connect fails, and skips live v
   const settled = failed.catch((e: Error) => e.message);
   await vi.advanceTimersByTimeAsync(200);
   expect(await settled).toBe("connect failed");
-  expect(f.money.rows().filter((x) => x.what === "speech_to_text").every((x) => x.settled)).toBe(true);
+  const voiceRows = f.money.rows().filter((x) => x.what === "speech_to_text");
+  expect(voiceRows).toHaveLength(1);
+  expect(voiceRows[0]).toMatchObject({ settled: true, cost: 0 });
+
+  const fSetup = await release();
+  now.providersFail = true;
+  const setupId = fSetup.row().id;
+  const setupRoom = Object.assign(new EventEmitter(), { name: voiceRoom(setupId), remoteParticipants: new Map(), localParticipant: { setAttributes: async () => {}, registerRpcMethod() {}, publishData: async () => {} } });
+  const setupFailed = main.entry({
+    job: { id: crypto.randomUUID(), room: { name: setupRoom.name }, metadata: JSON.stringify({ callId: setupId }) },
+    room: setupRoom,
+    connect: async () => { await new Promise<void>((r) => setTimeout(r, 100)); },
+    shutdown: vi.fn(),
+    addShutdownCallback: () => {},
+  } as unknown as JobContext).catch((e: Error) => e.message);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(await setupFailed).toBe("provider setup failed");
+  const setupRows = fSetup.money.rows().filter((x) => x.what === "speech_to_text");
+  expect(setupRows).toHaveLength(1);
+  expect(setupRows[0]).toMatchObject({ settled: true, cost: 0 });
+  now.providersFail = false;
 
   const f2 = await release();
   const id2 = f2.row().id;

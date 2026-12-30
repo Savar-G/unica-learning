@@ -1,4 +1,4 @@
-import { CHILD_LEVEL, loud, NOISE_END_MS, ONSET_MS, UNHEARD_MS } from "./live-turns";
+import { CHILD_LEVEL, loud, NOISE_END_MS, ONSET_MS, UNHEARD_MS, YIELD_AFTER_MS } from "./live-turns";
 
 export class FirstWords {
   private state: "quiet" | "heard" | null = null;
@@ -21,9 +21,9 @@ export class FirstWords {
 
   left() { this.earlyMs = 0; }
 
-  wait(quietMs: number, wordless: boolean, unclear: boolean) {
+  wait(quietMs: number, wordless: boolean, unclear: boolean, sounded = false) {
     const waitMs = this.host.waitMs();
-    const dueMs = waitMs > 0 && this.state === "heard" && wordless ? Math.max(waitMs, NOISE_END_MS) : waitMs;
+    const dueMs = waitMs > 0 && (this.state === "heard" || sounded || this.earlyMs >= YIELD_AFTER_MS) && wordless ? Math.max(waitMs, NOISE_END_MS) : waitMs;
     const noisy = wordless && this.host.now() - quietMs - this.heardAt >= UNHEARD_MS && quietMs >= NOISE_END_MS;
     if (noisy || (quietMs >= dueMs && !unclear)) this.host.invite();
   }

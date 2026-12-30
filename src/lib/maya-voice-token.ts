@@ -37,8 +37,7 @@ export async function mintVoiceToken(input: {
   });
   // External (LiveKit): token-embedded agent dispatch triggers only when join creates the room, so keeping it beside early dispatch never spawns duplicate workers.
   const dispatch = input.dispatch === undefined ? (process.env.NODE_ENV === "test" ? null : earlyDispatch(input.project, input.madeAt)) : input.dispatch;
-  const jwt = at.toJwt();
-  if (dispatch) {
+  const runDispatch = dispatch ? (async () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
@@ -47,8 +46,8 @@ export async function mintVoiceToken(input: {
       ]);
     } catch (e) { console.warn("[maya voice] early dispatch failed", call.id, e instanceof Error ? e.message : "unknown"); }
     finally { clearTimeout(timer); }
-  }
-  const token = await jwt;
+  })() : null;
+  const [token] = await Promise.all([at.toJwt(), runDispatch]);
   const now = input.now ?? Date.now();
   return { ok: true, ticket: { url: input.project.url, token, room: voiceRoom(call.id), identity, expiresAt: new Date(now + VOICE_TOKEN_TTL_SECONDS * 1000).toISOString() } };
 }

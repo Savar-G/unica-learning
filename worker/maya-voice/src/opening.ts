@@ -1,28 +1,42 @@
 import { PAUSES, type Session } from "@/lib/maya";
 
+export const AFTER_SOUND_MS = 4_000;
 const NOISE_MS = 6_000;
-const NOISE_PAUSE_MS = 1_000;
+const NOISE_PAUSE_MS = 2_500;
 
 export const childOpens = (session: Session): boolean => !!session.package && session.startedAt === null && session.conversational === true;
 
 export class OpeningWait {
   private quietAt = 0;
   private noiseAt: number | null = null;
+  private heard = false;
   constructor(private readonly now: () => number) {}
 
   joined() {
     this.quietAt = this.now();
     this.noiseAt = null;
+    this.heard = false;
   }
 
-  sound() { this.noiseAt ??= this.now(); }
+  sound() {
+    this.heard = true;
+    this.noiseAt ??= this.now();
+  }
 
-  soundEnded() { this.quietAt = this.now(); }
+  soundEnded() {
+    this.heard = true;
+    this.quietAt = this.now();
+  }
 
-  words() { this.joined(); }
+  words() {
+    this.quietAt = this.now();
+    this.noiseAt = null;
+    this.heard = true;
+  }
 
   leftMs() {
     const noisy = this.noiseAt !== null && this.quietAt - this.noiseAt >= NOISE_MS;
-    return Math.max(0, this.quietAt + (noisy ? NOISE_PAUSE_MS : PAUSES.firstWordsMs) - this.now());
+    const waitMs = !this.heard ? PAUSES.firstWordsMs : noisy ? NOISE_PAUSE_MS : AFTER_SOUND_MS;
+    return Math.max(0, this.quietAt + waitMs - this.now());
   }
 }

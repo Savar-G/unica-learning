@@ -104,10 +104,7 @@ export default defineAgent({
     const calls = mayaCalls(callSeams(db, { warmZone: record.kind === "family" ? record.parentId : undefined }));
     const fitsLive = providers.voice.provider === "inference";
     const engineOf = (seen: CallRecord) => engineBegun(seen) ?? (seen.live && liveReady(seen.live.text.session) ? voiceEngine(process.env, providers.voice) : "classic");
-    const expected = engineOf(record);
-    const prebuiltLive = expected === "live" && fitsLive ? makeProviders({ speechToText: { provider: "fake" }, voice: providers.voice }) : null;
-    prebuiltLive?.catch(() => {});
-    const prebuiltClassic = expected === "classic" && record.live ? makeProviders(providers, { keyterms: callKeyterms(record.live.text.session.package) }) : null;
+    const prebuiltClassic = engineOf(record) === "classic" && record.live ? makeProviders(providers, { keyterms: callKeyterms(record.live.text.session.package) }) : null;
     prebuiltClassic?.catch(() => {});
     const open = (seen: CallRecord) => engineOf(seen) === "live"
       ? calls.openVoice(callId, { speechToText: LIVE_MODEL, voice: `${LIVE_MODEL}/${LIVE_VOICE}` }, childName, { voice: LIVE_VOICE, checker: LIVE_CHECK_MODEL }, seen, !fitsLive)
@@ -115,7 +112,7 @@ export default defineAgent({
     const opening = open(record).then(async (first) => {
       const now = !first.ok && first.error === "other_engine" ? await store.get(callId) : null;
       const resolved = now ? await open(now) : first;
-      if (fitsLive && resolved.ok && resolved.call.live) void resolved.call.meter().catch(() => {});
+      if (fitsLive && resolved.ok && resolved.call.live) void resolved.call.meter({ hold: true }).catch(() => {});
       return resolved;
     });
     const ending = fitsLive ? null : opening.then((o) => (o.ok && o.call.live ? endLiveCall(o.call, monitoring) : undefined));
@@ -134,7 +131,7 @@ export default defineAgent({
     }
     mark("opened");
     if (opened.call.live && ending) return ctx.shutdown(NOT_SET_UP);
-    if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => store.get(callId).then((now) => !!now && now.status !== "live"), ...(prebuiltLive ? { prebuilt: prebuiltLive } : {}) });
+    if (opened.call.live) return runLiveCall({ ctx, call: opened.call, providers, facts, identity, monitoring, cancelled: () => store.get(callId).then((now) => !!now && now.status !== "live") });
     const made = await (prebuiltClassic ?? makeProviders(providers, { keyterms: callKeyterms(opened.call.session.package) }));
     mark("providers");
     const { tuning } = providers;

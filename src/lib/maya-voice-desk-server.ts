@@ -17,7 +17,6 @@ import { livekitProject } from "@/lib/maya-voice";
 import { deskVoiceCall, VOICE_WEEK_SECONDS, voiceCallLimitMs, voiceSwitchOpen, voiceUsage, voiceUsedSeconds, voiceWeekLeft, type DeskVoiceReply, type VoiceAction, type VoiceUsage } from "@/lib/maya-voice-desk";
 import { mintVoiceToken } from "@/lib/maya-voice-token";
 import { adminClient } from "@/lib/supabase-auth";
-import { isUuid } from "@/lib/workbook-content";
 import { workbookStore } from "@/lib/workbook-store";
 
 type DB = SupabaseClient<Database>;
@@ -152,22 +151,14 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
   const agreed = early(deps.notice.accepted(parent));
   const shipped = early(familyWorkbookIsShipped(parent, child, ref.workbookId.toLowerCase(), deps));
   const asked = early(deps.books.question(ref)), week = early(deps.usedSeconds());
-  const v2Reader: V2ItemReader = isUuid(ref.workbookId) ? (() => {
-    const book = early(deps.v2.book(ref.workbookId));
-    const item = early(book.then((b) =>
-      b && b.parentId === parent && b.childId === child && b.generator === "v2" && b.printedRevision
-        ? deps.v2.item({ parent, child, workbook: ref.workbookId, revision: b.printedRevision, page: ref.page, question: ref.question })
-        : null,
-    ));
-    return { book: () => book, item: () => item };
-  })() : deps.v2;
+  const v2 = early(resolveV2Question(deps.v2, { parent, child, workbook: ref.workbookId, page: ref.page, question: ref.question }, early(asked.then((q) => (q.status === "found" ? q.package : null)))));
   if (!await agreed) return reply(null, { error: "notice_required" });
   if (!await shipped) return reply(null, { error: "not_found" });
   const question = await asked;
   if (question.status !== "found") return reply(null, { error: "invalid_question" });
-  const v2 = await resolveV2Question(v2Reader, { parent, child, workbook: ref.workbookId, page: ref.page, question: ref.question }, question.package);
-  if (v2.kind === "refused") return reply(null, { error: "invalid_question" });
-  if (v2.kind === "v2" && !mayaTeaches(question.package)) return reply(null, { error: "invalid_question" });
+  const resolvedV2 = await v2;
+  if (resolvedV2.kind === "refused") return reply(null, { error: "invalid_question" });
+  if (resolvedV2.kind === "v2" && !mayaTeaches(question.package)) return reply(null, { error: "invalid_question" });
   const limitMs = voiceCallLimitMs(voiceWeekLeft(await week));
   if (limitMs === null) return reply(null, { error: "voice_week_used" });
   const madeAt = Date.now();

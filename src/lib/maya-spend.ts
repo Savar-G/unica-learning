@@ -240,7 +240,7 @@ export function createSpendLedger(seams: SpendSeams): SpendLedger {
 
 export interface VoiceMeter {
   state(): SpendState | null;
-  ensure(): Promise<SpendState>;
+  ensure(options?: { hold?: boolean }): Promise<SpendState>;
   cover(): Promise<boolean>;
   spoken(text: string): Promise<void>;
   stop(): Promise<void>;
@@ -261,9 +261,10 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
     voice(call, usdPerMinute) {
       const charge = chargeOf(call);
       const perMs = (usdPerMinute ?? ledger.config.sttUsdPerMinute) / 60_000;
-      let block: { id: string; from: number } | null = null;
+      let block: { id: string; from: number | null } | null = null;
       let coveredUntil = 0;
       let refused: "week_used" | "paused" | null = null;
+      let needTail = false;
       let stopped = false;
       const counting = new Set<Promise<void>>();
       let queue: Promise<unknown> = Promise.resolve();
@@ -276,11 +277,11 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
         if (!block) return;
         const b = block;
         block = null;
-        await ledger.settleUsd(b.id, Math.max(0, at - b.from) * perMs);
+        await ledger.settleUsd(b.id, b.from === null ? 0 : Math.max(0, at - b.from) * perMs);
       };
       const micros = usdToMicros(VOICE_BLOCK_MS * perMs, ledger.config);
-      const settle = async (before: { id: string; from: number }, now: number) => {
-        try { await ledger.settleUsd(before.id, Math.max(0, now - before.from) * perMs); }
+      const settle = async (before: { id: string; from: number | null }, now: number) => {
+        try { await ledger.settleUsd(before.id, before.from === null ? 0 : Math.max(0, now - before.from) * perMs); }
         catch (e) { console.error("[maya spend] speech-to-text not settled", call.id, e instanceof Error ? e.message : String(e)); }
       };
       const tail = async (now: number): Promise<boolean> => {
@@ -297,13 +298,27 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
           return false;
         }
       };
-      const covered = (now: number) => block !== null && now < block.from + VOICE_BLOCK_MS - VOICE_RENEW_EARLY_MS;
+      const covered = (now: number) => block !== null && block.from !== null && now < block.from + VOICE_BLOCK_MS - VOICE_RENEW_EARLY_MS;
       return {
         state: () => stopped ? "paused" : refused ?? (seams.clock() < coveredUntil ? "open" : null),
-        ensure: () => inOrder(async (): Promise<SpendState> => {
-          if (refused) return refused;
+        ensure: (options) => inOrder(async (): Promise<SpendState> => {
+          const hold = options?.hold === true;
+          if (refused) {
+            if (!hold && !stopped && needTail) {
+              needTail = false;
+              if (!covered(seams.clock())) await tail(seams.clock());
+            }
+            return refused;
+          }
           if (stopped) return "open";
           const now = seams.clock();
+          if (block && block.from === null) {
+            if (!hold) {
+              block.from = now;
+              coveredUntil = now + VOICE_BLOCK_MS;
+            }
+            return "open";
+          }
           if (covered(now)) return "open";
           try {
             const id = seams.newId();
@@ -311,21 +326,23 @@ export function callSpend(ledger: SpendLedger, seams: { clock: () => number; new
             const r = await ledger.reserve({ id, charge, callId: call.id, what: "speech_to_text", micros });
             if (!r.ok) {
               refused = r.state;
-              if (!covered(seams.clock())) await tail(seams.clock());
+              if (hold) needTail = true;
+              else if (!covered(seams.clock())) await tail(seams.clock());
               return refused;
             }
             if (block !== before) {
               await ledger.settleUsd(id, 0);
               return "open";
             }
-            block = { id, from: now };
-            coveredUntil = now + VOICE_BLOCK_MS;
+            block = { id, from: hold ? null : now };
+            if (!hold) coveredUntil = now + VOICE_BLOCK_MS;
             if (before) await settle(before, now);
             return "open";
           } catch (e) {
             console.error("[maya spend] speech-to-text not reserved", call.id, e instanceof Error ? e.message : String(e));
             refused = "paused";
-            if (!covered(seams.clock())) await tail(seams.clock());
+            if (hold) needTail = true;
+            else if (!covered(seams.clock())) await tail(seams.clock());
             return "paused";
           }
         }),

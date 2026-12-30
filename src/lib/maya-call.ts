@@ -325,7 +325,7 @@ export interface VoiceCall {
   writing(status: "started" | "done"): Promise<VoiceTurn>;
   limit(): Promise<void>;
   connection(kind: ConnectionKind, when?: number): Promise<void>;
-  meter(): Promise<VoiceTurn | null>;
+  meter(options?: { hold?: boolean }): Promise<VoiceTurn | null>;
   cover?(): Promise<boolean>;
   raise?(severity: Severity): Promise<void>;
   keepWords?(words: readonly string[]): Promise<void>;
@@ -1331,10 +1331,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           });
           await queue;
         },
-        async meter() {
+        async meter(options?: { hold?: boolean }) {
           budget?.tick();
           if (!meter || inactive() || session.ended) return null;
-          const state = await meter.ensure();
+          const state = await meter.ensure(options);
           if (state === "open" || inactive() || session.ended) return null;
           if (live) return { ...none, say: [SPEND_CLOSE[state].line], ended: true, detail: SPEND_CLOSE[state].detail };
           const closed = await capClose(state, null);

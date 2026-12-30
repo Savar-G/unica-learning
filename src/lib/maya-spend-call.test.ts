@@ -929,4 +929,36 @@ describe("the admission interval of a voice turn (latency audit 2026-11-14)", ()
     expect(refused).toEqual({ ok: false, error: "week_used" });
     expect(t.store.rows()).toHaveLength(1);
   });
+
+  it("holds a voice block without counting elapsed time until activated, and settles to zero if stopped first", async () => {
+    const t = setup({ voiceIsTheChilds: true });
+    const call = { id: "c-hold", kind: "family" as const, parentId: PARENT, childId: CHILD, budgetKey: "b1" };
+    const held = t.seams.spend!.voice(call);
+    expect(await held.ensure({ hold: true })).toBe("open");
+    expect(held.state()).toBeNull();
+    t.advance(5_000);
+    await held.stop();
+    const firstRows = t.spendStore.rows().filter((r) => r.callId === "c-hold");
+    expect(firstRows).toHaveLength(1);
+    expect(firstRows[0]).toMatchObject({ settled: true, cost: 0 });
+
+    const active = t.seams.spend!.voice({ ...call, id: "c-active" });
+    expect(await active.ensure({ hold: true })).toBe("open");
+    t.advance(5_000);
+    expect(await active.ensure()).toBe("open");
+    expect(active.state()).toBe("open");
+    t.advance(10_000);
+    await active.stop();
+    const activeRows = t.spendStore.rows().filter((r) => r.callId === "c-active");
+    expect(activeRows).toHaveLength(1);
+    expect(activeRows[0]).toMatchObject({ settled: true, cost: usdToMicros((10_000 / 60_000) * t.config.sttUsdPerMinute, t.config) });
+
+    t.leave(0);
+    const refused = t.seams.spend!.voice({ ...call, id: "c-refused" });
+    expect(await refused.ensure({ hold: true })).toBe("week_used");
+    expect(t.spendStore.rows().filter((r) => r.callId === "c-refused")).toHaveLength(0);
+    expect(await refused.ensure()).toBe("week_used");
+    expect(t.spendStore.rows().filter((r) => r.callId === "c-refused")).toHaveLength(1);
+    await refused.stop();
+  });
 });
