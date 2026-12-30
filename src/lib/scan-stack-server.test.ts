@@ -148,6 +148,8 @@ describe("the stack's separate photo check", () => {
     expect(await stackPhoto()).toMatchObject({ check: "checking", reason: null });
     rows.scan_calibrations[0] = { photo_id: "photo", state: "ready", printed_revision: REVISION, review: "retake", sheetCheck: 2 };
     expect(await stackPhoto()).toMatchObject({ check: "ready", teamReview: true, manualSend: true });
+    rows.scan_calibrations[0].review = "page-mismatch";
+    expect(await stackPhoto()).toMatchObject({ check: "ready", teamReview: true, manualSend: true });
     rows.scan_calibrations[0] = { photo_id: "photo", state: "ready", printed_revision: REVISION, sheetCheck: 2 };
     rows.scan_photos[0].send_undone_at = "2026-11-15T10:00:50Z";
     expect(await stackPhoto()).toMatchObject({ check: "ready", manualSend: true });

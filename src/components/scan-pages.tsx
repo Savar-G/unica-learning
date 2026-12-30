@@ -24,6 +24,8 @@ import "./scan-pages.css";
 import "./parent-scan.css";
 
 type Mode = "phone" | "desktop";
+type SiblingPhoto = { id: string; page: number | null; child: string; check: "checking" | "ready" | "review" | "stopped" };
+type PreviewAnswer = { preview?: { status?: string; reason?: string; original?: boolean }; photoCheck?: PhotoCheckView };
 type Local = StackUpload & { file: File; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
 
 export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[]; reviewOffers?: import("@/lib/scan-manual-review-copy").ScanReviewOffer[] };
@@ -186,13 +188,14 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const entry = useRef(false);
   const opener = useRef("dock");
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [elsewhere, setElsewhere] = useState<{ page: number | null; child: string }[]>([]);
+  const [elsewhere, setElsewhere] = useState<SiblingPhoto[]>([]);
+  const siblingChecked = useCallback((id: string, check: SiblingPhoto["check"]) => {
+    setElsewhere((pages) => pages.map((p) => p.id === id ? { ...p, check } : p));
+  }, []);
   const filedOf = useRef(new Map<string, { child_id?: string; child?: string; page?: number }>());
   const [batch, setBatch] = useState<string[]>([]);
   const held = useRef(new Set<string>());
   const heldAt = useRef(new Map<string, number>());
-  const [siblingPages, setSiblingPages] = useState<string[]>([]);
-  const siblingIds = useRef(new Set<string>());
   const dueAsked = useRef(false);
   const [fullImage, setFullImage] = useState<{ id: string; url: string } | null>(null);
   const undoneKey = `unica.scan-undone.v1:${parent}`;
@@ -246,7 +249,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     urls.current.clear(); hiddenThumbs.current.clear(); fetching.current.clear(); asked.current.clear(); savedAsked.current.clear();
     running.current.clear(); wakeAll(); checking.current = { workers: 0, ids: new Set() }; replacing.current = null;
     setThumbs({}); setUnavailable(new Set()); putUploads([]); setListing(null); setSheet(null); setSending(false); setMessage(null); setLoadFailed(false);
-    held.current.clear(); heldAt.current.clear(); siblingIds.current.clear(); setSiblingPages([]); dueAsked.current = false; filedOf.current.clear(); setBatch([]); setProblems({}); setTried(new Set()); setShots([]); setAnnounce(""); setLanded({}); setElsewhere([]); setCapturing(false); setRetakeAt(0);
+    held.current.clear(); heldAt.current.clear(); dueAsked.current = false; filedOf.current.clear(); setBatch([]); setProblems({}); setTried(new Set()); setShots([]); setAnnounce(""); setLanded({}); setElsewhere([]); setCapturing(false); setRetakeAt(0);
   }, [putUploads, wakeAll]);
 
   const load = useCallback((): Promise<ScanListing | null> => {
@@ -383,13 +386,19 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       for (;;) {
         letGo();
         const now = Date.now();
-        const next = listing.photos.filter((p) => p.state === "saved" && !pool.ids.has(p.id) && (p.check === "checking" || (photoCheckPending(p) && !p.photoCheck)) && !failedChecks.has(p.id) && !unavailable.has(p.id) && now - (asked.current.get(p.id) ?? 0) > CHECK_ASK_MS)
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+        const due = (p: { id: string }) => !pool.ids.has(p.id) && now - (asked.current.get(p.id) ?? 0) > CHECK_ASK_MS;
+        const next = listing.photos.filter((p) => p.state === "saved" && due(p) && (p.check === "checking" || (photoCheckPending(p) && !p.photoCheck)) && !failedChecks.has(p.id) && !unavailable.has(p.id))
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(0) ?? elsewhere.find((p) => p.check === "checking" && due(p));
         if (!next || version !== epoch.current) return;
         asked.current.set(next.id, now);
         mine = next.id; pool.ids.add(next.id);
-        const answer = await api(`/api/account/scans/${next.id}/preview`, { method: "POST", headers: { "Content-Type": "application/json" } }).catch(() => null);
+        const answer: PreviewAnswer | null = await api(`/api/account/scans/${next.id}/preview`, { method: "POST", headers: { "Content-Type": "application/json" } }).catch(() => null);
         if (version !== epoch.current) return;
+        if ("child" in next && answer?.preview?.status !== "busy") {
+          const preview = answer?.preview;
+          siblingChecked(next.id, preview?.status !== "ready" ? "stopped" : preview.original ? "review" : "ready");
+          return;
+        }
         if (!answer?.preview?.status) { setFailedChecks((s) => new Set(s).add(next.id)); return; }
         const status = answer?.preview?.status;
         if (status === "refused" && answer.preview.reason === "check-timeout") { setFailedChecks((s) => new Set(s).add(next.id)); return; }
@@ -404,7 +413,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         if (status !== "unavailable") return;
       }
     } finally { letGo(); pool.workers--; }
-  }, [listing, unavailable, failedChecks, load]);
+  }, [listing, elsewhere, siblingChecked, unavailable, failedChecks, load]);
   const runChecks = useCallback(() => {
     if (!listing?.checks || !navigator.onLine || document.visibilityState !== "visible") return;
     for (let free = CHECKS_AT_ONCE - checking.current.workers; free > 0; free--) void checkPhotos(checking.current);
@@ -547,12 +556,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         setLanded((l) => ({ ...l, [next.key]: result.id }));
         const filed = filedOf.current.get(result.id);
         if (filed?.child_id && filed.child_id !== child) {
-          setElsewhere((e) => [...e, { page: filed.page ?? null, child: filed.child ?? "another child" }]);
-          siblingIds.current.add(result.id);
-          setSiblingPages((list) => (list.includes(result.id) ? list : [...list, result.id]));
-        }
-        if (filed?.child_id && filed.child_id !== child) putUploads(uploadsRef.current.filter((u) => u.key !== next.key));
-        else patchUpload(next.key, { status: "uploaded", uploadedId: result.id });
+          setElsewhere((e) => [...e, { id: result.id, page: filed.page ?? null, child: filed.child ?? "another child", check: "checking" }]);
+          putUploads(uploadsRef.current.filter((u) => u.key !== next.key));
+        } else patchUpload(next.key, { status: "uploaded", uploadedId: result.id });
       }
       await load().catch(() => {});
     } finally {
@@ -744,13 +750,14 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }, [listing, undone, unholdOnServer]);
   useEffect(() => {
     if (!auto || capturing) return;
+    const siblingPages = elsewhere.filter((p) => p.check === "ready").map((p) => p.id);
     const fresh = [...stack.readyIds, ...siblingPages].filter((id) => !held.current.has(id) && !manualOnly.has(id) && !undone.has(id) && !problems[id]);
     if (!fresh.length) return;
     const at = Date.now();
     for (const id of fresh) { held.current.add(id); heldAt.current.set(id, at); }
     setBatch((b) => [...b, ...fresh.filter((id) => !b.includes(id))]);
     holdOnServer(fresh, holdSeconds(undoMs));
-  }, [auto, capturing, stack.readyIds, siblingPages, manualOnly, undone, undoMs, holdOnServer, problems]);
+  }, [auto, capturing, stack.readyIds, elsewhere, manualOnly, undone, undoMs, holdOnServer, problems]);
   useEffect(() => {
     const stopped = batch.filter((id) => problems[id]);
     if (!stopped.length) return;
@@ -780,9 +787,8 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const version = epoch.current;
     setBatch((b) => b.filter((id) => !ids.includes(id)));
     const looked = await Promise.all(ids.map(async (id) => {
-      const sibling = siblingIds.current.has(id);
-      const answer: { preview?: { status?: string }; photoCheck?: PhotoCheckView } | null = await api(`/api/account/scans/${id}/preview`,
-        sibling ? { method: "POST", headers: { "Content-Type": "application/json" } } : undefined).catch(() => null);
+      const sibling = elsewhere.some((p) => p.id === id);
+      const answer: PreviewAnswer | null = await api(`/api/account/scans/${id}/preview`).catch(() => null);
       return { id, answer, sibling };
     }));
     if (version !== epoch.current || !sessionCurrent.current) return;
@@ -792,10 +798,11 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       waits.current.set(id, (waits.current.get(id) ?? 0) + 1); again.push(id); return true;
     };
     for (const { id, answer, sibling } of looked) {
-      if (!answer || answer.preview?.status !== "ready") {
+      if (!answer || answer.preview?.status !== "ready" || answer.preview.original || manualOnly.has(id)) {
         if (sibling && answer && ["busy", "not-started"].includes(answer.preview?.status ?? "") && waitAgain(id)) continue;
         releaseHolds([id]);
-        if (sibling) { siblingIds.current.delete(id); setSiblingPages((list) => list.filter((x) => x !== id)); continue; }
+        if (sibling) { siblingChecked(id, answer?.preview?.original ? "review" : "stopped"); continue; }
+        if (answer?.preview?.original || manualOnly.has(id)) continue;
         held.current.delete(id); continue;
       }
       const check = answer.photoCheck;
@@ -1095,7 +1102,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const status = message && <p role={message.failed ? "alert" : "status"} className={`acct-alert${message.failed ? "" : " acct-saved"}`}>{message.text}</p>;
   const offline = !online && <p role="alert" className="scan-offline">You are offline. Keep this page open: your photos send when you are back online.</p>;
   const focusLine = phone && focus && focus.childId === child && <p className="scan-focus">Take a photo of {focus.label}.</p>;
-  const elsewhereNote = elsewhere.length > 0 && <p className="scan-spread-note" role="status">{elsewhere.map((e) => `${e.page ? `Page ${e.page}` : "A page"} went to ${e.child}'s pages.`).join(" ")}</p>;
+  const elsewhereNote = elsewhere.length > 0 && <p className="scan-spread-note" role="status">{elsewhere.map((e) => e.check === "review"
+    ? `Open ${e.child}'s pages to send ${e.page ? `page ${e.page}` : "this photo"} for team review.`
+    : `${e.page ? `Page ${e.page}` : "A page"} went to ${e.child}'s pages.`).join(" ")}</p>;
   const duplicatesNote = stack.duplicates.length > 0 && <div className="scan-dup" role="status">
     {stack.duplicates.map((t) => {
       const swap = t.replaceable && !photos.some((p) => p.id === t.replaceable && p.sentAt) ? t.replaceable : null;

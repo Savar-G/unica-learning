@@ -1474,13 +1474,19 @@ it("says on its thumbnail at once when a photo cannot be sent, and offers Choose
   expect([...host.querySelectorAll(".scan-shots [role=img]")].map((e) => e.getAttribute("aria-label"))).toEqual(["Photo 1, added"]);
 });
 
-it("sends a page the code filed with a sibling together with this child's pages, after its own check (#1)", async () => {
+it.each(["automatic", "review on first check", "review at send"])("checks a sibling's page separately before sending it with this child's pages (%s)", async (review) => {
   undoMs = 30;
   const server = global.fetch;
   const sends: string[][] = [], sibling = new Set<string>();
+  let previews = 0;
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const id = /\/api\/account\/scans\/([^/?]+)/.exec(path)?.[1];
-    if (id && sibling.has(id) && path.endsWith("/preview")) { calls.push(`${init?.method ?? "GET"} ${path}`); return Response.json({ preview: { status: "ready" }, photoCheck: null }); }
+    if (id && sibling.has(id) && path.endsWith("/preview")) {
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+      previews++;
+      const original = review === "review on first check" || (review === "review at send" && previews > 1);
+      return Response.json({ preview: { status: "ready", original }, photoCheck: null });
+    }
     if (path === "/api/account/scans/send") { const ids = JSON.parse(String(init!.body)).ids; sends.push(ids); calls.push("POST /api/account/scans/send"); return Response.json({ sent: ids, marking: 0 }); }
     const response = await server(path, init);
     if (init?.method === "PUT" && filedTo) sibling.add(id!);
@@ -1494,7 +1500,16 @@ it("sends a page the code filed with a sibling together with this child's pages,
   await act(async () => { await new Promise((r) => setTimeout(r, 120)); }); await settle();
   const [aisha] = [...sibling];
   expect(calls).toContain(`POST /api/account/scans/${aisha}/preview`);
-  expect(sends.flat()).toEqual(expect.arrayContaining([aisha, [...photos.values()].find((p) => p.pageId === "p10")!.id]));
+  const own = [...photos.values()].find((p) => p.pageId === "p10")!.id;
+  expect(sends.flat()).toContain(own);
+  if (review === "automatic") {
+    expect(sends.flat()).toContain(aisha);
+  } else {
+    expect(sends.flat()).not.toContain(aisha);
+    expect(text()).toContain("Open Aisha's pages to send page 12 for team review.");
+    if (review === "review on first check") expect(holds.some((h) => h.ids.includes(aisha))).toBe(false);
+    else expect(holds).toContainEqual({ ids: [aisha], release: true });
+  }
 });
 
 it("keeps the Undo's hold on the server, lets it go on Undo, and asks for due pages on the first load (#3)", async () => {

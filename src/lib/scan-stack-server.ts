@@ -88,7 +88,7 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
     return {
       ...(retakeCause ? { retakeCause } : {}),
       ...(!p.sent_at && check === "ready" && c?.review ? { teamReview: true } : {}),
-      ...(!p.sent_at && (p.send_undone_at || c?.review === "retake") ? { manualSend: true } : {}),
+      ...(!p.sent_at && (p.send_undone_at || c?.review) ? { manualSend: true } : {}),
       id: p.id, pageId: p.page_id!, workbookId: p.workbook_id!, book: number.get(p.workbook_id!) ?? 1, pageNumber: pageNumber.get(p.page_id!) ?? 0,
       state: p.state as StackPhoto["state"], check, reason: check === "refused" ? refusal(c?.reason) : null, sentAt: p.sent_at, createdAt: p.created_at,
       ...(checks ? { photoCheck: photoCheckView(p.photo_check), photoCheckRequired } : {}),
