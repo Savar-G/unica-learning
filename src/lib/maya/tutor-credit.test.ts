@@ -339,6 +339,9 @@ describe("a late repeat of a done column's sum is not credit for the next column
       "When we trade a ten for ones, the total stays the same.",
       "Trading a ten for ones keeps the same value.",
       "When we put 10 in the ones, the total stays the same.",
+      "We changed both groups, but the total stays the same.",
+      "Both ways are fine. The number stays the same.",
+      "Trading changes both places, but the value stays the same.",
     ])("a hint that a trade keeps the number gives no digit, alone or after the ones: %s", async (hint) => {
       expect(await ownAfter(hint)).toEqual([["ones", "tens"], ["ones", "tens"]]);
     });
@@ -380,12 +383,22 @@ describe("a late repeat of a done column's sum is not credit for the next column
       "When we trade a ten, for the tens the number stays the same.",
       "When we put 10 in the ones, the number stays the same in the tens.",
       "When we put 4 in the ones, the number stays the same.",
+      "It is 4 in both places.",
+      "Change both columns to 4.",
+      "We changed both groups to 4.",
+      "Trading changes both places, but it is 4 in both places.",
+      "Trading changes both places, and both digits are the same.",
+      "Both ways are fine, and both digits are the same.",
     ])("control: a hint that shares the digit still gives the tens, alone or after the ones: %s", async (hint) => {
       expect(await ownAfter(hint)).toEqual([["ones"], ["ones"]]);
     });
 
-    it("control: a trade that changes both columns does not hide a digit to write in both", async () => {
-      expect((await inOneMessage("Trading changes both columns. Write it in both columns.")).session.tutor?.childFirst).toEqual(["ones"]);
+    it.each([
+      "Trading changes both columns. Write it in both columns.",
+      "We changed both groups. Write it in both groups.",
+      "Both ways are fine. Write it in both places.",
+    ])("control: a neutral phrase does not hide a digit to write in both: %s", async (hint) => {
+      expect((await inOneMessage(hint)).session.tutor?.childFirst).toEqual(["ones"]);
     });
 
     it.each([

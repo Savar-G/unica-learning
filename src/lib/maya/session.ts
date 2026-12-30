@@ -4683,7 +4683,7 @@ const SAME_TOTAL = new RegExp(`${NOT_SHARED_BEFORE}(?:${[
   "\\b\\d{2,}\\s+is\\s+(?:still\\s+)?the\\s+same\\s+number",
   `${TRADE_KEEPS}\\s+(?:${TOTAL}\\s+the\\s+same|the\\s+same\\s+(?:value|total|amount))`,
 ].join("|")})${NOT_SHARED_AFTER}(?:,?\\s+in\\s+all\\b)?`, "g");
-const TRADES_BOTH = new RegExp(`(?:${TRADE}|\\bchang(?:e|es|ing)\\s+)(?:in\\s+)?both\\s+columns\\b(?!\\s+(?:in)?to\\b)|\\bboth\\s+ways\\s+work\\b|\\bevery\\s+time\\s+we\\s+trade\\b`, "g");
+const TRADES_BOTH = new RegExp(`(?:${TRADE}|\\bchang(?:e|es|ed|ing)\\s+)(?:in\\s+)?both\\s+(?:columns|groups|places)\\b(?!\\s+(?:in)?to\\b)|\\bboth\\s+ways\\s+(?:work|are\\s+fine)\\b|\\bevery\\s+time\\s+we\\s+trade\\b`, "g");
 
 const UNITS = "(?:\\d+|ten)\\s+(?:hundreds?|tens?|10|ones?)\\b";
 const AMOUNT = `(?:${UNITS}(?:\\s+and\\s+${UNITS})*|\\d{2,})`;
