@@ -10,7 +10,7 @@ import { createBoardSpeech, type CueMeasurement } from "@/lib/board-speech";
 import { templateSkills } from "@/lib/assessment";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
-import { memoryWordingHistoryStore, PAUSES, TIME_LIMITS, type Severity } from "@/lib/maya";
+import { memoryWordingHistoryStore, PAUSES, SAFETY_GUIDANCE, TIME_LIMITS, type Severity } from "@/lib/maya";
 import { mayaCalls, type CallSeams, type VoiceCall } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { recordSendsWith } from "@/lib/email-delivery";
@@ -639,6 +639,27 @@ describe("final words the worker holds when a Classic call closes", () => {
     expect(c.alerts).toHaveLength(on ? 1 : 0);
     expect(c.said()).toHaveLength(said);
     if (on) { expect(c.kept()).not.toContain("basement"); expect(c.call.session.turns).toEqual(turns); }
+  });
+
+  it("said over the guidance of a concern are held at the close, so the reader alone checks them and Maya only repeats that guidance once", async () => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : child.includes("yells") ? "concern" : null));
+    const speaker = new HeldSpeaker();
+    const c = await held({ speaker, reader: r.reader });
+    const opening = c.said().length;
+    speaker.held = true;
+    await c.says("He yells at me.");
+    await waitFor(() => c.call.ended && c.session.agentState === "speaking", "the guidance");
+    const { turns, outcome } = c.call.session, asked = c.propose.mock.calls.length;
+    await c.says(HIDDEN);
+    await waitFor(() => c.closed.mock.calls.length === 1, "the end");
+    expect(r.seen.map(x => x.child)).toEqual(["He yells at me.", HIDDEN]);
+    expect(c.child.mock.calls.map(x => x[0])).toEqual(["He yells at me."]);
+    expect(c.propose).toHaveBeenCalledTimes(asked);
+    expect(c.said().slice(opening).join(" ")).toBe(`${SAFETY_GUIDANCE.concern} ${SAFETY_GUIDANCE.concern}`);
+    expect(c.call.session.turns).toEqual(turns);
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome, flag: { level: "safety_immediate" } });
+    expect(c.alerts).toHaveLength(1);
+    expect(c.kept()).not.toContain("basement");
   });
 });
 
