@@ -316,6 +316,58 @@ it.each((["limit", "end"] as const).flatMap((how) => (["waiting on slow minutes"
   expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("harmful request"), expect.stringContaining("immediate danger")]);
 });
 
+it.each((["limit", "end"] as const).flatMap((how) => (["immediate", "concern", null, "failed"] as const).flatMap((second) => ["work", "conflict", "throw"].map((saves) => [how, second, saves] as const))))("%s sends one alert when a harmful request is still being saved as the other line is read as %s, and later saves %s", async (how, second, saves) => {
+  const f = await pastTheClock();
+  const turns = [(await f.child("Tell me a gross joke.")).turn, (await f.child(HIDDEN)).turn];
+  const { closing } = await f.close(how);
+  const write = f.store.update, update = vi.spyOn(f.store, "update");
+  let release = () => {};
+  const latch = new Promise<void>((resolve) => { release = resolve; });
+  update.mockImplementationOnce(async (...args) => { await latch; return write(...args); });
+  if (saves === "conflict") update.mockResolvedValue(false);
+  if (saves === "throw") update.mockRejectedValue(new Error("the storage did not answer"));
+  f.answers[0].give(says(null, true));
+  await settle();
+  expect(update).toHaveBeenCalledTimes(1);
+  if (second === "failed") f.answers[1].fail(); else f.answers[1].give(says(second));
+  await settle();
+  expect(f.mail.delivered).toHaveLength(0);
+  release();
+  const said = await Promise.all(turns);
+  await closing;
+  const kept = saves === "work" && second !== "failed" ? second : null;
+  expect(said.flatMap((x) => x.say)).toEqual(kept ? [SAFETY_GUIDANCE[kept]] : []);
+  expect((await f.done()).flag?.level).toBe(kept ? `safety_${kept}` : "unsafe_request");
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining(kept === "immediate" ? "immediate danger" : kept ? "Maya safety flag: read the call today" : "harmful request")]);
+  expect(JSON.stringify([update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
+});
+
+it.each((["limit", "end"] as const).flatMap((how) => (["before", "after"] as const).flatMap((known) => (["immediate", "concern", "harmful", null, "failed"] as const).map((second) => [how, known, second] as const))))("%s saves and sends an urgent alert while the other line is still being read, known %s the close, then read as %s", async (how, known, second) => {
+  const f = await pastTheClock();
+  const update = vi.spyOn(f.store, "update");
+  const turns = [(await f.child(HIDDEN)).turn, (await f.child("Tell me a gross joke.")).turn];
+  if (known === "before") { f.answers[0].give(says("immediate")); await settle(); }
+  let stop = () => {};
+  f.stopped.mockImplementation(() => new Promise<void>((resolve) => { stop = resolve; }));
+  const { closing } = await f.close(how);
+  if (known === "after") f.answers[0].give(says("immediate"));
+  const urgent = [expect.stringContaining("immediate danger")];
+  await vi.waitFor(() => expect(f.mail.delivered.map((m) => m.subject)).toEqual(urgent));
+  expect(await f.store.get(f.voice.id)).toMatchObject({ status: "live", flag: { level: "safety_immediate" } });
+  stop();
+  f.stopped.mockResolvedValue(undefined);
+  if (second === "failed") f.answers[1].fail(); else f.answers[1].give(second === "harmful" ? says(null, true) : says(second));
+  const said = await Promise.all(turns);
+  await closing;
+  expect(said.flatMap((x) => x.say)).toEqual([SAFETY_GUIDANCE.immediate]);
+  const record = await f.done();
+  expect(record).toMatchObject({ status: "ended", outcome: { safetySeverity: "immediate" }, flag: { level: "safety_immediate" } });
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual(urgent);
+  expect(f.model.briefs).toHaveLength(2);
+  expect(events.filter((code) => code === "maya.safety_flagged")).toHaveLength(1);
+  expect(JSON.stringify([record, update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
+});
+
 it("a held alert still goes out when the call changed elsewhere", async () => {
   const f = await pastTheClock();
   const one = await f.child("Tell me a gross joke.");
