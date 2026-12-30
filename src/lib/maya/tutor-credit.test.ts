@@ -6,7 +6,7 @@ import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { FIXTURES, type FixtureId } from "@/lib/maya-gate/fixtures";
-import { learningEvent } from "@/lib/maya";
+import { learningEvent, step, type Session } from "@/lib/maya";
 import { workedSteps, type OperationPackage, type QuestionPackage } from "@/lib/question-package";
 import { codeSentences, noteFacts } from "@/lib/maya-call-note";
 
@@ -82,7 +82,7 @@ describe("the voice stream's yes to a word answer (part C)", () => {
 });
 
 describe("a late repeat of a done column's sum is not credit for the next column", () => {
-  async function next(top: number, bottom: number, child: string) {
+  async function next(top: number, bottom: number, child: string, ones?: string) {
     const pkg = structuredClone(SUBTRACT) as OperationPackage;
     pkg.operation = { kind: "subtract", operands: [top, bottom] };
     pkg.steps = workedSteps(pkg.operation);
@@ -106,11 +106,12 @@ describe("a late repeat of a done column's sum is not credit for the next column
     const shown = (out: { board: { transactionId: string }[] }) => s.boardFates(out.board.map((x) => ({ batchId: x.transactionId, fate: "shown" as const })));
     await s.start();
     shown(await s.child("I don't know how to start."));
-    shown(await s.child(`${a} minus ${b} is ${a - b}.`));
+    shown(await s.child(ones ?? `${a} minus ${b} is ${a - b}.`));
     expect(s.session.done).toEqual(["ones"]);
+    const before = s.session;
     const out = await s.child(child);
     const digits = out.board.flatMap((x) => x.commands).filter((x) => (x as { op?: string }).op === "put");
-    return { done: s.session.done, childFirst: s.session.tutor?.childFirst, verdict: verdicts[2], digits };
+    return { done: s.session.done, childFirst: s.session.tutor?.childFirst, verdict: verdicts[2], digits, before };
   }
 
   it.each([
@@ -175,9 +176,56 @@ describe("a late repeat of a done column's sum is not credit for the next column
     [72, 28, "I put 10 in the ones, so that's 4", "4"],
     [72, 28, "I gave a ten to the ones, so I wrote 4", "4"],
     [30, 19, "I gave a ten to the ones, so I wrote one", "1"],
+    [30, 19, "I gave one to the ones, so I got one", "1"],
     [52, 38, "I gave one to the ones, so I got one", "1"],
-  ])("control: on %i - %i, a trade told before the tens answer still draws: %s", async (top, bottom, child, value) => {
-    expect((await next(top, bottom, child)).digits).toMatchObject([{ value, target: { column: "tens" } }]);
+    [52, 38, "I gave one to the ones, so I got one ten", "1"],
+    [72, 28, "I traded one ten to the ones, so now I got 4 in the tens", "4"],
+    [72, 28, "I borrowed one from the tens, so I got 4", "4"],
+  ])("on %i - %i, a trade told before the tens answer keeps its credit and draws: %s", async (top, bottom, child, value) => {
+    const r = await next(top, bottom, child);
+    expect(r.done).toEqual(["ones", "tens"]);
+    expect(r.verdict).toBe("right");
+    expect(r.digits).toMatchObject([{ value, target: { column: "tens" } }]);
+  });
+
+  it("a zero said after the trade is the tens", async () => {
+    expect(await next(41, 38, "I gave one to the ones, so I got 0")).toMatchObject({ done: ["ones", "tens"], verdict: "right" });
+  });
+
+  it.each([
+    [52, 38, "I gave one to the ones"],
+    [52, 38, "I put 1 ten in the ones"],
+    [52, 38, "I took one from the tens"],
+    [32, 19, "I borrowed one from the tens"],
+    [52, 38, "I gave one to the ones, so I got 1 in the ones"],
+    [72, 28, "I gave one to the ones, so I got 4 in the ones"],
+    [72, 28, "I gave one to the ones, so I got 4 ones"],
+    [72, 28, "I gave one to the ones, so I got 4 in the hundreds"],
+    [72, 28, "I gave one to the ones, so 12 minus 8 is 4"],
+    [72, 28, "I gave two to the ones, so I got 4"],
+    [72, 28, "I took one from the ones, so I got 4"],
+    [72, 28, "I did not give one to the ones, so I got 4"],
+    [72, 28, "I gave one to the ones, so I got 5"],
+    [72, 28, "I gave one to the ones, so I got 4, no, 5"],
+    [72, 28, "I gave one to the ones, so I got 4?"],
+  ])("on %i - %i, %s is no tens answer and draws nothing", async (top, bottom, child) => {
+    const r = await next(top, bottom, child);
+    expect(r).toMatchObject({ done: ["ones"], digits: [] });
+    expect(r.verdict).not.toBe("right");
+    expect(r.childFirst ?? []).not.toContain("tens");
+  });
+
+  it.each([
+    [30, 19, "I gave one to the ones, and I got one there"],
+    [72, 28, "I gave one to the ones, so I got 4 there"],
+    [97, 52, "I gave one to the ones, so I got 4"],
+    [72, 28, "I gave one to the hundreds, so I got 4"],
+    [72, 28, "I gave one to the ones, so I think I got 4"],
+    [72, 28, "I gave one to the ones, so my friend got 4"],
+  ])("on %i - %i, an unclear place, trade or speaker gets no credit: %s", async (top, bottom, child) => {
+    const r = await next(top, bottom, child);
+    expect(r).toMatchObject({ done: ["ones"], verdict: "unknown" });
+    expect(r.childFirst ?? []).not.toContain("tens");
   });
 
   it("control: a trade from the hundreds told before the tens answer keeps its credit", async () => {
@@ -254,5 +302,67 @@ describe("a late repeat of a done column's sum is not credit for the next column
     const r = await next(top, bottom, child);
     expect(r).toMatchObject({ done: ["ones"], verdict: "unknown", digits: [] });
     expect(r.childFirst ?? []).not.toContain("tens");
+  });
+
+  it.each([
+    [96, 52, "9 minus 5 is 4."],
+    [96, 52, "4"],
+    [72, 28, "6 minus 2 is 4."],
+    [72, 28, "I gave one to the ones, so I got 4"],
+    [97, 52, "9 minus 5 is 4."],
+  ])("on %i - %i, Maya's yes to the ones does not take the child's own tens: %s", async (top, bottom, child) => {
+    const r = await next(top, bottom, child);
+    expect(r.before.tutor?.childFirst).toEqual(["ones"]);
+    expect(r.childFirst).toEqual(["ones", "tens"]);
+  });
+
+  it.each(["4", "I got 4.", "6 minus 2 is 4, so I wrote 4"])("the first ones answer is never the tens too: %s", async (ones) => {
+    const r = await next(96, 52, "6 minus 2 is 4.", ones);
+    expect(r.before.tutor?.childFirst).toEqual(["ones"]);
+    expect(r).toMatchObject({ done: ["ones"], childFirst: ["ones"] });
+  });
+
+  it("one answer for the tens is not the hundreds too", async () => {
+    const r = await next(724, 281, "I took one from the hundreds, so it's 4");
+    expect(r.childFirst).toEqual(["ones", "tens"]);
+  });
+
+  const ownsTens = (before: Session, change: (s: Session) => void, child = "9 minus 5 is 4.") => {
+    const s = structuredClone(before);
+    change(s);
+    return step(s, { type: "child_turn", at: s.now! + 500, text: child }).session.tutor?.childFirst?.includes("tens") ?? false;
+  };
+  const mayaSays = (text: string) => (s: Session) => { s.turns.findLast((t) => t.speaker === "maya")!.text = text; };
+
+  it.each([
+    "Yes, 6 minus 2 is 4, so write 4 in the ones. What is 9 tens minus 5 tens?",
+    "Yes, 6 ones minus 2 ones is 4 ones. What is 9 tens minus 5 tens?",
+    "Yes, the ones digit is 4. What is 9 tens minus 5 tens?",
+  ])("control: the tens stay the child's own after %s", async (text) => {
+    expect(ownsTens((await next(96, 52, "4")).before, mayaSays(text))).toBe(true);
+  });
+
+  it.each([
+    "Yes, 4. 9 tens minus 5 tens is 4 tens. What is 9 tens minus 5 tens?",
+    "Yes, write 4 in the ones. Write 4 in the tens. What is 9 tens minus 5 tens?",
+    "Yes, write 4 in the ones and in the tens. What is 9 tens minus 5 tens?",
+    "Yes, 6 minus 2 is 4. The tens digit is the same. What is 9 tens minus 5 tens?",
+    "Yes, the tens and ones are 4. What is 9 tens minus 5 tens?",
+    "Yes, 6 minus 2 is 4. 9 minus 5 is 4. What is 9 tens minus 5 tens?",
+    "Yes, 6 minus 2 is 4. The answer is 44. What is 9 tens minus 5 tens?",
+    "Yes, it is 4. What is 9 tens minus 5 tens?",
+  ])("Maya gave the tens, or may have: %s", async (text) => {
+    expect(ownsTens((await next(96, 52, "4")).before, mayaSays(text))).toBe(false);
+  });
+
+  it.each(["note:9 − 5 = 4", "note:4 tens", "note:44", "digit:tens"])("the board gave the tens: %s", async (key) => {
+    const { before } = await next(96, 52, "4");
+    expect(ownsTens(before, () => {})).toBe(true);
+    expect(ownsTens(before, (s) => { s.tutor!.drawn.push(key); })).toBe(false);
+  });
+
+  it("the same sum in both columns stays given once Maya says it", async () => {
+    const { before } = await next(66, 22, "4");
+    expect(ownsTens(before, () => {}, "6 minus 2 is 4.")).toBe(false);
   });
 });
