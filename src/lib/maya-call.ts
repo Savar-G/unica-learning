@@ -570,16 +570,27 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
     return { guidance: [], change: flag ? { flag } : {} };
   }
 
+  async function raiseFound(record: CallRecord, session: TextSession, found: SafetyFound): Promise<CallRecord | null> {
+    const level = found.severity ? safetyLevel(found.severity) : found.unsafe ? unsafe : null;
+    const flag = level ? risen(record.flag, { level, at: iso(seams.clock()) }) : undefined;
+    if (!flag || !risen(flagOf(session, unsafe), flag)) return record;
+    if (!(await store.update(record.id, record.revision, { flag }))) return null;
+    monitorCallChange(record, { flag });
+    return { ...record, flag, revision: record.revision + 1 };
+  }
+
   async function closeAtCap(record: CallRecord, state: Exclude<SpendState, "open">, childName: string | null, extra?: (endedAt: number) => Promise<CallChange>, childText?: string, help: readonly Assistance[] = []): Promise<{ record: CallRecord; say: string[]; safetyMessage: string | null; guidance?: string } | null> {
     const live = record.live!;
     const found = childText && !live.text.session.safety.flagged ? await safetyRead(record, childText) : null;
     const session = textSession(record, live.package, found?.severity ? replay(record, found.proposal) : idleModel(record), childName, withHelpLedger(live.text, help));
     const before = session.session.safety;
     const owed = before.flagged && !before.guided && before.severity ? [SAFETY_GUIDANCE[before.severity]] : [];
-    const heeded = found ? await heed(record, session, found, childText!) : { guidance: owed, change: {} };
+    const current = found && session.ended ? await raiseFound(record, session, found) : record;
+    if (!current) return null;
+    const heeded = found && !session.ended ? await heed(record, session, found, childText!) : { guidance: owed, change: {} };
     const withFlag = async (endedAt: number): Promise<CallChange> => ({ ...(extra ? await extra(endedAt) : {}), ...heeded.change });
     const closedAlready = session.ended;
-    const ended = closedAlready ? await end(record, live.package, session, {}, withFlag) : await end(record, live.package, session, { detail: SPEND_CLOSE[state].detail }, withFlag, record.startedAt === null, true);
+    const ended = closedAlready ? await end(current, live.package, session, {}, withFlag) : await end(current, live.package, session, { detail: SPEND_CLOSE[state].detail }, withFlag, record.startedAt === null, true);
     if (!ended) return null;
     const say = [...heeded.guidance, ...(closedAlready ? [] : [SPEND_CLOSE[state].line])];
     const safety = session.session.safety;
@@ -1045,14 +1056,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return words.length ? words.join(" ") : undefined;
       };
       const raiseLate = async (found: SafetyFound | null) => {
-        const level = found?.severity ? safetyLevel(found.severity) : found?.unsafe ? unsafe : null;
-        if (!level) return;
+        if (!found?.severity && !found?.unsafe) return;
         later(async () => {
-          const flag = risen(record.flag, { level, at: iso(seams.clock()) });
-          if (lost || record.status === "ended" || !flag || !risen(flagOf(session, unsafe), flag)) return;
-          if (!(await store.update(record.id, record.revision, { flag }))) { lose(true); return; }
-          monitorCallChange(record, { flag });
-          record = { ...record, flag, revision: record.revision + 1 };
+          if (lost || record.status === "ended") return;
+          const raised = await raiseFound(record, session, found);
+          if (!raised) { lose(true); return; }
+          if (raised === record) return;
+          record = raised;
           await alert(record);
         });
         await queue;
