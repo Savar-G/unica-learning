@@ -2838,7 +2838,7 @@ function afterTrade(s: Session): Session {
   const [prior, target] = [steps[at - 1], steps[at]];
   if (prior?.kind !== "subtract-column" || target?.kind !== "subtract-column" || !prior.regrouped) return s;
   const text = digitWords(s.turn!.text.trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\bone ten\b/g, "a ten")).replace(SPOKEN_ONE, "1");
-  const trade = new RegExp(`^(?:(?:okay|ok|well|um|uh|first|so|yes|yeah)[,\\s]+)*i\\s+(?:(?:gave|moved|traded)\\s+1(?:0|\\s+ten)?\\s+to|put\\s+1(?:0|\\s+ten)\\s+(?:in|into)|(took|borrowed)\\s+1(?:0|\\s+ten)?\\s+from)\\s+(?:the\\s+)?(${OWN_PLACES})\\b`).exec(text);
+  const trade = new RegExp(`^(?:(?:okay|ok|well|um|uh|first|so|yes|yeah)[,\\s]+)*i\\s+(?:(?:gave|moved|traded)\\s+1(?:0|\\s+ten)?\\s+to|put\\s+1(?:0|\\s+ten)\\s+(?:in|into)|(took|borrowed)\\s+1(?:0|\\s+ten)?\\s+from)\\s+(?:the\\s+)?(${OWN_PLACES})\\b(?:\\s+(?:column|place)\\b)?`).exec(text);
   const result = trade && trade[2] === (trade[1] ? target : prior).place ? TRADE_RESULT.exec(text.slice(trade[0].length)) : null;
   if (!result || (result[2] && target.place !== `${result[2]}s`)) return s;
   const asked = askedPart(s, Number(result[1]));
@@ -4630,14 +4630,23 @@ function columnSaid(steps: readonly WorkedStep[], st: WorkedStep, value: number)
   const end = "(?![\\d.]*\\d)";
   return [
     ...(own ? [`${operands[0]}${TAKE}${operands[1]}${end}${UNIT}(?:\\s*(?:is|equals?|makes?|leaves?|=)\\s*${value}${end}(?:\\s+${st.place}\\b)?)?`] : []),
-    `${value}\\s+(?:(?:in|for|under)\\s+(?:the\\s+)?)?${st.place}\\b`,
+    `${value}\\s+(?:(?:goes\\s+)?(?:in|for|under)\\s+(?:the\\s+)?)?${st.place}\\b`,
     `${st.place}(?:\\s+(?:column|digit|place))?\\s+(?:is|are)\\s+${value}${end}`,
   ];
 }
 
+const SAME = "\\bsame\\b(?!\\s+(?:way|method|steps?|idea|trick|rule|strategy|kind|columns?|places?|question)\\b)";
+const SAME_DIGIT = `(?<!\\b(?:do|does|doing|try|works?)\\s+(?:the\\s+)?)${SAME}|\\bsame\\s+(?:digit|number|answer)\\b|\\b(?:digits?|answers?|both|they)\\s+(?:(?:will|should|both|also|are)\\s+)*(?:match(?:es)?|identical|alike|equal|repeats?)\\b|\\b(?:write|put|use|get)\\s+(?:that|this|the)\\s+(?:digit|number|answer)\\s+again\\b|\\bdigit\\s+is\\s+equal\\s+to\\s+the\\s+(?:${OWN_PLACES})\\b|\\bcopy\\s+(?:that|the\\s+(?:${OWN_PLACES}))\\s+digit\\b`;
+
+function hintsSameDigit(target: WorkedStep, text: string): boolean {
+  if (target.kind !== "subtract-column") return false;
+  const own = [...(target.bottom === null ? [] : [leakOperands(target).join(TAKE) + UNIT]), `(?:${target.place}|next|other|last)(?:\\s+(?:column|digit|place|one))?`].join("|");
+  return new RegExp(`${SAME_DIGIT}|\\bso\\s+(?:is|are|does)\\s+(?:the\\s+)?(?:${own})(?=\\s*(?:[.,!?;]|$|too\\b))`).test(digitWords(text.toLowerCase()));
+}
+
 function withoutOtherColumns(steps: readonly WorkedStep[], target: WorkedStep, value: number, text: string): string {
   const said = digitWords(text.toLowerCase());
-  if (target.kind !== "subtract-column" || /\b(?:same|both|each|every|all|also|too|again)\b/.test(said)) return text;
+  if (target.kind !== "subtract-column" || new RegExp(`${SAME}|\\b(?:both|each|every|all|also|too|again)\\b`).test(said)) return text;
   const others = steps.flatMap((st) => (st.id === target.id ? [] : columnSaid(steps, st, value)));
   if (others.length === 0) return text;
   const shared = new RegExp(`\\b(?:${target.place}|next|other|second|last|left)\\b`);
@@ -4663,7 +4672,9 @@ function rememberChildFirst(s: Session): void {
     const step = steps.find(x => x.id === st.id)!;
     if (step.kind === "subtract-column" && heard.slice(0, i).some(h => sameValue(h.value, a.value)) &&
       !new RegExp(`(?<![\\w.])(?:${columnSaid(steps, step, value).join("|")})`).test(digitWords(s.turn.text.toLowerCase()))) continue;
+    const known = facts.some(f => f.id !== st.id && f.result === value && (behind(s).includes(f.id) || heard.slice(0, i).some(h => h.step === f.id)));
     const given = keys.includes(`digit:${st.place}`) || keys.includes(`digit:${st.place.replace(/ /g, "_")}`) ||
+      (known && [...maya, ...notes].some(t => hintsSameDigit(step, t))) ||
       [...maya, ...notes].some(t => namesValue(withoutOtherColumns(steps, step, value, t), value) || (answer.type === "number" && namesValue(t, answer.value)));
     if (!given && !s.tutor.childFirst?.includes(st.id)) (s.tutor.childFirst ??= []).push(st.id);
   }

@@ -181,6 +181,9 @@ describe("a late repeat of a done column's sum is not credit for the next column
     [52, 38, "I gave one to the ones, so I got one ten", "1"],
     [72, 28, "I traded one ten to the ones, so now I got 4 in the tens", "4"],
     [72, 28, "I borrowed one from the tens, so I got 4", "4"],
+    [72, 28, "I gave 1 ten to the ones column, so I got 4", "4"],
+    [72, 28, "I put 10 in the ones place, so I got 4 in the tens", "4"],
+    [52, 38, "I took one from the tens column, so I got 1", "1"],
   ])("on %i - %i, a trade told before the tens answer keeps its credit and draws: %s", async (top, bottom, child, value) => {
     const r = await next(top, bottom, child);
     expect(r.done).toEqual(["ones", "tens"]);
@@ -196,6 +199,10 @@ describe("a late repeat of a done column's sum is not credit for the next column
     [52, 38, "I gave one to the ones"],
     [52, 38, "I put 1 ten in the ones"],
     [52, 38, "I took one from the tens"],
+    [52, 38, "I took one from the tens column"],
+    [52, 38, "I gave 1 ten to the ones column"],
+    [72, 28, "I gave 1 ten to the ones column, so I got 4 in the ones"],
+    [72, 28, "I took one from the ones column, so I got 4"],
     [32, 19, "I borrowed one from the tens"],
     [52, 38, "I gave one to the ones, so I got 1 in the ones"],
     [72, 28, "I gave one to the ones, so I got 4 in the ones"],
@@ -359,6 +366,84 @@ describe("a late repeat of a done column's sum is not credit for the next column
     const { before } = await next(96, 52, "4");
     expect(ownsTens(before, () => {})).toBe(true);
     expect(ownsTens(before, (s) => { s.tutor!.drawn.push(key); })).toBe(false);
+  });
+
+  async function afterHint(hint: string, yes = "Yes, 6 minus 2 is 4, so write 4 in the ones.") {
+    const pkg = structuredClone(SUBTRACT) as OperationPackage;
+    pkg.operation = { kind: "subtract", operands: [96, 52] };
+    pkg.steps = workedSteps(pkg.operation);
+    pkg.answer = { ...pkg.answer, value: { type: "number", value: 44 } };
+    pkg.text = "96 − 52 = ?";
+    const ask = "What is 9 tens minus 5 tens?";
+    const says = ["What is 6 minus 2?", `${yes} ${ask}`, hint.endsWith("?") ? hint : `${hint} ${ask}`, "What is the whole answer?"];
+    const { s } = session(pkg, (_brief, n) => reply(says[n], "guide"));
+    await s.start();
+    for (const child of ["I don't know how to start.", "6 minus 2 is 4.", "Can you give me a hint?", "9 minus 5 is 4."]) {
+      const out = await s.child(child);
+      s.boardFates(out.board.map((x) => ({ batchId: x.transactionId, fate: "shown" as const })));
+    }
+    expect(s.session.turns.filter((t) => t.speaker === "maya").map((t) => t.text).slice(1)).toEqual(says);
+    expect(s.session.done).toEqual(["ones", "tens"]);
+    return s.session.tutor?.childFirst;
+  }
+
+  it.each([
+    "Both digits are the same.",
+    "The tens digit is the same.",
+    "Write the same digit again.",
+    "Both digits match.",
+    "So is 9 minus 5.",
+    "The tens digit is 4.",
+  ])("a later hint gave the tens, so the step is done but not the child's own: %s", async (hint) => {
+    expect(await afterHint(hint)).toEqual(["ones"]);
+  });
+
+  it("a shared-digit hint counts when Maya never said the ones digit", async () => {
+    expect(await afterHint("Both digits are the same.", "Yes, that's right.")).toEqual(["ones"]);
+  });
+
+  it.each([
+    "Use the same method.",
+    "Do the same for the tens.",
+    "What is 9 minus 5?",
+  ])("control: a later hint that gives no digit keeps the child's own tens: %s", async (hint) => {
+    expect(await afterHint(hint)).toEqual(["ones", "tens"]);
+  });
+
+  it.each([
+    ["Yes, 6 minus 2 is 4. So is 9 minus 5.", false],
+    ["Yes, 6 minus 2 is 4, and so is 9 tens minus 5 tens.", false],
+    ["Yes, 6 minus 2 is 4. So are the tens.", false],
+    ["Yes, 4 goes in the ones and in the tens.", false],
+    ["Yes, write 4 in the ones. Do the same in the tens.", false],
+    ["Yes, 4 goes in the ones. What is 9 tens minus 5 tens?", true],
+    ["Yes, the 4 goes in the ones column. What is 9 tens minus 5 tens?", true],
+    ["Yes, 6 minus 2 is 4. Use the same method. What is 9 tens minus 5 tens?", true],
+    ["Yes, 6 minus 2 is 4. So what is 9 tens minus 5 tens?", true],
+  ])("after %s the tens are the child's own: %s", async (text, own) => {
+    expect(ownsTens((await next(96, 52, "4")).before, mayaSays(text))).toBe(own);
+  });
+
+  it("a shared-digit hint counts when the child only copied the ones digit", async () => {
+    const { before } = await next(96, 52, "4");
+    const copied = (text: string) => ownsTens(before, (s) => {
+      s.done = [];
+      s.passed = ["ones"];
+      mayaSays(text)(s);
+    });
+    expect(copied("Both digits are the same. What is 9 tens minus 5 tens?")).toBe(false);
+    expect(copied("Use the same method. What is 9 tens minus 5 tens?")).toBe(true);
+  });
+
+  it("a shared-digit note on the board gives the tens", async () => {
+    const { before } = await next(96, 52, "4");
+    expect(ownsTens(before, (s) => { s.tutor!.drawn.push("note:Same digit"); })).toBe(false);
+    expect(ownsTens(before, (s) => { s.tutor!.drawn.push("note:Same method"); })).toBe(true);
+  });
+
+  it("control: a shared-digit hint takes nothing before a matching digit is known", async () => {
+    const { before } = await next(724, 281, "4");
+    expect(ownsTens(before, mayaSays("Yes, 3 in the ones. Two digits are the same. What is 12 tens minus 8 tens?"), "12 minus 8 is 4.")).toBe(true);
   });
 
   it("the same sum in both columns stays given once Maya says it", async () => {
