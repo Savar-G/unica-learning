@@ -5,6 +5,7 @@ export class FirstWords {
   private openedAt = Infinity;
   private heardAt = Infinity;
   private earlyMs = 0;
+  private afterMs = 0;
   private spanMs = 0;
   private spanEnd = -Infinity;
   private spokeAt = -Infinity;
@@ -18,23 +19,26 @@ export class FirstWords {
     if (!loud(samples, CHILD_LEVEL)) return;
     const now = this.host.now(), ms = (samples.length * 1000) / rate;
     this.earlyMs += ms;
-    this.spanMs = now - this.spanEnd <= YIELD_GAP_MS ? this.spanMs + ms : ms;
+    this.spanMs = now - this.spanEnd < YIELD_GAP_MS ? this.spanMs + ms : ms;
     this.spanEnd = now + ms;
   }
 
   sound(samples: Int16Array, rate: number) {
     if (!this.waiting || this.spanMs <= 0) return;
     const now = this.host.now(), ms = (samples.length * 1000) / rate;
-    if (now - this.spanEnd > YIELD_GAP_MS) { this.spanMs = 0; return; }
+    if (now - this.spanEnd >= YIELD_GAP_MS) { this.spanMs = 0; return; }
     if (!loud(samples, CHILD_LEVEL)) return;
     this.spanMs += ms;
+    this.afterMs += ms;
     this.spanEnd = now + ms;
     if (this.spanMs >= YIELD_AFTER_MS) { this.spoke = true; this.spokeAt = now; }
     if (this.spanMs >= ONSET_MS) this.heard();
+    if (this.afterMs >= ONSET_MS) this.spanMs = 0;
   }
 
   open(rejoins: boolean) {
     this.openedAt = this.host.now();
+    this.afterMs = 0;
     this.spoke ||= this.earlyMs >= YIELD_AFTER_MS;
     this.go(rejoins ? null : this.earlyMs >= ONSET_MS ? "heard" : "quiet");
   }
@@ -45,7 +49,7 @@ export class FirstWords {
 
   done() { this.go(null); }
 
-  left() { this.earlyMs = 0; this.spanMs = 0; this.spanEnd = -Infinity; this.spokeAt = -Infinity; this.spoke = false; }
+  left() { this.earlyMs = 0; this.afterMs = 0; this.spanMs = 0; this.spanEnd = -Infinity; this.spokeAt = -Infinity; this.spoke = false; }
 
   wait(quietMs: number, wordless: boolean, unclear: boolean, lastChild = -Infinity) {
     const waitMs = this.host.waitMs();

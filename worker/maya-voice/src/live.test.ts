@@ -339,11 +339,21 @@ describe("who speaks first", () => {
     await c.join();
     for (let i = 0; i < 4; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
     for (let i = 0; i < 10; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
-    await c.clock.advance(2260);
+    await c.clock.advance(2260, 20);
     expect(c.said("reply")).toEqual([]);
     c.run.heard("66.", "h1", T0, T0 + 160);
     await settle();
     expect(c.said("reply")).toEqual([]);
+  });
+
+  it("still greets under steady noise that starts before call opening", async () => {
+    const c = await liveCall(FIRST);
+    for (let i = 0; i < 4; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    await c.join();
+    const until = c.clock.timers.now() + 14_000;
+    while (c.clock.timers.now() < until && !c.said("reply").length) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    expect(invited(c)).toBe(1);
+    expect(c.clock.timers.now() - T0).toBeLessThan(8_000);
   });
 
   it("yields cleanly when the child speaks as Maya begins greeting", async () => {
