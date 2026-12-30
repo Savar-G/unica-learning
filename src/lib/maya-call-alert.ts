@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { ADMIN_PATH } from "@/lib/admin-view";
 import { sendEmailOnce, type MailTransport, type SendLedger } from "@/lib/email-delivery";
-import type { AlertCall, AlertState, FlagLevel, OwedAlerts } from "@/lib/maya-call";
+import { alertSent, type AlertCall, type AlertState, type FlagLevel, type OwedAlerts } from "@/lib/maya-call";
 
 export interface AlertKey {
   callId: string;
@@ -76,7 +76,7 @@ export function callAlerts({ ledger, to, origin, transport, now = Date.now }: { 
       try {
         const email = safetyAlertEmail(call, origin);
         const outcome = await sendEmailOnce(ledger, key, { sender: { to: "savar" }, to: to ?? "", ...email, idempotencyKey: sendKey(call, email, now()), log: { kind: "maya_safety_alert", parentId: call.parentId, childId: call.childId } }, { transport: to ? transport : noAddress });
-        if (outcome.status === "busy") return (await ledger.list(call.id)).some((a) => a.level === call.flag.level && a.status === "sent");
+        if (outcome.status === "busy") return alertSent(await ledger.list(call.id), call.flag.level);
         if (outcome.status === "sent") console.info("[maya alert] sent", call.id, call.flag.level);
         else console.error("[maya alert] not sent", call.id, call.flag.level, outcome.status, outcome.error);
         return outcome.status === "sent" || !to;
@@ -90,8 +90,9 @@ export function callAlerts({ ledger, to, origin, transport, now = Date.now }: { 
       if (!calls.length) return [];
       const rows = await ledger.listOf(calls.map((x) => x.id));
       return calls.flatMap((call) => {
-        const row = rows.find((x) => x.callId === call.id && x.level === call.flag.level);
-        return row?.status === "sent" ? [] : [{ call, triedAt: row?.claimedAt ?? null }];
+        const own = rows.filter((x) => x.callId === call.id);
+        if (alertSent(own, call.flag.level)) return [];
+        return [{ call, triedAt: own.find((x) => x.level === call.flag.level)?.claimedAt ?? null }];
       });
     },
   };
