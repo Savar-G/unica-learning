@@ -18,6 +18,7 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
   const inkAt = new Map<string, number>();
   const inkLogs = new Map<string, InkEvent[]>();
   const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+  const rises = (stored: CallRecord["flag"], flag: CallRecord["flag"]) => !!flag && (!stored || FLAG_LEVELS.indexOf(flag.level) > FLAG_LEVELS.indexOf(stored.level));
   return {
     async insert(c) {
       if (rows.has(c.id)) throw new Error("maya call insert: duplicate id");
@@ -37,7 +38,7 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
     async update(id, revision, change: CallChange) {
       const r = rows.get(id);
       if (!r || r.revision !== revision) return false;
-      const next = { ...r, ...copy(change), revision: revision + 1 };
+      const next = { ...r, ...copy(change), flag: copy(rises(r.flag, change.flag ?? null) ? change.flag! : r.flag), revision: revision + 1 };
       if (next.status === "live" && !next.live) throw new Error("maya call update: a live call needs its saved state");
       if (next.live && next.status === "ended" && next.learningEventId) throw new Error("maya call update: an ended call keeps its state only until its event is written");
       if (next.notePending && next.status !== "ended") throw new Error("maya call update: maya_calls_note_pending");
@@ -47,7 +48,7 @@ export function memoryCallStore(options: { testFamilies: readonly string[]; cloc
     },
     async raise(id, flag, revision) {
       const r = rows.get(id);
-      if (!r || (revision !== undefined && r.revision !== revision) || (r.flag && FLAG_LEVELS.indexOf(r.flag.level) >= FLAG_LEVELS.indexOf(flag.level))) return false;
+      if (!r || (revision !== undefined && r.revision !== revision) || !rises(r.flag, flag)) return false;
       rows.set(id, { ...r, flag: copy(flag) });
       wrote(id);
       return true;

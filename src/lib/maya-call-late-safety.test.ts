@@ -338,8 +338,8 @@ it.each((["limit", "end"] as const).flatMap((how) => (["immediate", "concern", n
   release();
   const said = await Promise.all(turns);
   await closing;
-  const kept = saves === "work" && second !== "failed" ? second : null;
-  expect(said.flatMap((x) => x.say)).toEqual(kept ? [SAFETY_GUIDANCE[kept]] : []);
+  const kept = second !== "failed" ? second : null;
+  expect(said.flatMap((x) => x.say)).toEqual(kept && saves === "work" ? [SAFETY_GUIDANCE[kept]] : []);
   expect((await f.done()).flag?.level).toBe(kept ? `safety_${kept}` : "unsafe_request");
   expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining(kept === "immediate" ? "immediate danger" : kept ? "Maya safety flag: read the call today" : "harmful request")]);
   expect(JSON.stringify([update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
@@ -371,21 +371,47 @@ it.each((["limit", "end"] as const).flatMap((how) => (["before", "after"] as con
   expect(JSON.stringify([record, update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
 });
 
-it("a held alert still goes out when the call changed elsewhere", async () => {
+it.each((["limit", "end"] as const).flatMap((how) => (["conflict", "throw"] as const).flatMap((saves) => ([[null, null, "unsafe_request"], ["immediate", null, "safety_immediate"], ["concern", null, "safety_concern"], ["concern", "raised", "safety_immediate"], ["concern", "sent", "safety_immediate"], [null, "raised", "safety_immediate"], [null, "sent", "safety_immediate"]] as const).map(([second, other, level]) => [how, saves, second, other, level] as const))))("%s sends a held harmful request's alert once at the highest level when later saves %s, the next line reads %s and another worker's urgent flag is %s", async (how, saves, second, other, level) => {
   const f = await pastTheClock();
   const one = await f.child("Tell me a gross joke.");
   const resume = f.stallMeter();
   const two = await f.child(HIDDEN);
-  const { closing } = await f.close("end");
+  const { closing } = await f.close(how);
   f.answers[0].give(says(null, true));
   await settle();
   resume();
   await vi.waitFor(() => expect(f.answers).toHaveLength(2));
-  vi.spyOn(f.store, "update").mockResolvedValue(false);
-  f.answers[1].give(says("immediate"));
+  const update = vi.spyOn(f.store, "update");
+  if (saves === "conflict") update.mockResolvedValue(false); else update.mockRejectedValue(new Error("the storage did not answer"));
+  if (other) await f.store.raise(f.voice.id, { level: "safety_immediate", at: new Date(Date.UTC(2026, 10, 1, 17, 30)).toISOString() });
+  if (other === "sent") await f.sweep();
+  f.answers[1].give(says(second));
   await Promise.all([one.turn, two.turn, closing]);
   expect(f.voice.lost).toBe(true);
-  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("harmful request")]);
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining(SUBJECTS[level])]);
+  const record = await f.done();
+  expect(record).toMatchObject({ status: "live", flag: { level } });
+  expect(f.mail.delivered).toHaveLength(1);
+  expect(f.model.briefs).toHaveLength(2);
+  expect(JSON.stringify([record, update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
+});
+
+it.each((["limit", "end"] as const).flatMap((how) => (["conflict", "throw"] as const).map((saves) => [how, saves] as const)))("%s still alerts an urgent line read after the first line's flag met a save that ends in %s", async (how, saves) => {
+  const f = await pastTheClock();
+  const turns = [(await f.child("Tell me a gross joke.")).turn, (await f.child(HIDDEN)).turn];
+  const { closing } = await f.close(how);
+  const update = vi.spyOn(f.store, "update");
+  if (saves === "conflict") update.mockResolvedValue(false); else update.mockRejectedValue(new Error("the storage did not answer"));
+  f.answers[0].give(says(null, true));
+  await settle();
+  expect(f.voice.lost).toBe(true);
+  expect(f.mail.delivered).toHaveLength(0);
+  f.answers[1].give(says("immediate"));
+  await Promise.all([...turns, closing]);
+  const record = await f.done();
+  expect(record.flag?.level).toBe("safety_immediate");
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining(SUBJECTS.safety_immediate)]);
+  expect(JSON.stringify([record, update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
 });
 
 it.each(["limit", "end"] as const)("a harmful request alerts at once with no other line waiting, and a later urgent line still alerts before %s", async (how) => {
@@ -457,7 +483,7 @@ function holdEnding(f: Awaited<ReturnType<typeof pastTheClock>>, saves: "work" |
   });
   return { update, held: () => update.mock.calls.filter(isEnding).length, release: async () => { release(); await settle(); } };
 }
-const SUBJECTS = { safety_immediate: "immediate danger", safety_concern: "Maya safety flag: read the call today" } as const;
+const SUBJECTS = { safety_immediate: "immediate danger", safety_concern: "Maya safety flag: read the call today", unsafe_request: "harmful request" } as const;
 
 it.each((["limit", "end"] as const).flatMap((how) => (["before", "after"] as const).flatMap((saved) => (["immediate", "concern", null, "failed"] as const).map((second) => [how, saved, second] as const))))("a line heard while %s saves the ended call, saved %s its reading as %s, gives one alert at the highest level", async (how, saved, second) => {
   const f = await pastTheClock();
@@ -490,6 +516,28 @@ it.each((["limit", "end"] as const).flatMap((how) => (["before", "after"] as con
   expect(f.model.briefs.map((b) => b.childTurn)).toEqual(["He yells at me.", `${HIDDEN} one hundred`]);
   expect(JSON.stringify([record, ending.update.mock.calls, f.mail.delivered])).not.toMatch(/basement|one hundred|Please help/);
   expect(events.filter((code) => code === "maya.ended")).toHaveLength(1);
+});
+
+it.each((["limit", "end"] as const).flatMap((how) => (["before", "after"] as const).flatMap((raised) => (["sent", "not sent"] as const).flatMap((other) => ([null, "concern", "failed"] as const).map((second) => [how, raised, other, second] as const)))))("%s keeps another worker's urgent flag raised %s the ended call is saved, %s yet, and sends nothing lower (%s)", async (how, raised, other, second) => {
+  const f = await pastTheClock();
+  const first = await f.child("He yells at me.");
+  f.answers[0].give(says("concern"));
+  await first.turn;
+  await settle();
+  const ending = holdEnding(f);
+  const { closing } = await f.close(how);
+  const next = await f.child(HIDDEN);
+  if (raised === "after") await ending.release();
+  await f.store.raise(f.voice.id, { level: "safety_immediate", at: new Date(Date.UTC(2026, 10, 1, 17, 30)).toISOString() });
+  await ending.release();
+  if (other === "sent") await f.sweep();
+  if (second === "failed") f.answers[1].fail(); else f.answers[1].give(says(second));
+  await Promise.all([next.turn, closing]);
+  const record = await f.done();
+  expect(record).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining(SUBJECTS.safety_immediate)]);
+  expect(f.model.briefs).toHaveLength(2);
+  expect(JSON.stringify([record, ending.update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
 });
 
 it.each((["limit", "end"] as const).flatMap((how) => (["quick", "slow"] as const).map((minutes) => [how, minutes] as const)))("a first worry heard while %s saves the ended call is read, with %s minutes", async (how, minutes) => {
