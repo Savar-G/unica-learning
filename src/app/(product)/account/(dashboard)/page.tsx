@@ -39,6 +39,9 @@ import { SupportPage } from "@/components/support-page";
 import { scanPagesAccess } from "@/lib/scan-pages-access";
 import { latestParentMayaNotes } from "@/lib/parent-maya-notes";
 import { NoteCard } from "@/components/parent-maya-notes";
+import { UnsentScansBanners } from "@/components/unsent-scans";
+import { RefreshStaleHome } from "@/components/refresh-stale-home";
+import { unsentScans } from "@/lib/unsent-scans-server";
 
 export const metadata = pageMetadata({
   path: "/account",
@@ -99,17 +102,19 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
     const progress = await homeProgress(db, parentUser, homeReports, { shipped: new Set(current.keys()), children, timeZone });
     return { current, progress };
   });
-  const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview, now] = await Promise.all([
+  const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview, unsent, now] = await Promise.all([
     booksAndProgress, dashboard ? dashboard.pinSet : pinIsSet(parentUser),
     parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard), parentSheetHelp(parentUser, opening?.id),
     !!dashboard || planManagementAccess(parentUser),
     dashboard ? dashboardOverview(dashboard, addressed) : null,
+    dashboard ? unsentScans(parentUser, dashboard.children) : [],
     requestNow(),
   ]);
   const sheetHelpCards = sheetHelp.map(notice => <SheetHelpNotice key={notice.id} notice={notice} />);
   if (dashboard) {
     const facts = { dashboard, overview, kids: children, phone, sent: sent === "1", now, timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, progress };
     return <ParentDashboardHome {...facts} addressChild={addressed} alerts={{ password: password === "1", pin: pin === "1", deskError: desk === "error", existing: existing === "1" }} parentEmail={parent.email} parentName={parent.name}
+      reminder={scansEnabled && <><UnsentScansBanners scans={unsent} /><RefreshStaleHome stamp={now} watch={unsent.length > 0} /></>}
       note={<>{planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}{sheetHelpCards}</>} />;
   }
   return (

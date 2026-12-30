@@ -201,7 +201,7 @@ export function replacementVerdict(upload: StackUpload, photos: readonly StackPh
   return photo;
 }
 
-export function photoCheckPending(photo: StackPhoto): boolean {
+export function photoCheckPending(photo: Pick<StackPhoto, "check" | "sentAt" | "photoCheck" | "photoCheckRequired">): boolean {
   return photo.check === "ready" && !photo.sentAt && (photo.photoCheck?.state === "pending" || (photo.photoCheckRequired === true && !photo.photoCheck));
 }
 
