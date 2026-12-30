@@ -268,7 +268,7 @@ export class LiveCallRun {
   childAudio(samples: Int16Array, rate: number) {
     if (this.deaf) return;
     if (!this.childHere || !this.opened) { this.first.early(samples, rate); return this.turns.sound(samples); }
-    this.turns.child(samples, rate);
+    this.first.sound(samples, rate); this.turns.child(samples, rate);
     if (this.turns.childSpeaking) { this.first.heard(); this.followUp = false; }
     this.cut();
   }

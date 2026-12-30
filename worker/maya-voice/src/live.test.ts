@@ -333,6 +333,18 @@ describe("who speaks first", () => {
     expect(c.said("reply")).toEqual([]);
   });
 
+  it("keeps the grace period for a brief answer that spans call opening", async () => {
+    const c = await liveCall(FIRST);
+    for (let i = 0; i < 4; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    await c.join();
+    for (let i = 0; i < 4; i++) { c.run.childAudio(LOUD, 24_000); await c.clock.advance(20, 20); }
+    for (let i = 0; i < 10; i++) { c.run.childAudio(new Int16Array(480), 24_000); await c.clock.advance(20, 20); }
+    await c.clock.advance(2100);
+    c.run.heard("66.", "h1", T0, T0 + 160);
+    await settle();
+    expect(c.said("reply")).toEqual([]);
+  });
+
   it("yields cleanly when the child speaks as Maya begins greeting", async () => {
     const c = await liveCall(FIRST);
     await c.join();

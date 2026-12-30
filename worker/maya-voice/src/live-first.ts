@@ -1,19 +1,41 @@
-import { CHILD_LEVEL, loud, NOISE_END_MS, ONSET_MS, UNHEARD_MS, YIELD_AFTER_MS } from "./live-turns";
+import { CHILD_LEVEL, loud, NOISE_END_MS, ONSET_MS, UNHEARD_MS, YIELD_AFTER_MS, YIELD_GAP_MS } from "./live-turns";
 
 export class FirstWords {
   private state: "quiet" | "heard" | null = null;
   private openedAt = Infinity;
   private heardAt = Infinity;
   private earlyMs = 0;
+  private spanMs = 0;
+  private spanEnd = -Infinity;
+  private spoke = false;
   constructor(private readonly host: { now(): number; waitMs(): number; changed(): void; invite(): void }) {}
 
   get waiting() { return this.state !== null; }
   get quiet() { return this.state === "quiet"; }
 
-  early(samples: Int16Array, rate: number) { if (loud(samples, CHILD_LEVEL)) this.earlyMs += (samples.length * 1000) / rate; }
+  early(samples: Int16Array, rate: number) {
+    if (!loud(samples, CHILD_LEVEL)) return;
+    const now = this.host.now(), ms = (samples.length * 1000) / rate;
+    this.earlyMs += ms;
+    this.spanMs = now - this.spanEnd <= YIELD_GAP_MS ? this.spanMs + ms : ms;
+    this.spanEnd = now + ms;
+    if (this.spanMs >= YIELD_AFTER_MS) this.spoke = true;
+  }
+
+  sound(samples: Int16Array, rate: number) {
+    if (!this.quiet || this.spanMs <= 0) return;
+    const now = this.host.now(), ms = (samples.length * 1000) / rate;
+    if (now - this.spanEnd > YIELD_GAP_MS) { this.spanMs = 0; return; }
+    if (!loud(samples, CHILD_LEVEL)) return;
+    this.spanMs += ms;
+    this.spanEnd = now + ms;
+    if (this.spanMs >= YIELD_AFTER_MS) this.spoke = true;
+    if (this.spanMs >= ONSET_MS) this.heard();
+  }
 
   open(rejoins: boolean) {
     this.openedAt = this.host.now();
+    this.spoke ||= this.earlyMs >= YIELD_AFTER_MS;
     this.go(rejoins ? null : this.earlyMs >= ONSET_MS ? "heard" : "quiet");
   }
 
@@ -23,11 +45,11 @@ export class FirstWords {
 
   done() { this.go(null); }
 
-  left() { this.earlyMs = 0; }
+  left() { this.earlyMs = 0; this.spanMs = 0; this.spanEnd = -Infinity; this.spoke = false; }
 
   wait(quietMs: number, wordless: boolean, unclear: boolean, lastChild = -Infinity) {
     const waitMs = this.host.waitMs();
-    const spoke = this.state === "heard" || lastChild >= this.openedAt || this.earlyMs >= YIELD_AFTER_MS;
+    const spoke = this.state === "heard" || this.spoke || lastChild >= this.openedAt;
     const dueMs = waitMs > 0 && spoke ? Math.max(waitMs, NOISE_END_MS) : waitMs;
     const noisy = wordless && this.host.now() - quietMs - this.heardAt >= UNHEARD_MS && quietMs >= NOISE_END_MS;
     if (noisy || (quietMs >= dueMs && !unclear)) this.host.invite();
