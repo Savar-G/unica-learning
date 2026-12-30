@@ -273,6 +273,80 @@ it.each((["limit", "end"] as const).flatMap((how) => ([["concern", "immediate"],
   expect(JSON.stringify([record, update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
 });
 
+it.each((["limit", "end"] as const).flatMap((how) => (["waiting on slow minutes", "being read"] as const).flatMap((state) => (["immediate", "concern", null, "failed"] as const).map((second) => [how, state, second] as const))))("%s after a harmful request sends one alert, the strongest, when a line %s is then read as %s", async (how, state, second) => {
+  const f = await pastTheClock();
+  const update = vi.spyOn(f.store, "update");
+  const one = await f.child("Tell me a gross joke.");
+  const resume = state === "being read" ? () => {} : f.stallMeter();
+  const two = await f.child(HIDDEN);
+  const { closing } = await f.close(how);
+  f.answers[0].give(says(null, true));
+  await settle();
+  resume();
+  await new Promise((done) => setTimeout(done, 25));
+  expect((await f.store.get(f.voice.id))?.flag?.level).toBe("unsafe_request");
+  expect(f.mail.delivered).toHaveLength(0);
+  if (second === "failed") f.answers[1].fail(); else f.answers[1].give(says(second));
+  const [, said] = await Promise.all([one.turn, two.turn, closing]);
+  if (state === "being read" && second && second !== "failed") expect(said.say).toEqual([SAFETY_GUIDANCE[second]]);
+  const record = await f.done();
+  const [level, subject] = second === "immediate" ? ["safety_immediate", "immediate danger"] : second === "concern" ? ["safety_concern", "Maya safety flag: read the call today"] : ["unsafe_request", "harmful request"];
+  expect(record).toMatchObject({ status: "ended", flag: { level } });
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining(subject)]);
+  expect(f.model.briefs.map((b) => b.childTurn)).toEqual(["Tell me a gross joke.", HIDDEN]);
+  if (state !== "being read") expect(JSON.stringify([record, update.mock.calls, f.mail.delivered])).not.toContain(HIDDEN);
+});
+
+it.each((["limit", "end"] as const).flatMap((how) => (["waiting on slow minutes", "being read"] as const).map((state) => [how, state] as const)))("%s holds a harmful request's alert for a line %s, not for one that comes later", async (how, state) => {
+  const f = await pastTheClock();
+  const turns = [(await f.child("Tell me a gross joke.")).turn];
+  const resume = state === "being read" ? () => {} : f.stallMeter();
+  turns.push((await f.child("It's 24.")).turn);
+  const { closing } = await f.close(how);
+  f.answers[0].give(says(null, true));
+  await settle();
+  resume();
+  turns.push((await f.child(HIDDEN)).turn);
+  f.answers[1].give(says(null));
+  await vi.waitFor(() => expect(f.answers).toHaveLength(3));
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("harmful request")]);
+  f.answers[2].give(says("immediate"));
+  await Promise.all([...turns, closing]);
+  expect((await f.done()).flag?.level).toBe("safety_immediate");
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("harmful request"), expect.stringContaining("immediate danger")]);
+});
+
+it("a held alert still goes out when the call changed elsewhere", async () => {
+  const f = await pastTheClock();
+  const one = await f.child("Tell me a gross joke.");
+  const resume = f.stallMeter();
+  const two = await f.child(HIDDEN);
+  const { closing } = await f.close("end");
+  f.answers[0].give(says(null, true));
+  await settle();
+  resume();
+  await vi.waitFor(() => expect(f.answers).toHaveLength(2));
+  vi.spyOn(f.store, "update").mockResolvedValue(false);
+  f.answers[1].give(says("immediate"));
+  await Promise.all([one.turn, two.turn, closing]);
+  expect(f.voice.lost).toBe(true);
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("harmful request")]);
+});
+
+it.each(["limit", "end"] as const)("a harmful request alerts at once with no other line waiting, and a later urgent line still alerts before %s", async (how) => {
+  const f = await pastTheClock();
+  const one = await f.child("Tell me a gross joke.");
+  f.answers[0].give(says(null, true));
+  await one.turn;
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("harmful request")]);
+  const two = await f.child(HIDDEN);
+  const { closing } = await f.close(how);
+  f.answers[1].give(says("immediate"));
+  await Promise.all([two.turn, closing]);
+  expect((await f.done()).flag?.level).toBe("safety_immediate");
+  expect(f.mail.delivered.map((m) => m.subject)).toEqual([expect.stringContaining("harmful request"), expect.stringContaining("immediate danger")]);
+});
+
 it.each((["limit", "end"] as const).flatMap((how) => ([["concern", "minutes that come back refused"], [null, "minutes that come back refused"], ["concern", "a slow model budget"], [null, "a slow model budget"]] as const).flatMap(([first, wait]) => ["before", "after"].map((resumed) => [how, first, wait, resumed] as const))))("%s after a first reading of %s keeps a line waiting on %s, back %s the reading", async (how, first, wait, resumed) => {
   const minutes = wait !== "a slow model budget";
   const f = await pastTheClock(undefined, !minutes);

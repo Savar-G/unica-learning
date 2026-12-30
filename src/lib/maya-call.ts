@@ -1058,15 +1058,17 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const words = [...owed.splice(0), ...[...inflight].filter((t) => t !== me && t.words).map((t) => t.words!)];
         return words.length ? words.join(" ") : undefined;
       };
+      let held = false;
+      const othersWait = () => over && (stalled.size > 0 || [...inflight].filter((t) => t.reading).length > 1);
       const raiseLate = async (found: SafetyFound | null) => {
-        if (!found?.severity && !found?.unsafe) return;
+        if (!held && !found?.severity && !found?.unsafe) return;
         later(async () => {
           if (lost || record.status === "ended") return;
-          const raised = await raiseFound(record, session, found);
-          if (!raised) { lose(true); return; }
-          if (raised === record) return;
-          record = raised;
-          await alert(record);
+          const raised = found ? await raiseFound(record, session, found) : record;
+          if (raised === record && !held) return;
+          if (raised) record = raised; else lose(true);
+          held = !held && !lost && record.flag?.level !== "safety_immediate" && othersWait();
+          if (!held) await alert(record);
         });
         await queue;
       };
@@ -1222,7 +1224,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           me.reading = new Promise((done) => { me.heard = () => { me.reading = undefined; done(); }; });
           const found = await safetyRead(record, childText);
           const severity = found?.severity;
-          if (severity ? session.ended : found?.unsafe) {
+          if (severity ? session.ended : held || found?.unsafe) {
             await raiseLate(found);
             if (inactive()) return none;
           }
