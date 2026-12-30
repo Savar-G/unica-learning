@@ -64,6 +64,11 @@ async function scannedPages(db: SupabaseClient<Database>, parent: string, child:
   } catch { monitorProduct("dashboard.request_failed", { step: "stack" }); return null; }
 }
 
+export async function withSavedPhotos(db: SupabaseClient<Database>, parent: string, offers: readonly Omit<ScanReviewOffer, "retake_of">[]): Promise<ScanReviewOffer[]> {
+  const rows = await byIds(offers.map((o) => o.photo_id), (ids) => db.from("scan_photos").select("id,retake_of").eq("parent_id", parent).in("id", ids));
+  return offers.map((o) => ({ ...o, retake_of: rows.find((p) => p.id === o.photo_id)?.retake_of ?? null }));
+}
+
 export async function withTeamPages(db: SupabaseClient<Database>, parent: string, scanned: string[] | null | undefined, offers: readonly ScanReviewOffer[]): Promise<string[] | null> {
   const asked = offers.filter((o) => o.requested && !o.placed && o.page_number !== null).map((o) => o.photo_id);
   if (!scanned) return null;

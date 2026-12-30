@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { setProductObserver, type ProductEvent } from "@/lib/product-monitoring";
-import { pageMarks, readScanStack, stackCheck, withTeamPages } from "@/lib/scan-stack-server";
+import { pageMarks, readScanStack, stackCheck, withSavedPhotos, withTeamPages } from "@/lib/scan-stack-server";
 
 const REVISION = "a".repeat(28);
 const photo: Omit<StackPhoto, "check"> = {
@@ -194,7 +194,7 @@ describe("pages scanned before the photos the stack lists", () => {
       if (table === "scan_photos" && url.searchParams.has("or")) return o.fail ? new Response("busy", { status: 503 })
         : Response.json(rows, { headers: { "content-range": `0-${rows.length - 1}/${rows.length}` } });
       if (table === "scan_photos" && url.searchParams.has("limit")) return Response.json(rows.filter((r) => r.state === "saved" || r.state === "pending").slice(0, o.listed ?? 100));
-      if (table === "scan_photos") return Response.json([{ page_id: "page-team" }]);
+      if (table === "scan_photos") return Response.json([{ id: "asked", page_id: "page-team", retake_of: "old" }]);
       if (table === "scan_marking_jobs" && url.searchParams.get("state") === "eq.finished") return Response.json([{ page_id: "page-deleted-marked" }]);
       if (table === "workbooks") return Response.json(url.searchParams.has("limit") ? [{ id: "newer" }, { id: "book" }].slice(0, Number(url.searchParams.get("limit"))) : [{ id: "book", number: 1, print_manifest: { days: [{ day: 1, pages: [3] }] } }, { id: "newer", number: 2, print_manifest: null }]);
       if (table === "workbook_pages") return Response.json(["book", "newer"].flatMap((id) => [3, 4].map((n) => ({ id: `${id}-${n}`, workbook_id: id, page_number: n, day_label: "Day 1", page_type: "practice" }))));
@@ -224,8 +224,15 @@ describe("pages scanned before the photos the stack lists", () => {
     const read = await readScanStack(database([row("listed")], { fail: true }).db, "parent", "child", false, NOW);
     expect([read.photos.length, read.scanned]).toEqual([1, null]);
   });
+  it("says which saved photo a photo our team can check was meant to replace", async () => {
+    const offers = [{ photo_id: "asked", page_number: 7, requested: true, placed: false }, { photo_id: "unmatched", page_number: null, requested: false, placed: false }];
+    const { db, asked } = database([]);
+    expect(await withSavedPhotos(db, "parent", offers)).toEqual([{ ...offers[0], retake_of: "old" }, { ...offers[1], retake_of: null }]);
+    expect([asked[0].searchParams.get("parent_id"), asked[0].searchParams.get("id")]).toEqual(["eq.parent", "in.(asked,unmatched)"]);
+    expect([await withSavedPhotos(db, "parent", []), asked.length]).toEqual([[], 1]);
+  });
   it("adds the page of a photo our team is checking", async () => {
-    const offer = { photo_id: "asked", page_number: 7, requested: true, placed: false };
+    const offer = { photo_id: "asked", page_number: 7, requested: true, placed: false, retake_of: null };
     const { db, asked } = database([]);
     expect(await withTeamPages(db, "parent", ["page-a"], [offer])).toEqual(["page-a", "page-team"]);
     expect(asked.map((url) => url.searchParams.get("id"))).toEqual(["in.(asked)"]);

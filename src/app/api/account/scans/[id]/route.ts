@@ -42,7 +42,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
   if (start.error) { monitorProduct("scan.upload_failed", { photoId: id }); return scanJson({ error: "unavailable" }, 503); }
   if (["pending", "saved"].includes(start.data)) return scanJson({ photo: await scanView(admin, parent, id) });
   if (start.data !== "started") return scanJson({ error: start.data }, 409);
-  let duplicate: Awaited<ReturnType<typeof duplicateOf>> = null, kept: { kept: KeptPhoto } | null = null;
+  let duplicate: Awaited<ReturnType<typeof duplicateOf>> = null;
   try {
     const limits = await admin.from("scan_limits").select("input_bytes,output_bytes,decoded_pixels").single();
     if (limits.error) throw new Error("unavailable");
@@ -99,9 +99,9 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
         return scanJson({ error: "unavailable" }, 503);
       }
       if (placement.status === "flat") {
-        kept = { kept: { photoId: replaces.id, child: replaces.child, pageId: replaces.page, workbookId: replaces.workbookId, book: replaces.book, pageNumber: replaces.pageNumber } };
-        if (await offerScanManualReview(admin, parent, id, replaces, page)) return scanJson({ error: "flat", ...kept, ...retakeDetails(placement.retakeCause) }, 422);
-        throw new Error("flat", { cause: placement.retakeCause });
+        const kept: KeptPhoto = { photoId: replaces.id, child: replaces.child, pageId: replaces.page, workbookId: replaces.workbookId, book: replaces.book, pageNumber: replaces.pageNumber };
+        if (!await offerScanManualReview(admin, parent, id, replaces, page)) await rejectPhoto(admin, parent, id, "flat");
+        return scanJson({ error: "flat", kept, ...retakeDetails(placement.retakeCause) }, 422);
       }
       const staged = await admin.rpc("stage_scan_retake", { p_parent: parent, p_id: id, p_old: replaces.id });
       if (staged.error || !staged.data) throw new Error("refused");
@@ -130,7 +130,7 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
     if (!(error instanceof Error) || !["qr", "size", "page", "duplicate", "flat", "image", "expired", "refused", "deleted"].includes(error.message)) monitorProduct("scan.upload_failed", { photoId: id });
     await rejectPhoto(admin, parent, id, scanRejectReason(error));
     const code = error instanceof Error && ["qr", "size", "page", "duplicate", "flat"].includes(error.message) ? error.message : "image";
-    return scanJson(code === "duplicate" && duplicate ? { error: code, ...duplicate } : { error: code, ...(code === "flat" ? kept : {}), ...retakeDetails(error instanceof Error ? error.cause : undefined) }, 422);
+    return scanJson(code === "duplicate" && duplicate ? { error: code, ...duplicate } : { error: code, ...retakeDetails(error instanceof Error ? error.cause : undefined) }, 422);
   }
 }
 

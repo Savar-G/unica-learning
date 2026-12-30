@@ -16,7 +16,7 @@ import { localDay, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
 import { recordActivity } from "@/lib/customer-activity-client";
 import { scanEventTicket } from "@/lib/scan-track";
 import { nextUploads, REQUEST_TIMEOUT_MS, roomWait, ScanRetryPhotos, UPLOAD_TIMEOUT_MS, waitsForRoom } from "@/lib/scan-upload-queue";
-import { pageOffers, photoHelp, placeUploads, savedPhotoOf, useKeptIds, withoutReplaced } from "@/lib/scan-help";
+import { offerFor, openOffers, photoHelp, placeUploads, savedPhotoOf, useKeptIds, withoutReplaced } from "@/lib/scan-help";
 import { workbooksPath } from "@/lib/parent-shell";
 import { ScanGaps } from "@/components/scan-gaps";
 import { ScanManualReview, ScanTeamHelp } from "@/components/scan-manual-review";
@@ -163,7 +163,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
   const epoch = useRef(0);
-  const listFlight = useRef<{ version: number; again: boolean; promise: Promise<ScanListing | null> } | null>(null);
+  const listFlight = useRef<{ version: number; again: boolean; stale: boolean; promise: Promise<ScanListing | null> } | null>(null);
   const sessionCurrent = useRef(true);
   const uploadsRef = useRef<Local[]>([]);
   const retryPhotos = useRef(new ScanRetryPhotos());
@@ -197,7 +197,10 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const siblingChecked = useCallback((id: string, check: SiblingPhoto["check"]) => {
     setElsewhere((pages) => pages.map((p) => p.id === id ? { ...p, check } : p));
   }, []);
-  const siblingsSent = (ids: ReadonlySet<string>) => setElsewhere((pages) => pages.map((p) => ids.has(p.id) ? { ...p, check: "sent" } : p));
+  const markSent = (ids: ReadonlySet<string>) => {
+    setElsewhere((pages) => pages.map((p) => ids.has(p.id) ? { ...p, check: "sent" } : p));
+    dropUploads((u) => u.status === "refused" && ids.has(savedPhotoOf(u)?.photoId ?? ""));
+  };
   const fileElsewhere = (id: string, filed: Filed | undefined) => {
     if (!filed?.child_id || filed.child_id === child) return false;
     const page: SiblingPhoto = { id, page: filed.page ?? null, pageId: filed.page_id, childId: filed.child_id, child: filed.child ?? "another child", check: "checking" };
@@ -274,17 +277,18 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       listFlight.current.again = true;
       return listFlight.current.promise;
     }
-    const flight = { version, again: false, promise: Promise.resolve<ScanListing | null>(null) };
+    const flight = { version, again: false, stale: false, promise: Promise.resolve<ScanListing | null>(null) };
     listFlight.current = flight;
     flight.promise = (async () => {
       let data: ScanListing;
       try {
         do {
-          flight.again = false;
+          flight.again = flight.stale = false;
           const due = !dueAsked.current;
           dueAsked.current = true;
           data = withoutReplaced(await api(`/api/account/scans?child=${child}${due ? "&due=1" : ""}`), replaced.current);
           if (version !== epoch.current || !sessionCurrent.current) return null;
+          if (flight.stale) continue;
           const checkedPhotos = data.photos.map((p) => unavailable.has(p.id) && p.check === "checking" ? { ...p, check: "unavailable" as const } : p);
           const resolved = uploadsRef.current.filter((u) => replacementVerdict(u, checkedPhotos, data.checks));
           for (const u of resolved) {
@@ -556,7 +560,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   function placeRefused(key: string, kept: KeptPhoto) {
     const target = uploadsRef.current.find((u) => u.key === key)?.target;
     const owner = kept.child === child ? undefined : childrenList.find((c) => c.id === kept.child)?.first_name ?? "another child";
-    dropUploads((u) => u.key !== key && (u.kept?.photoId === kept.photoId || (u.status === "refused" && u.target?.photoId === kept.photoId)));
+    dropUploads((u) => u.key !== key && (u.kept || u.status === "refused") && savedPhotoOf(u)?.photoId === kept.photoId);
     patchUpload(key, { kept: { ...kept, owner } });
     if (target && target.pageId !== kept.pageId) setMessage({ text: `This photo is page ${kept.pageNumber}${owner ? ` in ${owner}'s pages` : ""}. Take another photo of page ${target.pageNumber}.`, failed: false });
   }
@@ -614,7 +618,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const oldPhoto = listing?.photos.find((p) => p.id === replaces);
     const oldPage = listing?.pages.find((p) => p.id === oldPhoto?.pageId);
     const target = oldLocal?.target ?? (oldPhoto ? { photoId: oldPhoto.id, pageId: oldPhoto.pageId, workbookId: oldPhoto.workbookId, pageNumber: oldPhoto.pageNumber, day: oldPage?.day ?? null } : undefined);
-    keepRetaken([oldLocal?.reservation ?? savedOffers.get(replaces ?? "")?.photo_id].filter((id) => id !== undefined));
+    keepRetaken([oldLocal?.reservation, ...offers.filter((o) => o.retake_of && o.retake_of === (oldLocal?.kept ?? target)?.photoId).map((o) => o.photo_id)].filter((id) => id !== undefined));
     if (replaces) list = retireUploads(replaces);
     const added: Local[] = [...files].map((file, i) => ({
       key: `local:${crypto.randomUUID()}`, file, status: "waiting" as const, source,
@@ -705,8 +709,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }, [openPhoto]);
   const thumbOf = (t: StackTile) => thumbs[t.photoId ?? t.uploadKey ?? ""];
   const phone = mode === "phone";
-  const savedOffers = useMemo(() => pageOffers(photos, listing?.reviewOffers ?? []), [photos, listing]);
-  const withTeam = useMemo(() => new Set([...(listing?.reviewOffers ?? []).filter((o) => o.requested).map((o) => o.photo_id), ...[...savedOffers].filter(([, o]) => o.requested).map(([id]) => id)]), [listing, savedOffers]);
+  const withTeam = useMemo(() => new Set((listing?.reviewOffers ?? []).filter((o) => o.requested).flatMap((o) => o.retake_of && !o.placed ? [o.photo_id, o.retake_of] : [o.photo_id])), [listing]);
   const stripOf = useCallback((back: number) => dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking, back, withTeam, scanned: listing?.scanned && new Set(listing.scanned) }), [photos, listing, tiles, marking, withTeam]);
   const strip = useMemo(() => stripOf(0), [stripOf]);
   const stripAt = `${child}|${strip?.workbookId ?? ""}|${strip?.day ?? ""}`;
@@ -754,7 +757,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       const missed = ids.length - sent.size, sentAt = new Date(now()).toISOString();
       setMessage({ text: sentWords(sent.size, typeof data.marking === "number" ? data.marking : 0, missed), failed: missed > 0 });
       setListing((l) => l && { ...l, photos: l.photos.map((p) => sent.has(p.id) ? { ...p, sentAt: p.sentAt ?? sentAt } : p) });
-      siblingsSent(sent);
+      markSent(sent);
       wakeAll();
       await load().catch(() => {});
     } catch { if (version === epoch.current) setMessage({ text: "We could not send the pages. Try again.", failed: true }); }
@@ -882,7 +885,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     if (version !== epoch.current || !sessionCurrent.current || !released) return;
     const already = ids.filter((id) => !released.includes(id));
     if (!already.length) return;
-    siblingsSent(new Set(already));
+    markSent(new Set(already));
     const fresh = await load().catch(() => null);
     if (version !== epoch.current) return;
     const numbers = already.map((id) => fresh?.photos.find((p) => p.id === id)?.pageNumber).filter((n): n is number => Boolean(n)).sort((a, b) => a - b);
@@ -955,6 +958,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     putUploads(uploadsRef.current.filter((u) => !dropped.includes(u.key)));
   }
   const reviewActions = { refresh: load, getViewVersion: () => epoch.current, onDone: (id: string, action: "request" | "delete") => {
+    if (listFlight.current) listFlight.current.again = listFlight.current.stale = true;
     dropUploads((u) => u.reservation === id);
     setListing((l) => l && { ...l, reviewOffers: l.reviewOffers?.flatMap((o) => o.photo_id !== id ? [o] : action === "request" ? [{ ...o, requested: true }] : []) });
   } };
@@ -965,7 +969,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     setSheet(null);
     if (t.uploadKey) {
       const reservation = uploadsRef.current.find((u) => u.key === t.uploadKey)?.reservation;
-      if (reservation) void api(`/api/account/scans/${reservation}`, { method: "DELETE" }).then(() => load()).catch(() => {});
+      if (reservation) void api(`/api/account/scans/${reservation}`, { method: "DELETE" }).then(() => { reviewActions.onDone(reservation, "delete"); return load(); }).catch(() => {});
       return dropUploads((u) => u.key === t.uploadKey);
     }
     if (!t.photoId) return;
@@ -1028,14 +1032,10 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const retakeKey = (t: StackTile) => t.photoId ?? t.uploadKey;
   const room = roomNote(stack);
   const problemTiles = tiles.filter((t) => t.status === "ready" && t.photoId && problems[t.photoId]);
-  const offers = (listing?.reviewOffers ?? []).filter((o) => o.requested || !retaken.has(o.photo_id));
+  const offers = openOffers(listing?.reviewOffers ?? [], uploads, retaken);
   const helpOf = (t: StackTile) => (t.status === "refused" || problemTiles.includes(t) ? photoHelp(t, uploads, photos, child) : null);
-  const offerOf = (t: StackTile) => {
-    const reservation = uploads.find((u) => u.key === t.uploadKey)?.reservation;
-    return offers.find((o) => o.photo_id === t.photoId || o.photo_id === reservation) ?? offers.find((o) => o === savedOffers.get(helpOf(t)?.id ?? ""));
-  };
-  const retakes = stack.refused.filter((t) => !offerOf(t)?.requested);
-  const fixes = [...stack.addingTiles.filter((t) => t.retake).reverse(), ...retakes, ...problemTiles];
+  const offerOf = (t: StackTile) => offerFor(t, uploads, offers);
+  const fixes = [...stack.addingTiles.filter((t) => t.retake).reverse(), ...stack.refused.filter((t) => !offerOf(t)?.requested), ...problemTiles];
   const ownFixes = fixes.filter((t) => !uploads.find((u) => u.key === t.uploadKey)?.kept?.owner);
   const fix = fixes.length ? fixes[retakeAt % fixes.length] : null;
   const tipFor = (t: StackTile) => t.status === "refused" ? retakeGuidance(readRetakeCause(t.retakeCause)) : undefined;
@@ -1074,7 +1074,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const sentElsewhere = elsewhere.some((p) => p.check === "sent");
   const sentCount = sentPages.filter((p) => p.state === "marking").length;
   const teamCount = sentPages.filter((p) => p.state === "team").length + offers.filter((o) => o.requested && !o.placed).length;
-  const savedCount = latest.filter((p) => !p.sentAt && !savedOffers.get(p.id)?.requested && !offers.some((o) => o.photo_id === p.id && !o.placed)).length;
+  const savedCount = latest.filter((p) => !p.sentAt && !offers.some((o) => !o.placed && (o.photo_id === p.id || (o.requested && o.retake_of === p.id)))).length;
   const somethingWaits = sentCount + teamCount + savedCount > 0 || elsewhere.length > 0;
   const focusWaits = phone && focus?.childId === child && !shots.length;
   const mayClose = listing && online && !loadFailed && !message?.failed && !ownOpen && !fixes.length && !waiting && !steps.length && !focusWaits && somethingWaits;

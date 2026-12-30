@@ -27,4 +27,4 @@ export const SCAN_TEAM_HELP_COPY = {
     : "Page scanning help: a photo did not work, and we could not identify the page or the child. No photo was sent with this message.",
 } as const;
 
-export type ScanReviewOffer = { photo_id: string; page_number: number | null; requested: boolean; placed: boolean };
+export type ScanReviewOffer = { photo_id: string; page_number: number | null; requested: boolean; placed: boolean; retake_of: string | null };

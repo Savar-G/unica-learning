@@ -12,11 +12,9 @@ type ReviewActions = {
 };
 
 function ReviewOffer({ offer, inCard = false, refresh, getViewVersion, onDone }: { offer: ScanReviewOffer; inCard?: boolean } & ReviewActions) {
-  const [local, setLocal] = useState<"received" | "deleted" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (local === "deleted") return null;
-  const received = offer.requested || local === "received";
+  const received = offer.requested;
   const message = offer.page_number === null
     ? received ? UNMATCHED.received : UNMATCHED.offer
     : offer.placed ? COPY.placed : received ? COPY.received : COPY.offer;
@@ -34,7 +32,6 @@ function ReviewOffer({ offer, inCard = false, refresh, getViewVersion, onDone }:
       });
       if (!response.ok) throw new Error("scan_review");
       if (version !== getViewVersion()) return;
-      setLocal(action === "request" ? "received" : "deleted");
       onDone(offer.photo_id, action);
       await refresh().catch(() => {});
     } catch {
