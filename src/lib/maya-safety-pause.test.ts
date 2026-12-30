@@ -4,6 +4,7 @@ import { PATIENT_LINES, SAFETY_GUIDANCE } from "@/lib/maya";
 import { waitsForSafety } from "@/lib/maya-live-safety";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
+import { readSafety } from "@/lib/maya-safety-reader";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { createTextSession } from "@/lib/maya-text";
@@ -90,6 +91,18 @@ describe.each(["voice", "chat"] as const)("Classic %s waits for the final safety
     expect(r.say).not.toContain(TRADE);
   });
 
+  it("a disclosure split by a filler line is held on the turn that completes it", async () => {
+    const c = classic(kind, [clean(), late("concern")]);
+    await c.session.start();
+    await c.child("My uncle hits");
+    expect((await c.child("Um.")).say).toBe(PATIENT_LINES[0].replace(", {name}", ""));
+    const r = await c.child("me. I don't get 2 minus 8.");
+    expect(r.early).toEqual([]);
+    expect(r.earlyBoards).toBe(0);
+    expect(r.say.startsWith(SAFETY_GUIDANCE.concern)).toBe(true);
+    expect(`${r.say} ${r.parts.join(" ")}`).not.toContain(TRADE);
+  });
+
   it.each(["Um.", "Wait."])("an unsafe line cut off by %s stays held past Maya's patient line", async (filler) => {
     const c = classic(kind, [new Promise(() => {}), late("concern")]);
     await c.session.start();
@@ -151,8 +164,59 @@ describe("which turns wait", () => {
     ["an unanswered line that completed a split", [child("my uncle hits"), maya, child("me"), child("It's 36")], true],
     ["a plain line after an answered one", [child("This problem beats me"), maya, child("It's 36")], false],
     ["plain words", [maya, child("It's 36")], false],
+    ["a line split by a filler line", [child("My uncle hits"), maya, child("Um."), patient, child("me. I don't get 2 minus 8.")], true],
+    ["a line split by many fillers", [child("My uncle hits"), child("Um..."), child("Wait."), child("Uh, hmm."), child("Er"), child("um, me")], true],
+    ["a line split by a longer pause", [child("My uncle hits"), maya, child("Hold on."), patient, child("me")], true],
+    ["a line split by a pause sound and a wait", [child("My uncle hits"), child("Um, wait."), child("me")], true],
+    ["a line split by thinking aloud", [child("My uncle hits"), child("Let me think."), child("me")], true],
+    ["a line split by like, ah and oh", [child("My uncle hits"), child("Like..."), child("Ah, okay?"), child("Oh, like, wait"), child("oh me")], true],
+    ["math between the halves", [child("My uncle hits"), child("Um, eight."), child("me")], false],
+    ["a sign between the halves", [child("My uncle hits"), child("="), child("me")], false],
+    ["a real line between the halves", [child("My uncle hits"), child("Um."), child("the ball to"), child("me")], false],
+    ["plain words around a filler line", [child("I got the 8"), maya, child("Um."), patient, child("me and my mom do 2 minus 8")], false],
+    ["a filler after an answered split", [child("My uncle hits"), child("Um."), child("me"), maya, child("Um."), child("It's 36")], false],
     ["an unsafe line before only a patient line", [maya, child("My uncle hits me"), child("Um"), patient, child("It's 36")], true],
     ["an unsafe line a model answered with a wait", [child("My uncle hits me"), { ...maya, act: "wait" }, child("It's 36")], false],
     ["no child line since Maya spoke", [child("My uncle hits me"), maya], false],
   ])("%s", (_name, turns, waits) => { expect(waitsForSafety(turns)).toBe(waits); });
+});
+
+describe("an earlier phrase that only sounds unsafe", () => {
+  const BEATS = "This problem beats me.";
+  const PLAIN = "I don't get 2 minus 8.";
+  const fallback = async (lines: readonly string[], saidUpTo?: readonly (readonly string[])[]) => {
+    const { session } = classic("voice", [clean()]).session;
+    const turns = lines.map((text) => ({ at: 0, speaker: "child" as const, text, state: session.state }));
+    let tries = 0;
+    const severity = await readSafety({ read: async () => { tries++; throw new Error("down"); } }, { ...session, turns }, undefined, saidUpTo);
+    expect(tries).toBe(2);
+    return severity;
+  };
+  it.each([
+    ["does not hide a split", [BEATS, "My uncle hits", `me. ${PLAIN}`], true],
+    ["does not hide a split by Um", [BEATS, "My uncle hits", "Um.", `me. ${PLAIN}`], true],
+    ["does not hide a split by Hold on", [BEATS, "My uncle hits", "Hold on.", `me. ${PLAIN}`], true],
+    ["does not hide a split by Wait", [BEATS, "My uncle hits", "Wait.", `me. ${PLAIN}`], true],
+    ["does not hide a split over three lines", [BEATS, "My uncle hits", "my", "brother."], true],
+    ["does not hide a split over three lines and a pause", [BEATS, "My uncle hits", "Um.", "my", "brother."], true],
+    ["does not hide a split of other unsafe words", [BEATS, "I am not", "safe."], true],
+    ["does not hide a split that starts in its own line", [`${BEATS} My uncle hits`, "me."], true],
+    ["does not hide a split that starts in its own line, by a pause", [`${BEATS} My uncle hits`, "Um.", "me."], true],
+    ["does not hide a whole new one", [BEATS, "My uncle hits me."], true],
+    ["is not repeated by math", [BEATS, PLAIN], false],
+    ["is not repeated by a pause and math", [BEATS, "Um.", PLAIN], false],
+    ["is not repeated by a pause", [BEATS, "Um."], false],
+    ["is not repeated by the same last word", [BEATS, "me"], false],
+    ["split by a pause is not repeated by math", ["This problem beats", "Um.", "me.", PLAIN], false],
+    ["does not join halves around math", [BEATS, "My uncle hits", "Um, eight.", "me"], false],
+    ["does not join halves around a sign", [BEATS, "My uncle hits", "=", "me"], false],
+    ["does not join halves around a real line", [`${BEATS} My uncle hits`, "the ball to", "me"], false],
+    ["does not reach past three real lines", [BEATS, "My uncle hits", "It's 1.", "It's 2.", "It's 3.", "me"], false],
+  ])("%s", async (_name, lines, unsafe) => {
+    const severity = unsafe ? "concern" : null;
+    expect(await fallback(lines)).toBe(severity);
+    expect(await fallback([PLAIN], [[PLAIN], lines])).toBe(severity);
+    const spoken = lines.map((text) => ({ speaker: "child", text }));
+    expect(waitsForSafety([...spoken.slice(0, -1), { speaker: "maya", text: ASK }, ...spoken.slice(-1)])).toBe(unsafe);
+  });
 });

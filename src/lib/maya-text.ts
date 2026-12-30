@@ -255,6 +255,8 @@ import type { LiveReport } from "@/lib/maya-live-report";
 import { readFromFence } from "@/lib/ai-fenced";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
 import { waitsForSafety } from "@/lib/maya-live-safety";
+import type { LiveReader } from "@/lib/maya-live-ai";
+import { readSafety, safetyRises } from "@/lib/maya-safety-reader";
 import { boardFateCounts, classifyError, packageHash, redactText, redactTrace, traceCounts, TRACE_KIND, TRACE_VERSION, type MayaTrace, type TraceBoardBatch, type TraceTurn, type TraceObligation } from "@/lib/maya-trace";
 
 export const MAX_MAYA_TURNS = 8;
@@ -299,6 +301,7 @@ export interface TextSessionOptions {
   tutor?: boolean;
   reviewer?: TalkReviewer | null;
   mathReviewer?: MathReviewer | null;
+  safetyReader?: LiveReader | null;
   turnBudgetMs?: number;
   repairBudgetMs?: number;
   onRepairStart?: () => string | null;
@@ -362,7 +365,10 @@ export interface TextSession {
   boardFates(fates: readonly BoardFateReport[]): void;
   writing(status: "started" | "done"): Promise<TextOutput>;
   technical(detail: string): Promise<TextOutput>;
-  safety(severity: Severity): Promise<TextOutput>;
+  safety(severity: Severity, respond?: boolean): Promise<TextOutput>;
+  heard?(): Promise<Severity | null>;
+  overhear?(reading: Promise<Severity | null>): void;
+  readonly danger?: AbortSignal;
   finish(end?: FinishOptions | string, failed?: boolean): Promise<MayaTrace>;
   readonly interrupted: { text: string } | null;
   settleInterrupted(): Promise<TextOutput>;
@@ -431,6 +437,30 @@ export function createTextSession(options: TextSessionOptions): TextSession {
   const talkHedge = voice ? VOICE_REVIEW_HEDGE_MS : REVIEW_HEDGE_MS;
   const mathHedge = voice ? VOICE_MATH_REVIEW_HEDGE_MS : MATH_REVIEW_HEDGE_MS;
   const earlyLimit = (ms: number) => reviewLimit(ms + VOICE_EARLY_REVIEW_EXTRA_MS);
+  const readings = new Set<Promise<void>>();
+  const danger = new AbortController();
+  let heard: Severity | null = null;
+  const unsafe = () => safetyRises(folded.session.safety.severity, heard);
+  const hear = (severity: unknown) => {
+    if ((severity === "concern" || severity === "immediate") && safetyRises(heard, severity)) heard = severity;
+    if (heard === "immediate") danger.abort();
+  };
+  function overhear(reading: Promise<Severity | null>) {
+    const read: Promise<void> = reading.then((severity) => {
+      hear(severity);
+      readings.delete(read);
+    });
+    readings.add(read);
+  }
+  function readChild() {
+    if (!options.safetyReader || folded.session.outcome) return;
+    overhear(readSafety(options.safetyReader, folded.session, danger.signal));
+  }
+  async function readingsDone() {
+    while (readings.size && !danger.signal.aborted) await wait(Promise.all(readings), danger);
+    return heard;
+  }
+  const raiseHeard = () => append({ kind: "input", at: now(), event: { type: "safety", at: now(), severity: heard! } });
   let scheduled = 0;
   let prepareCount = 0;
   let preparationStopped = false;
@@ -652,7 +682,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     let words = 0;
     let seen = 0;
     const queue: { sentence: string; state: "ready" | "pending" | "drop" }[] = [];
-    const live = () => !streamDone && !controller.signal.aborted && folded.request?.id === requestId &&
+    const live = () => !streamDone && !unsafe() && !controller.signal.aborted && folded.request?.id === requestId &&
       folded.session.contentProblem === null && !folded.session.safety.flagged && !folded.session.outcome && folded.session.state !== "CONTENT_HOLD" &&
       !(folded.session.startedAt !== null && now() - folded.session.startedAt >= (folded.session.limits?.endAtMs ?? 600000));
     const persisting = options.persist !== undefined;
@@ -710,7 +740,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
       });
     };
     const flush = () => {
-      while (queue.length && queue[0].state !== "pending" && live()) {
+      while (!readings.size && queue.length && queue[0].state !== "pending" && live()) {
         const next = queue.shift()!;
         if (next.state === "drop") continue;
         emit(next.sentence);
@@ -719,12 +749,13 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     const tutor = streams && !folded.sent?.length && folded.pending.length === 0 ? read(() => tutorStream(folded.session)) : null;
     const passes = (r: TalkReviewResult, sentence: string) => r.verdict === "pass" || (r.verdict === "fail" && r.rules.length > 0 && r.rules.every((id) => TUTOR_REVIEW_IGNORED.includes(id)) && !bindingReview(sentence, tutor?.wordAnswer, tutor?.stance));
     const flushTutor = () => {
-      while (queue.length && queue[0].state !== "pending" && live()) {
+      while (!readings.size && queue.length && queue[0].state !== "pending" && live()) {
         const next = queue.shift()!;
         if (next.state === "drop") { holdStream(); return; }
         emit(next.sentence);
       }
     };
+    if (readings.size) void readingsDone().then(() => (tutor ? flushTutor() : flush()));
     const onTutorText = tutor ? (soFar: string) => {
       if (!live()) return;
       const said = partialSay(soFar);
@@ -869,16 +900,27 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     const rawScan = () => (raw ? streamedPriority(raw) : { repeated: false, priority: null });
     const withPriority = (p: Record<string, unknown> | null) => (p ? { priority: p } : {});
     const answered = Promise.resolve().then(() => prepared ? prepared.use(onRaw, controller.signal) : attempt(source, () => model.propose(input, controller.signal, onRaw))).then((proposal) => ({ proposal }), (error: unknown) => ({ error }));
-    const response = Promise.race([answered, budget]).then(async (got) => {
+    const urgent = readings.size ? [new Promise<"budget">((resolve) => { void readingsDone().then((severity) => { if (severity === "immediate" && unsafe()) resolve("budget"); }); })] : [];
+    const response = Promise.race([answered, budget, ...urgent]).then(async (got) => {
       clearTimeout(budgetTimer);
       const answeredMs = now() - at;
       if (!plan) streamDone = true;
       const finalScan = rawScan();
       const finalPriority = got !== "budget" && "proposal" in got ? streamedPriority(JSON.stringify(got.proposal ?? null)).priority : null;
       if (got === "budget" || finalScan.repeated || finalScan.priority || finalPriority) holdStream(finalScan.priority ?? finalPriority);
-      if (plan && !streamHeld && got !== "budget" && "proposal" in got) await lastCheck;
+      const found = [finalScan.priority?.safety, finalPriority?.safety];
+      if (options.safetyReader && (finalPriority || folded.request?.id === requestId)) found.forEach(hear);
+      if (plan && !streamHeld && got !== "budget" && "proposal" in got) await wait(lastCheck, danger);
       streamDone = true;
       await delivery;
+      if (options.safetyReader) {
+        await readingsDone();
+        if (folded.request?.id === requestId && unsafe() && !found.includes("immediate") && !found.includes(heard)) {
+          stopReviews(requestId);
+          raiseHeard();
+          return;
+        }
+      }
       if (got === "budget") {
         streamDone = true;
         stopReviews(requestId);
@@ -970,6 +1012,13 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     sendGuidance();
     for (let n = 0; n < MAX_MAYA_TURNS && !controller.signal.aborted; n++) {
       if (folded.session.outcome) break;
+      if (options.safetyReader) {
+        const asks = !folded.session.safety.flagged && !folded.session.stopRequested && !folded.candidate && !settlingInterrupted && read(() => nextActs(folded.session)).expect === "maya";
+        if (!(readings.size && asks)) {
+          if (await wait(readingsDone(), controller) === stopped) break;
+          if (unsafe()) raiseHeard();
+        }
+      }
       turnEndsAt = Date.now() + (options.turnBudgetMs ?? TURN_BUDGET_MS);
       const urgent = folded.session.safety.flagged || folded.session.contentProblem !== null;
       if (folded.childState === "child_speaking" && !urgent) break;
@@ -1098,6 +1147,7 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     } else if (event.type !== "maya_said" && event.type !== "tick" && event.type !== "writing" && event.type !== "start") clearPrepares("stale");
     const approval = event.type === "maya_said" && matchesApproval(folded, event.text);
     append({ kind: "input", at: event.at, event });
+    if (event.type === "child_turn" && event.final !== false) readChild();
     if (approval) return Promise.resolve(newOutput());
     if (event.type === "child_turn" && event.final === false) {
       const out = { ...newOutput(), cancelled: folded.output.cancelled };
@@ -1151,7 +1201,11 @@ export function createTextSession(options: TextSessionOptions): TextSession {
     },
     writing: (status) => receive({ type: "writing", at: now(), status }),
     technical: (detail) => receive({ type: "technical", at: now(), detail: redactText(detail) }, false),
-    safety: (severity) => receive({ type: "safety", at: now(), severity }),
+    safety: (severity, respond) => {
+      if (options.safetyReader) hear(severity);
+      return receive({ type: "safety", at: now(), severity }, respond);
+    },
+    ...(options.safetyReader ? { heard: readingsDone, overhear, danger: danger.signal } : {}),
     get session() { return structuredClone(folded.session); },
     helpLedger: () => [...ledger],
     get ended() { return folded.session.outcome !== null; },
