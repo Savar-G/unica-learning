@@ -1179,8 +1179,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (!raised) { lose(true); return; }
           if (raised === record && !held) return;
           record = raised;
+          if (hold && record.flag?.level !== "safety_immediate") return;
           const stronger = over && !!risen(record.flag, flagOf(session, unsafe));
-          held = record.flag?.level !== "safety_immediate" && (stronger || hold || (!held && othersWait()));
+          held = record.flag?.level !== "safety_immediate" && (stronger || (!held && othersWait()));
           if (held) return;
           const known = await look(record).catch(() => null);
           if (known) await tell(known);
@@ -1212,17 +1213,18 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return me.reading;
       };
       const lastReads = async (enough = () => false) => { for (let next; !enough() && (next = nextRead());) await next; };
-      const closesEarly = () => !!session.overhear && !pastClock(session.session) && (over || (session.ended && session.session.safety.flagged));
+      const closesEarly = () => !!session.overhear && !pastClock(session.session) && (over || session.ended);
       const lineOf = (words?: string): Inflight => {
         const me: Inflight = { at: spoken.length, words, fresh: true };
         if (words) spoken.push(words);
         return me;
       };
       const overEarly = () => early() && session.ended;
+      const afterBye = () => overEarly() && !over && !capping;
       const overhear = (me: Inflight, readerOnly?: Session) => {
         if (urgent()) return;
         const read = lastRead(record, me.words!, me.words, { earlier: spoken.slice(0, me.at), readerOnly });
-        void read.then((found) => { if (found?.severity === "immediate") void raiseLate(found); else if (found) keepLate(found); });
+        void read.then((found) => { if (found?.severity === "immediate" || (found && afterBye())) void raiseLate(found, afterBye()); else if (found) keepLate(found); });
         session.overhear!(read.then((found) => found?.severity ?? null));
       };
       const overhearHeld = (me: Inflight) => overhear(me, overEarly() ? session.session : undefined);
@@ -1378,11 +1380,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         if (inactive()) return none;
         const me = lineOf(childText);
         if (childText && (capping || closesEarly())) {
+          const ended = afterBye() && !session.session.safety.flagged;
           overhear(me);
           await queue;
-          return none;
+          return { ...none, ended };
         }
-        if (childText && overEarly()) return extraLine(me);
         if (childText && safetyOver()) return lateLine(me, childText);
         const gate = say?.admission ? { startedAt: seams.clock(), stt: "none" as "none" | "cached" | "network", sttMs: 0, block: "memory" as "memory" | "awaited", blockMs: 0, done: false } : null;
         const report = (outcome: AdmissionSample["outcome"]) => {

@@ -29,6 +29,8 @@ export interface StackPhoto {
   checkFailed?: boolean;
 }
 
+export interface KeptPhoto { photoId: string; child: string; pageId: string; workbookId: string; book: number; pageNumber: number; owner?: string }
+
 export interface PageMarks { right: number; scored: number; total: number; toPractise: number; waiting: number; complete: boolean;
   unfinished?: boolean;
   automaticPending?: number }
@@ -44,6 +46,7 @@ export interface StackUpload {
   held?: boolean;
   page?: number;
   replaceable?: string;
+  kept?: KeptPhoto;
 }
 
 export interface DayPage {
@@ -267,8 +270,8 @@ export function buildStack(o: { photos: readonly StackPhoto[]; uploads: readonly
     return { key: u.key, photoId: null, uploadKey: u.key, label, title: label, status: "refused", reason: refusalCopy("duplicate").short, refusal: "duplicate", ...(u.replaceable ? { replaceable: u.replaceable } : {}) };
   });
   const refusedUploads: StackTile[] = activeUploads.filter((u) => !u.target && u.status === "refused" && !waitsForConnection(u) && !isDuplicate(u)).map((u) => {
-    const reason = u.reason ?? "unavailable";
-    return { key: u.key, photoId: null, uploadKey: u.key, label: "Unknown page", title: "Unknown page", status: "refused", reason: refusalCopy(reason).short, refusal: reason, ...(u.retakeCause ? { retakeCause: u.retakeCause } : {}) };
+    const reason = u.reason ?? "unavailable", label = u.kept ? `Page ${u.kept.pageNumber}` : "Unknown page";
+    return { key: u.key, photoId: null, uploadKey: u.key, label, title: u.kept?.owner ? `${label}, ${u.kept.owner}` : label, status: "refused", reason: refusalCopy(reason).short, refusal: reason, ...(u.retakeCause ? { retakeCause: u.retakeCause } : {}) };
   });
   const addingTiles: StackTile[] = activeUploads.filter((u) => !u.target && (u.status !== "refused" || waitsForConnection(u)))
     .map((u): StackTile => waitsForConnection(u)
