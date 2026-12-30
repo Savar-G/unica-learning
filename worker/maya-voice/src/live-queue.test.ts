@@ -627,4 +627,20 @@ describe("what the call report says of speech that was stopped", () => {
     turns.tick();
     expect(stopped).toEqual([100]);
   });
+
+  it("reports accurate stop latency when barge-in flushes frames that arrived in a simultaneous burst", () => {
+    let now = 1000;
+    const stopped: number[] = [];
+    const turns = new LiveTurns({ began: () => {}, sentence: () => {}, replyEnd: () => {}, replied: () => {}, stopped: (ms) => void stopped.push(ms), unheard: () => {} }, () => now);
+    for (let i = 0; i < 3; i++) turns.maya(samples(RISKY, 20), RATE);
+    for (let at = 1020; at <= 1200; at += 20) {
+      now = at;
+      turns.child(samples(4000, 20), RATE);
+      if (at === 1120) turns.unplayed(40);
+      turns.tick();
+    }
+    now = 1500;
+    turns.tick();
+    expect(stopped).toEqual([100]);
+  });
 });

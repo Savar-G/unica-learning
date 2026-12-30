@@ -211,7 +211,7 @@ export class LiveTurns {
       const lost = { ...x, from: Math.max(x.from, from), muted: true };
       return x.from < from ? [{ ...x, to: from }, lost] : [lost];
     });
-    if (cut && this.listening && this.spans.some((x) => !x.muted && from - x.to <= YIELD_END_MS)) this.cutAt = Math.max(this.cutAt, now);
+    if ((ms > 0 || cut) && this.listening && this.spans.some((x) => !x.muted && from - x.to <= YIELD_END_MS)) this.cutAt = Math.max(this.cutAt, now);
     this.unsay(from, now);
   }
 
