@@ -77,15 +77,27 @@ describe("the stack before the first photo (#915 day strip)", () => {
 });
 
 describe("the stack's photo limit", () => {
-  it("reads unsent photos before sent ones, so a pile of sent pages never hides one left to send", async () => {
-    let order: string | null = null;
+  const read = async (unsent: number, sent: number) => {
+    const row = (id: string, sent_at: string | null) => ({ id, page_id: `page-${id}`, workbook_id: "book", state: "saved", created_at: "2026-11-15T10:00:00Z", expires_at: "2027-01-01T00:00:00Z", printed_revision: REVISION, sent_at, photo_check: null });
+    const photos = [...Array.from({ length: unsent }, (_, i) => row(`u${i}`, null)), ...Array.from({ length: sent }, (_, i) => row(`s${i}`, "2026-11-15T11:00:00Z"))];
+    const limits: string[] = [];
     const db = createClient<Database>("https://stack.example.test", "synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input) => {
-      const url = new URL(String(input));
-      if (url.pathname.endsWith("/scan_photos")) order = url.searchParams.get("order");
-      return Response.json([]);
+      const url = new URL(String(input)), limit = url.searchParams.get("limit");
+      if (url.pathname.endsWith("/scan_calibrations")) return Response.json(url.searchParams.get("photo_id")!.slice(4, -1).split(",").map((id) => ({ photo_id: id, state: "ready", printed_revision: REVISION, sheetCheck: 2 })));
+      if (!url.pathname.endsWith("/scan_photos")) return Response.json([]);
+      expect(url.searchParams.get("order")).toBe("sent_at.desc.nullsfirst,created_at.desc");
+      limits.push(limit!);
+      return Response.json(photos.slice(0, Number(limit)));
     } } });
-    await readScanStack(db, "parent", "child", true);
-    expect(order).toBe("sent_at.desc.nullsfirst,created_at.desc");
+    const stack = await readScanStack(db, "parent", "child", true, Date.parse("2026-11-15T12:00:00Z"));
+    return { limits, ready: stack.photos.filter((p) => !p.sentAt && p.check === "ready").length };
+  };
+  it("reads unsent photos before sent ones, so a pile of sent pages never hides one left to send", async () => {
+    expect(await read(2, 300)).toEqual({ limits: ["100"], ready: 2 });
+  });
+  it("shows a larger pile of unsent photos, up to what one send takes", async () => {
+    expect(await read(130, 5)).toEqual({ limits: ["100", "200"], ready: 130 });
+    expect(await read(230, 0)).toEqual({ limits: ["100", "200"], ready: 200 });
   });
 });
 

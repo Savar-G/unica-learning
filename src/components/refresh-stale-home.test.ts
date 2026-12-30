@@ -31,7 +31,7 @@ it("reloads Home when Back restores one the parent already saw, and not a new on
   expect(router.refresh).toHaveBeenCalledTimes(2);
 });
 
-it("reloads a shown reminder when the parent comes back to the tab, and stops when it is gone", async () => {
+it("reloads a shown reminder when the parent comes back to the tab, and any Home the browser itself restores", async () => {
   let visibility: DocumentVisibilityState = "hidden";
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
   const change = () => document.dispatchEvent(new Event("visibilitychange"));
@@ -48,4 +48,6 @@ it("reloads a shown reminder when the parent comes back to the tab, and stops wh
   await show(11, false);
   change();
   expect(router.refresh).toHaveBeenCalledTimes(2);
+  window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  expect(router.refresh).toHaveBeenCalledTimes(3);
 });

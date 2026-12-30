@@ -138,6 +138,12 @@ describe("pages with the team", () => {
     review("retake", change);
     expect(await read()).toEqual([counts("ben", "Ben", 0, 0, 1)]);
   });
+  it.each<[string, Row, Row]>([["an unmatched photo", {}, { retake_hint: "b1" }], ["a retake", { retake_of: "b1", page_id: "page-b1" }, {}]])("asks for another look again once the parent deletes %s from the team's queue", async (_name, candidate, asking) => {
+    photo("b1", "ben", {}, refused);
+    photo("retake", "ben", { state: "deleted", page_id: null, ...candidate }, null);
+    review("retake", asking);
+    expect(await read()).toEqual([counts("ben", "Ben", 0, 0, 1)]);
+  });
   it("leaves out a page the team placed", async () => {
     photo("b1", "ben"); photo("b2", "ben");
     review("b1", { placed_at: ago(2), until_at: ago(1) });

@@ -12,14 +12,14 @@ export function useRefreshStale(stamp: number, watch: boolean): void {
     shown.add(stamp);
   }, [stamp, router]);
   useEffect(() => {
+    const restored = (e: PageTransitionEvent) => { if (e.persisted) router.refresh(); };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, [router]);
+  useEffect(() => {
     if (!watch) return;
     const visible = () => { if (document.visibilityState === "visible") router.refresh(); };
-    const restored = (e: PageTransitionEvent) => { if (e.persisted) router.refresh(); };
     document.addEventListener("visibilitychange", visible);
-    window.addEventListener("pageshow", restored);
-    return () => {
-      document.removeEventListener("visibilitychange", visible);
-      window.removeEventListener("pageshow", restored);
-    };
+    return () => document.removeEventListener("visibilitychange", visible);
   }, [watch, router]);
 }
