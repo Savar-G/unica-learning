@@ -573,7 +573,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
   async function raiseFound(record: CallRecord, session: TextSession, found: SafetyFound): Promise<CallRecord | null> {
     const level = found.severity ? safetyLevel(found.severity) : found.unsafe ? unsafe : null;
     const flag = level ? risen(record.flag, { level, at: iso(seams.clock()) }) : undefined;
-    if (!flag || !risen(flagOf(session, unsafe), flag)) return record;
+    if (!flag || (found.severity !== "immediate" && !risen(flagOf(session, unsafe), flag))) return record;
     if (!(await store.update(record.id, record.revision, { flag }))) return null;
     monitorCallChange(record, { flag });
     return { ...record, flag, revision: record.revision + 1 };
@@ -978,10 +978,15 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const safety = safetyWrites({ after, clock: seams.clock, failed: () => monitorProduct("maya.recovery_failed", { callId: record.id, step: "safety" }) });
       const keepAlerting = (ended: CallRecord) => { if (ended.flag) void safety.track(safety.untilStored(() => alert(ended)).then(() => {})); };
       let queue: Promise<void> = Promise.resolve();
+      let held = false;
       const later = (work: () => Promise<void>) => {
         queue = queue.then(work).catch(() => {
           lose();
           monitorProduct("maya.recovery_failed", { callId: record.id, step: "voice" });
+        }).then(async () => {
+          if (!held || !lost) return;
+          held = false;
+          await alert(record).catch(() => {});
         });
       };
       const redacted = spokenRedactor();
@@ -1057,7 +1062,6 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         const words = [...owed.splice(0), ...[...inflight].filter((t) => t !== me && t.words).map((t) => t.words!)];
         return words.length ? words.join(" ") : undefined;
       };
-      let held = false;
       const othersWait = () => over && (stalled.size > 0 || [...inflight].filter((t) => t.reading).length > 1);
       const raiseLate = async (found: SafetyFound | null) => {
         if (!held && !found?.severity && !found?.unsafe) return;
@@ -1066,10 +1070,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           const raised = found ? await raiseFound(record, session, found) : record;
           if (raised === record && !held) return;
           if (raised) record = raised; else lose(true);
-          held = !held && !lost && record.flag?.level !== "safety_immediate" && othersWait();
+          const stronger = over && !!risen(record.flag, flagOf(session, unsafe));
+          held = !lost && record.flag?.level !== "safety_immediate" && (stronger || (!held && othersWait()));
           if (!held) await alert(record);
         });
         await queue;
+      };
+      const raiseUrgent = async () => {
+        if (over && session.session.safety.severity === "immediate" && [...inflight].some((t) => t.reading)) await raiseLate({ proposal: null, severity: "immediate", unsafe: false });
       };
       const safetyOver = () => session.ended && pastClock(session.session) && session.session.safety.flagged;
       const mayRise = () => safetyOver() && session.session.safety.severity === "concern" && record.flag?.level !== "safety_immediate";
@@ -1245,6 +1253,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         } finally { working--; listener = null; }
         if (ticket) budget?.release(ticket);
         const stopped: Exclude<SpendState, "open"> | null = refusals !== seen ? lastRefusal : null;
+        if (me.reading) await raiseUrgent();
         persist(out);
         me.heard?.();
         const from = Math.max(before, told);
@@ -1336,6 +1345,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           flush();
           void stopBudget();
           closing = over = true;
+          void raiseUrgent();
           let stopped: Promise<void> | undefined;
           const stop = () => (stopped ??= stopMeter());
           if (nextRead()) {
@@ -1400,6 +1410,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           const settledBudget = stopBudget();
           closing = over = true;
           await queue;
+          void raiseUrgent();
           await stopMeter();
           if (nextRead()) {
             await lastReads();
