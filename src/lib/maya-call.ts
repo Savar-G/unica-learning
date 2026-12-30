@@ -461,6 +461,8 @@ export function callView(record: CallRecord, trace: MayaTrace, alerts: AlertStat
 
 const rank = (flag: Pick<CallFlag, "level"> | null) => (flag ? FLAG_LEVELS.indexOf(flag.level) : -1);
 
+export const alertSent = (receipts: readonly AlertState[], level: FlagLevel) => receipts.some((x) => x.status === "sent" && rank(x) >= rank({ level }));
+
 const safetyLevel = (severity: Severity): FlagLevel => (severity === "immediate" ? "safety_immediate" : "safety_concern");
 
 function flagOf(session: TextSession, unsafe: FlagLevel | null): CallFlag | null {
@@ -641,6 +643,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
 
   async function alert(record: CallRecord) {
     return !record.flag || (await seams.alerts.send({ id: record.id, kind: record.kind, parentId: record.parentId, childId: record.childId, flag: record.flag })) !== false;
+  }
+
+  async function alertOwed(record: CallRecord) {
+    if (record.flag && record.flag.level !== "safety_immediate") {
+      const { answered } = safetyWrites({ after, clock: seams.clock, failed() {} });
+      if (alertSent(await answered(() => alertsOf(record), FLAG_LOOK_MS).catch(() => []), record.flag.level)) return true;
+    }
+    return alert(record);
   }
 
   async function highest(record: CallRecord): Promise<CallRecord> {
@@ -1544,7 +1554,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       if (record.revision !== revision) return { ok: false, error: "conflict" };
       if (record.status === "ended") {
         if (input.type !== "end" || !record.trace) return { ok: false, error: "conflict" };
-        await alert(record);
+        await alertOwed(record);
         const final = record.live ? textSession(record, record.live.package, idleModel(record), savedName(record.live.text) ?? childName, record.live.text) : null;
         const done = await afterEnd(record, final);
         return result(done, done.trace!, null);
@@ -1559,7 +1569,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           const events = seams.connections ? await seams.connections.read(record.id) : [];
           return { connectedSeconds: connectedSeconds(events, Math.max(endedAt, ...events.map((e) => e.at))) };
         };
-        const ended = await end(record, record.live.package, session, { detail }, stored, started === null, false, started === null);
+        const ended = await end(record, record.live.package, session, { detail }, stored, started === null, false, started === null, alertOwed);
         return ended ? result(ended, ended.trace!, null) : { ok: false, error: "conflict" };
       }
       const { package: pkg, text: saved } = record.live;
