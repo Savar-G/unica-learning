@@ -2618,6 +2618,19 @@ describe("words the worker holds that are longer than one line", () => {
     expect(seen).toEqual([{ words: "One. Two.", said: [], earlier: ["Zero."] }, { words: "Three.", said: ["One.", "Two."], earlier: ["Zero.", "One.", "Two."] }]);
   });
 
+  it("are read where they were said when ordinary lines come before and after the parts, handed over in any order", async () => {
+    const spoken = ["Zero.", "One.", "Two.", "My uncle", "hits me", "at night.", "Bye."];
+    const line = (at: number, part = false, fresh = true) => ({ at, words: spoken[at], part, fresh }), upTo = (...ats: number[]) => ats.map((at) => spoken.slice(0, at + 1));
+    const seen: unknown[] = [];
+    await readParts([line(6), line(4, true), line(2), line(5, false, false), line(3, true), line(1)], spoken, async (joined) => { seen.push(joined); return null; });
+    expect(seen).toEqual([
+      { words: "One. Two.", fresh: "One. Two.", said: [], earlier: ["Zero."], saidUpTo: upTo(1, 2) },
+      { words: "My uncle", fresh: "My uncle", said: spoken.slice(1, 3), earlier: spoken.slice(0, 3), saidUpTo: upTo(3) },
+      { words: "hits me", fresh: "hits me", said: spoken.slice(1, 4), earlier: spoken.slice(0, 4), saidUpTo: upTo(4) },
+      { words: "at night. Bye.", fresh: "Bye.", said: spoken.slice(1, 5), earlier: spoken.slice(0, 6), saidUpTo: upTo(6) },
+    ]);
+  });
+
   it("still show a disclosure split between two parts when the reader is down", async () => {
     const r = readerOf(() => { throw new Error("down"); }), f = await family("voice", r.reader);
     const text = `${filler} My uncle hits me. ${PLAIN}`;

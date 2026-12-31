@@ -61,7 +61,11 @@ export async function readParts<Found extends { severity: Severity | null; unsaf
   read: (joined: ReturnType<typeof joinLines> & { said: string[] }, danger: AbortSignal) => Promise<Found | null>): Promise<Found | null> {
   const danger = new AbortController();
   const lines = [...some].sort((a, b) => a.at! - b.at!);
-  const groups = [lines.filter((line) => !line.part), ...lines.filter((line) => line.part).map((line) => [line])].filter((group) => group.length);
+  const groups: SpokenLine[][] = [];
+  for (const [i, line] of lines.entries()) {
+    if (!i || line.part || lines[i - 1].part) groups.push([line]);
+    else groups.at(-1)!.push(line);
+  }
   const reads = await Promise.all(groups.map(async (group) => {
     const said = lines.filter((line) => line.at! < group[0].at!).map((line) => line.words!);
     const found = await read({ ...joinLines(group, spoken), said }, danger.signal);
