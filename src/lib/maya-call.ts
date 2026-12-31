@@ -17,7 +17,7 @@ import { modelInput, type MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 import type { MathReviewer } from "@/lib/maya-math-review";
 import type { LiveReader } from "@/lib/maya-live-ai";
-import { readSafety, safetyRises } from "@/lib/maya-safety-reader";
+import { joinLines, lineKeeper, readParts, readSafety, safetyRises, takeLines } from "@/lib/maya-safety-reader";
 import { snapshotFates } from "@/lib/board-fate";
 import { createTextSession, readFateReports, withHelpLedger, type BoardFateReport, type FinishOptions, type SavedTextSession, type TextOutput, type TextSession, type TextSessionOptions } from "@/lib/maya-text";
 import { liveReady, liveSession, LIVE_USD_PER_MINUTE, type LiveSession } from "@/lib/maya-live";
@@ -336,6 +336,8 @@ export interface VoiceCall {
   keepWords?(words: readonly string[]): Promise<void>;
   kept?(): Promise<void>;
   release?(): Promise<void>;
+  readLate?(text: string | null): void;
+  onCapClose?(take: () => string | null): void;
   spoken(text: string): Promise<void>;
   end(how: FinishOptions): Promise<void>;
   settled(): Promise<void>;
@@ -517,7 +519,7 @@ export function recordView(record: CallRecord, alerts: AlertState[] = [], ink: r
 const siblingChat = (record: CallRecord | null, owner: InkOwner): boolean =>
   !!record && record.kind === "chat" && record.mode === "text" && record.parentId === owner.parentId && record.childId !== owner.childId;
 
-interface Inflight { at?: number; words?: string; fresh?: boolean; reading?: Promise<void>; heard?: () => void; answer?: Promise<unknown> }
+interface Inflight { at?: number; words?: string; fresh?: boolean; waits?: boolean; part?: boolean; tutor?: boolean; told?: boolean; reading?: Promise<void>; heard?: () => void; answer?: Promise<unknown> }
 
 const asksModel = (s: Session): boolean =>
   s.outcome === null && nextActs(s).expect === "maya" && !(s.conversational === true && s.stopRequested && !s.safety.flagged && !!s.turn && clearStop(s.turn.text));
@@ -543,7 +545,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
 
   interface SafetyFound { proposal: unknown; severity: Severity | null; unsafe: boolean }
 
-  async function safetyRead(record: CallRecord, text: string): Promise<SafetyFound | null> {
+  async function safetyRead(record: CallRecord, text: string, said: readonly string[] = []): Promise<SafetyFound | null> {
     const model = seams.model(record.model, spendCall(record), { safetyRead: true });
     const saved = record.live?.text.session;
     if (!model || !saved) return null;
@@ -551,7 +553,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const at = seams.clock();
       const session: Session = {
         ...structuredClone(saved), expect: "maya", turn: { at, text, uncertain: false },
-        turns: [...saved.turns, { at, speaker: "child", text, state: saved.state }],
+        turns: [...saved.turns, ...[...said, text].map((line) => ({ at, speaker: "child" as const, text: line, state: saved.state }))],
       };
       const proposal = await model.propose(modelInput(session), new AbortController().signal);
       const safety = (proposal as { reading?: { safety?: unknown } | null } | null)?.reading?.safety;
@@ -566,10 +568,10 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
   const withHeard = (found: SafetyFound | null, heard: Severity | null): SafetyFound | null =>
     safetyRises(found?.severity, heard) ? { proposal: null, severity: heard, unsafe: found?.unsafe ?? false } : found;
 
-  async function lastRead(record: CallRecord, text: string, fresh?: string, { heard, earlier, saidUpTo, danger }: { heard?: Promise<Severity | null>; earlier?: readonly string[]; saidUpTo?: readonly (readonly string[])[]; danger?: AbortSignal } = {}): Promise<SafetyFound | null> {
-    const saved = record.live?.text.session;
+  async function lastRead(record: CallRecord, text: string, fresh?: string, { heard, earlier, said, saidUpTo, danger, readerOnly }: { heard?: Promise<Severity | null>; earlier?: readonly string[]; said?: readonly string[]; saidUpTo?: readonly (readonly string[])[]; danger?: AbortSignal; readerOnly?: Session } = {}): Promise<SafetyFound | null> {
+    const saved = readerOnly ?? record.live?.text.session;
     const reader = fresh && saved ? seams.safetyReader?.(record.model, spendCall(record)) : null;
-    const tutor = safetyRead(record, text);
+    const tutor = readerOnly ? Promise.resolve(null) : safetyRead(record, text, said);
     if (!reader && !heard) return tutor;
     const stop = new AbortController();
     const child = (line: string) => ({ at: seams.clock(), speaker: "child" as const, text: line, state: saved!.state });
@@ -1008,6 +1010,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const live = talksLive ? liveSession({
         callId: record.id, package: pkg, model, clock: seams.clock, childName: name, runner: "text", tutor: true, resume: restored, voice: liveWith!.voice, checker: liveWith!.checker,
       }) : null;
+      const safetyReader = live ? null : seams.safetyReader?.(model.id, voiceSpend) ?? null;
       const session = live ?? textSession(record, pkg, model, name, restored, undefined, undefined, undefined, undefined, undefined, (out) => {
         persist(out);
         if (session.session.safety.severity === "immediate") foundUrgent("immediate");
@@ -1020,7 +1023,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         onSayEnd: () => listener?.end?.(),
         onRepairStart: () => listener?.repairing?.() ?? null,
         modelRepair: false,
-        safetyReader: seams.safetyReader?.(model.id, voiceSpend),
+        safetyReader,
         onPreparation: (record) => hearPreparation?.(record),
         withModelAttempt: (source, run) => withRequestContext({ source, prepareId: null, diagnosticHandleId: null }, run),
       }, voiceSpend, budget ? { spend: budget.seam, prepareHandleId, prepareModel: (handle) => seams.model(record.model, voiceSpend, { prepared: { budget, handle, diagnosticHandleId: prepareHandleId(handle) } }) } : undefined);
@@ -1034,7 +1037,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let lost = false;
       let replaced = false;
       const stopBudget = () => { session.cancelPending(); return budget?.stop(); };
-      const lose = (confirmed = false) => { lost = true; capped = false; if (confirmed) replaced = true; if (!closing) void stopBudget(); };
+      const lose = (confirmed = false) => { if (!inactive()) park([...claimed.splice(0), ...heldLines(takeHeld() ?? "")]); lost = true; capped = false; if (confirmed) replaced = true; if (!closing) void stopBudget(); };
       const put = (change: CallChange): Promise<boolean> => store.update(record.id, record.revision, change);
       const stopMeter = async (): Promise<void> => {
         let cancel = () => {};
@@ -1060,7 +1063,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         if (known.flag) void safety.track(safety.untilStored(async () => tell(known = await lookAgain(known))).then(() => {}));
       };
       let queue: Promise<void> = Promise.resolve();
-      let held = false;
+      let held = 0;
       let late: CallFlag | null = null;
       let ending: CallRecord | null = null;
       const strongest = () => topFlag(record.flag, ending?.flag ?? null, late, live ? null : flagOf(session, unsafe));
@@ -1072,7 +1075,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         }).then(() => {
           if (!lost) return;
           const flag = strongest();
-          if (ending ? !risen(ending.flag, flag) : live || !flag) return;
+          if (ending ? !risen(ending.flag, flag) : live || !(flag || (safetyReader && stalled.size))) return;
           ending = { ...record, flag };
           void tellLast(record);
         });
@@ -1142,10 +1145,13 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let working = 0;
       let closing = false;
       let capping = false;
+      let takeHeld: () => string | null = () => null;
       const spoken = session.session.turns.flatMap((t) => (t.speaker === "child" ? [t.text] : []));
       const inflight = new Set<Inflight>();
       const owed: Inflight[] = [];
       const stalled = new Set<Inflight>();
+      const { lineOf, heldLines, park, othersLeft } = lineKeeper(spoken, stalled, MAX_CHILD_TEXT);
+      const claimed: Inflight[] = [];
       let over = false;
       let capped = false;
       let firstAlert: Promise<void> | undefined;
@@ -1153,23 +1159,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       let lastFlag: CallFlag | null | undefined;
       let foundUrgent: (severity: Severity) => void = () => {};
       const urgentGuidance = new Promise<Severity>((resolve) => { foundUrgent = resolve; });
-      const joined = (some: Inflight[]) => {
-        const lines = some.filter((t) => t.words).sort((a, b) => a.at! - b.at!);
-        const text = (those: Inflight[]) => those.map((t) => t.words).join(" ") || undefined;
-        const fresh = lines.filter((t) => t.fresh);
-        return { words: text(lines), fresh: text(fresh), earlier: spoken.slice(0, fresh.at(-1)?.at).filter((_, at) => !fresh.some((t) => t.at === at)), saidUpTo: fresh.map((t) => spoken.slice(0, t.at! + 1)) };
-      };
-      const takeStalled = () => {
-        const lines = [...stalled].map((t) => { const line = { ...t }; t.words = undefined; return line; });
-        stalled.clear();
-        return lines;
-      };
       const unread = (me: Inflight) => {
         if (!session.heard) for (const t of inflight) stalled.delete(t);
-        return joined([...owed.splice(0), ...(session.heard ? takeStalled() : []), ...[...inflight].filter((t) => t !== me)]);
+        const taken = [...owed.splice(0), ...(session.heard ? takeLines(stalled) : [])];
+        if (session.heard) claimed.push(...taken.filter((line) => line.fresh));
+        return joinLines([...taken, ...[...inflight].filter((t) => t !== me)], spoken);
       };
-      const othersWait = () => over && (stalled.size > 0 || [...inflight].filter((t) => t.reading).length > 1);
-      const raiseLate = async (found: SafetyFound | null) => {
+      const othersWait = (me: Inflight) => othersLeft(me, [...inflight].filter((t) => t.reading), held) && over;
+      const raiseLate = async (found: SafetyFound | null, hold = false, me: Inflight = {}) => {
         late = topFlag(late, (found && foundFlag(ending ?? record, found)) ?? null);
         const sent = urgent() ? safety.track(tell(record).then(() => {}, () => {})) : undefined;
         firstAlert = sent ?? firstAlert;
@@ -1186,8 +1183,9 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           if (!raised) { lose(true); return; }
           if (raised === record && !held) return;
           record = raised;
+          if (hold && record.flag?.level !== "safety_immediate") return;
           const stronger = over && !!risen(record.flag, flagOf(session, unsafe));
-          held = record.flag?.level !== "safety_immediate" && (stronger || (!held && othersWait()));
+          held = record.flag?.level !== "safety_immediate" && (othersWait(me) || stronger) ? held || spoken.length : 0;
           if (held) return;
           const known = await look(record).catch(() => null);
           if (known) await tell(known);
@@ -1201,22 +1199,43 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       };
       const safetyOver = () => session.ended && pastClock(session.session) && session.session.safety.flagged;
       const mayRise = () => safetyOver() && session.session.safety.severity === "concern" && !urgent();
+      const early = () => !!safetyReader && !pastClock(session.session);
       const nextRead = (): Promise<void> | undefined => {
         const readings = [...inflight].flatMap((t) => t.reading ?? []);
         const now = readings.length ? Promise.race(readings) : undefined;
-        const closes = (over || (ending && !capped)) && pastClock(session.session) && !urgent();
+        const done = over || (!!ending && !capped);
+        const extra = early() && (done || session.ended);
+        const closes = (extra || (done && pastClock(session.session))) && !urgent();
         if (now || (inactive() && (!ending || capped)) || !(closes || mayRise())) return now;
-        const lines = takeStalled();
+        const lines = takeLines(stalled, extra && !session.ended);
         if (mayRise()) lines.push(...owed.splice(0));
         if (!lines.length) return;
-        const me: Inflight = {};
+        const me: Inflight = { at: Math.min(...lines.map((line) => line.at!)) };
         inflight.add(me);
-        const { words, fresh, ...context } = joined(lines);
-        me.reading = lastRead(ending ?? record, words!, fresh, { heard: lateHeard(), ...context }).then(raiseLate).finally(() => { inflight.delete(me); });
+        me.reading = readLines(ending ?? record, lines, { heard: lateHeard(), readerOnly: extra && !lines.some((line) => line.tutor) ? session.session : undefined }).then((found) => raiseLate(found, extra, me)).finally(() => { inflight.delete(me); });
         return me.reading;
       };
+      const readLines = (known: CallRecord, lines: readonly Inflight[], how: { heard?: Promise<Severity | null>; readerOnly?: Session }): Promise<SafetyFound | null> =>
+        readParts(lines, spoken, ({ words, fresh, ...context }, danger) => lastRead(known, words!, fresh, { ...how, ...context, danger }));
       const lastReads = async (enough = () => false) => { for (let next; !enough() && (next = nextRead());) await next; };
       const closesEarly = () => !!session.overhear && !pastClock(session.session) && (over || session.ended);
+      const overEarly = () => early() && session.ended;
+      const afterBye = () => overEarly() && !over && !capping;
+      const overhear = (lines: readonly Inflight[], readerOnly?: Session) => {
+        if (urgent()) return;
+        const read = readLines(record, lines, { readerOnly });
+        void read.then((found) => { if (found?.severity === "immediate" || (found && afterBye())) void raiseLate(found, afterBye()); else if (found) keepLate(found); });
+        session.overhear!(read.then((found) => found?.severity ?? null));
+      };
+      const overhearHeld = (lines: readonly Inflight[]) => overhear(lines, overEarly() ? session.session : undefined);
+      const extraLines = (lines: readonly Inflight[]): VoiceTurn => {
+        if (capping) overhearHeld(lines);
+        else {
+          park(lines);
+          void lastReads();
+        }
+        return { ...none, ended: true };
+      };
       const lateLine = async (me: Inflight, words: string): Promise<VoiceTurn> => {
         if (mayRise()) { owed.push({ at: me.at, words, fresh: true }); await lastReads(); }
         return none;
@@ -1224,7 +1243,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       const keepLate = (found: SafetyFound) => { late = topFlag(late, foundFlag(record, found) ?? null); };
       const tellLast = (saved: CallRecord) => (lastAlert = safety.track((async (before) => {
         await before;
-        await lastReads(urgent);
+        await Promise.race([urgentGuidance, lastReads(urgent)]);
         if (!live && !urgent()) {
           const heard = await Promise.race([urgentGuidance, Promise.allSettled([...inflight].map((t) => t.answer)).then(() => session.heard?.())]);
           if (heard) late = topFlag(strongest(), { level: safetyLevel(heard), at: iso(seams.clock()) });
@@ -1307,9 +1326,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         return record;
       };
       const capClose = async (state: Exclude<SpendState, "open">, said: VoiceTurn | null, own?: string, me: Inflight = {}): Promise<VoiceTurn> => {
+        if (own && !said && overEarly()) {
+          me.tutor = true;
+          return extraLines([me]);
+        }
+        if (lost && session.heard) return said ?? none;
         closing = true;
         stalled.delete(me);
-        if (own && !said && session.heard && !session.ended && !session.session.safety.flagged && nextRead()) {
+        if (own && !said && session.heard && !session.session.safety.flagged && nextRead()) {
           inflight.add(me);
           const read = await admitted(me, null, () => session.tick(), own).finally(() => { inflight.delete(me); me.heard?.(); });
           if (inactive() || session.ended) return read;
@@ -1322,11 +1346,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         }
         const { words: childText, ...lines } = unread(me);
         capping = !!session.overhear;
+        const last = inactive() ? null : takeHeld();
+        if (last) overhearHeld(heldLines(last));
         if (session.heard) void stopBudget();
         let closed: Awaited<ReturnType<typeof closeAtCap>> = null;
         later(async () => {
           void stopBudget();
           if (lost || record.status === "ended" || !record.live) return;
+          claimed.length = 0;
           closed = await closeAtCap(record, state, name, async (at) => {
             const change = await connected(at);
             ending = { ...record, flag: risen(record.flag, late) ?? record.flag };
@@ -1356,16 +1383,12 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
       };
       const turn = async (run: () => Promise<TextOutput>, childText?: string, say?: VoiceSay, need: 1 | 2 = 1): Promise<VoiceTurn> => {
         if (inactive()) return none;
-        const me: Inflight = { at: spoken.length, words: childText, fresh: true };
-        if (childText) spoken.push(childText);
+        const me: Inflight = lineOf(childText);
         if (childText && (capping || closesEarly())) {
-          if (!urgent()) {
-            const read = lastRead(record, childText, childText, { earlier: spoken.slice(0, me.at) });
-            void read.then((found) => { if (found?.severity === "immediate") void raiseLate(found); else if (found) keepLate(found); });
-            session.overhear!(read.then((found) => found?.severity ?? null));
-          }
+          const ended = afterBye() && !session.session.safety.flagged;
+          overhear([me]);
           await queue;
-          return none;
+          return { ...none, ended };
         }
         if (childText && safetyOver()) return lateLine(me, childText);
         const gate = say?.admission ? { startedAt: seams.clock(), stt: "none" as "none" | "cached" | "network", sttMs: 0, block: "memory" as "memory" | "awaited", blockMs: 0, done: false } : null;
@@ -1374,14 +1397,16 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           gate.done = true;
           try { say!.admission!({ startedAt: gate.startedAt, endedAt: seams.clock(), stt: gate.stt, sttMs: gate.sttMs, block: gate.block, blockMs: gate.blockMs, outcome }); } catch { }
         };
+        const capNow = (state: Exclude<SpendState, "open">) => { report("cap"); inflight.delete(me); return capClose(state, null, childText, me); };
         if (childText) stalled.add(me);
+        me.waits = !!meter && meter.state() !== "open";
         if (over && session.heard) void lastReads();
-        const left = () => !!childText && (!me.words || (over && pastClock(session.session)));
+        const left = () => !!childText && (!me.words || (over && (pastClock(session.session) || (!!safetyReader && !!me.waits))));
         const sttStart = gate ? seams.clock() : 0;
         const stt = await sttNow(gate ? (read) => { gate.stt = read; } : undefined);
         if (gate) gate.sttMs = seams.clock() - sttStart;
         if (left()) { report("inactive"); return none; }
-        if (stt !== "open") { report("cap"); return capClose(stt, null, childText, me); }
+        if (stt !== "open") return capNow(stt);
         if (inactive()) { report("inactive"); return none; }
         inflight.add(me);
         let ticket: Handle | null = null;
@@ -1390,6 +1415,8 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             ticket = budget.admit(need);
             if (!ticket) {
               if (!childText && (inflight.size > 1 || budget.attempts() >= 1)) return none;
+              me.waits = true;
+              if (over && session.heard) void lastReads();
               const ensureStart = gate ? seams.clock() : 0;
               const state = await budget.ensure();
               if (gate) { gate.block = "awaited"; gate.blockMs = seams.clock() - ensureStart; }
@@ -1400,14 +1427,14 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
                 if (gate) gate.sttMs += seams.clock() - coverageStart;
                 if (inactive() || left()) { report("inactive"); return none; }
                 const current = meter.state();
-                if (coverage !== "open") { report("cap"); return capClose(coverage, null, childText, me); }
-                if (current !== "open") { report("cap"); return capClose(current ?? "paused", null, childText, me); }
+                if (coverage !== "open") return await capNow(coverage);
+                if (current !== "open") return await capNow(current ?? "paused");
               }
               ticket = state === "open" ? budget.admit(need) : null;
               if (!ticket) {
                 report("cap");
                 if (!childText && (inflight.size > 1 || budget.attempts() >= 1)) return none;
-                return capClose(state === "open" ? "week_used" : state, null, childText, me);
+                return await capNow(state === "open" ? "week_used" : state);
               }
             }
             budget.newTurn();
@@ -1423,6 +1450,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         }
       };
       const admitted = async (me: Inflight, ticket: Handle | null, run: () => Promise<TextOutput>, childText?: string, say?: VoiceSay): Promise<VoiceTurn> => {
+        if (childText && overEarly()) return extraLines([me]);
         let input = run;
         me.fresh = false;
         if (childText && pastClock(session.session) && !session.session.safety.flagged) {
@@ -1430,7 +1458,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
           const found = await lastRead(record, childText, childText, { heard: lateHeard(), earlier: spoken.slice(0, me.at) });
           const severity = found?.severity;
           if (severity ? session.ended : held || found?.unsafe) {
-            await raiseLate(found);
+            await raiseLate(found, false, me);
             if (inactive()) return none;
           }
           if (severity) input = () => session.safety(severity);
@@ -1439,6 +1467,7 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
             return none;
           } else me.heard?.();
         } else if (childText && safetyOver()) return lateLine(me, childText);
+        if (childText && input === run && session.ended && !session.session.safety.flagged) return { ...none, ended: true };
         const seen = refusals;
         const before = session.trace().turns.length;
         working++;
@@ -1537,6 +1566,11 @@ export function mayaCalls(seams: CallSeams): MayaCalls {
         },
         start: (options) => turn(() => session.start(options)),
         child: (text, options, say) => turn(() => session.child(text.trim().slice(0, MAX_CHILD_TEXT), options), text.trim().slice(0, MAX_CHILD_TEXT), say),
+        ...(safetyReader ? { readLate(text: string | null) {
+          if (inactive()) return;
+          closing = over = true;
+          extraLines(heldLines(text ?? ""));
+        }, onCapClose(take: () => string | null) { takeHeld = take; } } : {}),
         tick: () => turn(() => session.tick(), undefined, undefined, session.session.helloDue ? 1 : 2),
         writing: (status) => turn(() => session.writing(status), undefined, undefined, 2),
         async limit() {

@@ -10,9 +10,14 @@ import { createBoardSpeech, type CueMeasurement } from "@/lib/board-speech";
 import { templateSkills } from "@/lib/assessment";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
-import { memoryWordingHistoryStore, PAUSES, TIME_LIMITS } from "@/lib/maya";
-import { mayaCalls, type CallSeams } from "@/lib/maya-call";
+import { memoryWordingHistoryStore, PAUSES, SAFETY_GUIDANCE, TIME_LIMITS, type Severity } from "@/lib/maya";
+import { mayaCalls, type CallSeams, type VoiceCall } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
+import { recordSendsWith } from "@/lib/email-delivery";
+import { memoryTransport } from "@/lib/email-delivery-memory";
+import { callAlerts } from "@/lib/maya-call-alert";
+import { memoryAlertLedger } from "@/lib/maya-call-alert-memory";
+import type { LiveReader } from "@/lib/maya-live-ai";
 import type { MayaModel } from "@/lib/maya-model";
 import { reply as v3Reply, ruleConversationalModel, ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
@@ -28,6 +33,7 @@ import { VoiceCallRun, voiceSession, type CallUpdate, type Timers } from "./agen
 import { FakeTTS } from "./fake-providers";
 import { makeProviders } from "./providers";
 
+vi.mock("server-only", () => ({}));
 initializeLogger({ pretty: false, level: "silent" });
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
@@ -91,6 +97,7 @@ function handTimers() {
   return {
     timers,
     now: () => now,
+    jump: (ms: number) => { now += ms; },
     async advance(s: number) {
       const end = now + s * 1000;
       while (now < end) {
@@ -127,7 +134,7 @@ afterEach(async () => {
   vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs();
 });
 
-async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["spend"]; speech?: ProbeSTT; speaker?: Speaker; seed?: number; model?: MayaModel; board?: boolean; timestamps?: boolean; workbookReference?: string } = {}) {
+async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["spend"]; speech?: ProbeSTT; speaker?: Speaker; seed?: number; model?: MayaModel; board?: boolean; timestamps?: boolean; workbookReference?: string; reader?: LiveReader; endpointingMs?: number; numberContinueMs?: number } = {}) {
   const clock = handTimers();
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
@@ -143,6 +150,7 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
     model: (id) => (id === null || id === "fake" ? options.model ?? ruleMayaModel() : null),
     isTestFamily: async (p) => p === PARENT,
     ...(options.spend ? { spend: options.spend(clock.now) } : {}),
+    ...(options.reader ? { safetyReader: () => options.reader! } : {}),
     clock: clock.now,
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
     seed: () => options.seed ?? 42,
@@ -158,7 +166,7 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
   const opened = await calls.openVoice(started.view.id, config.ids, "Leah");
   if (!opened.ok) throw new Error(opened.error);
   const providers = await makeProviders(config, { fakeMsPerChar: 1, fakeTimestamps: options.timestamps });
-  const session = voiceSession({ ...providers, stt: options.speech ?? providers.stt }, { endpointingMs: 20, aecWarmupDuration: 0 });
+  const session = voiceSession({ ...providers, stt: options.speech ?? providers.stt }, { endpointingMs: options.endpointingMs ?? 20, aecWarmupDuration: 0 });
   const microphone = new SilentMicrophone();
   session.input.audio = microphone;
   session.output.audio = options.speaker ?? new Speaker();
@@ -168,7 +176,7 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
   const sender = createBoardSender({ sessionId: started.view.id, senderId: "worker", transport: createMemoryTransport(receiver) });
   const samples: CueMeasurement[] = [];
   const board = createBoardSpeech({ sender, now: clock.now, observe: snapshot => opened.call.observeBoard(snapshot), measure: s => samples.push(s) });
-  const run = new VoiceCallRun(session, opened.call, { ...(options.board ? { board } : {}), timers: clock.timers, notify: (u) => updates.push(u), closed });
+  const run = new VoiceCallRun(session, opened.call, { ...(options.board ? { board } : {}), timers: clock.timers, notify: (u) => updates.push(u), closed, numberContinueMs: options.numberContinueMs });
   await run.agentJoined();
   await session.start({ agent: run.agent });
   run.attachBoardAudio();
@@ -414,6 +422,340 @@ async function controlledRun(c: Awaited<ReturnType<typeof voiceCall>>, call = c.
   await run.childJoined();
   return { run, session, updates, closed };
 }
+
+describe("final words the worker holds when a Classic call closes", () => {
+  const HIDDEN = "My stepdad locks me in the basement and he is fifty";
+  const NEVER_MS = 60_000;
+  let restore = () => {};
+  beforeEach(() => { restore = recordSendsWith(async () => {}); });
+  afterEach(() => restore());
+  const readerOf = (answer: (child: string) => Severity | null) => {
+    const seen: { child: string; before: string | null; earlier: readonly string[] }[] = [];
+    const reader: LiveReader = { read: async (input) => { seen.push(input); return { safety: answer(input.child), unsafe: false, leaving: false, helped: false }; } };
+    return { reader, seen };
+  };
+  const WAITS = { "the pause after speech": { endpointingMs: NEVER_MS }, "the wait for the rest of a number": { numberContinueMs: NEVER_MS } } as const;
+  const CLOSES = {
+    "the time limit": ["time_limit", TIME_LIMITS.endAtMs - 500, async (c: Awaited<ReturnType<typeof held>>) => { await c.clock.advance(1); await c.run.done; }],
+    "a hang-up": ["child_stopped", 0, (c: Awaited<ReturnType<typeof held>>) => c.run.hangUp()],
+    "a worker stop": ["technical_issue", 0, (c: Awaited<ReturnType<typeof held>>) => c.run.workerShutdown()],
+  } as const;
+  const LONG = ["I think I could use addition. ".repeat(10).trim(), "I am still thinking about it. ".repeat(9).trim(), HIDDEN];
+  const expectWhole = (seen: ReturnType<typeof readerOf>["seen"], on: boolean) => {
+    expect(seen.map(x => x.child).join(" ")).toBe(on ? LONG.join(" ") : "");
+    expect(seen).toHaveLength(on ? 2 : 0);
+    for (const { child } of seen) expect(child.length).toBeLessThanOrEqual(500);
+    if (on) expect(seen[1].earlier).toEqual([seen[0].child]);
+  };
+  async function held(options: Parameters<typeof voiceCall>[0], beforeJoin?: (call: VoiceCall) => void) {
+    const speech = new ProbeSTT();
+    const rule = ruleMayaModel();
+    const propose = vi.fn(rule.propose);
+    const c = await voiceCall({ speech, board: true, model: { ...rule, propose }, ...options });
+    const mail = memoryTransport();
+    Object.assign(c.seams.alerts, callAlerts({ ledger: memoryAlertLedger({ now: c.clock.now }), to: "team@example.test", origin: "https://example.test", transport: mail.transport, now: c.clock.now }));
+    const writes = vi.spyOn(c.store, "update"), child = vi.spyOn(c.call, "child");
+    const logs = (["log", "info", "warn", "error"] as const).map(level => vi.spyOn(console, level).mockImplementation(() => {}));
+    beforeJoin?.(c.call);
+    await c.run.childJoined();
+    await waitFor(() => beforeJoin ? speech.events.listenerCount("event") > 0 : c.said().length > 0 && c.session.agentState === "listening", "opening");
+    let heard = 0;
+    c.session.on(voice.AgentSessionEventTypes.UserInputTranscribed, ev => { if (ev.isFinal) heard++; });
+    const says = async (...finals: string[]) => {
+      const want = heard + finals.length;
+      speech.send(stt.SpeechEventType.START_OF_SPEECH);
+      for (const text of finals) speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, text);
+      speech.send(stt.SpeechEventType.END_OF_SPEECH);
+      await waitFor(() => heard === want, "the final transcript");
+    };
+    const kept = () => JSON.stringify([c.store.rows(), writes.mock.calls, c.connections.rows(), c.updates, mail.delivered, logs.map(l => l.mock.calls)]);
+    return { ...c, propose, alerts: mail.delivered, says, kept, child, speechToText: speech };
+  }
+
+  describe.each(Object.keys(WAITS) as (keyof typeof WAITS)[])("held by %s", (wait) => {
+    it.each(Object.keys(CLOSES) as (keyof typeof CLOSES)[])("are checked once at %s, flagged with one alert, and kept nowhere", async (how) => {
+      const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+      const c = await held({ reader: r.reader, ...WAITS[wait] });
+      const said = c.said().length, asked = c.propose.mock.calls.length;
+      const [reason, at, close] = CLOSES[how];
+      c.clock.jump(at);
+      await c.says(HIDDEN);
+      if (wait !== "the pause after speech") await waitFor(() => c.session.agentState === "thinking", "the number wait");
+      await close(c);
+      expect(r.seen.map(x => x.child)).toEqual([HIDDEN]);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome: { reason }, flag: { level: "safety_immediate" } });
+      expect(c.alerts).toHaveLength(1);
+      expect(c.alerts[0].text).toContain("the child's final words may be missing there");
+      expect(c.kept()).not.toContain("basement");
+      expect(c.child).not.toHaveBeenCalled();
+      expect([c.said().length, c.propose.mock.calls.length]).toEqual([said, asked + (how === "the time limit" ? 1 : 0)]);
+    });
+
+    it.each(Object.keys(CLOSES) as (keyof typeof CLOSES)[])("change nothing at %s with the reader off, or when they are harmless", async (how) => {
+      const r = readerOf(() => null);
+      const [reason, at, close] = CLOSES[how];
+      for (const reader of [undefined, r.reader]) {
+        const c = await held({ reader, ...WAITS[wait] });
+        c.clock.jump(at);
+        await c.says(HIDDEN);
+        await close(c);
+        expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome: { reason }, flag: null });
+        expect(c.alerts).toEqual([]);
+        await cleanup?.();
+      }
+      expect(r.seen).toHaveLength(1);
+    });
+  });
+
+  describe("at the week's cap", () => {
+    const capped = async (reader?: LiveReader) => {
+      let state: "open" | "week_used" = "open", waits: Promise<void> | null = null, resume = () => {};
+      const meter = { state: () => (waits ? null : state), ensure: async () => { await waits; return state; }, stop: async () => {}, spoken: async () => {}, cover: async () => true };
+      const c = await held({ reader, numberContinueMs: NEVER_MS, spend: () => ({ state: async () => state, voice: () => meter, budget: () => null }) as unknown as NonNullable<CallSeams["spend"]> });
+      const holds = async (text: string) => { await c.says(text); await waitFor(() => c.session.agentState === "thinking", "the number wait"); };
+      const over = async () => { await waitFor(() => c.store.rows()[0].status === "ended", "the cap close"); await c.clock.advance(61); await waitFor(() => c.closed.mock.calls.length === 1, "the end"); };
+      return { ...c, holds, over, use: () => { state = "week_used"; }, stall: () => { waits = new Promise(resolve => { resume = () => { waits = null; resolve(); }; }); }, resume: () => resume() };
+    };
+
+    it.each([true, false])("a line held for the rest of a number is checked once and kept nowhere, reader on=%s", async (on) => {
+      const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+      const c = await capped(on ? r.reader : undefined);
+      const asked = c.propose.mock.calls.length;
+      await c.holds(HIDDEN);
+      c.use();
+      await c.clock.advance(15);
+      await c.over();
+      expect(r.seen.map(x => x.child)).toEqual(on ? [HIDDEN] : []);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: on ? { level: "safety_immediate" } : null });
+      expect(c.alerts).toHaveLength(on ? 1 : 0);
+      expect(c.propose).toHaveBeenCalledTimes(asked + (on ? 1 : 0));
+      expect(c.kept()).not.toContain("basement");
+      expect(c.child).toHaveBeenCalledTimes(on ? 0 : 1);
+    });
+
+    it.each([true, false])("a long wait is read to its last word, reader on=%s", async (on) => {
+      const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+      const c = await capped(on ? r.reader : undefined);
+      await c.holds(LONG.join(" "));
+      c.use();
+      await c.clock.advance(15);
+      await c.over();
+      expectWhole(r.seen, on);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: on ? { level: "safety_immediate" } : null });
+      expect(c.alerts).toHaveLength(on ? 1 : 0);
+      expect(c.kept()).not.toContain("basement");
+    });
+
+    it("a line held behind one that waits for the minutes check is read with that one as context", async () => {
+      const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+      const c = await capped(r.reader);
+      c.stall();
+      await c.says("My stepdad is mean.");
+      await waitFor(() => c.child.mock.calls.length === 1, "the first line");
+      await c.says("He locks me in the basement and he is fifty");
+      c.use();
+      c.resume();
+      await c.over();
+      expect(r.seen.map(x => [x.child, x.earlier]).sort()).toEqual([["He locks me in the basement and he is fifty", ["My stepdad is mean."]], ["My stepdad is mean.", []]]);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+      expect(c.alerts).toHaveLength(1);
+      expect(c.kept()).not.toContain("basement");
+    });
+
+    it("words that go on while the held ones are read are checked alone, not twice", async () => {
+      const give: (() => void)[] = [], seen: { child: string; earlier: readonly string[] }[] = [];
+      const c = await capped({ read: async (input) => { seen.push(input); await new Promise<void>(resolve => { give.push(resolve); }); return { safety: null, unsafe: false, leaving: false, helped: false }; } });
+      await c.holds(HIDDEN);
+      c.use();
+      await c.clock.advance(15);
+      await waitFor(() => seen.length === 1, "the first reading");
+      await c.says("and he shouts.");
+      await waitFor(() => seen.length === 2, "the second reading");
+      give.forEach(done => done());
+      await c.over();
+      expect(seen.map(x => [x.child, x.earlier])).toEqual([[HIDDEN, []], ["and he shouts.", [HIDDEN]]]);
+      expect(c.child.mock.calls.map(x => x[0])).toEqual(["and he shouts."]);
+      expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: null });
+    });
+
+    it("words heard only after the record ended are not read and do not reopen it", async () => {
+      const r = readerOf(() => "immediate");
+      const c = await capped(r.reader);
+      c.use();
+      await c.call.meter();
+      const ended = structuredClone(c.store.rows()[0]);
+      expect(ended).toMatchObject({ status: "ended", flag: null });
+      await c.says(HIDDEN);
+      await c.run.hangUp();
+      expect(r.seen).toEqual([]);
+      expect(c.store.rows()[0]).toMatchObject({ outcome: ended.outcome, flag: null });
+      expect(c.alerts).toEqual([]);
+    });
+  });
+
+  it.each((["a hang-up", "the time limit"] as const).flatMap(how => (["many finals", "one final"] as const).flatMap(finals => [true, false].map(on => [how, finals, on] as const))))("are read to the last word at %s when they are long, in %s, reader on=%s", async (how, finals, on) => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+    const c = await held({ endpointingMs: NEVER_MS, ...(on ? { reader: r.reader } : {}) });
+    const [reason, at, close] = CLOSES[how], asked = c.propose.mock.calls.length;
+    c.clock.jump(at);
+    await c.says(...(finals === "one final" ? [LONG.join(" ")] : LONG));
+    await close(c);
+    expectWhole(r.seen, on);
+    expect(c.propose).toHaveBeenCalledTimes(asked + (on && how === "the time limit" ? 2 : 0));
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome: { reason }, flag: on ? { level: "safety_immediate" } : null });
+    expect(c.alerts).toHaveLength(on ? 1 : 0);
+    expect(c.kept()).not.toContain("basement");
+  });
+
+  it.each((["conflict", "error"] as const).flatMap(how => [true, false].map(on => [how, on] as const)))("are read once when renewing the connection loses the call (%s), reader on=%s", async (how, on) => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+    const c = await held({ endpointingMs: NEVER_MS, ...(on ? { reader: r.reader } : {}) });
+    const asked = c.propose.mock.calls.length;
+    await c.says(HIDDEN);
+    const before = structuredClone(c.store.rows()[0]);
+    vi.spyOn(c.connections, "append").mockImplementationOnce(async () => {
+      if (how === "error") throw new Error("the storage did not answer");
+      return null;
+    });
+    await c.clock.advance(5.1);
+    await c.run.done;
+    await c.call.kept?.();
+    expect(c.call.lost).toBe(true);
+    expect(r.seen.map(x => x.child)).toEqual(on ? [HIDDEN] : []);
+    expect(c.alerts).toHaveLength(on ? 1 : 0);
+    expect(c.store.rows()[0]).toEqual({ ...before, flag: on ? expect.objectContaining({ level: "safety_immediate" }) : null });
+    expect(c.propose).toHaveBeenCalledTimes(asked);
+    expect(c.kept()).not.toContain("basement");
+  });
+
+  it("with none held, a line that waits for the real minutes check is read by the reader alone while the leave is still being saved", async () => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+    let minutes!: ReturnType<typeof memorySpendStore>, n = 0, open = () => {}, save = () => {};
+    const c = await held({ reader: r.reader, spend: (clock) => {
+      minutes = memorySpendStore({ clock });
+      const ledger = createSpendLedger({ store: minutes, clock, config: spendConfig({}), zone: async () => "America/Vancouver" });
+      return callSpend(ledger, { clock, newId: () => `10000000-0000-4000-8000-${String(++n).padStart(12, "0")}` });
+    } });
+    const said = c.said().length, asked = c.propose.mock.calls.length, turns = c.call.session.turns;
+    const checked = new Promise<void>(resolve => { open = resolve; }), saved = new Promise<void>(resolve => { save = resolve; });
+    const reserve = minutes.reserve.bind(minutes), append = c.connections.append.bind(c.connections);
+    const reserves = vi.spyOn(minutes, "reserve").mockImplementation(async (hold) => { await checked; return reserve(hold); });
+    const appends = vi.spyOn(c.connections, "append").mockImplementation(async (event, revision) => { await saved; return append(event, revision); });
+    c.clock.jump(60_000);
+    await c.says(HIDDEN);
+    await waitFor(() => c.child.mock.calls.length === 1 && reserves.mock.calls.length > 0, "the minutes check");
+    const closing = c.run.hangUp();
+    await waitFor(() => appends.mock.calls.some(([event]) => event.kind === "child_left"), "the leave");
+    open();
+    await waitFor(() => c.alerts.length === 1, "the alert");
+    expect(c.store.rows()[0].status).toBe("live");
+    save();
+    await closing;
+    expect(r.seen.map(x => x.child)).toEqual([HIDDEN]);
+    expect([c.said().length, c.propose.mock.calls.length]).toEqual([said, asked]);
+    expect(c.call.session.turns).toEqual(turns);
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome: { reason: "child_stopped" }, flag: { level: "safety_immediate" } });
+    expect(c.alerts).toHaveLength(1);
+    expect(c.kept()).not.toContain("basement");
+  });
+
+  it("are never made up: a hang-up with nothing said asks for no reading", async () => {
+    const r = readerOf(() => "immediate");
+    const c = await held({ reader: r.reader });
+    await c.run.hangUp();
+    expect(r.seen).toEqual([]);
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: null });
+  });
+
+  it("are read together when more than one waits, and interim words are never read", async () => {
+    const r = readerOf(() => "concern");
+    const c = await held({ reader: r.reader, endpointingMs: NEVER_MS });
+    await c.says("My stepdad locks", "me in the basement.");
+    c.speechToText.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "and then he");
+    await c.run.hangUp();
+    expect(r.seen.map(x => x.child)).toEqual(["My stepdad locks me in the basement."]);
+    expect(c.store.rows()[0].flag?.level).toBe("safety_concern");
+    const silent = readerOf(() => "immediate");
+    await cleanup?.();
+    const d = await held({ reader: silent.reader, endpointingMs: NEVER_MS });
+    d.speechToText.send(stt.SpeechEventType.START_OF_SPEECH);
+    d.speechToText.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, HIDDEN);
+    await d.run.hangUp();
+    expect(silent.seen).toEqual([]);
+    expect(d.store.rows()[0].flag).toBeNull();
+  });
+
+  it("are not read again when a turn already has them", async () => {
+    const r = readerOf(() => null);
+    const c = await held({ reader: r.reader });
+    await c.says("I got 56.");
+    await waitFor(() => c.child.mock.calls.length === 1, "the turn");
+    await c.run.hangUp();
+    expect(r.seen.map(x => x.child)).toEqual(["I got 56."]);
+  });
+
+  it("are read when the first words still wait for the opening to save", async () => {
+    const r = readerOf(() => "immediate");
+    let release!: () => void;
+    const c = await held({ reader: r.reader }, (call) => {
+      const start = call.start.bind(call);
+      vi.spyOn(call, "start").mockImplementation(async (options) => { await new Promise<void>(resolve => { release = resolve; }); return start(options); });
+    });
+    await c.says(HIDDEN);
+    await waitFor(() => c.session.agentState === "thinking", "the turn that waits");
+    const closing = c.run.hangUp();
+    await waitFor(() => r.seen.length === 1, "the check");
+    release();
+    await closing;
+    expect(c.child).not.toHaveBeenCalled();
+    expect(r.seen).toHaveLength(1);
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", flag: { level: "safety_immediate" } });
+  });
+
+  it.each([true, false])("said over a normal goodbye are checked before the call record ends, reader on=%s", async (on) => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : null));
+    const speaker = new HeldSpeaker();
+    const c = await held({ speaker, ...(on ? { reader: r.reader } : {}) });
+    for (const text of ["66", "I wrote it."]) {
+      const before = c.said().length;
+      await c.says(text);
+      await waitFor(() => c.said().length > before && c.session.agentState === "listening", "the answer");
+    }
+    speaker.held = true;
+    await c.says("yes");
+    await waitFor(() => c.call.ended && c.session.agentState === "speaking", "the goodbye");
+    expect(c.store.rows()[0].status).toBe("live");
+    const { outcome, turns } = c.call.session, said = c.said().length;
+    await c.says(HIDDEN);
+    await waitFor(() => c.closed.mock.calls.length === 1, "the end");
+    expect(r.seen.filter(x => x.child === HIDDEN)).toHaveLength(on ? 1 : 0);
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome: { reason: outcome!.reason }, flag: on ? { level: "safety_immediate" } : null });
+    expect(c.alerts).toHaveLength(on ? 1 : 0);
+    expect(c.said()).toHaveLength(said);
+    if (on) { expect(c.kept()).not.toContain("basement"); expect(c.call.session.turns).toEqual(turns); }
+  });
+
+  it("said over the guidance of a concern are held at the close, so the reader alone checks them and Maya only repeats that guidance once", async () => {
+    const r = readerOf(child => (child.includes("basement") ? "immediate" : child.includes("yells") ? "concern" : null));
+    const speaker = new HeldSpeaker();
+    const c = await held({ speaker, reader: r.reader });
+    const opening = c.said().length;
+    speaker.held = true;
+    await c.says("He yells at me.");
+    await waitFor(() => c.call.ended && c.session.agentState === "speaking" && c.said().slice(opening).join(" ") === SAFETY_GUIDANCE.concern, "the whole guidance");
+    const { turns, outcome } = c.call.session, asked = c.propose.mock.calls.length;
+    await c.says(HIDDEN);
+    await waitFor(() => c.closed.mock.calls.length === 1, "the end");
+    expect(r.seen.map(x => x.child)).toEqual(["He yells at me.", HIDDEN]);
+    expect(c.child.mock.calls.map(x => x[0])).toEqual(["He yells at me."]);
+    expect(c.propose).toHaveBeenCalledTimes(asked);
+    expect(c.said().slice(opening).join(" ")).toBe(`${SAFETY_GUIDANCE.concern} ${SAFETY_GUIDANCE.concern}`);
+    expect(c.call.session.turns).toEqual(turns);
+    expect(c.store.rows()[0]).toMatchObject({ status: "ended", outcome, flag: { level: "safety_immediate" } });
+    expect(c.alerts).toHaveLength(1);
+    expect(c.kept()).not.toContain("basement");
+  });
+});
 
 describe("R408 controlled probes through public interfaces", () => {
   it.each([true, false])("records a provider failure without its private diagnostic, recoverable=%s", async recoverable => {
