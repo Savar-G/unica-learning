@@ -1,7 +1,9 @@
+const ports = Object.freeze({ app: 24120, gateway: 24121, postgrest: 24122 });
+
 export const FIXTURE = Object.freeze({
-  appOrigin: "http://127.0.0.1:34120",
-  gatewayOrigin: "http://127.0.0.1:34121",
-  ports: Object.freeze({ app: 34120, gateway: 34121, postgrest: 34122 }),
+  appOrigin: `http://127.0.0.1:${ports.app}`,
+  gatewayOrigin: `http://127.0.0.1:${ports.gateway}`,
+  ports,
   publishableKey: "sb_publishable_parent_journey",
   secretKey: "sb_secret_parent_journey_local",
   mailKey: "re_parent_journey_local",

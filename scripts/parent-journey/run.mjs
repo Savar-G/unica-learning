@@ -76,7 +76,7 @@ async function startApp(run, logs) {
   next.stdout.on("data", chunk => logs.push(String(chunk)));
   next.stderr.on("data", chunk => logs.push(String(chunk)));
   const stop = async () => {
-    if (next.exitCode !== null) return;
+    if (next.exitCode !== null || next.signalCode) return;
     next.kill("SIGTERM");
     await Promise.race([once(next, "exit"), new Promise(r => setTimeout(r, 5000))]);
     if (next.exitCode === null) next.kill("SIGKILL");
@@ -84,7 +84,10 @@ async function startApp(run, logs) {
   const deadline = Date.now() + 30_000;
   try {
     for (;;) {
-      if (next.exitCode !== null) throw Error(`next start exited with ${next.exitCode}`);
+      if (next.exitCode !== null || next.signalCode) {
+        const reason = logs.join("").match(/\b(?:EADDRINUSE|EADDRNOTAVAIL|EACCES|ENOENT|ENOMEM|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND)\b/)?.[0];
+        throw Error(`next start exited with ${next.signalCode ?? next.exitCode} on port ${FIXTURE.ports.app}${reason ? ` (${reason})` : ""}`);
+      }
       try {
         if ((await fetch(`${FIXTURE.appOrigin}/start/test`, { redirect: "manual" })).status < 500) break;
       } catch { }
