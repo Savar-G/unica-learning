@@ -24,7 +24,6 @@ export default defineConfig({
     maxWorkers: process.env.GITHUB_ACTIONS === "true" ? undefined : 2,
     sequence: { sequencer: ShapeSequencer },
     include: ["src/**/*.test.ts"],
-    testTimeout: 120_000,
-    hookTimeout: 120_000,
+    testTimeout: 30_000,
   },
 });
