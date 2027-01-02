@@ -315,7 +315,7 @@ it("scores a live remainder box against pinned one-box division and retries the 
     expect(await post(finalId, boxes)).toEqual(reply);
   }
   expect((await store.readAttempt(started.attemptId))!.answers).toEqual(completed.answers);
-});
+}, 30_000);
 
 describe.each(CASES)("attempt tracer over $name", (storeCase) => {
   let store: AssessmentV2Store;

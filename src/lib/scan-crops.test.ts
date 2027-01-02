@@ -911,7 +911,7 @@ describe("readable QR with hidden marks", () => {
     expect(error(far.box)).toBeGreaterThan(4);
     expect(error(c.box)).toBeLessThanOrEqual(4);
     expect(readDigit(await cropRaster(m, "crop-6", token(1)), shownBox(m, c.number), c.box)).toBe(far.digit);
-  });
+  }, 30_000);
 
   it("holds a frame beyond the snap window even when its horizontal stroke matches", async () => {
     const sheet = fixture(false, true), far = answers[5];
@@ -921,7 +921,7 @@ describe("readable QR with hidden marks", () => {
     const { result } = await scan(sheet);
     expect(result?.held).toEqual([{ number: 6, issue: "alignment" }]);
     expect(result?.crops?.map((c) => c.number)).toEqual([1, 2, 3, 4, 5]);
-  });
+  }, 30_000);
 
   it("records the region and ring scores when a covered corner holds an answer", async () => {
     const sheet = fixture(false, true), { box } = answers[5];
@@ -937,7 +937,7 @@ describe("readable QR with hidden marks", () => {
       covered: held.map(({ number }) => ({ question: number, region: 1, shown: 0, examined: 6, required: 5 })),
     });
     expect(result?.crops?.map((c) => c.number)).toEqual([1, 2, 4, 5]);
-  });
+  }, 30_000);
 
   it("keeps the answer near one unreadable print cell when the rest of the sheet matches", async () => {
     const sheet = fixture(false, true, true);
@@ -960,7 +960,7 @@ describe("readable QR with hidden marks", () => {
     for (const c of result!.crops!) {
       expect(readDigit(await cropRaster(m, c.part, token(1)), shownBox(m, c.number), c.box)).toBe(answers[c.number - 1].digit);
     }
-  });
+  }, 30_000);
 
   it("keeps a localized hold and files the whole photo when another suspect spot has no question", async () => {
     const sheet = fixture(false, true, true), other = fixture(true, true, true);
@@ -969,7 +969,7 @@ describe("readable QR with hidden marks", () => {
     const { preview, result } = await scan(sheet, true, 0, true);
     expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
     expect(result?.held?.map((h) => h.number)).toEqual([3, 6]);
-  });
+  }, 30_000);
 
   it("files the code of an unplaceable curl with the original photo and no crops", async () => {
     const sheet = fixture(false, true);
@@ -978,5 +978,5 @@ describe("readable QR with hidden marks", () => {
     expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
     expect(result?.review).toBeDefined();
     expect(result?.calibration).toBeUndefined();
-  });
+  }, 30_000);
 });

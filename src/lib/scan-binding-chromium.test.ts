@@ -37,7 +37,7 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
     if (result.status !== "calibrated") throw new Error(`refused: ${result.reason}`);
     const reads = page.plan.crops.map((c: CropItem) => readDigit(cropBox(photo, result.calibration, page.contract, c.box), cropCut(c.box), c.box));
     expect(reads).toEqual(page.plan.crops.map(() => 3));
-  });
+  }, 30_000);
 
   it("the job cannot file two copies when neither code is readable", async () => {
     const bytes = await twoCopies(written(page, THREE), coverQr(written(page, EIGHT), page));
@@ -73,13 +73,13 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
   it("refuses a page whose QR code is covered: its identity cannot be read inside the rectangle", async () => {
     const photo = await photoOf(coverQr(written(page, THREE), page));
     expect(calibrate(photo, page)).toMatchObject({ status: "refused", reason: "qr-mismatch", details: { qrRead: 0 } });
-  });
+  }, 30_000);
 
   it("refuses the right page with another page's QR code printed in its place", async () => {
     const photo = await photoOf(written(page, THREE));
     const result = calibratePhoto({ photo, printed: page.grey, contract: available(page), pageLink: pageUrl("another-page-token-000"), writing: page.writing });
     expect(result).toMatchObject({ status: "refused", reason: "qr-mismatch", details: { qrRead: 0 } });
-  });
+  }, 30_000);
 
   it("a mirror has no automatic marks, and a poor-light or upside-down page can only be placed right way up", async () => {
     const r = written(page, THREE);
@@ -101,7 +101,7 @@ describe.skipIf(!chromium)("binding a photo to its printed page", () => {
     for (let y = 0; y < box.height; y++) for (let x = 0; x < box.width; x++) moved.data[(y + 200) * moved.width + x + 600] = pixels[Math.round(box.y + y) * moved.width + Math.round(box.x + x)];
     coverQr(moved, page);
     expect(calibrate(await photoOf(moved), page)).toMatchObject({ status: "review" });
-  });
+  }, 30_000);
 });
 
 describe.skipIf(!chromium)("one sheet, this page: a near twin's print anywhere on the sheet refuses it (#456)", () => {

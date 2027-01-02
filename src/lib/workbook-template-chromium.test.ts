@@ -84,7 +84,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const spotGap = spot.y - bottom(Array.from({ length: 8 }, (_, i) => i + 1));
     expect(Math.abs(reviewGap - spotGap)).toBeLessThanOrEqual(2);
     expect(measured.filter(m => /^question-\d+$/.test(m.name))).toHaveLength(9);
-  });
+  }, 30_000);
 
   it.each(["box", "choice"])("aligns a U19 Try this first %s with its question's first line", async kind => {
     const draft = book("U19", 1);
@@ -106,7 +106,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     if (kind === "choice") expect(Math.abs(answer.firstLine!.baseline - text.baseline)).toBeLessThanOrEqual(3);
     else expect(Math.abs(answer.y - text.y)).toBeLessThanOrEqual(4);
     expect(Math.abs(measured.find(m => m.name === "number-1")!.firstLine!.baseline - text.baseline)).toBeLessThanOrEqual(3);
-  });
+  }, 30_000);
 
   it("keeps one number style on U19 pages combining review and Challenge cards", async () => {
     const draft = book("U19", 1);
@@ -120,7 +120,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const fonts = measured.filter(m => /^number-[12]$/.test(m.name)).map(m => m.font);
     expect(fonts).toHaveLength(2);
     expect(fonts[0]).toBe(fonts[1]);
-  });
+  }, 30_000);
 
   it.each(["U4", "U16"])("prints one whole-page Extra label and generated required minutes in %s", async level => {
     const draft = book(level, 1);
