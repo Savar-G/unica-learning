@@ -289,6 +289,7 @@ export interface Session {
   regroup?: Regroup;
   writeAsked: boolean;
   heardAsked?: AnswerValue | null;
+  heardFromOther?: boolean;
   stepAsked?: AnswerValue | null;
   resultAsked?: AnswerValue | null;
   wordAsked?: string | null;
@@ -1551,12 +1552,14 @@ function propose(base: Session, p: Proposal, effects: Effect[], reviews: readonl
       s.mishearing.confirmations += 1;
       const asked = spoken.chosen.filter((o) => o.line === "confirm.heard" || o.line === "confirm.which");
       s.heardAsked = !claimJudgedWrong(s) && asked.length === 1 && asked[0].line === "confirm.heard" && asked[0].slots.heard ? valuesIn(asked[0].slots.heard, readOptionsFor(pkg))[0] ?? null : null;
+      s.heardFromOther = !!s.heardAsked && !!base.turn && reportsAnotherAnswer(base.turn.text);
       const guarded = loop === "confirm" ? heldStepNow(base)!.value : null;
       if (guarded && !(s.heardAsked && saidAs(guarded, s.heardAsked))) return no("line_not_offered", `Ask if the child said ${valueText(guarded)}: confirm.heard with ${valueText(guarded)}.`, allowedNow);
       const total = stepSaidUnheard(s) ? stepConfirmable(s) : guarded;
-      s.stepAsked = total && s.heardAsked && saidAs(total, s.heardAsked) ? s.heardAsked : null;
+      const eligible = s.heardFromOther ? null : s.heardAsked;
+      s.stepAsked = total && eligible && saidAs(total, eligible) ? eligible : null;
       const result = claimResultAsked(s);
-      s.resultAsked = result && s.heardAsked && saidAs(result, s.heardAsked) ? s.heardAsked : null;
+      s.resultAsked = result && eligible && saidAs(result, eligible) ? eligible : null;
       s.wordAsked = spoken.chosen.find((o) => o.line === "confirm.word")?.slots.heard ?? null;
       enterInterrupt(s, "CONFIRM_HEARD");
       break;
@@ -1683,6 +1686,7 @@ function propose(base: Session, p: Proposal, effects: Effect[], reviews: readonl
   else delete s.comparisonAsked;
   if (p.act !== "confirm") {
     delete s.heardAsked;
+    delete s.heardFromOther;
     delete s.stepAsked;
     delete s.resultAsked;
     delete s.wordAsked;
@@ -1787,7 +1791,7 @@ function namedMethod(s: Session): LineOffer | null {
 }
 
 function yesValue(s: Session): AnswerValue | null {
-  return s.heardAsked && s.turn && saysYes(s.turn.text) ? s.heardAsked : null;
+  return s.heardAsked && !s.heardFromOther && s.turn && saysYes(s.turn.text) ? s.heardAsked : null;
 }
 
 function yesAnswer(s: Session): ChildAnswer | null {
@@ -2846,6 +2850,19 @@ function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sen
     return true;
   }
   return false;
+}
+
+const FROM_ANOTHER_PERSON = new RegExp(`\\bfrom\\s+(?:(?:my|our|the)\\s+)?${OTHER_PERSON.source}`);
+const ANOTHERS_WORK = /\b(?:[a-z-]+'s|his|her|their)\s+(?:paper|worksheet|workbook|work|answers?)\b/;
+
+function reportsAnotherAnswer(text: string): boolean {
+  const lower = text.trim().toLowerCase().replace(/[’‘]/g, "'");
+  if (SOURCE.test(lower) || FROM_ANOTHER_PERSON.test(lower) || ANOTHERS_WORK.test(lower)) return true;
+  return lower.split(/[.!?;,\n]+/).some((part) => {
+    const clause = part.trim().replace(/^.*\b(?:that|it)(?:'s| is| was) what\s+/, "");
+    if (ownSubject(clause) || CONTINUES.test(clause.replace(CLAUSE_LEAD, "").trim())) return false;
+    return OTHER_PERSON.test(clause) || /\b(?:said|says|told|tells|saying|answered|got|wrote|thinks)\b/.test(clause);
+  });
 }
 
 function ownTurn(s: Session, target: WorkedStep | null, value: AnswerValue, options: { earlier?: readonly string[]; shownToo?: boolean; text?: string; formToo?: boolean; ordered?: boolean } = {}): Blocker | null {
