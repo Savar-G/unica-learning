@@ -293,6 +293,17 @@ test("engine, worked equations and frozen books require pinned Typst before test
   assert.equal(prUnitJob.includes("typst:install"), false, "pr-unit must not install Typst");
 });
 
+test("full, affected and dynamically selected unit tests all default to 60 seconds", () => {
+  const workflow = readWorkflow();
+  for (const [job, count] of [["unit", 1], ["pr-unit", 2]]) {
+    const commands = getJobBlock(workflow, job).split("\n").filter((line) => line.includes("npm test --"));
+    assert.equal(commands.length, count, job);
+    for (const command of commands) {
+      assert.match(command, /\s--testTimeout=60000(?:\s|$)/);
+    }
+  }
+});
+
 test("pr-unit excludes engine tests and passes with no tests", () => {
   const workflow = readWorkflow();
   const prUnitJob = getJobBlock(workflow, "pr-unit");
