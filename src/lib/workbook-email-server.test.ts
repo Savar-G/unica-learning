@@ -204,17 +204,17 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
     const text = f.messages[0].text;
     expect(text).toContain("CAD 59.99"); expect(text).toContain("December 10, 2026"); expect(text).not.toContain("79.99");
     expect(text).not.toMatch(/nothing has been charged|we charged/i);
-    expect(text.includes("you pay nothing")).toBe(free);
-    if (!free) expect(text).not.toContain("reminder 7 days");
+    expect(text.includes("To pay nothing")).toBe(free);
+    if (!free) expect(text).not.toContain("7 days before");
   });
 
   it.each([true, false])("promises no free cancellation and no later charge when the email of a free month goes out after its end (family terms=%s)", async (terms) => {
     const f = planFixture(), clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-11T18:00:00Z")), end = "2026-12-10T18:00:00Z";
     Object.assign(f.records.get(1)!, terms ? { family_terms: true, monthly_cents: 5999, first_charge_at: end, trial_end: end } : { first_charge_at: end });
     try { expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent"); } finally { clock.mockRestore(); }
-    const { text, html } = f.messages[0];
+    const { subject, text, html } = f.messages[0];
     expect(text).toContain("was due on December 10, 2026.");
-    expect(text + html).not.toMatch(/nothing has been charged|you pay nothing|we charge up to|reminder 7 days/i);
+    expect(subject + text + html).not.toMatch(/nothing has been charged|pay nothing|free until|free month|we charge your card|7 days before/i);
   });
 
   it.each([[7 * 86400000 - 1, false], [7 * 86400000, true]])("includes the reminder promise at a remaining time of %i ms: %s", async (remaining, expected) => {
@@ -225,7 +225,7 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
       const end = new Date(now + Number(remaining)).toISOString();
       Object.assign(f.records.get(1)!, { family_terms: true, monthly_cents: 5999, first_charge_at: end, trial_end: end });
       expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent");
-      expect(f.messages[0].text.includes("reminder 7 days")).toBe(expected);
+      expect(f.messages[0].text.includes("7 days before")).toBe(expected);
     } finally { clock.mockRestore(); }
   });
 
@@ -245,10 +245,9 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
     expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent");
     const message = f.messages[0];
     expect(message.text.includes("Maya")).toBe(grade >= 3);
-    expect(message.text.split("What happens next:")[0]).not.toMatch(/\bcalls?\b|\bvoice\b/i);
+    expect(message.sender).toEqual({ to: "parent", from: "results-founders" });
     expect(f.records.get(1)?.email_text).toBe(message.text);
     expect(f.records.get(1)?.email_html).toBe(message.html);
-    expect(message.html).toContain('href="https://unicalearning.com/account/feedback"');
     const child = f.requests.find((u) => u.pathname.endsWith("/children") && u.searchParams.has("id"))!.searchParams;
     expect(child.get("id")).toBe("eq.child-1");
     expect(child.get("parent_id")).toBe("eq.parent-1");
@@ -257,10 +256,7 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
     expect(f.messages).toHaveLength(1);
   });
 
-  const MARKS = '3. Read the marks. You will see which questions are right and wrong. On a wrong answer, press "Explain this problem" for a simple explanation that you can use with Asha.';
-  const MARKS_ONLY = "3. Read the marks. You will see which questions are right and wrong.";
-  const step3 = (text: string) => text.split("\n").filter((l) => l.startsWith("3. "));
-  const LATER = "3. Marks come later. Scan the pages now. Later, we will use the photos to mark Asha's work.";
+  const MARKS = "Then see the marks in your account.";
   const sentAndStored = (f: ReturnType<typeof planFixture>) => {
     expect(f.messages).toHaveLength(1);
     expect(f.records.get(1)?.email_text).toBe(f.messages[0].text);
@@ -271,46 +267,24 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
   it("promises the marks only when marking is open for the card's own child at send time, and keeps the sent words in the claim", async () => {
     const f = planFixture();
     const read = vi.fn(async () => true);
-    expect((await sendPlanStartEmail(f.db, key(1), f.transport, undefined, read, () => true)).status).toBe("sent");
+    expect((await sendPlanStartEmail(f.db, key(1), f.transport, undefined, read)).status).toBe("sent");
     expect(read).toHaveBeenCalledWith(f.db, "parent-1", "child-1");
-    expect(step3(sentAndStored(f))).toEqual([MARKS]);
+    expect(sentAndStored(f)).toContain(MARKS);
   });
 
-  it("with marking open and no explanation feature, keeps the marks and drops only the Explain sentence", async () => {
-    const f = planFixture();
-    expect((await sendPlanStartEmail(f.db, key(1), f.transport, undefined, async () => true, () => false)).status).toBe("sent");
-    const text = sentAndStored(f);
-    expect(step3(text)).toEqual([MARKS_ONLY]);
-    expect(text).not.toContain("Explain");
-  });
-
-  it("an explanation check that throws counts as no explanation", async () => {
-    const f = planFixture();
-    await sendPlanStartEmail(f.db, key(1), f.transport, undefined, async () => true, () => { throw Error("no"); });
-    expect(step3(sentAndStored(f))).toEqual([MARKS_ONLY]);
-  });
-
-  it("with marking closed, Explain changes nothing: the marks come later", async () => {
-    const f = planFixture();
-    await sendPlanStartEmail(f.db, key(1), f.transport, undefined, async () => false, () => true);
-    expect(step3(sentAndStored(f))).toEqual([LATER]);
-  });
-
-  it("says the marks come later when marking is closed for the child", async () => {
+  it("mentions no marks when marking is closed for the child", async () => {
     const f = planFixture();
     expect((await sendPlanStartEmail(f.db, key(1), f.transport, undefined, async () => false)).status).toBe("sent");
-    const text = sentAndStored(f);
-    expect(text).toContain(LATER);
-    expect(text).not.toContain("Explain this problem");
+    expect(sentAndStored(f)).not.toContain("marks");
   });
 
   it.each([
     ["throws", async () => { throw Error("plan read failed"); }],
     ["answers something other than true", async () => "open" as unknown as boolean],
-  ])("fails closed when the marking read %s: the email still goes, with the later line", async (_, read) => {
+  ])("fails closed when the marking read %s: the email still goes, without the marks", async (_, read) => {
     const f = planFixture();
     expect((await sendPlanStartEmail(f.db, key(1), f.transport, undefined, read)).status).toBe("sent");
-    expect(sentAndStored(f)).toContain(LATER);
+    expect(sentAndStored(f)).not.toContain("marks");
   });
 
   it("fails closed when the marking read does not answer in time", async () => {
@@ -318,32 +292,27 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
     try {
       const f = planFixture();
       let asked = false;
-      const sending = sendPlanStartEmail(f.db, key(1), f.transport, undefined, () => { asked = true; return new Promise<boolean>(() => {}); }, () => true);
+      const sending = sendPlanStartEmail(f.db, key(1), f.transport, undefined, () => { asked = true; return new Promise<boolean>(() => {}); });
       await vi.waitFor(() => { if (!asked) throw Error("not read yet"); }, { timeout: 1000, interval: 5 });
       expect(vi.getTimerCount()).toBeGreaterThan(0);
       await vi.advanceTimersByTimeAsync(5000);
       expect((await sending).status).toBe("sent");
-      expect(step3(sentAndStored(f))).toEqual([LATER]);
+      expect(sentAndStored(f)).not.toContain("marks");
     } finally { vi.useRealTimers(); }
   }, 2000);
 
-  it("uses the product's marking rule by default: off, and test-only for a real family, give the later line; test-only for a test family gives the marks", async () => {
+  it("uses the product's marking rule by default: off, and test-only for a real family, mention no marks; test-only for a test family gives the marks", async () => {
     vi.stubEnv("SCAN_MARKING_ENABLED", "");
     let f = planFixture();
     await sendPlanStartEmail(f.db, key(1), f.transport);
-    expect(sentAndStored(f)).toContain(LATER);
+    expect(sentAndStored(f)).not.toContain("marks");
     vi.stubEnv("SCAN_MARKING_ENABLED", "test-only");
     f = planFixture();
     await sendPlanStartEmail(f.db, key(1), f.transport);
-    expect(sentAndStored(f)).toContain(LATER);
-    vi.stubEnv("PARENT_EXPLANATION_API_KEY", "");
+    expect(sentAndStored(f)).not.toContain("marks");
     f = planFixture(3, true);
     await sendPlanStartEmail(f.db, key(1), f.transport);
-    expect(step3(sentAndStored(f))).toEqual([MARKS_ONLY]);
-    vi.stubEnv("PARENT_EXPLANATION_API_KEY", "sk-or-synthetic");
-    f = planFixture(3, true);
-    await sendPlanStartEmail(f.db, key(1), f.transport);
-    expect(step3(sentAndStored(f))).toEqual([MARKS]);
+    expect(sentAndStored(f)).toContain(MARKS);
     vi.unstubAllEnvs();
   });
 

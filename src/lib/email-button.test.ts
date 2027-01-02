@@ -41,9 +41,9 @@ describe("the shared email button", () => {
   });
 
   it("sizes Outlook's button to fit its label", () => {
-    const labels = ["Scan pages", "Reset password", "Start a lesson with Maya", "Start your plan today", "Watch the getting-started video"];
+    const labels = ["Scan pages", "Reset password", "Start a lesson with Maya", "Start your plan today", "Watch the 3-minute video"];
     const widths = labels.map(emailButtonWidth);
-    expect(widths).toEqual([142, 179, 249, 221, 308]);
+    expect(widths).toEqual([142, 179, 249, 221, 258]);
     for (const w of widths) expect(w).toBeLessThan(552);
   });
 });

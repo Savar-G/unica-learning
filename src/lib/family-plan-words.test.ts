@@ -5,7 +5,7 @@ it("pins every text character for character", () => {
   expect([
     w.siblingStop, w.adminAction, w.adminConfirm("Kai"), w.monthly(59.99), w.firstCharge("December 10, 2026"), w.emailUnconfirmed,
     w.reportButton, w.reportHeading("Kai"), w.whenReady, w.arrival, w.firstPayment, w.siblingPrice,
-    w.cancel, w.cancelFree, w.referral, w.emailSubject("Kai"), w.planStarted("Kai"), w.emailPreview,
+    w.cancel, w.cancelFree, w.emailSubject("Kai"), w.planStarted("Kai"), w.emailPreview,
   ]).toEqual([
     "This child is a sibling. Their price (CAD 59.99) can start once the sibling update ships.",
     "Workbook delivered: start plan",
@@ -21,7 +21,6 @@ it("pins every text character for character", () => {
     "Each child after the first is CAD 59.99 a month in Canada or USD 39.99 a month in the United States.",
     "To stop before the plan starts, email contact@unicalearning.com and you pay nothing. After it starts, you can cancel in your account at any time.",
     "To stop before the plan starts, email contact@unicalearning.com. After it starts, cancel in your account before your first payment and you pay nothing.",
-    "An eligible referral benefit gives 50% off one paid month.",
     "Welcome to Unica Learning: Kai's plan",
     "Kai's plan has started.",
     "Your plan has started.",

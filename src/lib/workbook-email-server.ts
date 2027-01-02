@@ -13,7 +13,6 @@ import { familyZone, formatInZone } from "@/lib/family-time";
 import { isPlanCurrency } from "@/lib/site";
 import { loadFamilyRegion } from "@/lib/family-time-server";
 import { markingAccess } from "@/lib/scan-marking-access";
-import { explanationAvailable } from "@/lib/parent-problem-explanation-ai";
 import { PARENT_NOTICE_SENDER } from "@/lib/parent-notice-email";
 import { planStartEmail, workbookEmail, type WorkbookDelivery, type WorkbookEmailKind, type WorkbookNoticeKind } from "@/lib/workbook-email";
 
@@ -120,7 +119,7 @@ async function markingOpen(read: MarkingRead, db: SupabaseClient<Database>, pare
   } finally { clearTimeout(timer); }
 }
 
-export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { cardId: string; generation: number; price: number; firstChargeAt: string; origin: string }, transport?: MailTransport, inTime: () => boolean = () => true, marking: MarkingRead = productMarking, explain: () => boolean = () => explanationAvailable()): Promise<TimedDeliveryOutcome> {
+export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { cardId: string; generation: number; price: number; firstChargeAt: string; origin: string }, transport?: MailTransport, inTime: () => boolean = () => true, marking: MarkingRead = productMarking): Promise<TimedDeliveryOutcome> {
   const { data: card, error } = await db.from("card_setups").select("parent_id, child_id, currency").eq("id", p.cardId).maybeSingle();
   if (error || !card || !isPlanCurrency(card.currency)) throw Error("store_failed");
   const [parent, child, region] = await Promise.all([
@@ -139,11 +138,9 @@ export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { card
   const reminder = !terms.data?.family_terms || !!terms.data.trial_end && planReminderDue(Date.now(), Date.parse(terms.data.trial_end));
   const firstCharge = formatInZone(chargeAt, zone, { year: "numeric", month: "long", day: "numeric" });
   const marks = await markingOpen(marking, db, card.parent_id, card.child_id);
-  let explains = false;
-  try { explains = marks && explain() === true; } catch { explains = false; }
   const message: EmailMessage = {
-    sender: { to: "parent" }, to: parent.data.email, replyTo: SUPPORT_EMAIL,
-    ...planStartEmail({ parentName: parent.data.name, childName: child.data.first_name, grade: child.data.grade, price, currency: card.currency, firstCharge, marking: marks, explain: explains, free, ...(terms.data?.family_terms ? { sharedWindow: true, reminder } : {}) }),
+    sender: PARENT_NOTICE_SENDER, to: parent.data.email, replyTo: SUPPORT_EMAIL,
+    ...planStartEmail({ parentName: parent.data.name, childName: child.data.first_name, grade: child.data.grade, price, currency: card.currency, firstCharge, marking: marks, free, reminder }),
     log: { kind: "plan_start", parentId: card.parent_id, childId: card.child_id },
   };
   return sendEmailOnceInTime(planStartEmailLedger(db, message), { cardId: p.cardId, generation: p.generation }, message, { transport, inTime });
