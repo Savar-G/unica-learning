@@ -1067,7 +1067,7 @@ describe("buildV2ReportFromStore", () => {
     if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
     expect(loaded.report.card).toMatchObject({
       placement: { level: "Level 3", levelLine: "Level 3 is Grade 3 work.",
-        goal: "Grade 5", goalTiming: expect.stringMatching(failed ? /works? toward Grade 5 at their own pace\.$/ : /^Grade 5 is \d+ topics? away, at .+'s own pace\.$/) },
+        goal: "Grade 5", goalTiming: expect.stringMatching(/works? toward Grade 5 at their own pace\.$/) },
       reach: failed ? null : { steps: expect.arrayContaining([expect.objectContaining({ grade: "Grade 3" })]) },
       next: { plan: null, call: null, dashboard: null },
       full: { groups: [{ rows: [{ questions: [expect.objectContaining({ right: true }), expect.objectContaining({ right: true })] }] }] },

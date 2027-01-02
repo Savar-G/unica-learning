@@ -352,6 +352,8 @@ describe("at-grade report view", () => {
     expect(html).toContain("The test recommends Level 3, Topic 1, the first available topic.");
     expect(html).toContain("Workbook 1 still starts with adding unlike fractions.");
     expect(html).not.toContain("Sam starts at Level 3");
+    expect(html).toContain("Workbook 1 starts in Level 6.");
+    expect(html).not.toContain("The test showed where to start");
   });
 
   it("shows an early result without a workbook plan, a workbook promise or the question limit", () => {
@@ -515,7 +517,7 @@ describe("at-grade report view", () => {
       afterGoal: [{ levelName: "8", label: "Grade 8", topics: [ratios] }],
     };
     const reach = reportCardView(input)?.reach;
-    expect(reach?.heading).toBe("Sam's road to Grade 8: 3 topics.");
+    expect(reach?.heading).toBeNull();
     expect(reach?.steps.map(({ topics }) => topics.length)).toEqual([2, 1]);
     expect(reach?.topicGroups).toEqual([
       { label: "Step 1: Adding unlike fractions", topics: [start, mixed] },
@@ -962,6 +964,21 @@ describe("at-grade report view", () => {
     });
     expect(renderCard(input)).not.toContain("report-v2-cause");
   });
+
+  it.each([["a missing grade", "11", []], ["grades the steps leave out", null, [{ levelName: "11", label: "Grade 11", topics: [{ code: "11-1", title: "Functions" }] }]]] as const)(
+    "gives no topic count for the goal when the road has %s", (_, stopsAt, missing) => {
+      const input = testData();
+      input.attempt.grade = 12;
+      input.planning.path = {
+        ...input.planning.path, stopsAt, goal: { label: "Grade 12", levelName: "12" },
+        towardGoal: [...input.planning.path.towardGoal, ...missing],
+      };
+      const view = reportCardView(input);
+      expect(view).toMatchObject({
+        placement: { goalTiming: "Sam works toward Grade 12 at their own pace." }, reach: { heading: null },
+      });
+      expect(view?.reach?.steps).toHaveLength(1);
+    });
 
   it("keeps the school grade in the header and uses the measured work grade with no plan", () => {
     const input = testData();

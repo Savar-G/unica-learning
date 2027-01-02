@@ -148,7 +148,6 @@ export const WORDING = {
   "found.mistakeAddAcrossAgain": entry("Same mistake: added the tops and the bottoms.", "found", REPORT, "v11", "A second row with the same known mistake."),
   "found.mistakeAddAcrossDetail": entry("[wrote] is what you get by adding the tops and the bottoms separately.", "found", REPORT, "v11", "Under the question, when 'add-across' matched."),
   "found.seeMultiplication": entry("See questions for multiplication facts", "found", REPORT, "spec"),
-  "found.seeQuestion": entry("See the question", "found", REPORT, "v11"),
   "found.seeQuestions": entry("See the questions", "found", REPORT, "v11"),
   "found.hideQuestion": entry("Hide the question", "found", REPORT, "v11"),
   "found.hideQuestions": entry("Hide the questions", "found", REPORT, "v11"),

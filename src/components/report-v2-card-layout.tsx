@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { arithmeticPrompt } from "@/lib/assessment-v2-attempt/test-screen";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
 import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
@@ -37,6 +38,8 @@ function Cause({ found }: { found: ReportCardView["found"] }) {
 }
 
 function reportPrompt(text: string) {
+  const math = arithmeticPrompt(text, "number") ?? arithmeticPrompt(text, "quotient_remainder");
+  if (math) return "divisor" in math ? `${math.dividend} ÷ ${math.divisor}` : `${math.top} × ${math.bottom}`;
   return text.replace(/\s*[=:]\s*[□☐▢](?:\s*[R/⁄]\s*[□☐▢])?\s*$/, "").trimEnd();
 }
 

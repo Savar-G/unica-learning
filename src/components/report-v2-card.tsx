@@ -87,7 +87,7 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
   const call = next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
     {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}
   </p>;
-  const start = next.start && <p className="report-v2-next-start">{next.start}</p>;
+  const start = next.start && <p>{next.start}</p>;
   const picture = included && <div className="report-v2-next-picture"><AssessmentBookPicture {...cardBookPicture(view, view.child)} /></div>;
   const waitlistCard = waitlist && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
     id={next.id} title={next.title} heading={next.heading}

@@ -167,6 +167,14 @@ it.each(PARENT_PREVIEW_VIEWS.flatMap(view => view.scenarios.map(s => ({ view: vi
   expect(output.querySelector("[inert]")).toBeNull();
 });
 
+it("keeps the road layout and a missed question in the sample report", () => {
+  const output = dom(rendered("report", "new_full"));
+  expect(output.querySelector(".report-v2-road")?.getAttribute("data-per-row")).toBe("2");
+  expect(output.querySelector(".report-v2-road > li")?.getAttribute("data-row-start")).toBe("true");
+  expect([...output.querySelectorAll(".report-v2-miss")].map(miss => miss.getAttribute("data-size"))).toEqual(["big", "big"]);
+  expect(output.querySelectorAll(".report-v2-result-table tbody tr")).toHaveLength(11);
+});
+
 it("renders the actual confirmation, late mailing, paid restart, decline and scan-result words", () => {
   const text = (view: string, scenario: string) => dom(rendered(view, scenario)).body.textContent;
   expect(text("plan", "pause_review")).toContain("6 weeks remain in 2026");

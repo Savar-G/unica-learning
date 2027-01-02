@@ -3,7 +3,7 @@ import { fillWording as fill, fixedWording as word, topicNames, type ReportState
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
-import { reportGradeLabel, reportPath, startLevelName, type ReportPath } from "./path";
+import { reportGradeLabel, reportPath, startLevelName, stopsBeforeGoal, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
 import { liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
 import { catchUpRoad } from "./catch-up-road";
@@ -150,8 +150,9 @@ export function reportCardView(input: ReportCardInput) {
   const topicCount = steps.reduce((sum, step) => sum + step.topics.length, 0);
   const showReach = !clear && !enrolled && (starting && start !== null || topicCount > 0 || catchUpView !== null);
   const roadTopicCount = catchUpView ? catchUpView.grades.reduce((sum, { topics }) => sum + topics.length, 0) : topicCount;
+  const reachesGoal = catchUpView !== null || (otherTowardGoalTopics.length === 0 && !stopsBeforeGoal(path));
   const goalTiming = !G ? null
-    : showReach && roadTopicCount > 0 ? fill("where.goalDistance", { G, topics: roadTopicCount, child })
+    : showReach && reachesGoal && roadTopicCount > 0 ? fill("where.goalDistance", { G, topics: roadTopicCount, child })
     : fill("where.goalTimingPace", { child, G });
   const afterGoal = difference < 0 && grade < 12
     ? fill("reach.thenBehind", { child, afterS: localizedGrade(String(grade + 1), input.subdivision) })
@@ -215,7 +216,7 @@ export function reportCardView(input: ReportCardInput) {
     reach: showReach ? {
       title: fill("reach.title", { child }),
       heading: catchUpView ? `${child}'s road to ${catchUpView.goal}: ${catchUpView.grades.length} grades.`
-        : topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
+        : reachesGoal && topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
       catchUp: catchUpView,
       child,
       steps,
@@ -294,7 +295,7 @@ export function reportCardView(input: ReportCardInput) {
     question: {
       like: word("found.like"),
       seeMultiplication: word("found.seeMultiplication"),
-      seeOne: word("found.seeQuestion"), seeMany: word("found.seeQuestions"),
+      seeMany: word("found.seeQuestions"),
       label: word("found.question"), wrote: fill("found.wrote", { child }), answer: word("found.answer"),
       right: word("full.right"), incorrect: word("full.incorrect"),
     },

@@ -202,6 +202,7 @@ export interface BookPicture {
   childName: string;
   level: string | null;
   page: 2 | 3 | 4 | 7;
+  earlierStart?: boolean;
 }
 
 function pageFor(level: number): BookPicture["page"] {
@@ -217,5 +218,5 @@ export function reportBookPicture(view: ReportView): BookPicture {
 
 export function cardBookPicture(card: ReportCardView, childName: string | null): BookPicture {
   const level = card.included?.sampleLevel || null;
-  return { childName: childName ?? "your child", level, page: level ? pageFor(levelNumber(level) ?? SCALE_TOP) : 3 };
+  return { childName: childName ?? "your child", level, page: level ? pageFor(levelNumber(level) ?? SCALE_TOP) : 3, earlierStart: card.state.start === "written" };
 }

@@ -6,7 +6,7 @@ import "./assessment-book-picture.css";
 const SQUARES = ["#ffd23f", "#fff", "#3366f0", "#fff", "#ff6b3d", "#fff", "#16a06a", "#fff", "#b8b2ab"];
 const possessive = (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)}'s`;
 
-export function AssessmentBookPicture({ childName, level, page }: BookPicture) {
+export function AssessmentBookPicture({ childName, level, page, earlierStart }: BookPicture) {
   const label = level && levelLabel(level);
   const cut = label ? label.lastIndexOf(" ") + 1 : 0;
   return (
@@ -20,7 +20,7 @@ export function AssessmentBookPicture({ childName, level, page }: BookPicture) {
           <span className="pas-cover-grid">{SQUARES.map((color, i) => <i key={i} style={{ background: color }} />)}</span>
           <span className="pas-cover-note">
             <b>Made from {possessive(childName).replace(/^Your child's/, "your child's")} placement test</b>
-            {label && <span>The test showed where to start in {label}.</span>}
+            {label && <span>{earlierStart ? `Workbook 1 starts in ${label}.` : `The test showed where to start in ${label}.`}</span>}
           </span>
         </span>
       </div>

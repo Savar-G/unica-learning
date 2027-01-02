@@ -41,7 +41,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "24 + 13 = □-0",
+      "prompt": "24 + 13 = □",
+      "wrote": "37",
+      "answer": "37",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "45 + 32 = □-1",
+      "prompt": "45 + 32 = □",
+      "wrote": "77",
+      "answer": "77",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "2-6",
@@ -52,7 +69,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "58 - 23 = □-0",
+      "prompt": "58 - 23 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "96 - 41 = □-1",
+      "prompt": "96 - 41 = □",
+      "wrote": "55",
+      "answer": "55",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-1",
@@ -63,7 +97,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "5 × 7 = □-0",
+      "prompt": "5 × 7 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "10 × 6 = □-1",
+      "prompt": "10 × 6 = □",
+      "wrote": "60",
+      "answer": "60",
+      "right": true,
+      "note": null
+     }
+    ]
    }
   ],
   "work": [
@@ -76,7 +127,24 @@
     "asked": 2,
     "caption": "1 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "3 × 8 = □-0",
+      "prompt": "3 × 8 = □",
+      "wrote": "24",
+      "answer": "24",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "4 × 9 = □-1",
+      "prompt": "4 × 9 = □",
+      "wrote": "32",
+      "answer": "36",
+      "right": false,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-6",
@@ -87,7 +155,32 @@
     "asked": 3,
     "caption": "1 of 3 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "6 × 8 = □-0",
+      "prompt": "6 × 8 = □",
+      "wrote": "42",
+      "answer": "48",
+      "right": false,
+      "note": null
+     },
+     {
+      "id": "7 × 5 = □-1",
+      "prompt": "7 × 5 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "7 × 6 = □-2",
+      "prompt": "7 × 6 = □",
+      "wrote": "49",
+      "answer": "42",
+      "right": false,
+      "note": null
+     }
+    ]
    }
   ],
   "full": [
@@ -100,7 +193,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "24 + 13 = □-0",
+      "prompt": "24 + 13 = □",
+      "wrote": "37",
+      "answer": "37",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "45 + 32 = □-1",
+      "prompt": "45 + 32 = □",
+      "wrote": "77",
+      "answer": "77",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "2-6",
@@ -111,7 +221,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "58 - 23 = □-0",
+      "prompt": "58 - 23 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "96 - 41 = □-1",
+      "prompt": "96 - 41 = □",
+      "wrote": "55",
+      "answer": "55",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-1",
@@ -122,7 +249,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "5 × 7 = □-0",
+      "prompt": "5 × 7 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "10 × 6 = □-1",
+      "prompt": "10 × 6 = □",
+      "wrote": "60",
+      "answer": "60",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-3",
@@ -133,7 +277,24 @@
     "asked": 2,
     "caption": "1 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "3 × 8 = □-0",
+      "prompt": "3 × 8 = □",
+      "wrote": "24",
+      "answer": "24",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "4 × 9 = □-1",
+      "prompt": "4 × 9 = □",
+      "wrote": "32",
+      "answer": "36",
+      "right": false,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-6",
@@ -144,7 +305,32 @@
     "asked": 3,
     "caption": "1 of 3 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "6 × 8 = □-0",
+      "prompt": "6 × 8 = □",
+      "wrote": "42",
+      "answer": "48",
+      "right": false,
+      "note": null
+     },
+     {
+      "id": "7 × 5 = □-1",
+      "prompt": "7 × 5 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "7 × 6 = □-2",
+      "prompt": "7 × 6 = □",
+      "wrote": "49",
+      "answer": "42",
+      "right": false,
+      "note": null
+     }
+    ]
    }
   ],
   "later": {},
@@ -305,7 +491,24 @@
       "asked": 2,
       "caption": "2 of 2 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "24 + 13 = □-0",
+        "prompt": "24 + 13 = □",
+        "wrote": "37",
+        "answer": "37",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "45 + 32 = □-1",
+        "prompt": "45 + 32 = □",
+        "wrote": "77",
+        "answer": "77",
+        "right": true,
+        "note": null
+       }
+      ]
      },
      {
       "id": "2-6",
@@ -316,7 +519,24 @@
       "asked": 2,
       "caption": "2 of 2 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "58 - 23 = □-0",
+        "prompt": "58 - 23 = □",
+        "wrote": "35",
+        "answer": "35",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "96 - 41 = □-1",
+        "prompt": "96 - 41 = □",
+        "wrote": "55",
+        "answer": "55",
+        "right": true,
+        "note": null
+       }
+      ]
      }
     ]
    },
@@ -333,7 +553,24 @@
       "asked": 2,
       "caption": "2 of 2 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "5 × 7 = □-0",
+        "prompt": "5 × 7 = □",
+        "wrote": "35",
+        "answer": "35",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "10 × 6 = □-1",
+        "prompt": "10 × 6 = □",
+        "wrote": "60",
+        "answer": "60",
+        "right": true,
+        "note": null
+       }
+      ]
      },
      {
       "id": "3-3",
@@ -344,7 +581,24 @@
       "asked": 2,
       "caption": "1 of 2 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "3 × 8 = □-0",
+        "prompt": "3 × 8 = □",
+        "wrote": "24",
+        "answer": "24",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "4 × 9 = □-1",
+        "prompt": "4 × 9 = □",
+        "wrote": "32",
+        "answer": "36",
+        "right": false,
+        "note": null
+       }
+      ]
      },
      {
       "id": "3-6",
@@ -355,7 +609,32 @@
       "asked": 3,
       "caption": "1 of 3 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "6 × 8 = □-0",
+        "prompt": "6 × 8 = □",
+        "wrote": "42",
+        "answer": "48",
+        "right": false,
+        "note": null
+       },
+       {
+        "id": "7 × 5 = □-1",
+        "prompt": "7 × 5 = □",
+        "wrote": "35",
+        "answer": "35",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "7 × 6 = □-2",
+        "prompt": "7 × 6 = □",
+        "wrote": "49",
+        "answer": "42",
+        "right": false,
+        "note": null
+       }
+      ]
      }
     ]
    }
@@ -366,7 +645,6 @@
  "question": {
   "like": "Like",
   "seeMultiplication": "See questions for multiplication facts",
-  "seeOne": "See the question",
   "seeMany": "See the questions",
   "label": "Question",
   "wrote": "CHILDNAME wrote",

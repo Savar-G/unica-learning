@@ -90,3 +90,11 @@ it.each(GRAPH_READING_ITEMS.map(({ shape }) => shape))("draws the graph the chil
   const ids = (html: string) => html.replace(/pv2-graph-[^")]*(?=["\)])/g, (name) => /^pv2-graph-(axis|rule|curve|point|number|label)$/.test(name) ? name : "clip");
   expect(ids(graph.innerHTML)).toBe(ids(child.querySelector("figure.pv2-graph svg")!.innerHTML));
 });
+
+it.each([
+  ["□\n5)40", "40 ÷ 5"], ["□R□\n27)351", "351 ÷ 27"], ["181\n× 6", "181 × 6"], ["12÷3=□", "12 ÷ 3"], ["Solve 2x = 8", "Solve 2x = 8"],
+])("prints %j on one line as %s", (text, printed) => {
+  const host = document.createElement("p");
+  host.innerHTML = renderToStaticMarkup(createElement(QuestionPrompt, { text }));
+  expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(printed);
+});
