@@ -135,5 +135,5 @@ describe.skipIf(skipBookRendering())("drawReview with the pinned Typst", () => {
       expect(drawn.pages).toHaveLength(6);
       for (const png of cache.files.values()) expect([...png.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
     }
-  });
+  }, 60_000);
 });

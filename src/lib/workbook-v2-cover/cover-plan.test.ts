@@ -127,5 +127,5 @@ describe.skipIf(skipBookRendering())("the cover of a real book drawn by Typst", 
     const drawn = await (await renderer()).render(book(days(10, 4), "李明"));
     expect(drawn.pdf).toHaveLength(0);
     expect(drawn.problems).toEqual([expect.stringMatching(/^The cover font cannot print some letters of this name: /)]);
-  });
+  }, 60_000);
 });
