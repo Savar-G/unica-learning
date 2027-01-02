@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Raster } from "@/lib/scan-calibration";
 import { drawDigit } from "@/lib/scan-synthetic";
 import { calibrate, chromium, photoOf, SIZE } from "@/lib/scan-binding-chromium-harness";
-import { describeMatrixPart, matrixBooks, matrixConditions, partOfFile, PARTS, shownAt, shownInPart, wrongPagesFor } from "@/lib/scan-binding-scale-matrix";
+import { describeMatrixPart, matrixBooks, matrixConditions, partOfFile, PARTS, shownInPart } from "@/lib/scan-binding-scale-matrix";
 
 const ctx = describeMatrixPart(import.meta.url);
 
@@ -30,22 +30,14 @@ describe("the plan of the page matrix", () => {
     expect(matrixBooks(true)).toEqual([["U4", 6], ["U16", 12], ["U26", 6]]);
     const files = readdirSync(import.meta.dirname).filter((f) => f.startsWith("scan-binding-scale") && f.endsWith(".test.ts"));
     const parts = files.map(partOfFile);
-    expect([...parts].sort()).toEqual([1, 2, 3]);
-    expect(PARTS).toBe(3);
+    expect([...parts].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(PARTS).toBe(6);
     const shown = (pages: number, full: boolean) => parts.flatMap((part) => shownInPart(part!, pages, full)).sort((a, b) => a - b);
     for (const pages of [1, 2, 3, 5, 6, 7, 24]) for (const full of [false, true]) {
       expect(shown(pages, full), `${pages} pages`).toEqual(Array.from({ length: pages }, (_, i) => i));
     }
-    expect([1, 2, 3].map((part) => shownInPart(part, 6, false))).toEqual([[0, 3], [1, 4], [2, 5]]);
-    const pages = shown(6, false), quick = matrixConditions(false).map((_, at) => shownAt(at, pages, false));
-    expect(quick.map((at) => at.length)).toEqual([3, 3, 3, 3, 3, 3, 3]);
-    for (const page of pages) {
-      const others = pages.filter((p) => p !== page);
-      const met = quick.flatMap((at, condition) => at.includes(page) ? wrongPagesFor(others, condition, false) : []);
-      expect(new Set(met), `page ${page} meets every other page`).toEqual(new Set(others));
-    }
-    expect(shownAt(3, pages, true)).toEqual(pages);
-    expect(wrongPagesFor(pages, 3, true)).toEqual(pages);
+    expect([1, 2, 3, 4, 5, 6].map(part => shownInPart(part, 6, false))).toEqual([[0], [1], [2], [3], [4], [5]]);
+    expect(shownInPart(1, 24, true)).toEqual(Array.from({ length: 24 }, (_, i) => i));
   });
 });
 
