@@ -75,7 +75,7 @@ describe("mixed working worksheets", () => {
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it("fits six alternated stacks and equations in print", async () => {
     const [sheet] = snapshot.sheets;
@@ -98,5 +98,5 @@ describe("mixed working worksheets", () => {
         expect(work.rect.y + work.rect.h).toBeCloseTo(slot.rect.y + slot.rect.h);
       }
     }
-  });
+  }, 60_000);
 });

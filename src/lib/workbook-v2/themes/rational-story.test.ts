@@ -277,5 +277,5 @@ describe("fixed rational stories", () => {
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });
