@@ -229,8 +229,28 @@ describe("#698 loop: step credit never releases the answer (D-199)", () => {
   });
 });
 
+describe("#735: confirming a number only credits the child's own answer", () => {
+  it.each([
+    ["My dad told me 66.", false],
+    ["Mia said 66.", false],
+    ["I copied 66.", false],
+    ["I think it's 66.", true],
+    ["Is it 66?", true],
+    ["Is it 66", true],
+  ] as const)("after %j, a yes works the same with and without the model", async (child, own) => {
+    const ask: Step = { child, read: { unclear: true }, maya: [{ act: "confirm", heard: "66" }] };
+    const yes: Step = { child: "Yes.", read: { answers: [[66, "result", "right"]] }, maya: [{ act: "accept_answer", lines: ["answer.right"] }] };
+    for (const reply of [yes, down("Yes.")]) {
+      const { told, technical } = await play([ask, reply]);
+      expect(technical).toEqual([]);
+      expect(told[1].act).toBe("confirm");
+      expect(told[2].act === "accept_answer").toBe(own);
+    }
+  });
+});
+
 describe("#735: a step's sum with its written digit and carry", () => {
-  it.skip.each(["7 plus 9 is 16, I wrote 6 and carried 1."])("credits the ones for %j (model reads it, and code's fallback)", async (text) => {
+  it.each(["7 plus 9 is 16, I wrote 6 and carried 1."])("credits the ones for %j (model reads it, and code's fallback)", async (text) => {
     expect((await play([named(text)])).told[1]).toMatchObject(NEXT);
     expect((await play([down(text)])).told[1]).toMatchObject(NEXT);
   });

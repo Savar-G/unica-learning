@@ -166,8 +166,8 @@ describe("the honest close writes the stuck step (lesson 10)", () => {
   });
 });
 
-describe("#735, pending: 'My mom said 7.' on a pattern", () => {
-  it.skip("is not accepted after the say-back confirm and a yes", async () => {
+describe("#735: 'My mom said 7.' on a pattern", () => {
+  it("is not accepted after the say-back confirm and a yes", async () => {
     const store = memoryTraceStore();
     await runBehaviour({ id: "pt-735", title: "pt-735", fixture: "PT_MISSING", status: "passing", grade: 3, expect: { outcome: {} }, steps: [
       { child: "40 minus 26 is 14.", read: { start: "has_work", answers: [[14, "e1", "right"]] }, maya: [{ act: "guide", step: "result", level: 0, lines: ["check.right_step", "step.invite"] }] },
@@ -175,6 +175,8 @@ describe("#735, pending: 'My mom said 7.' on a pattern", () => {
       { child: "Yes.", read: { answers: [[7, "result", "right"]] }, maya: [{ act: "accept_answer", lines: ["answer.right"] }] },
     ] }, store);
     const acts = (JSON.parse(store.load("pt-735")!) as { turns: { kind: string; output?: { act: string } }[] }).turns.flatMap(t => t.kind === "maya" ? [t.output?.act] : []);
+    expect(acts[2]).toBe("confirm");
+    expect(acts[3]).toBeDefined();
     expect(acts).not.toContain("accept_answer");
   });
 });
