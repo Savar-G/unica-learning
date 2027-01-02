@@ -75,140 +75,94 @@ describe("workbook emails", () => {
   });
 });
 
-describe("the free month confirmation", () => {
-  const email = planStartEmail({ parentName: "Priya", childName: "Asha & Co", grade: 3, price: 79.99, firstCharge: "December 5, 2026", marking: true, explain: true });
-  it("gives the terms the card networks require: the price, how often, the first charge and how to cancel", () => {
-    expect(email.text).toContain("On December 5, 2026, we charge up to CAD 79.99 to your saved card. Your regular price is CAD 79.99 a month until you cancel. An eligible referral benefit gives 50% off one paid month.");
-    expect(email.text).toContain("We will email you a reminder 7 days before the first charge.");
-    expect(email.text).toContain('open https://unicalearning.com/account/plan, then press "Cancel plan". If you cancel before December 5, 2026, you pay nothing.');
-    expect(email.text).toContain("contact@unicalearning.com");
+describe("the plan start email", () => {
+  const input = { parentName: "Sam Lee", childName: "Alex Lee", grade: 3, price: 59.99, firstCharge: "January 19, 2027", marking: false };
+  const htmlText = (html: string) => html.replace(/<!--\[if mso\]>.*?<!\[endif\]-->/g, "").replace(/<[^>]*>/g, "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+  it("sends the approved three steps, the plan terms and the founders' signature", () => {
+    const message = planStartEmail(input);
+    expect(message.subject).toBe("Welcome to Unica Learning: Alex's plan");
+    expect(message.text).toBe(`Hi Sam,
+
+Alex's plan has started. Your part is three things:
+
+1. Do one day at a time. 5 days a week, in order. See the schedule (https://unicalearning.com/account/schedule)
+2. Scan the finished pages. Once a day, when Alex is done. Scan pages (https://unicalearning.com/account/scan)
+3. Set up Maya. Our AI Teaching Assistant, for when Alex is stuck. Set up Maya (https://unicalearning.com/account)
+
+Watch the 3-minute video: https://unicalearning.com/getting-started
+
+Your plan is free until January 19, 2027. Then we charge your card CAD 59.99 a month, delivery included, until you cancel. We'll email you 7 days before. To pay nothing, open your plan (https://unicalearning.com/account/plan) before January 19 and press "Cancel plan".
+
+Questions? Reply to this email or book a free call (https://cal.com/unicalearning/15min).
+
+Thank you,
+Cedric and Savar
+Co-founders, Unica Learning
+
+Unica Learning, 16557 87A Ave, Surrey, BC V4N 5B2
+unicalearning.com
+You received this email about your Unica Learning program.`);
   });
+
+  it("says the same in the html, with every link behind its words", () => {
+    const { html } = planStartEmail(input);
+    const text = htmlText(html);
+    for (const words of [
+      "Hi Sam,", "Alex's plan has started. Your part is three things:",
+      "Do one day at a time5 days a week, in order. See the schedule", "Scan the finished pagesOnce a day, when Alex is done. Scan pages",
+      "Set up MayaOur AI Teaching Assistant, for when Alex is stuck. Set up Maya", "Watch the 3-minute video",
+      "Your plan is free until January 19, 2027. Then we charge your card CAD 59.99 a month, delivery included, until you cancel. We'll email you 7 days before. To pay nothing, open your plan before January 19 and press \"Cancel plan\".",
+      "Questions? Reply to this email or book a free call.", "Cedric and Savar",
+    ]) expect(text).toContain(words);
+    for (const url of ["account/schedule", "account/scan", "account", "getting-started", "account/plan"]) expect(html).toContain(`href="https://unicalearning.com/${url}"`);
+    expect(html).toContain('href="https://cal.com/unicalearning/15min"');
+    expect(text).not.toContain("https://");
+  });
+
+  it("asks a family who already owes the first payment for no free cancellation, and promises no reminder", () => {
+    for (const reminder of [undefined, true, false]) {
+      const message = planStartEmail({ ...input, free: false, reminder });
+      expect(message.text).toContain("Your plan is CAD 59.99 a month, delivery included, until you cancel. Your first payment was due on January 19, 2027. To cancel, open your plan (https://unicalearning.com/account/plan) and press \"Cancel plan\".");
+      expect(message.text + message.html).not.toMatch(/free until|pay nothing|7 days before|first charge/i);
+    }
+  });
+
+  it("leaves out the 7-day email when it will not be sent", () => {
+    const message = planStartEmail({ ...input, reminder: false });
+    expect(message.text).toContain('until you cancel. To pay nothing, open your plan');
+    expect(message.text + message.html).not.toContain("7 days before");
+  });
+
+  it.each([0, 2, 3, 12, 13, -1, NaN])("includes the Maya step only for a school grade Maya serves (%s)", (grade) => {
+    const message = planStartEmail({ ...input, grade }), maya = grade === 3 || grade === 12;
+    for (const format of [message.text, message.html]) {
+      expect(format.includes("Maya")).toBe(maya);
+      expect(format).toContain(`Your part is ${maya ? "three" : "two"} things:`);
+    }
+  });
+
+  it("mentions marks only when marking is open for the child", () => {
+    expect(planStartEmail({ ...input, marking: true }).text).toContain("when Alex is done. Then see the marks in your account. Scan pages");
+    const closed = planStartEmail(input);
+    expect(closed.text + closed.html).not.toContain("marks");
+  });
+
   it("names a US family's price in US dollars", () => {
-    const us = planStartEmail({ parentName: "Priya", childName: "Asha", grade: 3, price: 55.99, currency: "USD", firstCharge: "December 5, 2026", marking: true, explain: true });
-    expect(us.text).toContain("we charge up to USD 55.99 to your saved card. Your regular price is USD 55.99 a month");
+    const us = planStartEmail({ ...input, price: 55.99, currency: "USD" });
+    expect(us.text).toContain("we charge your card USD 55.99 a month");
     expect(us.text + us.html).not.toContain("CAD");
   });
-  it("links the plan page and escapes names in the html", () => {
-    expect(email.html).toContain('<a href="https://unicalearning.com/account/plan"');
-    expect(email.html).toContain("Asha &amp; Co");
-    expect(email.html).not.toContain("Asha & Co");
-  });
-  it.each([0, 1, 2, 3, 9, -1, 10, NaN])("includes Maya chat only for a valid school grade of at least 3 (%s)", (grade) => {
-    const message = planStartEmail({ parentName: "Sam", childName: "Alex", grade, price: 79.99, firstCharge: "December 15, 2026", marking: true, explain: true });
-    for (const format of [message.text, message.html]) {
-      if (grade === 3 || grade === 9) expect(format).toContain("can chat with Maya, our AI Teaching Assistant");
-      else expect(format).not.toContain("Maya");
-      expect(format.split("What happens next:")[0]).not.toMatch(/\bcalls?\b|\bvoice\b/i);
-      expect(format).toContain("https://unicalearning.com/account/schedule");
-      expect(format).toContain("https://unicalearning.com/account/scan");
-      expect(format).toContain("https://unicalearning.com/account/feedback");
-      expect(format).toContain("CAD 79.99");
-    }
-    for (const path of ["schedule", "scan", "feedback", "plan"]) expect(message.html).toContain(`href="https://unicalearning.com/account/${path}"`);
-  });
-  it("includes the updated onboarding words, with unchanged plan disclosures, signature and footer", () => {
-    const message = planStartEmail({ parentName: "Sam", childName: "Alex", grade: 3, price: 79.99, firstCharge: "December 15, 2026", marking: true, explain: true });
-    const expected = `Hi Sam,
 
-Thanks for joining Unica Learning. Alex's first workbook has arrived, so your free first month has started.
-
-Watch the getting-started video: https://unicalearning.com/getting-started
-
-As a parent, here are your responsibilities:
-
-1. Follow the schedule, 5 days a week. The workbook has 10 days, so it takes 2 weeks. Do one day on 5 days of each week, for example Monday to Friday with the weekend off. You can choose any 5 days, but do the days in order, Day 1 to Day 10. See which pages Alex does each day: https://unicalearning.com/account/schedule. The same schedule is on page 2 of the workbook.
-2. Scan the finished pages. After Alex finishes the pages, scan them: https://unicalearning.com/account/scan. Each page has its own QR code.
-3. Read the marks. You will see which questions are right and wrong. On a wrong answer, press "Explain this problem" for a simple explanation that you can use with Alex.
-4. Set up Maya. If Alex gets stuck, Alex can chat with Maya, our AI Teaching Assistant. Sign in at https://unicalearning.com/account, set a PIN, agree to the Maya notice, then open Alex's desk.
-
-What happens next: Your next workbook arrives two weeks after this one, on day 15. We build it from the pages you scan, so scan each day's finished pages to help us choose what comes next.
-
-Good habits:
-• Pick the same time each day.
-• Let your child try alone first.
-• Missed a day? Pick up where you left off.
-• Scan once, after the day's pages are done.
-
-Reply to this email, or book a free 15-minute call if you would like help getting started: https://cal.com/unicalearning/15min
-
-Why 5 days? Two days off each week give Alex time to rest, or to look back at the week's pages, and come back ready to learn. A steady 5 days builds a habit. Working every day can wear kids out and make math feel like a chore, for Alex and for you.
-
-If anything is broken, if anything does not work, or if you have feedback, email contact@unicalearning.com or use https://unicalearning.com/account/feedback.
-
-Your plan: On December 15, 2026, we charge up to CAD 79.99 to your saved card. Your regular price is CAD 79.99 a month until you cancel. An eligible referral benefit gives 50% off one paid month. Delivery is included. We will email you a reminder 7 days before the first charge.
-
-To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan". If you cancel before December 15, 2026, you pay nothing.`;
-    expect(message.subject).toBe("Welcome to Unica Learning: how Alex's free month works");
-    expect(message.text.split("\n\nThank you,")[0]).toBe(expected);
-    const htmlText = message.html.replace(/<br>/g, "\n").replace(/<[^>]*>/g, "").replace(/&#39;/g, "'").replace(/&quot;/g, '"');
-    for (const paragraph of expected.split("\n\n")) expect(htmlText).toContain(paragraph.replace("Watch the getting-started video: https://unicalearning.com/getting-started", "Watch the getting-started video"));
-    expect(message.text).toContain("Thank you,\nThe Unica Learning team");
-    expect(message.text).toContain("16557 87A Ave");
-  });
-  it.each([false, true])("pins the five-day copy in both formats for shared window %s", (sharedWindow) => {
-    for (const marking of [false, true]) for (const explain of [false, true]) {
-      const message = planStartEmail({ parentName: "Sam", childName: "Alex", grade: 3, price: 79.99, firstCharge: "December 15, 2026", marking, explain, sharedWindow });
-      const step = "1. Follow the schedule, 5 days a week. The workbook has 10 days, so it takes 2 weeks. Do one day on 5 days of each week, for example Monday to Friday with the weekend off. You can choose any 5 days, but do the days in order, Day 1 to Day 10. See which pages Alex does each day: https://unicalearning.com/account/schedule. The same schedule is on page 2 of the workbook.";
-      const why = "Why 5 days? Two days off each week give Alex time to rest, or to look back at the week's pages, and come back ready to learn. A steady 5 days builds a habit. Working every day can wear kids out and make math feel like a chore, for Alex and for you.";
-      const htmlText = message.html.replace(/<br>/g, "\n").replace(/<[^>]*>/g, "").replace(/&#39;/g, "'").replace(/&quot;/g, '\"');
-      for (const format of [message.text, htmlText]) {
-        expect(format).toContain(step);
-        expect(format).toContain(why);
-      }
-      expect(message.text.split("\n").filter(line => line.startsWith("1. "))).toEqual([step]);
-      expect(message.text).toContain(`\n\n${why}\n\n`);
-      expect(message.html).toContain('<a href="https://unicalearning.com/account/schedule"');
-    }
-  });
-  it("promises no marks and no Explain button while marking is closed for the child: step 3 says the marks come later", () => {
-    const open = planStartEmail({ parentName: "Sam", childName: "Alex", grade: 3, price: 79.99, firstCharge: "December 15, 2026", marking: true, explain: true });
-    const closed = planStartEmail({ parentName: "Sam", childName: "Alex", grade: 3, price: 79.99, firstCharge: "December 15, 2026", marking: false, explain: true });
-    const later = "3. Marks come later. Scan the pages now. Later, we will use the photos to mark Alex's work.";
-    expect(closed.text).toContain(later);
-    for (const format of [closed.text, closed.html]) {
-      expect(format).not.toContain("Read the marks");
-      expect(format).not.toContain("right and wrong");
-      expect(format).not.toContain("Explain this problem");
-    }
-    const htmlText = closed.html.replace(/<br>/g, "\n").replace(/<[^>]*>/g, "").replace(/&#39;/g, "'");
-    expect(htmlText).toContain(later);
-    const lines = (t: string) => t.split("\n").filter((l) => !l.startsWith("3. "));
-    expect(lines(closed.text)).toEqual(lines(open.text));
-    expect(open.text).not.toContain("Marks come later");
-  });
-  it.each([
-    [true, true, '3. Read the marks. You will see which questions are right and wrong. On a wrong answer, press "Explain this problem" for a simple explanation that you can use with Alex.'],
-    [true, false, "3. Read the marks. You will see which questions are right and wrong."],
-    [false, true, "3. Marks come later. Scan the pages now. Later, we will use the photos to mark Alex's work."],
-    [false, false, "3. Marks come later. Scan the pages now. Later, we will use the photos to mark Alex's work."],
-  ])("step 3 with marking %s and Explain %s", (marking, explain, step) => {
-    const message = planStartEmail({ parentName: "Sam", childName: "Alex", grade: 3, price: 79.99, firstCharge: "December 15, 2026", marking, explain });
-    expect(message.text.split("\n").filter((l) => l.startsWith("3. "))).toEqual([step]);
-    if (!(marking && explain)) for (const format of [message.text, message.html]) expect(format).not.toContain("Explain");
+  it("escapes names in the html", () => {
+    const { html } = planStartEmail({ ...input, parentName: "<b>Sam", childName: "A&B<i>" });
+    expect(html).toContain("Hi &lt;b&gt;Sam,");
+    expect(html).toContain("A&amp;B&lt;i&gt;'s plan has started.");
+    expect(html).not.toMatch(/<b>Sam|A&B<i>/);
   });
 });
 
-describe("the plan start email's reminder words (PR #803 review)", () => {
-  const cases = [undefined, true].flatMap((sharedWindow) => [undefined, true, false].flatMap((free) => [undefined, true, false].map((reminder) => ({ sharedWindow, free, reminder }))));
-  it("keeps the reminder condition and referral price terms for every window and free case", () => {
-    const rendered = cases.map((c) => planStartEmail({ parentName: "Sam", childName: "Alex", grade: 3, price: 59.99, firstCharge: "December 15, 2026", marking: true, explain: true, ...c }));
-    rendered.forEach(m => {
-      expect(m.text).toContain("CAD 59.99");
-      expect(m.text).toContain("Your regular price is CAD 59.99 a month until you cancel");
-      expect(m.text).toContain("An eligible referral benefit gives 50% off one paid month");
-      expect(m.text).toContain('To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan".');
-      expect(m.text).toContain("Good habits:");
-    });
-    rendered.forEach(m => expect(m.text).not.toMatch(/nothing has been charged|we charged/i));
-    rendered.forEach((m, i) => expect(m.text.includes(" We will email you a reminder 7 days before the first charge.")).toBe(cases[i].free !== false && cases[i].reminder !== false));
-    rendered.forEach((m, i) => expect(m.text).toContain(cases[i].free === false
-      ? "Your first payment, up to CAD 59.99, was due on December 15, 2026."
-      : "On December 15, 2026, we charge up to CAD 59.99 to your saved card."));
-  });
-});
-
-describe("onboarding instructions (#970)", () => {
-  const input = { parentName: "Sam", childName: "Alex", grade: 3, price: 59.99, firstCharge: "December 15, 2026", marking: true, explain: true };
+describe("the other workbook notices", () => {
   it("no notice links a walkthrough video, even when one is configured: the dispatch email has one action", () => {
     vi.stubEnv("ONBOARDING_WALKTHROUGH_URL", "https://video.invalid/watch");
     for (const kind of ["welcome", "ready", "dispatch"] as const) {
@@ -216,18 +170,5 @@ describe("onboarding instructions (#970)", () => {
       expect(email.text).not.toContain("walkthrough");
       expect(email.html).not.toContain("video.invalid");
     }
-  });
-  it("includes the next-book explanation, shared habits, help call and referral disclosures", async () => {
-    const { GETTING_STARTED_HABITS } = await import("@/lib/getting-started");
-    const { BOOKING_URL, safeBookingUrl } = await import("@/lib/contact");
-    const email = planStartEmail(input);
-    for (const habit of GETTING_STARTED_HABITS) expect(email.text).toContain(habit);
-    expect(email.text).toContain("on day 15");
-    expect(email.text).toContain("We build it from the pages you scan");
-    expect(email.text).toContain("Reply to this email, or book a free 15-minute call");
-    expect(email.html).toContain(`href="${safeBookingUrl(BOOKING_URL)}"`);
-    expect(email.text).toContain("Your plan: On December 15, 2026, we charge up to CAD 59.99 to your saved card. Your regular price is CAD 59.99 a month until you cancel. An eligible referral benefit gives 50% off one paid month. Delivery is included.");
-    expect(email.text).toContain('To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan". If you cancel before December 15, 2026, you pay nothing.');
-    expect(email.text).not.toContain("\u2014");
   });
 });
