@@ -48,8 +48,8 @@ test("planShards forms a complete, disjoint partition of every unit test file", 
   assert.ok(spread < 10_000, `expected balanced shards within 10s worker-sec, got spread ${spread}ms (${totals.join(", ")})`);
 });
 
-test("workbook-book1-recovery.test.ts is always pinned to shard 1", () => {
-  for (const shardCount of [2, 4, 5, 8]) {
+test("each pinned test runs on the shard that installs its prerequisites", () => {
+  for (const shardCount of [2, 4, 5, 8, 12]) {
     const shards = planShards(unitFiles, { shardCount, timings: TIMINGS });
     for (const [pinnedFile, pinnedShard] of Object.entries(PINNED_SHARD_FILES)) {
       assert.ok(shards[pinnedShard - 1].items.includes(pinnedFile), `${pinnedFile} missing from shard ${pinnedShard} (count=${shardCount})`);
