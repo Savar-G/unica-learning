@@ -367,10 +367,12 @@ test("the jobs that hold several checks run each one under its own flag, with no
     const step = steps(job).find((text) => text.includes(command));
     assert.ok(step, `${job} must run ${command}`);
     assert.ok(step.includes(`\n        if: ${condition}\n`), `${command} must run when ${condition}`);
+    return step;
   };
   guarded("sql", "npm run test:family-zones", "needs.scope.outputs.run_family_zones == 'true'");
   guarded("sql", "generate-family-zones.mjs --check", "needs.scope.outputs.run_family_zones == 'true'");
-  guarded("sql", "npm run test:report-checkout", "needs.scope.outputs.run_report_checkout == 'true'");
+  const checkout = guarded("sql", "npm run test:report-checkout", "needs.scope.outputs.run_report_checkout == 'true'");
+  assert.match(checkout, /^        timeout-minutes: [12]$/m, "checkout database tests must finish within two minutes");
   guarded("sql", "workbook_v2_completed_retry.sh", "needs.scope.outputs.mode == 'full'");
   for (const command of ["npm run check:guard", "npx oxlint worker/maya-voice/src", "npm run voice:typecheck", "npm run voice:test"]) {
     guarded("voice-and-bars", command, "needs.scope.outputs.run_voice_worker == 'true'");
