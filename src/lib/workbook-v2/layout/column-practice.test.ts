@@ -4,8 +4,7 @@ import { bookCheckInput, PART_OF_BOOK, planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { checkBook } from "../checks/book-checks";
 import type { Rect } from "../contract";
-import { openRenderer } from "../render/typst";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 import { fitDrawnWorkbookPages } from "./row-fit";
 
 const worksheet = "columns-2x3-wide";
@@ -59,10 +58,10 @@ describe("six wide column stacks", () => {
     }
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("checks the finished row positions and rejects a two-point shift", async () => {
+  it("checks the finished row positions and rejects a two-point shift", async () => {
     const plan = columnPlan();
     const reference = columnPlan("columns-2x4-wide");
-    const renderer = await openRenderer(testAssets());
+    const renderer = await bookRenderer();
     const pages = await fitDrawnWorkbookPages(renderer, plan.pages);
     const dimensions = (page: (typeof pages)[number]) => page.regions
       .filter(({ role }) => role === "answer" || role === "reach" || role === "work")
@@ -92,8 +91,8 @@ describe("six wide column stacks", () => {
     }))));
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("prints the widest stacks and passes full-page coverage", async () => {
-    const report = await checkBank(snapshot, await openRenderer(testAssets()), { seeds: 1, requireFullPage: true });
+  it("prints the widest stacks and passes full-page coverage", async () => {
+    const report = await checkBank(snapshot, await bookRenderer(), { seeds: 1, requireFullPage: true });
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);

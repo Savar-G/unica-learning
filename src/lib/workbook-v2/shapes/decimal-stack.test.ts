@@ -3,8 +3,7 @@ import { matchAnswer } from "../answer-kinds";
 import { validateSnapshot } from "../bank/snapshot";
 import { planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
-import { openRenderer } from "../render/typst";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 import { decimalStack } from "./decimal-stack";
 
 const expressions = ["0.15 × 0.37", "12 + 3.75", "3.45 + 2.1", "4 - 0.25", "9.8 × 0.21", "9.91 - 2.8"];
@@ -51,12 +50,12 @@ describe("written decimal stacks", () => {
     });
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI))).each(["regular", "opener"])("draws, reads back and checks mixed decimal precisions on a %s", async (style) => {
+  it.each(["regular", "opener"])("draws, reads back and checks mixed decimal precisions on a %s", async (style) => {
     const [sheet] = snapshot.sheets;
     const opener = { ...sheet.front, template: "example-decimal-stacks-2x3",
       authoredExample: { equation: "13/10 + 9/20 = 7/4", explanation: "Write 1.30 and 0.45 with their decimal points lined up." } };
     const draft = style === "opener" ? { ...snapshot, sheets: [{ ...sheet, front: opener }] } : snapshot;
-    const report = await checkBank(draft, await openRenderer(testAssets()), { seeds: 1, requireFullPage: true });
+    const report = await checkBank(draft, await bookRenderer(), { seeds: 1, requireFullPage: true });
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);

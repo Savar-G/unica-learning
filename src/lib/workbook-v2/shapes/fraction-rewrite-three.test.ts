@@ -4,9 +4,8 @@ import { checkBank } from "../build/check-bank";
 import { checkPage } from "../checks/page-rules";
 import { planBook } from "../build/build-book";
 import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
-import { openRenderer } from "../render/typst";
 import { triples } from "../testing/registrations/frac-rewrite-three";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 import { fractionRewriteThree } from "./fraction-rewrite";
 
 const side = (id: string, sources: readonly string[]) => ({
@@ -54,8 +53,8 @@ describe("three-fraction rewrites", () => {
     }
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("checks the finished four-digit terms on paper", async () => {
-    const report = await checkBank(snapshot, await openRenderer(testAssets()), { seeds: 1, requireFullPage: true });
+  it("checks the finished four-digit terms on paper", async () => {
+    const report = await checkBank(snapshot, await bookRenderer(), { seeds: 1, requireFullPage: true });
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);

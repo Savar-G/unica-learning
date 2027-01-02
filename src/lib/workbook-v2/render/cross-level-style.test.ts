@@ -4,8 +4,7 @@ import { readPdf, type PdfInk } from "../checks/pdf-file";
 import type { Rect } from "../contract";
 import book from "../fixtures/book.json";
 import snapshot from "../fixtures/snapshot.json";
-import { skipTypstTests, testAssets } from "../testing/typst";
-import { openRenderer } from "./typst";
+import { bookRenderer } from "../testing/book-renderer";
 
 const LEVELS = ["3", "4", "5", "6", "7", "8"];
 const SHARED_REGIONS = ["heading", "instruction", "example", "label", "question", "footer"] as const;
@@ -36,9 +35,9 @@ function examplePage(level: string) {
   return plan.pages[0];
 }
 
-describe.skipIf(skipTypstTests())("the shared worksheet style", () => {
+describe("the shared worksheet style", () => {
   it("prints the same numbering, Solution panel, fonts, header and footer from Level 3 through Level 8", async () => {
-    const renderer = await openRenderer(testAssets());
+    const renderer = await bookRenderer();
     const signatures = [];
     for (const level of LEVELS) {
       const page = examplePage(level);

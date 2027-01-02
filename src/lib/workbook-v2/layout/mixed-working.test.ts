@@ -3,8 +3,7 @@ import { checkBank } from "../build/check-bank";
 import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import { EXAMPLE_WORKING_MATH, WORKING_MIXED } from "../contract";
 import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
-import { openRenderer } from "../render/typst";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 
 const limitsForColumns = {
   digits: { min: 2, max: 2 }, a: { min: 11, max: 19 }, b: { min: 2, max: 4 },
@@ -71,21 +70,21 @@ describe("mixed working worksheets", () => {
     }
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("checks mixed worksheets in print", async () => {
-    const report = await checkBank(introduced(snapshot.sheets[0]), await openRenderer(testAssets()), { seeds: 1, requireFullPage: true });
+  it("checks mixed worksheets in print", async () => {
+    const report = await checkBank(introduced(snapshot.sheets[0]), await bookRenderer(), { seeds: 1, requireFullPage: true });
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("fits six alternated stacks and equations in print", async () => {
+  it("fits six alternated stacks and equations in print", async () => {
     const [sheet] = snapshot.sheets;
     const mixed = introduced({
       ...sheet,
       front: alternatingSide("front", ["stack", "math", "stack", "math", "stack", "math"]),
       back: alternatingSide("back", ["math", "stack", "math", "stack", "math", "stack"]),
     });
-    const book = await buildBook({ snapshot: mixed, book: introducedBook("mixed-alternating") }, await openRenderer(testAssets()), PART_OF_BOOK);
+    const book = await buildBook({ snapshot: mixed, book: introducedBook("mixed-alternating") }, await bookRenderer(), PART_OF_BOOK);
     if (book.status !== "built") throw new Error(book.problems.join("\n"));
     const pages = book.pages.filter(({ model }) => model.sheetId === "mixed-sheet");
     expect(pages).toHaveLength(2);

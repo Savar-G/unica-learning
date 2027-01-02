@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
 import { checkBank } from "../build/check-bank";
-import { openRenderer } from "../render/typst";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 import { fractionInverseEquation } from "./fraction-inverse-equation";
 
 const examples = [
@@ -30,13 +29,13 @@ describe("single-unknown fraction equations", () => {
     expect(fractionInverseEquation.solveAgain(["1 ÷ (1 ÷ x - 1/3) = 3, x=□"])?.answer.parts[0].value).toBe("1 1/2");
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("checks a rendered missing operand and the common-value prompt", async () => {
+  it("checks a rendered missing operand and the common-value prompt", async () => {
     const snapshot = {
       format: 1, id: "inverse-practice", level: { id: "practice-level", name: "6" },
       topics: [{ id: "inverse-topic", code: "6-18", title: "Missing quantities", sheets: ["inverse-sheet"] }],
       sheets: [{ id: "inverse-sheet", firstPage: 1, front: side("front-equations"), back: side("back-equations") }],
     };
-    const report = await checkBank(snapshot, await openRenderer(testAssets()), { seeds: 1 });
+    const report = await checkBank(snapshot, await bookRenderer(), { seeds: 1 });
     expect(report.problems).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
   });
