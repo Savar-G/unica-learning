@@ -15,7 +15,7 @@ export interface ReportPlanWaitlistState {
   joined: boolean;
 }
 
-export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTitle, joinedMessage, children }: {
+export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTitle, joinedMessage, start, picture, children }: {
   state: ReportPlanWaitlistState;
   id: string;
   title: string | null;
@@ -23,6 +23,8 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
   label: string;
   joinedTitle: string;
   joinedMessage: string | null;
+  start?: ReactNode;
+  picture?: ReactNode;
   children?: ReactNode;
 }) {
   const router = useRouter();
@@ -53,7 +55,7 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
   return <>
     <ReportCardSection id={id} name="next" title={title} tone="action">
       <div className="report-v2-next">
-        {!joined && <h3>{heading}</h3>}
+        {!joined && <><h3>{heading}</h3>{start}</>}
         <div ref={confirmation} tabIndex={-1} role="status" className={joined ? "report-v2-joined" : "sr-only"}>
           {joined && <>
             <h3>
@@ -70,6 +72,7 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
           {label}
         </button>}
         {children}
+        {picture}
       </div>
     </ReportCardSection>
     {result === "error" && <p role="alert" className="report-v2-plan-feedback">We couldn’t add you to the waitlist. Select {label} to try again.</p>}

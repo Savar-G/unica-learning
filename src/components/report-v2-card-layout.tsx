@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
 import type { Finding, ReportQuestion } from "@/lib/assessment-v2-report/findings";
 import { keepLevelNumber } from "@/lib/assessment-v2-report/headline";
 import { strengthRows } from "@/lib/assessment-v2-report/strength-rows";
+import { fillWording } from "@/lib/report-wording";
 import { BRAND } from "@/lib/site";
 import { graphPrompt } from "@/lib/workbook-v2/graph-spec";
 import { PlacementGraph } from "./placement-graph";
@@ -57,26 +58,64 @@ function Questions({ questions, copy, missed }: { questions: ReportQuestion[]; c
   })}</ol>;
 }
 
-function FindingRow({ row, copy, missedExamples }: { row: Finding; copy: ReportCardView["question"]; missedExamples?: boolean }) {
+const BIG_PROMPT = 10;
+const PANEL_PROMPT = 40;
+const PANEL_ANSWER = 24;
+
+function missSize({ prompt, wrote, answer }: ReportQuestion) {
+  const text = reportPrompt(prompt);
+  if (graphPrompt(prompt) || text.length > PANEL_PROMPT || Math.max(wrote.length, answer.length) > PANEL_ANSWER) return "wide";
+  return text.length > BIG_PROMPT || text.includes("\n") ? "medium" : "big";
+}
+
+function Miss({ question, copy, note }: { question: ReportQuestion; copy: ReportCardView["question"]; note: boolean }) {
+  return <div className="report-v2-miss" data-size={missSize(question)}>
+    <p className="report-v2-miss-prompt"><QuestionPrompt text={question.prompt} /></p>
+    <p className="report-v2-miss-wrote">{copy.wrote} <b><PlacementMath text={question.wrote || "—"} /></b></p>
+    <p className="report-v2-miss-answer">{copy.answer} <b><PlacementMath text={question.answer} /></b></p>
+    {note && question.note && <p className="report-v2-miss-note"><PlacementMath text={question.note} /></p>}
+  </div>;
+}
+
+function FindingRow({ row, copy, strong }: { row: Finding; copy: ReportCardView["question"]; strong?: boolean }) {
   const multiplication = row.levelId === null && row.id === "multiplication";
-  const examples = multiplication ? row.questions : missedExamples ? row.questions.filter((question) => !question.right).slice(0, 3) : [];
-  const label = multiplication ? copy.seeMultiplication : examples.length === 1 ? copy.seeOne : copy.seeMany;
+  const missed = strong ? [] : row.questions.filter((question) => !question.right);
+  const examples = multiplication ? row.questions : missed.length > 1 ? missed.slice(0, 3) : [];
+  const like = strong && row.levelId === null ? row.questions.find((question) => question.right) : undefined;
   return <li>
+    {strong && <svg className="report-v2-check" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" /><path d="m5.5 10.5 3 3 6-7" /></svg>}
     <div className="report-v2-finding-description">
-      <h4>{row.title}{row.grade && <small> {row.grade}</small>}</h4>
-      {row.note && <p>{row.note}</p>}
+      <h4>{row.title}</h4>
+      <p>
+        {like && <>{copy.like} <PlacementMath text={like.prompt} />, </>}
+        {row.grade && <><span className="report-v2-finding-grade">{row.grade}</span>, </>}
+        <span className="report-v2-score">{row.caption}</span>{row.note && <>. {row.note}</>}
+      </p>
     </div>
-    <div className="report-v2-score">
-      <span className="report-v2-segments" aria-hidden="true">{Array.from({ length: row.asked }, (_, index) => (
-        <i key={index} data-right={index < row.right} />
-      ))}</span>
-      <span>{row.caption}</span>
-    </div>
+    {missed[0] && <Miss question={missed[0]} copy={copy} note={examples.length === 0} />}
     {examples.length > 0 && <details className={multiplication ? "report-v2-fact-examples" : undefined} data-report-open="question" data-report-print-expand={!multiplication || undefined}>
-      <summary>{label}</summary>
+      <summary>{multiplication ? copy.seeMultiplication : copy.seeMany}</summary>
       <Questions questions={examples} copy={copy} missed={!multiplication} />
     </details>}
   </li>;
+}
+
+const SQUARES_PER_ROW = 16;
+
+function ResultSquares({ full }: { full: ReportCardView["full"] }) {
+  const later = full.laterGroups.flatMap(({ rows }) => rows);
+  const groups = [...full.groups, ...(later.length ? [{ id: "later", title: full.laterTopics, rows: later }] : [])];
+  return <div className="report-v2-squares">{groups.map(({ id, title, rows }) => {
+    const asked = rows.reduce((sum, row) => sum + row.asked, 0);
+    const right = rows.reduce((sum, row) => sum + row.right, 0);
+    return <div key={id}>
+      <h3>{title}</h3>
+      <p>{fillWording("found.right", { r: right, a: asked })}</p>
+      <span aria-hidden="true" style={{ "--squares": Math.min(SQUARES_PER_ROW, Math.ceil(asked / 2)) } as CSSProperties}>
+        {Array.from({ length: asked }, (_, index) => <i key={index} data-right={index < right} />)}
+      </span>
+    </div>;
+  })}</div>;
 }
 
 function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["full"] }) {
@@ -106,6 +145,14 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["ful
       </tr>)}</tbody>
     </table>
   </li>)}</ul>;
+}
+
+function Marked({ text, mark, goal }: { text: string; mark: string | null; goal?: boolean }) {
+  const line = keepLevelNumber(text);
+  const word = mark ? keepLevelNumber(mark) : "";
+  const at = word ? line.lastIndexOf(word) : -1;
+  if (at < 0) return line;
+  return <>{line.slice(0, at)}<b className={goal ? "report-v2-goal" : undefined}>{word}</b>{line.slice(at + word.length)}</>;
 }
 
 export function ReportCardLayout({ view, notice, headerActions, roadLink, afterRoad, children }: {
@@ -140,39 +187,23 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
     {notice}
     <section id="report-v2-placement" className="report-v2-placement" data-report-section="placement" aria-labelledby="report-v2-where">
       <h2 id="report-v2-where" className="report-v2-where">{placement.title}</h2>
-      <div className="report-v2-placement-halves" data-goal={!!placement.goal}>
-        <div className="report-v2-placement-start">
-          <h3 className="report-v2-placement-label">{placement.label}</h3>
-          <p className="report-v2-value">{placement.level && keepLevelNumber(placement.level)}</p>
-          {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
-          {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
-          {placement.goal && <span className="report-v2-connector" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M1 8h13m-5-5 5 5-5 5" />
-            </svg>
-          </span>}
-        </div>
-        {placement.goal && <div className="report-v2-goal">
-          <h3 className="report-v2-placement-label">{placement.goalLabel}</h3>
-          <p className="report-v2-value">{keepLevelNumber(placement.goal)}</p>
-          {placement.timing && <p className="report-v2-placement-subline">{placement.timing}</p>}
-        </div>}
-
-      </div>
+      <p className="report-v2-place">
+        {placement.headline && <Marked text={placement.headline} mark={placement.level} />}
+        {placement.goalLine && <> <Marked text={placement.goalLine} mark={placement.goal} goal /></>}
+      </p>
+      <p className="report-v2-place-note">{[placement.levelLine, placement.clearLine, placement.goalTiming].filter(Boolean).join(" ")}</p>
     </section>
     <ReportCardSection id="report-v2-found" name="found" title={found.title} tone="findings">
-      <div className="report-v2-columns">
-        {found.strong.length > 0 && <div className="report-v2-strong">
-          <h3>{found.strongTitle}</h3>
-          <ul className="report-v2-findings">{strengthRows(found.strong).map((row) => <FindingRow key={row.id} row={row} copy={question} />)}</ul>
-        </div>}
-        <div>
-          <h3>{found.workTitle}</h3>
-          {found.work.length > 0
-            ? <ul className="report-v2-findings">{found.work.map((row) => <FindingRow key={row.id} row={row} copy={question} missedExamples />)}</ul>
-            : <p>{found.emptyWork}</p>}
-          <Cause found={found} />
-        </div>
+      {found.strong.length > 0 && <div className="report-v2-strong">
+        <h3>{found.strongTitle}</h3>
+        <ul className="report-v2-findings">{strengthRows(found.strong).map((row) => <FindingRow key={row.id} row={row} copy={question} strong />)}</ul>
+      </div>}
+      <div className="report-v2-work">
+        <h3>{found.workTitle}</h3>
+        {found.work.length > 0
+          ? <ul className="report-v2-findings">{found.work.map((row) => <FindingRow key={row.id} row={row} copy={question} />)}</ul>
+          : <p>{found.emptyWork}</p>}
+        <Cause found={found} />
       </div>
     </ReportCardSection>
     {reach && <ReportCardSection id="report-v2-reach" name="reach" title={reach.title} tone="road">
@@ -180,7 +211,7 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
       {reach.catchUp
         ? <ReportCatchUpRoad road={reach.catchUp} reach={reach} />
         : <>
-          {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
+          {reach.steps.length > 0 && <ReportRoad reach={reach} />}
           {reach.start && <p className="report-v2-start">{reach.start}</p>}
         </>}
       {reach.topicGroups.length > 0 && <details className="report-v2-screen-topics" data-report-open="every-topic">
@@ -194,9 +225,10 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
     </ReportCardSection>}
     {afterRoad}
     <ReportCardSection id="report-v2-full" name="full" title={full.title} tone="quiet">
+      <ResultSquares full={full} />
       <details className="report-v2-full" data-report-open="full-results" data-report-print-expand>
         <summary>
-          <span>{full.lead}</span>
+          <span>{full.squares}{full.laterShort && <> {full.laterShort}</>}</span>
           <span className="report-v2-full-trigger"><span>{full.open}</span><span>{full.hide}</span></span>
         </summary>
         <p className="report-v2-full-note">{full.adapts}</p>

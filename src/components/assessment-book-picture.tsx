@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { BookPicture } from "@/lib/assessment-summary";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
+import "./assessment-book-picture.css";
 
 const SQUARES = ["#ffd23f", "#fff", "#3366f0", "#fff", "#ff6b3d", "#fff", "#16a06a", "#fff", "#b8b2ab"];
 const possessive = (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)}'s`;

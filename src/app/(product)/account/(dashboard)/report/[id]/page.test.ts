@@ -746,7 +746,7 @@ describe("a v2 attempt id", () => {
     expect(output).toContain(`Passed Level\u00a0${top}.`);
     expect(output.includes("Higher levels are coming soon.")).toBe(top === 10);
     expect(output.includes(`Grade\u00a0${top + 1}`)).toBe(hasWaitlist);
-    expect(output.includes("At their own pace")).toBe(hasWaitlist);
+    expect(output.includes("at their own pace.")).toBe(hasWaitlist);
     expect(output.includes("Ready to start Sam&#x27;s learning program?")).toBe(hasWaitlist);
     expect(output.includes("Join the waitlist")).toBe(hasWaitlist);
     expect(output.includes("Book a free call with our founders.")).toBe(hasWaitlist);

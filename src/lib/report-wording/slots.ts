@@ -137,7 +137,7 @@ const byWords = (ns: readonly number[]) => (ns.length === 1 ? String(ns[0]) : `$
 export function renderSlot(name: SlotName, value: unknown, atStart: boolean): string | null {
   const type = SLOT_TYPES[name].type;
   switch (type) {
-    case "name": return isLine(value, 60) ? value.trim() : null;
+    case "name": return isLine(value, 60) ? (atStart && value.trim() === "your child" ? "Your child" : value.trim()) : null;
     case "text": return isLine(value, 80) ? value.trim() : null;
     case "date": return isTestDate(value) ? value : null;
     case "year": return isCount(value) && value >= 2000 && value <= 2999 ? String(value) : null;

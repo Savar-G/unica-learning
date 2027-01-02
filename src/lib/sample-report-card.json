@@ -10,6 +10,7 @@
  "emailPlacementDetails": [],
  "title": "CHILDNAME's math report",
  "help": "Help",
+ "child": "CHILDNAME",
  "schoolGrade": "School grade: Grade 4, British Columbia",
  "date": "Results from: November 4, 2026",
  "scale": {
@@ -21,13 +22,13 @@
  },
  "placement": {
   "title": "Where CHILDNAME is",
-  "label": "Starts at",
   "level": "Level 3",
-  "subline": "Grade 3 work",
+  "headline": "CHILDNAME starts at Level 3.",
+  "levelLine": "Level 3 is Grade 3 work.",
   "clearLine": null,
-  "goalLabel": "Goal",
   "goal": "Grade 4",
-  "timing": "At their own pace"
+  "goalLine": "The goal is Grade 4.",
+  "goalTiming": "Grade 4 is 2 topics away, at CHILDNAME's own pace."
  },
  "found": {
   "strong": [
@@ -178,18 +179,32 @@
       "title": "Dividing by 6 and 7"
      }
     ],
-    "size": 2,
-    "topicCount": "2 topics",
-    "label": "Grade 3: 2 topics"
+    "shown": [
+     {
+      "code": "3-6",
+      "title": "Multiplying by 6 and 7",
+      "levelId": "three",
+      "levelName": "3",
+      "index": 6,
+      "total": 20
+     },
+     {
+      "code": "3-12",
+      "title": "Dividing by 6 and 7"
+     }
+    ],
+    "heading": "Step 1",
+    "label": null,
+    "more": null
    }
   ],
-  "startMarker": "CHILDNAME starts here",
-  "schoolGrade": {
+  "goalCard": {
    "grade": "Grade 4",
-   "label": "CHILDNAME's school grade"
+   "lines": [
+    "CHILDNAME's school grade, and the goal",
+    "Then keep going through Grade 5, at CHILDNAME's own pace."
+   ]
   },
-  "continuation": [],
-  "goalMarker": "Goal",
   "afterGoal": "Then keep going through Grade 5, at CHILDNAME's own pace.",
   "start": "Workbook 1 starts with multiplying by 6 and 7, topic 6 of 20 in Grade 3.",
   "topicGroups": [
@@ -219,6 +234,7 @@
   "id": "rpt-next",
   "title": "Next step",
   "heading": "Ready to start CHILDNAME's learning program?",
+  "start": "Workbook 1 starts with multiplying by 6 and 7.",
   "plan": {
    "label": "Start CHILDNAME's Plan",
    "href": "/account/report/sample-report?step=plan#rpt-next"
@@ -234,7 +250,7 @@
  "included": {
   "title": "What's included every month",
   "sampleLevel": "3",
-  "previewLabel": "See what CHILDNAME's workbook will look like →",
+  "previewLabel": "Preview CHILDNAME's workbook",
   "close": "Close",
   "previous": "← Back",
   "next": "Next →",
@@ -263,7 +279,9 @@
  },
  "full": {
   "title": "CHILDNAME's full results",
-  "lead": "Every question CHILDNAME answered, by level and topic.",
+  "squares": "Each square is one question.",
+  "laterTopics": "Later topics",
+  "laterShort": null,
   "open": "View CHILDNAME's full results",
   "hide": "Hide full results",
   "prompt": "Question",
@@ -346,6 +364,7 @@
   "laterNote": "The test asked these while it looked for CHILDNAME's starting point. They come later in the plan, so CHILDNAME isn't expected to know them yet."
  },
  "question": {
+  "like": "Like",
   "seeMultiplication": "See questions for multiplication facts",
   "seeOne": "See the question",
   "seeMany": "See the questions",

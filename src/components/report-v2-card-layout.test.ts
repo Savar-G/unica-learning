@@ -46,21 +46,23 @@ it.each([1440, 390])("keeps the Goal headline readable at %ipx", (width) => {
   const card = document.createElement("article");
   card.className = "report-v2-card";
   card.innerHTML = `<section class="report-v2-placement">
-    <div class="report-v2-goal"><p class="report-v2-value">Grade 5</p></div>
+    <p class="report-v2-place">Working at <b>Grade 4</b>, goal is <b class="report-v2-goal">Grade 5</b></p>
   </section>`;
   document.head.append(style);
   document.body.append(card);
   try {
     window.resizeTo(width, 900);
-    const headline = card.querySelector(".report-v2-value")!;
-    const { color, fontSize, fontWeight } = getComputedStyle(headline);
-    const foreground = luminance(color);
+    const headline = card.querySelector(".report-v2-place")!;
+    const { fontSize, fontWeight } = getComputedStyle(headline);
+    const colors = [headline, card.querySelector(".report-v2-goal")!].map((part) => getComputedStyle(part).color);
+    expect(new Set(colors).size).toBe(2);
     const gradient = style.textContent?.match(/\.report-v2-placement\s*\{\s*background:\s*([^;]+);/i)?.[1];
     const stops = gradient?.match(/#[\da-f]{6}\b/gi) ?? [];
     expect(stops.length).toBeGreaterThan(0);
     const large = parseFloat(fontSize) >= 24 || (parseFloat(fontSize) >= 18.66 && Number(fontWeight) >= 700);
 
-    for (const stop of stops) {
+    for (const color of colors) for (const stop of stops) {
+      const foreground = luminance(color);
       const background = luminance(stop);
       const contrast = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
       expect(contrast, `${color} against ${stop}`).toBeGreaterThanOrEqual(large ? 3 : 4.5);
