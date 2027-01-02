@@ -292,7 +292,7 @@ jobs:
           end_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           echo "duration_ms=$((end_ms - start_ms))" >> "$GITHUB_OUTPUT"
           exit "$status"
-        timeout-minutes: 6
+        timeout-minutes: 4
       - name: Report engine test time
         if: ${{ always() }}
         env:
