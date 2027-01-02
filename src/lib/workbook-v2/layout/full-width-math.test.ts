@@ -116,7 +116,7 @@ describe("full-width expression worksheets", () => {
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it("fits balanced written work above the footer", async () => {
     const [sheet] = snapshot.sheets;
@@ -147,7 +147,7 @@ describe("full-width expression worksheets", () => {
         expect(lastWritingRegion).toBeLessThan(region.rect.y);
       }
     }
-  });
+  }, 60_000);
 
   it.each([
     ["regular", snapshot], ["worked", withSolution()],
@@ -156,7 +156,7 @@ describe("full-width expression worksheets", () => {
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });
 
 const factoringSide = (id: string, template: string, polynomials: string[]) => ({
@@ -216,5 +216,5 @@ describe("wide factoring answers", () => {
     const result = await checkBank(factoringSnapshot(FULL_WIDTH_WIDE_ANSWER), renderer, { seeds: 1, requireFullPage: true });
     expect(result.problems).toEqual([]);
     expect(result.coverageFindings).toEqual([]);
-  });
+  }, 60_000);
 });

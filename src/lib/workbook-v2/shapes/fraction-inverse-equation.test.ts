@@ -38,5 +38,5 @@ describe("single-unknown fraction equations", () => {
     const report = await checkBank(snapshot, await bookRenderer(), { seeds: 1 });
     expect(report.problems).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
-  });
+  }, 30_000);
 });

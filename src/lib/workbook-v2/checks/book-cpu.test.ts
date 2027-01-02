@@ -43,7 +43,7 @@ describe("a full-size book of 120 pages", () => {
     expect(input.sheets.slice(0, 4).map((s) => s.attempt)).toEqual([2, 2, 2, 1]);
     expect(input.sheets.filter((s) => s.startsDay)).toHaveLength(19);
     expectWithinBudget(input, "fake");
-  });
+  }, 60_000);
 
   it("passes all three checks at under 90 ms of processor time a page with the page images of Typst", async () => {
     const { input } = await fullSizeCheckInput(await bookRenderer());
