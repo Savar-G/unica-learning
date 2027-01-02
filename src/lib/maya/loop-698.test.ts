@@ -234,6 +234,18 @@ describe("#735: confirming a number only credits the child's own answer", () => 
     ["My dad told me 66.", false],
     ["Mia said 66.", false],
     ["I copied 66.", false],
+    ["66, that's what my dad said.", false],
+    ["It's 66, that's what my mom got.", false],
+    ["I heard it's 66 from my dad.", false],
+    ["I looked at my friend's paper, 66.", false],
+    ["66. That's what Mia said.", false],
+    ["Got 66 from my sister.", false],
+    ["Mia got 66.", false],
+    ["Got 66.", true],
+    ["Okay, got 66.", true],
+    ["66, that's what I got.", true],
+    ["I got 66 like my teacher said.", true],
+    ["I got 66 on my paper.", true],
     ["I think it's 66.", true],
     ["Is it 66?", true],
     ["Is it 66", true],
@@ -244,7 +256,7 @@ describe("#735: confirming a number only credits the child's own answer", () => 
       const { told, technical } = await play([ask, reply]);
       expect(technical).toEqual([]);
       expect(told[1].act).toBe("confirm");
-      expect(told[2].act === "accept_answer").toBe(own);
+      expect.soft(told[2].act === "accept_answer", reply === yes ? "model" : "fallback").toBe(own);
     }
   });
 });

@@ -2852,12 +2852,15 @@ function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sen
   return false;
 }
 
+const FROM_ANOTHER_PERSON = new RegExp(`\\bfrom\\s+(?:(?:my|our|the)\\s+)?${OTHER_PERSON.source}`);
+const ANOTHERS_WORK = /\b(?:[a-z-]+'s|his|her|their)\s+(?:paper|worksheet|workbook|work|answers?)\b/;
+
 function reportsAnotherAnswer(text: string): boolean {
   const lower = text.trim().toLowerCase().replace(/[’‘]/g, "'");
-  if (SOURCE.test(lower)) return true;
+  if (SOURCE.test(lower) || FROM_ANOTHER_PERSON.test(lower) || ANOTHERS_WORK.test(lower)) return true;
   return lower.split(/[.!?;,\n]+/).some((part) => {
-    const clause = part.trim();
-    if (ownSubject(clause)) return false;
+    const clause = part.trim().replace(/^.*\b(?:that|it)(?:'s| is| was) what\s+/, "");
+    if (ownSubject(clause) || CONTINUES.test(clause.replace(CLAUSE_LEAD, "").trim())) return false;
     return OTHER_PERSON.test(clause) || /\b(?:said|says|told|tells|saying|answered|got|wrote|thinks)\b/.test(clause);
   });
 }
