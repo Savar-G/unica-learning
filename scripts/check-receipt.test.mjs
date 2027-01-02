@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { verifiedRun } from "./check-receipt.mjs";
 
@@ -76,6 +76,23 @@ test("checks that passed before a commit count for pushing the same files", asyn
   commit();
   moveBase();
   assert.ok((await check(push())).ok);
+});
+
+test("an edit made in the same instant as the last save to git is not missed", async t => {
+  const { root, git, check, write } = fixture(t);
+  const instant = 1_700_000_000.5;
+  const stamp = path => utimesSync(join(root, path), instant, instant);
+  git("config", "core.trustctime", "false");
+  stamp("code");
+  git("add", "code");
+  write("code", "two");
+  stamp("code");
+  stamp(".git/index");
+  await check();
+  git("commit", "-qam", "same instant");
+  assert.equal(git("show", "HEAD:code"), "two");
+  const push = `refs/heads/main ${git("rev-parse", "HEAD")} refs/heads/main ${"0".repeat(40)}\n`;
+  assert.equal(await check(push, () => assert.fail("duplicated verification")), null);
 });
 
 test("dirty, failed, changed during validation, reinstalled and updated base all repeat checks", async t => {

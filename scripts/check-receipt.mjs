@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const MAX_AGE_MS = 60 * 60_000;
@@ -12,6 +12,8 @@ function filesTree(root, git) {
   }).trim();
   try {
     copyFileSync(index, copy);
+    const savedSecond = Math.floor(statSync(index).mtimeMs / 1000);
+    utimesSync(copy, savedSecond, savedSecond);
     inCopy("add", "--all", ":/");
     return inCopy("write-tree");
   } finally {
