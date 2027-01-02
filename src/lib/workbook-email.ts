@@ -1,6 +1,8 @@
 import { cancelWords, familyPlanWords as w, NOT_CHARGED_ADDING, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
+import { isGrade } from "@/lib/assessment/grades";
 import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
 import { EMAIL_FONT, emailButtonHtml, emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
+import { chatServesGrade } from "@/lib/maya-chat";
 import { PLAN_REMINDER_PARENT } from "@/lib/plan-reminder";
 import { planMoney, type PlanCurrency } from "@/lib/site";
 import { GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL } from "@/lib/getting-started-video";
@@ -114,12 +116,12 @@ export function workbookEmail(p: { parentName: string | null; childName: string;
 }
 
 // External (Card network rules): free-trial enrollment requires disclosing recurring price, billing terms, and cancellation steps.
-export function planStartEmail(p: { parentName: string; childName: string; grade: number; price: number; currency?: PlanCurrency; firstCharge: string; marking: boolean; sharedWindow?: boolean; free?: boolean; reminder?: boolean }) {
+export function planStartEmail(p: { parentName: string; childName: string; grade: number; price: number; currency?: PlanCurrency; firstCharge: string; marking: boolean; free?: boolean; reminder?: boolean }) {
   const child = p.childName.trim().split(/\s+/)[0];
   const free = p.free !== false;
-  const maya = Number.isInteger(p.grade) && p.grade >= 3 && p.grade <= 9;
+  const maya = isGrade(p.grade) && chatServesGrade(p.grade);
   const booking = safeBookingUrl(BOOKING_URL);
-  const subject = p.sharedWindow ? w.emailSubject(child) : `Welcome to Unica Learning: how ${child}'s free month works`;
+  const subject = w.emailSubject(child);
   const monthly = `${planMoney(p.price, p.currency)} a month, delivery included, until you cancel.`;
   const words = (name: string, link: (label: string, url: string) => string) => {
     const plan = link("your plan", `${ACCOUNT_URL}/plan`);

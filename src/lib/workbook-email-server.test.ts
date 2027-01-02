@@ -212,9 +212,9 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
     const f = planFixture(), clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-11T18:00:00Z")), end = "2026-12-10T18:00:00Z";
     Object.assign(f.records.get(1)!, terms ? { family_terms: true, monthly_cents: 5999, first_charge_at: end, trial_end: end } : { first_charge_at: end });
     try { expect((await sendPlanStartEmail(f.db, key(1), f.transport)).status).toBe("sent"); } finally { clock.mockRestore(); }
-    const { text, html } = f.messages[0];
+    const { subject, text, html } = f.messages[0];
     expect(text).toContain("was due on December 10, 2026.");
-    expect(text + html).not.toMatch(/nothing has been charged|pay nothing|free until|we charge your card|7 days before/i);
+    expect(subject + text + html).not.toMatch(/nothing has been charged|pay nothing|free until|free month|we charge your card|7 days before/i);
   });
 
   it.each([[7 * 86400000 - 1, false], [7 * 86400000, true]])("includes the reminder promise at a remaining time of %i ms: %s", async (remaining, expected) => {

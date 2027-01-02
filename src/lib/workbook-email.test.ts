@@ -76,7 +76,7 @@ describe("workbook emails", () => {
 });
 
 describe("the plan start email", () => {
-  const input = { parentName: "Sam Lee", childName: "Alex Lee", grade: 3, price: 59.99, firstCharge: "January 19, 2027", marking: false, sharedWindow: true };
+  const input = { parentName: "Sam Lee", childName: "Alex Lee", grade: 3, price: 59.99, firstCharge: "January 19, 2027", marking: false };
   const htmlText = (html: string) => html.replace(/<!--\[if mso\]>.*?<!\[endif\]-->/g, "").replace(/<[^>]*>/g, "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 
   it("sends the approved three steps, the plan terms and the founders' signature", () => {
@@ -134,8 +134,8 @@ You received this email about your Unica Learning program.`);
     expect(message.text + message.html).not.toContain("7 days before");
   });
 
-  it.each([0, 1, 2, 3, 9, -1, 10, NaN])("includes the Maya step only for a valid school grade of at least 3 (%s)", (grade) => {
-    const message = planStartEmail({ ...input, grade }), maya = grade === 3 || grade === 9;
+  it.each([0, 2, 3, 12, 13, -1, NaN])("includes the Maya step only for a school grade Maya serves (%s)", (grade) => {
+    const message = planStartEmail({ ...input, grade }), maya = grade === 3 || grade === 12;
     for (const format of [message.text, message.html]) {
       expect(format.includes("Maya")).toBe(maya);
       expect(format).toContain(`Your part is ${maya ? "three" : "two"} things:`);

@@ -140,7 +140,7 @@ export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { card
   const marks = await markingOpen(marking, db, card.parent_id, card.child_id);
   const message: EmailMessage = {
     sender: PARENT_NOTICE_SENDER, to: parent.data.email, replyTo: SUPPORT_EMAIL,
-    ...planStartEmail({ parentName: parent.data.name, childName: child.data.first_name, grade: child.data.grade, price, currency: card.currency, firstCharge, marking: marks, free, ...(terms.data?.family_terms ? { sharedWindow: true, reminder } : {}) }),
+    ...planStartEmail({ parentName: parent.data.name, childName: child.data.first_name, grade: child.data.grade, price, currency: card.currency, firstCharge, marking: marks, free, reminder }),
     log: { kind: "plan_start", parentId: card.parent_id, childId: card.child_id },
   };
   return sendEmailOnceInTime(planStartEmailLedger(db, message), { cardId: p.cardId, generation: p.generation }, message, { transport, inTime });
