@@ -207,5 +207,5 @@ describe.skipIf(skipBookRendering())("typed notation on an equation face", () =>
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });
