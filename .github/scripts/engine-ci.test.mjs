@@ -269,7 +269,7 @@ test("engine summary reports seconds and 15 s budget, and never fails on slow or
   }
 });
 
-test("engine and the worked-equations unit shard require pinned Typst before testing", async () => {
+test("engine, worked equations and frozen books require pinned Typst before testing", async () => {
   const workflow = readWorkflow();
   const engineJob = getJobBlock(workflow, "engine");
   const unitJob = getJobBlock(workflow, "unit");
@@ -285,6 +285,7 @@ test("engine and the worked-equations unit shard require pinned Typst before tes
   const { PINNED_SHARD_FILES } = await import("./unit-shards.mjs");
   const owner = PINNED_SHARD_FILES["src/lib/workbook-v2-publish/linear-working.test.ts"];
   assert.equal(owner, 2);
+  assert.equal(PINNED_SHARD_FILES["src/lib/workbook-v2-bank/freeze-book.test.ts"], owner);
   const install = unitJob.slice(unitJob.indexOf("- name: Install the pinned Typst"), unitJob.indexOf("npm test --"));
   assert.ok(install.includes(`if: matrix.shard == ${owner}\n`));
   assert.match(install, /npm run typst:install\s+echo "WORKBOOK_V2_REQUIRE_TYPST=1" >> "\$GITHUB_ENV"/);
