@@ -8,7 +8,7 @@ import { greyRaster, photoJpeg, photographed, rotatedCorners, uprightCorners } f
 import type { Point } from "@/lib/workbook-print-contract";
 import { calibrateAmong, chromium, createScanBindingContext, FULL, PAGE_SIZE, SIZE, written, type Real, type ScanBindingLevel } from "@/lib/scan-binding-chromium-harness";
 
-export const PARTS = 3;
+export const PARTS = 6;
 
 const SCALE_FILE = /^scan-binding-scale(?:-(\d+))?-chromium\.test\.ts$/;
 export function partOfFile(name: string): number | null {
@@ -22,16 +22,6 @@ export function shownInPart(part: number, pages: number, full: boolean): number[
   const all = Array.from({ length: pages }, (_, i) => i);
   if (full) return part === 1 ? all : [];
   return all.filter((i) => i % PARTS === part - 1);
-}
-
-export function shownAt(condition: number, shown: number[], full: boolean): number[] {
-  return full ? shown : shown.filter((page) => (page + condition) % 2 === 0);
-}
-
-export function wrongPagesFor<T>(others: T[], condition: number, full: boolean): T[] {
-  if (full) return others;
-  const start = Math.floor(condition / 2) * 2;
-  return [...new Set([0, 1].map((k) => others[(start + k) % others.length]))];
 }
 
 export interface MatrixCondition { scale: number; angle: string; corners: Point[] }
@@ -62,7 +52,7 @@ export function describeMatrixPart(fileUrl: string) {
       const pages: Real[] = [];
       for (const [level, count] of matrixBooks(full)) pages.push(...(await ctx.realPages(level, ["Day 1", "Day 2"], count)).filter((p) => p.contract));
       expect(pages.length, "pages of the matrix").toBe(full ? 24 : 6);
-      const shownPages = (at: number) => shownAt(at, shownInPart(part, pages.length, full), full).map((i) => pages[i]);
+      const shownPages = shownInPart(part, pages.length, full).map((i) => pages[i]);
       const greys = pages.map((p) => p.grey);
       const asked: string[] = [];
       const among = (c: MatrixCondition, photo: { of: Real; raster: Raster }, p: Real) => {
@@ -72,15 +62,15 @@ export function describeMatrixPart(fileUrl: string) {
       const conditions = matrixConditions(full);
       const right: { page: string; scale: number; angle: string; uploadReads: boolean; status: string; reason: string | null }[] = [];
       const wrong: { photo: string; against: string; scale: number; angle: string; status: string; reason: string | null; sheetStops?: boolean }[] = [];
-      const wrongFor = (at: number, shown: Real) => wrongPagesFor(pages.filter((p) => p !== shown), at, full);
-      for (const [at, c] of conditions.entries()) for (const shown of shownPages(at)) {
+      for (const c of conditions) for (const shown of shownPages) {
         const bytes = await photoJpeg(photographed(written(shown, (i) => (i * 3 + 1) % 10), SIZE, c.corners, { shade: 0.2 }));
         const normalized = await normalizeScanPhoto(bytes).catch(() => null);
         const uploadReads = normalized?.token === shown.token;
         const photo = { of: shown, raster: await greyRaster(normalized ? normalized.bytes : bytes) };
         const own = among(c, photo, shown);
         right.push({ page: shown.key, scale: c.scale, angle: c.angle, uploadReads, status: own.status, reason: own.status === "calibrated" ? null : own.reason });
-        for (const against of wrongFor(at, shown)) {
+        for (const against of pages) {
+          if (against === shown) continue;
           const r = among(c, photo, against);
           const reason = r.status === "calibrated" ? null : r.reason;
           const sheetStops = reason === "qr-mismatch" && own.status === "calibrated"
@@ -116,15 +106,18 @@ export function describeMatrixPart(fileUrl: string) {
       const quick = ["0.5 upright", "0.5 rotated 7 degrees", "0.5 tilted", "0.77 upright", "0.77 rotated 7 degrees", "0.77 tilted", "0.95 upright"];
       const expected = full ? conditions.map((c) => `${c.scale} ${c.angle}`) : quick;
       expect(expected.length).toBe(full ? 16 : 7);
-      expect(right.map((r) => `${r.scale} ${r.angle} ${r.page}`)).toEqual(expected.flatMap((c, at) => shownPages(at).map((p) => `${c} ${p.key}`)));
+      expect(right).toHaveLength(full ? 384 : 7);
+      expect(wrong).toHaveLength(full ? 8832 : 35);
+      expect(right.map((r) => `${r.scale} ${r.angle} ${r.page}`)).toEqual(expected.flatMap((c) => shownPages.map((p) => `${c} ${p.key}`)));
       expect(wrong.map((r) => `${r.scale} ${r.angle} ${r.photo} against ${r.against}`))
-        .toEqual(expected.flatMap((c, at) => shownPages(at).flatMap((p) => wrongFor(at, p).map((q) => `${c} ${p.key} against ${q.key}`))));
-      expect(asked).toEqual(expected.flatMap((c, at) => shownPages(at).flatMap((p) => [p, ...wrongFor(at, p)].map((q) => `${c} ${p.key} against ${q.key}`))));
+        .toEqual(expected.flatMap((c) => shownPages.flatMap((p) => pages.filter((q) => q !== p).map((q) => `${c} ${p.key} against ${q.key}`))));
+      expect(asked).toEqual(expected.flatMap((c) => shownPages.flatMap((p) => [p, ...pages.filter((q) => q !== p)].map((q) => `${c} ${p.key} against ${q.key}`))));
       expect(new Set(pages.map((p) => p.key)).size).toBe(pages.length);
       expect(summary.falseAccepts, JSON.stringify(summary)).toBe(0);
       expect(summary.falseRefusals, JSON.stringify(accepted.filter((r) => r.status !== "calibrated"))).toBe(0);
       expect(summary.uploadReads, JSON.stringify(summary)).toBeGreaterThan(0);
       expect(summary.passedInkStoppedByQr / summary.wrong, JSON.stringify(summary)).toBeLessThan(0.05);
+      if (!full) expect(summary.passedInkStoppedByQr, JSON.stringify(summary)).toBe(0);
       if (full) expect(summary.nearTwinsSheetChecked, JSON.stringify(summary)).toBeGreaterThan(0);
       expect(wrong.filter((r) => r.sheetStops === false), "near twins the sheet check passes").toEqual([]);
     }, FULL ? 3_600_000 : PART_LIMIT);
