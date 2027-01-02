@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { openRouterClient } from "@/lib/ai-openrouter";
 import { learningEvents } from "@/lib/learning-events";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
@@ -915,15 +915,20 @@ describe("tutor core regressions (set 4)", () => {
 
   describe("N3 (P1): a terminal non-true math review of a sentence is final for that child turn, across repairs", () => {
     const line = "12 minus 8 is 4 with a negative sign.";
+    const replyDelayMs = 40;
     for (const stream of [false, true]) for (const kind of ["error", "timeout", "retry-error", "false", "bad_json"] as const) {
-      it(`${kind === "bad_json" ? "control (held before the fix)" : "binding"}: ${kind}, then a repair that repeats the sentence is refused (stream=${stream})`, async () => {
+      it(`${kind === "bad_json" ? "control (held before the fix)" : "binding"}: ${kind}, then a repair that repeats the sentence is refused (stream=${stream})`, async ({ onTestFinished }) => {
+        if (kind === "timeout") {
+          vi.useFakeTimers();
+          onTestFinished(() => { vi.useRealTimers(); });
+        }
         let calls = 0;
         let retries = 0;
         const first = { model: "local-failure", json: async () => {
           calls++;
           if (calls === 1) {
             if (kind === "error") throw new Error("connection failed");
-            if (kind === "timeout") await new Promise((r) => setTimeout(r, 40));
+            if (kind === "timeout") await new Promise((r) => setTimeout(r, replyDelayMs));
             if (kind === "retry-error") return { verdict: "unsure", reason: "cannot tell" };
             if (kind === "false") return { verdict: "false", reason: "a negative sign is not 4" };
             if (kind === "bad_json") throw new Error("The model's answer was not valid JSON.");
@@ -932,7 +937,9 @@ describe("tutor core regressions (set 4)", () => {
         } };
         const retry = { model: "local-retry", json: async () => { retries++; throw new Error("connection failed"); } };
         const math = aiMathReviewer(first as never, undefined, kind === "retry-error" ? { client: retry as never } : undefined);
-        const r = await turn(SUB, line, "Help me with 52 minus 28.", stream, math, kind === "timeout" ? 15 : 1000);
+        const pending = turn(SUB, line, "Help me with 52 minus 28.", stream, math, kind === "timeout" ? 15 : 1000);
+        if (kind === "timeout") await vi.advanceTimersByTimeAsync(replyDelayMs);
+        const r = await pending;
         expect(calls).toBe(1);
         expect(r.model.briefs).toHaveLength(2);
         expect(r.out.say).not.toContain(line);
