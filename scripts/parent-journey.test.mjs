@@ -1,12 +1,35 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
+import { FIXTURE } from "./parent-journey/config.mjs";
 import { assessmentScreen } from "./parent-journey/journey.mjs";
 import { ANSWER_PLAN, LEVELS, plannedAnswer, rowsFor, wrongAnswer } from "./parent-journey/plan.mjs";
 import { CRON_FILES, migrationOrder } from "./parent-journey/schema.mjs";
 import { differingPixels } from "./parent-journey/visual.mjs";
 
 const migrations = readdirSync(new URL("../supabase/migrations", import.meta.url)).filter(name => name.endsWith(".sql"));
+
+test("the three fixture listeners stay distinct and below the default Linux outgoing port range", () => {
+  const ports = Object.values(FIXTURE.ports);
+  assert.equal(new Set(ports).size, 3);
+  for (const port of ports) assert.ok(port >= 1024 && port < 32768, `listener port ${port}`);
+});
+
+test("the offline app can reach its own listeners but refuses other ports and external origins", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async url => String(url);
+  await import("./parent-journey/offline-fetch.cjs");
+  for (const port of [FIXTURE.ports.app, FIXTURE.ports.gateway]) {
+    const url = `http://127.0.0.1:${port}/start/test`;
+    assert.equal(await fetch(url), url);
+  }
+  await assert.rejects(fetch(`http://127.0.0.1:${FIXTURE.ports.postgrest}/`), /Fixture refused/);
+  await assert.rejects(fetch("https://example.org/"), /Fixture refused/);
+  const mail = "https://api.resend.com/emails";
+  assert.throws(() => fetch(mail), /without the local key/);
+  assert.equal(await fetch(mail, { headers: { authorization: `Bearer ${FIXTURE.mailKey}` } }), `${FIXTURE.gatewayOrigin}/fixture/mail`);
+});
 
 test("a completed answer waits for the end screen while the old submit button is still visible", () => {
   const visible = new Set(["button.pv2-submit"]);

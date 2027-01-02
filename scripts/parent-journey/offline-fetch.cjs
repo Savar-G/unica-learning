@@ -1,7 +1,6 @@
-const APP = "http://127.0.0.1:34120";
-const GATEWAY = "http://127.0.0.1:34121";
+const { FIXTURE } = require("./config.mjs");
+const { appOrigin: APP, gatewayOrigin: GATEWAY, mailKey: MAIL_KEY } = FIXTURE;
 const RESEND = "https://api.resend.com/emails";
-const MAIL_KEY = "re_parent_journey_local";
 const original = globalThis.fetch;
 globalThis.fetch = function fixtureFetch(input, options) {
   const href = input instanceof Request ? input.url : String(input);
