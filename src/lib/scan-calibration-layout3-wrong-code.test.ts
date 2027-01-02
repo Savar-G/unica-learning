@@ -1,0 +1,15 @@
+import { describe, expect, it } from "vitest";
+import { drawQr } from "@/lib/scan-synthetic";
+import { writtenV3, at40, copy, seedOf, qr } from "@/lib/scan-calibration-layout3.fixtures";
+
+describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
+  describe("the paper-edge placement still refuses evidence that does not hold", () => {
+    it("refuses another page's code on the same sheet", async () => {
+      const sheet = copy(writtenV3);
+      drawQr(sheet, qr, "https://unicalearning.com/tutor/p/test-page-token-0002");
+      const result = await at40(sheet);
+      expect(result.status).not.toBe("calibrated");
+      expect(seedOf(result)).toBeUndefined();
+    }, 40_000);
+  });
+});
