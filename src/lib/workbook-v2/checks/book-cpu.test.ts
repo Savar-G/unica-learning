@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import { ANSWER_KINDS } from "../contract";
-import { openRenderer } from "../render/typst";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { FULL_SIZE_PAGES_A_DAY, fullSizeCheckInput } from "../testing/full-size-book";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 import { BOOK_CHECK_STEPS, formatFinding, type BookCheckInput, type BookFinding } from "./book-checks";
 import { pagesPerDayOf } from "./book-input";
 
@@ -46,8 +45,8 @@ describe("a full-size book of 120 pages", () => {
     expectWithinBudget(input, "fake");
   });
 
-  it.skipIf(skipTypstTests())("passes all three checks at under 90 ms of processor time a page with the page images of Typst", async () => {
-    const { input } = await fullSizeCheckInput(await openRenderer(testAssets()));
+  it("passes all three checks at under 90 ms of processor time a page with the page images of Typst", async () => {
+    const { input } = await fullSizeCheckInput(await bookRenderer());
     expectWithinBudget(input, "typst");
   });
 });

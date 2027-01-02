@@ -13,12 +13,11 @@ import { canonicalJson, pick, seedFrom } from "../hash";
 import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { fitProblem, TEMPLATES } from "../layout/templates";
 import { oversizedEquationAnswer } from "../layout/template-needs";
-import { openRenderer } from "../render/typst";
 import { FINGERPRINTS_DIR } from "../testing/shape-fingerprints";
 import { registryProblems } from "../testing/shape-registration";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
 import { commonBracketStepProblem } from "../testing/polynomial-steps";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 import { SHAPES } from "./index";
 import { figureBar, type FigureBarLimits } from "./figure-bar";
 import { placeValue, type PlaceValueLimits } from "./place-value";
@@ -70,7 +69,7 @@ describe("registered shapes", () => {
   });
 });
 
-describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with the real Typst", () => {
+describe("one book with a sheet for each shape, with the real Typst", () => {
   it("is built with examples of division, place values and exponential equations", async () => {
     const placeSheet = { id: "places-both", firstPage: 1, front: placesSnapshot.sheets[0].front, back: placesSnapshot.sheets[1].back };
     const commonBaseSide = (form: "power" | "root") => ({
@@ -103,7 +102,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     const ids = sheets.map((sheet) => sheet.id);
     const snapshot = { format: 1, id: "all-shapes", level: { id: "level", name: "1" }, topics: [{ id: "topic", code: "1-1", title: "All shapes", sheets: ids }], sheets };
     const book = { bookId: "all-shapes", childId: "child", sheets: ids.map((sheetId) => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-front`, back: `${sheetId}-back` } })) };
-    const result = await buildBook({ snapshot, book }, await openRenderer(testAssets()), PART_OF_BOOK, SHAPES, { legacyContent: true });
+    const result = await buildBook({ snapshot, book }, await bookRenderer(), PART_OF_BOOK, SHAPES, { legacyContent: true });
     expect(result, result.status === "failed" ? result.problems.join("\n") : undefined).toMatchObject({ status: "built" });
     if (result.status !== "built") return;
     expect(new Set(result.items.map((item) => item.shape))).toEqual(new Set(SHAPES.keys()));

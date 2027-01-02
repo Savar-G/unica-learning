@@ -6,8 +6,7 @@ import { EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WI
 import inventedStories from "../fixtures/snapshot-invented-topic.json";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { WORKSHEET_EQUALS_RIGHT_BEARING, WORKSHEET_MATH_GAP, worksheetMathInkRect } from "./worksheet-math-ink";
-import { openRenderer } from "../render/typst";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 
 const side = (id: string, shape: string, expressions: string[]) => ({
   template: FULL_WIDTH_MATH,
@@ -107,19 +106,19 @@ describe("full-width expression worksheets", () => {
     }
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("draws a Solution panel above whole-quantity stories", async () => {
+  it("draws a Solution panel above whole-quantity stories", async () => {
     const story = inventedStories.sheets.find(sheet => sheet.id === "story-problems-1");
     if (!story) throw new Error("Missing invented stories");
     const front = { ...story.front, template: EXAMPLE_WORKING_STORIES,
       authoredExample: { equation: "28 × 1/2 = 14", explanation: "Multiply the whole amount by the fraction." } };
     const input = { ...inventedStories, topics: inventedStories.topics.map(topic => ({ ...topic, sheets: [story.id] })), sheets: [{ ...story, firstPage: 1, front }] };
-    const report = await checkBank(input, await openRenderer(testAssets()), { seeds: 1, requireFullPage: true });
+    const report = await checkBank(input, await bookRenderer(), { seeds: 1, requireFullPage: true });
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("fits balanced written work above the footer", async () => {
+  it("fits balanced written work above the footer", async () => {
     const [sheet] = snapshot.sheets;
     const [opener] = withSolution().sheets;
     const distinctBack = ["(1/5 + 1/3) × 3/4", "(1/2 + 1/9) ÷ 2/3", "(5/6 - 1/3) × 3/5",
@@ -133,7 +132,7 @@ describe("full-width expression worksheets", () => {
     const book = await buildBook({ snapshot: input, book: {
       bookId: "balanced-work", childId: "test-child",
       sheets: [{ sheetId: sheet.id, attempt: 1, qr: { front: "front", back: "back" } }],
-    } }, await openRenderer(testAssets()), PART_OF_BOOK);
+    } }, await bookRenderer(), PART_OF_BOOK);
     if (book.status !== "built") throw new Error(book.problems.join("\n"));
     expect(book.pages).toHaveLength(2);
     for (const { model } of book.pages) {
@@ -150,10 +149,10 @@ describe("full-width expression worksheets", () => {
     }
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI))).each([
+  it.each([
     ["regular", snapshot], ["worked", withSolution()],
   ])("checks printed grouped and mixed expressions at their widest on the %s layout", async (_name, input) => {
-    const report = await checkBank(input, await openRenderer(testAssets()), { seeds: 1, requireFullPage: true });
+    const report = await checkBank(input, await bookRenderer(), { seeds: 1, requireFullPage: true });
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
@@ -200,8 +199,8 @@ describe("wide factoring answers", () => {
     }
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("prints the visible four-point gap and reads the answers back", async () => {
-    const renderer = await openRenderer(testAssets());
+  it("prints the visible four-point gap and reads the answers back", async () => {
+    const renderer = await bookRenderer();
     const plan = factoringPlan(FULL_WIDTH_WIDE_ANSWER);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     for (const page of plan.pages) {

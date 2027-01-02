@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sha256 } from "../hash";
-import { quickAssets, skipTypstTests, testFiles } from "../testing/typst";
+import { bookAssets } from "../testing/book-renderer";
+import { testFiles } from "../testing/typst";
 import { TYPE_ROLES } from "../type-roles";
 import { BREAK_AFTER, COVER_PAGE_COUNT, COVER_ROLES, LIGHT_DIGITS, PLAN_BOX, coverFitProblems, coverTexts, digitInk, linesOf, missingLetterProblems, openCoverRenderer, planLayout, type CoverModel } from "./cover";
 import { fontLetters } from "./font-letters";
@@ -144,12 +145,12 @@ describe("the cover drawing file", () => {
   });
 });
 
-describe.skipIf(skipTypstTests())("a cover drawn by Typst", () => {
+describe("a cover drawn by Typst", () => {
   let folder = "";
   beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "cover-test-")); });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
   const renderer = () => {
-    const { assets, pins } = quickAssets(folder);
+    const { assets, pins } = bookAssets(folder);
     return openCoverRenderer(assets, pins);
   };
 

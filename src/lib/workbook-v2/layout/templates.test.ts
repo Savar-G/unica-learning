@@ -17,7 +17,7 @@ import { mulLine } from "../shapes/mul-line";
 import { formsOf, type Shape } from "../shapes/shape";
 import { inventedBook } from "../testing/sample";
 import { SHAPE_REGISTRATIONS } from "../testing/shape-registrations";
-import { quickRenderer, skipTypstTests } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 import { buildPages } from "./build-pages";
 import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { isDivisionReviewTemplate } from "./division-continuations";
@@ -268,14 +268,13 @@ describe("every template", () => {
       expect(checked).toBe(2 * ALL.reduce((sum, t) => sum + countsFor(t).length, 0));
     });
 
-    const skip = skipTypstTests();
     let folder = "";
     let renderer: Promise<Renderer> | undefined;
     beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "workbook-v2-templates-")); });
     afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-    it.skipIf(skip)("is drawn by Typst with every rectangle where the model puts it, and passes the fit and ink layers", async () => {
-      renderer ??= quickRenderer(folder);
+    it("is drawn by Typst with every rectangle where the model puts it, and passes the fit and ink layers", async () => {
+      renderer ??= bookRenderer(folder);
       const ready = await renderer;
       const mixedBack = pages.find(page => page.template === MIXED_DIVISION_TEMPLATE);
       expect(mixedBack?.regions.find(region => region.role === "instruction")?.ink).toHaveLength(2);
@@ -287,12 +286,12 @@ describe("every template", () => {
       expect(checkLayout({ pages: fitted, items, drawn, wholeBook: false })).toEqual([]);
     }, 120_000);
 
-    it.skipIf(skip).each([
+    it.each([
       [STACKED_REWRITE_TEMPLATE, 87.56, 684.236],
       ["example-book-guided-fractions", 168, 699.14],
       ["book-fraction-stories-1x3", 185.003, 699.14],
     ])("fits and checks the balanced answer rows of %s", async (id, firstTop, lastBottom) => {
-      renderer ??= quickRenderer(folder);
+      renderer ??= bookRenderer(folder);
       const ready = await renderer;
       const front = pages.find(page => page.template === id && page.side === "front");
       if (!front) throw new Error(`The template harness is missing ${id}.`);

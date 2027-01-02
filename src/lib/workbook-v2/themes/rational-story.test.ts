@@ -9,9 +9,8 @@ import { storyAnswerProblem } from "../checks/story-answers";
 import { tokenText } from "../contract";
 import invented from "../fixtures/snapshot-invented-topic.json";
 import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE, rationalStoryAnswerWidth } from "../layout/rational-story-place";
-import { openRenderer } from "../render/typst";
 import { fakeRenderer } from "../testing/fake-renderer";
-import { skipTypstTests, testAssets } from "../testing/typst";
+import { bookRenderer } from "../testing/book-renderer";
 import { readStoryBank } from "./bank";
 import { fill } from "./fill";
 import { hasStoryMultiplicationOrDivision } from "./fraction-story";
@@ -263,7 +262,7 @@ describe("fixed rational stories", () => {
     ]));
   });
 
-  it.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1" || Boolean(process.env.CI)))("draws and checks finished three-story pages", async () => {
+  it("draws and checks finished three-story pages", async () => {
     const draft = structuredClone(snapshot);
     for (const pack of draft.regionPacks) pack.units.volume = { one: "L", many: "L" };
     draft.questions[2].solver.rational.operands = ["11", "13/50", "3"];
@@ -274,7 +273,7 @@ describe("fixed rational stories", () => {
     expect(plan.items.some(item => item.answer.parts[0].value === "2 107/150")).toBe(true);
     const firstAnswer = plan.pages[0].regions.find(region => region.role === "answer");
     expect(firstAnswer?.rect.w).toBeCloseTo(rationalStoryAnswerWidth(RATIONAL_STORY_TEMPLATE), 5);
-    const report = await checkBank(draft, await openRenderer(testAssets()), { seeds: 1, requireFullPage: true });
+    const report = await checkBank(draft, await bookRenderer(), { seeds: 1, requireFullPage: true });
     expect(report.problems).toEqual([]);
     expect(report.coverageFindings).toEqual([]);
     expect(report.checked.pages).toBeGreaterThan(0);
