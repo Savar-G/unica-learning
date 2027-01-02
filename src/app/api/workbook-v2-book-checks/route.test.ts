@@ -1,4 +1,7 @@
+import { homedir } from "node:os";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { projectAssets } from "@/lib/workbook-v2/render/typst";
+import { vercelAssets } from "@/lib/workbook-v2/render/vercel";
 import { RenderError } from "@/lib/workbook-v2/renderer";
 
 const typst = vi.hoisted(() => ({ open: vi.fn() }));
@@ -11,6 +14,7 @@ const FAKE = JSON.stringify({ renderer: "fake" });
 
 beforeEach(() => {
   vi.stubEnv("CRON_SECRET", "test-secret");
+  vi.stubEnv("VERCEL", "1");
   vi.stubEnv("VERCEL_ENV", "preview");
   typst.open.mockReset();
 });
@@ -68,14 +72,38 @@ it("draws with the pinned Typst by default, and answers 500 when it cannot draw"
   expect(res.status).toBe(500);
   expect(await res.json()).toEqual({ error: "The book could not be drawn.", detail: "Typst is not installed" });
   expect(typst.open).toHaveBeenCalledTimes(1);
+  expect(typst.open).toHaveBeenCalledWith(vercelAssets(process.cwd()));
+});
+
+it("resolves the local Typst target outside Vercel before opening the renderer", async () => {
+  vi.stubEnv("VERCEL", undefined);
+  typst.open.mockRejectedValue(new RenderError("Local Typst is not installed"));
+  const res = await call("");
+  expect(res.status).toBe(500);
+  if (process.platform === "win32") {
+    expect(await res.json()).toEqual({ error: "The book could not be drawn.", detail: `The workbook engine has no pinned Typst for win32 ${process.arch}.` });
+    expect(typst.open).not.toHaveBeenCalled();
+    return;
+  }
+  expect(await res.json()).toEqual({ error: "The book could not be drawn.", detail: "Local Typst is not installed" });
+  expect(typst.open).toHaveBeenCalledTimes(1);
+  expect(typst.open).toHaveBeenCalledWith(projectAssets(process.cwd(), homedir(), process.platform, process.arch));
 });
 
 it("checks one book at a time", async () => {
   let release = () => {};
   typst.open.mockReturnValue(new Promise((_resolve, reject) => { release = () => reject(new RenderError("stopped")); }));
   const first = call("");
-  await vi.waitFor(() => expect(typst.open).toHaveBeenCalledTimes(1));
-  expect((await call(FAKE)).status).toBe(429);
-  release();
+  try {
+    await vi.waitFor(() => expect(typst.open).toHaveBeenCalledTimes(1));
+    const busy = await call(FAKE);
+    expect(busy.status).toBe(429);
+    expect(busy.headers.get("Retry-After")).toBe("30");
+  } finally {
+    release();
+  }
   expect((await first).status).toBe(500);
+  typst.open.mockRejectedValue(new RenderError("stopped"));
+  expect((await call("")).status).toBe(500);
+  expect(typst.open).toHaveBeenCalledTimes(2);
 });
