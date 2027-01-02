@@ -1,11 +1,32 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
+import { assessmentScreen } from "./parent-journey/journey.mjs";
 import { ANSWER_PLAN, LEVELS, plannedAnswer, rowsFor, wrongAnswer } from "./parent-journey/plan.mjs";
 import { CRON_FILES, migrationOrder } from "./parent-journey/schema.mjs";
 import { differingPixels } from "./parent-journey/visual.mjs";
 
 const migrations = readdirSync(new URL("../supabase/migrations", import.meta.url)).filter(name => name.endsWith(".sql"));
+
+test("a completed answer waits for the end screen while the old submit button is still visible", () => {
+  const visible = new Set(["button.pv2-submit"]);
+  const view = { document: { querySelector: selector => visible.has(selector) }, __pjQuestion: "first" };
+  assert.equal(assessmentScreen(null, view), "question");
+  assert.equal(assessmentScreen("first", view), false);
+  view.__pjQuestion = null;
+  assert.equal(assessmentScreen("first", view), false);
+  visible.clear();
+  assert.equal(assessmentScreen("first", view), false);
+  visible.add("[data-part=end-celebration]");
+  assert.equal(assessmentScreen("first", view), "end");
+});
+
+test("the next question needs both a fresh question id and a submit button", () => {
+  const view = { document: { querySelector: () => null }, __pjQuestion: "second" };
+  assert.equal(assessmentScreen("first", view), false);
+  view.document.querySelector = selector => selector === "button.pv2-submit";
+  assert.equal(assessmentScreen("first", view), "question");
+});
 
 test("every migration is applied exactly once, same-day dependencies first", () => {
   const order = migrationOrder(migrations);

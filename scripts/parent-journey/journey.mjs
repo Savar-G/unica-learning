@@ -125,6 +125,12 @@ async function typeBoxes(page, values) {
   }
 }
 
+export function assessmentScreen(previous, view = window) {
+  if (view.document.querySelector("[data-part=end-celebration]")) return "end";
+  if (!view.__pjQuestion || view.__pjQuestion === previous) return false;
+  return view.document.querySelector("button.pv2-submit") ? "question" : false;
+}
+
 async function takeTest(page, seed, current, findings) {
   const lookup = served => {
     const same = seed.questions.filter(q => q.key === String(served.prompt).replace(/\s+/g, ""));
@@ -133,10 +139,9 @@ async function takeTest(page, seed, current, findings) {
   let exactDivisions = 0;
   let checkedEmptyBoxes = false;
   const ledger = [];
-  for (let n = 1; n <= 80; n++) {
-    await page.waitForFunction(() => document.querySelector("button.pv2-submit") || document.querySelector("[data-part=end-celebration]"), { timeout: 15_000 });
-    if (!(await page.$("button.pv2-submit"))) break;
-    await page.waitForFunction(() => window.__pjQuestion, { timeout: 15_000 });
+  const waitForScreen = async previous => (await page.waitForFunction(assessmentScreen, { timeout: 15_000 }, previous)).jsonValue();
+  let screen = await waitForScreen(null);
+  for (let n = 1; n <= 80 && screen !== "end"; n++) {
     const questionId = current.question.id;
     const question = lookup(current.question);
     assert.ok(question, `question ${questionId} ${JSON.stringify(current.question.prompt)} is one seeded question`);
@@ -165,10 +170,9 @@ async function takeTest(page, seed, current, findings) {
     const planned = plannedAnswer(question, question.topicCode, exactDivisions);
     if (question.kind === "divide-exact") exactDivisions++;
     await typeBoxes(page, planned.boxes);
-    const before = questionId;
     await page.click("button.pv2-submit");
-    await page.waitForFunction(id => !document.querySelector("button.pv2-submit") || window.__pjQuestion !== id, { timeout: 15_000 }, before)
-      .catch(() => { throw Error(`no next question after ${label}`); });
+    screen = await waitForScreen(questionId)
+      .catch(cause => { throw Error(`no next question or end screen after ${label}`, { cause }); });
     ledger.push({ n, key: question.key, level: question.topicCode.split("-")[0], topicCode: question.topicCode, topicTitle: question.topicTitle,
       kind: question.kind, prompt: question.prompt, typed: planned.boxes, right: planned.right });
   }
