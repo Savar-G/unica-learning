@@ -5,8 +5,7 @@ import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { checkPage } from "@/lib/workbook-v2/checks/page-rules";
 import { PRINT_RULES, WORKED_LINEAR_EQUATIONS, WORKED_POLYNOMIALS } from "@/lib/workbook-v2/contract";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "@/lib/workbook-v2/layout/worksheet-math-ink";
-import { openRenderer } from "@/lib/workbook-v2/render/typst";
-import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
+import { bookRenderer, skipBookRendering } from "@/lib/workbook-v2/testing/book-renderer";
 import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { writeBook } from "./contract-writer";
 import { allocationOf } from "./input";
@@ -31,7 +30,7 @@ const workedRows = [
     } }] },
 ];
 
-describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("worked equation sheets", () => {
+describe.skipIf(skipBookRendering())("worked equation sheets", () => {
   it.each(workedRows)("$template excludes working ink from the published answer crops", async front => {
     const snapshot = {
       ...CONFORMANCE_SNAPSHOT,
@@ -47,7 +46,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     });
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
     const allocation = { ...planned.candidate, parentId: PARENT, workbookNumber: 1 };
-    const renderer = await openRenderer(testAssets());
+    const renderer = await bookRenderer();
     const built = await buildBook({ snapshot, book: allocation.allocation.book }, renderer, wholeBook(allocation.allocation.pagesPerDay));
     if (built.status !== "built") throw new Error(built.problems.join("\n"));
     const { model, image } = built.pages[0];

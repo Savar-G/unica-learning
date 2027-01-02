@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PLAN_BOX, missingLetterProblems, openCoverRenderer, planLayout, type CoverModel } from "@/lib/workbook-v2/render/cover";
 import { fontLetters } from "@/lib/workbook-v2/render/font-letters";
 import { COVER_FONTS } from "@/lib/workbook-v2/render/pins";
-import { quickAssets, skipTypstTests, testFiles } from "@/lib/workbook-v2/testing/typst";
+import { bookAssets, skipBookRendering } from "@/lib/workbook-v2/testing/book-renderer";
+import { testFiles } from "@/lib/workbook-v2/testing/typst";
 import { allocationOf } from "@/lib/workbook-v2-publish/input";
 import { PARENT, fullRequest } from "@/lib/workbook-v2-publish/publish.fixtures";
 import { nativeSavedInput } from "@/lib/workbook-v2/testing/native-saved-input";
@@ -78,12 +79,12 @@ describe("the letters of a child's name", () => {
   });
 });
 
-describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("the cover of a real book drawn by Typst", () => {
+describe.skipIf(skipBookRendering())("the cover of a real book drawn by Typst", () => {
   let folder = "";
   beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "cover-plan-test-")); });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
   const renderer = () => {
-    const { assets, pins } = quickAssets(folder);
+    const { assets, pins } = bookAssets(folder);
     return openCoverRenderer(assets, pins);
   };
 

@@ -19,10 +19,9 @@ import { pageUrl } from "@/lib/workbook-render";
 import { buildBook, wholeBook, type BuiltBook } from "@/lib/workbook-v2/build/build-book";
 import { PAPER, PRINT_RULES, SCAN_LAYOUT_VERSION, SCAN_LAYOUTS, type Rect } from "@/lib/workbook-v2/contract";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
-import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import { wordExpression } from "@/lib/workbook-v2/shapes/word-expression";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
-import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
+import { bookRenderer, skipBookRendering } from "@/lib/workbook-v2/testing/book-renderer";
 import { DRAWING_REGION, LINE_GRAPH_TEMPLATE } from "@/lib/workbook-v2/line-graph";
 import { waitsForTeam } from "@/lib/scan-observation";
 import { IMAGE, SCALE, answerValueOf, boxOf, payloadProblem, pngSize, writeBook } from "./contract-writer";
@@ -347,7 +346,7 @@ describe("a question's box", () => {
   });
 });
 
-describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("scanning lines on the frozen Typst grid", () => {
+describe.skipIf(skipBookRendering())("scanning lines on the frozen Typst grid", () => {
   const fixed = (n: number) => ({ min: n, max: n });
   const base = scanConformanceRequest().snapshot as typeof import("./conformance-book.fixtures").CONFORMANCE_SNAPSHOT;
   const input = request({ snapshot: {
@@ -366,7 +365,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const planned = allocationOf(input, { workbookId: WORKBOOK, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT });
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
     const approved = { ...planned.candidate, parentId: PARENT, workbookNumber: 3 };
-    const result = await buildBook({ snapshot: input.snapshot, book: approved.allocation.book }, await openRenderer(testAssets()), wholeBook(approved.allocation.pagesPerDay));
+    const result = await buildBook({ snapshot: input.snapshot, book: approved.allocation.book }, await bookRenderer(), wholeBook(approved.allocation.pagesPerDay));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     ({ payload: published } = writeBook(result, approved));
     drawnPages.push(result.pages[0].model, result.pages[1].model);
@@ -470,7 +469,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   });
 });
 
-describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("scanning a published Typst workbook", () => {
+describe.skipIf(skipBookRendering())("scanning a published Typst workbook", () => {
   const request = scanConformanceRequest();
   const tokens = Array.from({ length: request.sheets.length * 2 }, (_, i) => `contract${String(i).padStart(16, "0")}`);
   let real: BuiltBook;
@@ -482,7 +481,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const { store } = memory();
     const full = await store.allocate(planned.candidate);
     if (full.status === "refused") throw new Error(full.reason);
-    renderer = await openRenderer(testAssets());
+    renderer = await bookRenderer();
     const result = await buildBook({ snapshot: request.snapshot, book: full.allocation.book }, renderer, wholeBook(full.allocation.pagesPerDay));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     real = result;
