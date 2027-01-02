@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { ChildProcess, execFileSync } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
+import { chmodSync, constants, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import fc from "fast-check";
@@ -726,18 +727,31 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     });
 
     it("kills a program that started and does not end, and removes its folder", async () => {
-      let ids: number[] = [];
-      for (let limit = 400; ids.length < 3 && limit <= 25_600; limit *= 4) {
-        const started = inFolder(`started-${limit}`);
-        const renderer = await standIn(`slow-${limit}.sh`, `echo $$ >> "${started}"; exec sleep 60`, limit);
-        const before = Date.now();
+      const renderer = await standIn("slow.sh", "exec sleep 60", 400);
+      const children: ChildProcess[] = [];
+      const launches = channel("child_process");
+      const observe = (message: unknown) => {
+        if (!message || typeof message !== "object" || !("process" in message)) return;
+        const child = message.process;
+        if (child instanceof ChildProcess) child.once("spawn", () => {
+          if (child.spawnfile === inFolder("slow.sh")) children.push(child);
+        });
+      };
+      launches.subscribe(observe);
+      const before = Date.now();
+      try {
         await expect(renderer.render(smallPages())).rejects.toThrow(/Typst reported:/);
-        expect(Date.now() - before).toBeLessThan(limit + 20_000);
-        ids = existsSync(started) ? readFileSync(started, "utf8").trim().split("\n").map(Number) : [];
-        for (const id of ids) expect(() => process.kill(id, 0)).toThrow(/ESRCH/);
-        expect(listTempWorkDirs()).toEqual([]);
+      } finally {
+        launches.unsubscribe(observe);
       }
-      expect(ids).toHaveLength(3);
+      expect(Date.now() - before).toBeLessThan(10_000);
+      expect(children).toHaveLength(3);
+      expect(new Set(children.map(child => child.pid)).size).toBe(3);
+      for (const child of children) {
+        expect(child.signalCode).toBe("SIGKILL");
+        expect(() => process.kill(child.pid!, 0)).toThrow(/ESRCH/);
+      }
+      expect(listTempWorkDirs()).toEqual([]);
     });
 
     it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 60_001, 2_147_483_647, 2_147_483_648])("refuses a time limit of %s ms", async (timeoutMs) => {
