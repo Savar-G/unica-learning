@@ -1,10 +1,11 @@
 import Stripe from "stripe";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { customerPlan } from "@/lib/parent-plan-server";
 import { stripePauses } from "@/lib/plan-pause-stripe";
 import type { PauseOperation } from "@/lib/plan-pause";
 import { confirmPause } from "@/lib/plan-pause";
 vi.mock("server-only", () => ({}));
+beforeEach(()=>{vi.useFakeTimers({toFake:["Date"],now:Date.parse("2026-11-05T18:00:00.000Z")});});
 afterEach(()=>vi.useRealTimers());
 const charge="2027-01-01T18:00:00.000Z", next="2027-01-15T18:00:00.000Z";
 const subscription=(extra:Record<string,unknown>={})=>({id:"sub",status:"active",customer:"cus",billing_mode:{type:"flexible"},collection_method:"charge_automatically",cancel_at_period_end:false,cancel_at:null,schedule:null as string|null,metadata:{},items:{data:[{quantity:1,current_period_end:Date.parse(charge)/1000,price:{currency:"cad",recurring:{interval:"month",interval_count:1,usage_type:"licensed"}}}]},...extra});
