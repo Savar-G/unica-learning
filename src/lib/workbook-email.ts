@@ -1,11 +1,10 @@
 import { cancelWords, familyPlanWords as w, NOT_CHARGED_ADDING, paymentWords, type FamilyPlanOffer } from "@/lib/family-plan-words";
-import { BOOKING_URL, safeBookingUrl, SUPPORT_EMAIL } from "@/lib/contact";
-import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
+import { EMAIL_FONT, emailButtonHtml, emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
 import { PLAN_REMINDER_PARENT } from "@/lib/plan-reminder";
 import { planMoney, type PlanCurrency } from "@/lib/site";
-import { GETTING_STARTED_HABITS, NEXT_WORKBOOK } from "@/lib/getting-started";
 import { GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL } from "@/lib/getting-started-video";
-import { parentNoticeEmail, type ParentNoticeEmail } from "@/lib/parent-notice-email";
+import { parentGreeting, parentNoticeEmail, type ParentNoticeEmail } from "@/lib/parent-notice-email";
 
 export type WorkbookNoticeKind = "welcome" | "ready" | "dispatch";
 export type WorkbookEmailKind = WorkbookNoticeKind | "plan_start";
@@ -49,21 +48,6 @@ export function shownWorkbookEmailStatus(r: Pick<WorkbookEmailRecord, "status" |
 
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
-const paragraphHtml = (s: string) => esc(s).replace(/https:\/\/unicalearning\.com\/account(?:\/(?:schedule|scan|feedback|plan))?(?=[.,\s]|$)/g,
-  (url) => `<a href="${url}" style="color:#0c0c0e">${url}</a>`).replaceAll("\n", "<br>");
-
-function onboardingParagraph(s: string, video: string, booking = ""): string {
-  if (s === `${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}`) {
-    return emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL);
-  }
-  if (video && s === `Watch the 3-minute walkthrough: ${video}`) {
-    return `<a href="${esc(video)}" style="color:#0c0c0e">Watch the 3-minute walkthrough</a>`;
-  }
-  if (booking && s.startsWith("Reply to this email") && s.endsWith(booking)) {
-    return `${paragraphHtml(s.slice(0, -booking.length))}<a href="${esc(booking)}" style="color:#0c0c0e">${esc(booking)}</a>`;
-  }
-  return paragraphHtml(s);
-}
 
 export type WelcomeTerms =
   | { kind: "card_saved"; offer?: FamilyPlanOffer | null }
@@ -130,39 +114,52 @@ export function workbookEmail(p: { parentName: string | null; childName: string;
 }
 
 // External (Card network rules): free-trial enrollment requires disclosing recurring price, billing terms, and cancellation steps.
-export function planStartEmail(p: { parentName: string; childName: string; grade: number; price: number; currency?: PlanCurrency; firstCharge: string; marking: boolean; explain: boolean; sharedWindow?: boolean; free?: boolean; reminder?: boolean }) {
-  const video = GETTING_STARTED_VIDEO_URL;
+export function planStartEmail(p: { parentName: string; childName: string; grade: number; price: number; currency?: PlanCurrency; firstCharge: string; marking: boolean; sharedWindow?: boolean; free?: boolean; reminder?: boolean }) {
+  const child = p.childName.trim().split(/\s+/)[0];
+  const free = p.free !== false;
+  const maya = Number.isInteger(p.grade) && p.grade >= 3 && p.grade <= 9;
   const booking = safeBookingUrl(BOOKING_URL);
-  const price = planMoney(p.price, p.currency);
-  const subject = p.sharedWindow ? w.emailSubject(p.childName) : `Welcome to Unica Learning: how ${p.childName}'s free month works`;
-  const steps = [
-    `1. Follow the schedule, 5 days a week. The workbook has 10 days, so it takes 2 weeks. Do one day on 5 days of each week, for example Monday to Friday with the weekend off. You can choose any 5 days, but do the days in order, Day 1 to Day 10. See which pages ${p.childName} does each day: https://unicalearning.com/account/schedule. The same schedule is on page 2 of the workbook.`,
-    `2. Scan the finished pages. After ${p.childName} finishes the pages, scan them: https://unicalearning.com/account/scan. Each page has its own QR code.`,
-    p.marking === true
-      ? `3. Read the marks. You will see which questions are right and wrong.${p.explain === true ? ` On a wrong answer, press "Explain this problem" for a simple explanation that you can use with ${p.childName}.` : ""}`
-      : `3. Marks come later. Scan the pages now. Later, we will use the photos to mark ${p.childName}'s work.`,
-    ...(Number.isInteger(p.grade) && p.grade >= 3 && p.grade <= 9 ? [
-      `4. Set up Maya. If ${p.childName} gets stuck, ${p.childName} can chat with Maya, our AI Teaching Assistant. Sign in at https://unicalearning.com/account, set a PIN, agree to the Maya notice, then open ${p.childName}'s desk.`,
-    ] : []),
-  ];
-  const paragraphs = [
-    `Hi ${p.parentName},`,
-    ...(p.sharedWindow ? [`Thanks for joining Unica Learning. ${w.planStarted(p.childName)}`] : [`Thanks for joining Unica Learning. ${p.childName}'s first workbook has arrived, so your free first month has started.`]),
-    `${GETTING_STARTED_VIDEO_LABEL}: ${video}`,
-    "As a parent, here are your responsibilities:",
-    steps.join("\n"),
-    `What happens next: ${NEXT_WORKBOOK}`,
-    `Good habits:\n${GETTING_STARTED_HABITS.map((habit) => `• ${habit}`).join("\n")}`,
-    `Reply to this email${booking ? `, or book a free 15-minute call if you would like help getting started: ${booking}` : " if you would like help getting started."}`,
-    `Why 5 days? Two days off each week give ${p.childName} time to rest, or to look back at the week's pages, and come back ready to learn. A steady 5 days builds a habit. Working every day can wear kids out and make math feel like a chore, for ${p.childName} and for you.`,
-    `If anything is broken, if anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-    p.free === false
-      ? `Your plan: Your first payment, up to ${price}, was due on ${p.firstCharge}. Your regular price is ${price} a month until you cancel. ${w.referral} Delivery is included.`
-      : `Your plan: On ${p.firstCharge}, we charge up to ${price} to your saved card. Your regular price is ${price} a month until you cancel. ${w.referral} Delivery is included.${p.reminder !== false ? ` ${PLAN_REMINDER_PARENT}` : ""}`,
-    `To cancel, sign in and open https://unicalearning.com/account/plan, then press "Cancel plan".${p.free !== false ? ` If you cancel before ${p.firstCharge}, you pay nothing.` : ""}`,
-  ];
-  const footer = { why: "You received this email about your Unica Learning program." };
-  const text = [...paragraphs, emailSignatureText(), emailFooterText(footer)].join("\n\n");
-  const body = `<tr><td style="padding:0 24px">${paragraphs.map((s) => `<p style="margin:0 0 16px">${onboardingParagraph(s, video, booking)}</p>`).join("")}</td></tr>`;
-  return { subject, text, html: emailDocument({ title: subject, preview: p.free === false ? w.emailPreview : `Your first charge is on ${p.firstCharge}. Cancel before then and you pay nothing.`, body, footer }) };
+  const subject = p.sharedWindow ? w.emailSubject(child) : `Welcome to Unica Learning: how ${child}'s free month works`;
+  const monthly = `${planMoney(p.price, p.currency)} a month, delivery included, until you cancel.`;
+  const words = (name: string, link: (label: string, url: string) => string) => {
+    const plan = link("your plan", `${ACCOUNT_URL}/plan`);
+    return {
+      intro: `${w.planStarted(name)} Your part is ${maya ? "three" : "two"} things:`,
+      steps: [
+        { title: "Do one day at a time", detail: `5 days a week, in order. ${link("See the schedule", `${ACCOUNT_URL}/schedule`)}` },
+        { title: "Scan the finished pages", detail: `Once a day, when ${name} is done.${p.marking ? " Then see the marks in your account." : ""} ${link("Scan pages", `${ACCOUNT_URL}/scan`)}` },
+        ...(maya ? [{ title: "Set up Maya", detail: `Our AI Teaching Assistant, for when ${name} is stuck. ${link("Set up Maya", ACCOUNT_URL)}` }] : []),
+      ],
+      plan: free
+        ? `is free until ${p.firstCharge}. Then we charge your card ${monthly}${p.reminder !== false ? ` ${PLAN_REMINDER_PARENT}` : ""} To pay nothing, open ${plan} before ${p.firstCharge.replace(/, \d{4}$/, "")} and press "Cancel plan".`
+        : `is ${monthly} Your first payment was due on ${p.firstCharge}. To cancel, open ${plan} and press "Cancel plan".`,
+      help: `Questions? Reply to this email${booking ? ` or ${link("book a free call", booking)}` : ""}.`,
+    };
+  };
+  const greeting = parentGreeting(p.parentName);
+  const footer: EmailFooter = { why: "You received this email about your Unica Learning program.", signer: "results-founders", support: "none" };
+  const plain = words(child, (label, url) => `${label} (${url})`);
+  const text = [
+    greeting,
+    plain.intro,
+    plain.steps.map((s, i) => `${i + 1}. ${s.title}. ${s.detail}`).join("\n"),
+    `${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}`,
+    `Your plan ${plain.plan}`,
+    plain.help,
+    emailSignatureText(footer.support, footer.signer),
+    emailFooterText(footer),
+  ].join("\n\n");
+  const rich = words(esc(child), (label, url) => `<a href="${esc(url)}" style="color:#0c0c0e">${label}</a>`);
+  const paragraph = (s: string) => `<p style="margin:0 0 16px">${s}</p>`;
+  const bold = (s: string) => `<strong style="font-weight:600">${s}</strong>`;
+  const steps = rich.steps.map((s, i) => `<tr><td valign="top" style="width:14px;padding:0 12px 14px 0;font-weight:600">${i + 1}</td><td style="padding:0 0 14px">${bold(s.title)}<br>${s.detail}</td></tr>`).join("");
+  const body = `<tr><td style="padding:0 24px">
+${paragraph(esc(greeting))}
+${paragraph(rich.intro)}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:${EMAIL_FONT};font-size:16px;line-height:1.5;color:#0c0c0e">${steps}</table>
+${emailButtonHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL)}
+${paragraph(`${bold("Your plan")} ${rich.plan}`)}
+${paragraph(rich.help)}
+</td></tr>`;
+  return { subject, text, html: emailDocument({ title: subject, preview: free ? `Your first charge is on ${p.firstCharge}. Cancel before then and you pay nothing.` : w.emailPreview, body, footer }) };
 }

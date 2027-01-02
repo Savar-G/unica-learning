@@ -18,7 +18,6 @@ export const familyPlanWords = {
   siblingPrice: `Each child after the first is ${planMoney(ADDITIONAL_CHILD_PRICE)} a month in Canada or ${planMoney(PLAN_PRICES.USD.sibling, "USD")} a month in the United States.`,
   cancel: `To stop before the plan starts, email ${SUPPORT_EMAIL} and you pay nothing. After it starts, you can cancel in your account at any time.`,
   cancelFree: `To stop before the plan starts, email ${SUPPORT_EMAIL}. After it starts, cancel in your account before your first payment and you pay nothing.`,
-  referral: "An eligible referral benefit gives 50% off one paid month.",
   emailSubject: (child: string) => `Welcome to Unica Learning: ${child}'s plan`,
   planStarted: (child: string) => `${child}'s plan has started.`,
   emailPreview: "Your plan has started.",

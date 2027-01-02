@@ -2,7 +2,7 @@ import { BUSINESS_NAME, MAILING_ADDRESS, SUPPORT_EMAIL, WEBSITE } from "@/lib/co
 
 export type Signer = "team" | "founders" | "results-founders";
 
-const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+export const EMAIL_FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const INK = "#0c0c0e";
 const SECONDARY = "#44444c";
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -94,7 +94,7 @@ Thank you,<br>${f.signer === "results-founders"
 ${f.support ? "" : `<span style="font-size:14px;color:${SECONDARY}">Questions? Reply to this email.</span>`}
 </td></tr>
 <tr><td style="padding:0 ${inset}px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-family:${FONT};font-size:13px;line-height:1.65;color:${SECONDARY}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-family:${EMAIL_FONT};font-size:13px;line-height:1.65;color:${SECONDARY}">
 ${p(f.support
   ? `${esc(BUSINESS_NAME)} · ${esc(MAILING_ADDRESS)} · ${WEBSITE}`
   : `<strong style="font-size:14px;font-weight:600;color:${INK}">${esc(BUSINESS_NAME)}</strong><br>${esc(MAILING_ADDRESS).replace(", Surrey", "<br>Surrey")}<br><a href="https://${WEBSITE}" style="color:${SECONDARY}">${WEBSITE}</a>`)}
@@ -111,7 +111,7 @@ export function emailDocument({ title, preview, body, footer }: { title: string;
 <body style="margin:0;padding:0;background:#ffffff">
 <div style="background:#ffffff;padding:24px 0">
 <span style="display:none;max-height:0;overflow:hidden;mso-hide:all">${esc(preview)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;font-family:${FONT};font-size:16px;line-height:1.6;color:${INK}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;font-family:${EMAIL_FONT};font-size:16px;line-height:1.6;color:${INK}">
 ${emailHeaderHtml()}
 ${body}
 ${emailEndHtml(footer)}
