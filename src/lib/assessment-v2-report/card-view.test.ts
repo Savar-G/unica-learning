@@ -822,11 +822,11 @@ describe("at-grade report view", () => {
     expect(missed).not.toContain("report-v2-result-label");
     expect(html).not.toContain("report-v2-missed-example");
 
-    input.questions = new Map([["6-2", [1, 2].map((n) => (
+    input.questions = new Map([["6-2", [1, 2, 3, 4].map((n) => (
       { id: `miss-${n}`, prompt: `${n} + 1`, wrote: "9", answer: String(n + 1), right: false, note: null }
     ))]]);
     const examples = renderCard(input).split('class="report-v2-missed-example"');
-    expect(examples).toHaveLength(3);
+    expect(examples).toHaveLength(5);
     expect(examples[1]).toContain("<strong>Question</strong>");
     expect(examples[1]).toContain("<strong>Sam wrote</strong> 9 <span>(Incorrect)</span>");
     expect(examples[1]).toContain("<strong>Answer</strong>");
@@ -979,6 +979,21 @@ describe("at-grade report view", () => {
       });
       expect(view?.reach?.steps).toHaveLength(1);
     });
+
+  it("gives no topic count when the kept Workbook 1 start is already past the goal", () => {
+    const input = testData();
+    const start = { code: "7-19", title: "Two-step equations", levelId: "seven", levelName: "7", index: 19, total: 20 };
+    input.attempt.grade = 5;
+    input.attempt.levels = [{ levelId: "six", levelName: "5" }];
+    input.planning.workbook1 = { ...start, stillStarts: true };
+    input.planning.path = reportPath({
+      workingLevelName: "5", schoolGrade: 5, start, showProjection: true,
+      topicsByLevel: new Map([["7", [start, { code: "7-20", title: "Equations review" }]]]),
+    });
+    expect(reportCardView(input)).toMatchObject({
+      placement: { goal: "Grade 6", goalTiming: "Sam works toward Grade 6 at their own pace." }, reach: { heading: null },
+    });
+  });
 
   it("keeps the school grade in the header and uses the measured work grade with no plan", () => {
     const input = testData();

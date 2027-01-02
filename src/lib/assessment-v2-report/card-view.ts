@@ -3,7 +3,7 @@ import { fillWording as fill, fixedWording as word, topicNames, type ReportState
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
-import { reportGradeLabel, reportPath, startLevelName, stopsBeforeGoal, type ReportPath } from "./path";
+import { endsAtGoal, reportGradeLabel, reportPath, startLevelName, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
 import { liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
 import { catchUpRoad } from "./catch-up-road";
@@ -150,7 +150,7 @@ export function reportCardView(input: ReportCardInput) {
   const topicCount = steps.reduce((sum, step) => sum + step.topics.length, 0);
   const showReach = !clear && !enrolled && (starting && start !== null || topicCount > 0 || catchUpView !== null);
   const roadTopicCount = catchUpView ? catchUpView.grades.reduce((sum, { topics }) => sum + topics.length, 0) : topicCount;
-  const reachesGoal = catchUpView !== null || (otherTowardGoalTopics.length === 0 && !stopsBeforeGoal(path));
+  const reachesGoal = catchUpView !== null || (otherTowardGoalTopics.length === 0 && endsAtGoal(path));
   const goalTiming = !G ? null
     : showReach && reachesGoal && roadTopicCount > 0 ? fill("where.goalDistance", { G, topics: roadTopicCount, child })
     : fill("where.goalTimingPace", { child, G });

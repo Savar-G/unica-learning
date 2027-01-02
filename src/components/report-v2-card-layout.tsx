@@ -83,7 +83,7 @@ function Miss({ question, copy, note }: { question: ReportQuestion; copy: Report
 function FindingRow({ row, copy, strong }: { row: Finding; copy: ReportCardView["question"]; strong?: boolean }) {
   const multiplication = row.levelId === null && row.id === "multiplication";
   const missed = strong ? [] : row.questions.filter((question) => !question.right);
-  const examples = multiplication ? row.questions : missed.length > 1 ? missed.slice(0, 3) : [];
+  const examples = multiplication ? row.questions : missed.length > 1 ? missed : [];
   const like = strong && row.levelId === null ? row.questions.find((question) => question.right) : undefined;
   return <li>
     {strong && <svg className="report-v2-check" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" /><path d="m5.5 10.5 3 3 6-7" /></svg>}

@@ -98,7 +98,7 @@
 :is(.report-v2-screen-topics, .report-v2-catch-up-book)[open] > summary::after { transform: translateY(1px) rotate(225deg); }
 .report-v2-next .report-v2-call a { color: var(--report-ink); font-weight: 500; }
 .report-v2-card .report-v2-plan-feedback {
-  margin: 0;
+  margin: 12px 0 0;
   padding: 12px 16px;
   border: 1px solid var(--report-line);
   border-radius: 10px;
@@ -249,7 +249,7 @@ button.report-v2-action:disabled { cursor: wait; }
 .report-v2-card .report-v2-result-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .report-v2-result-table col:first-child { width: 41%; }
 .report-v2-result-table col:nth-child(2) { width: 23%; }
-.report-v2-result-status-col { width: 5.2em; }
+.report-v2-result-status-col { width: calc(4.8em + 14px); }
 .report-v2-card .report-v2-result-table :is(th, td) { padding: 4px 6px 4px 0; text-align: start; vertical-align: baseline; }
 .report-v2-card .report-v2-result-table th, .report-v2-result-label {
   color: var(--report-muted);
@@ -262,7 +262,7 @@ button.report-v2-action:disabled { cursor: wait; }
 .report-v2-result-table td { overflow-wrap: anywhere; }
 .report-v2-result-table td small { display: block; color: var(--report-muted); }
 .report-v2-result-table tr + tr { border-top: 1px solid var(--report-line); }
-.report-v2-result-status { color: var(--report-strength-ink); font-size: .86em; font-weight: 500; }
+.report-v2-result-status { color: var(--report-strength-ink); font-size: .86em; font-weight: 500; white-space: nowrap; }
 .report-v2-result-status::before {
   display: inline-block;
   width: 7px;
@@ -376,6 +376,7 @@ button.report-v2-action:disabled { cursor: wait; }
   .report-v2-check path { fill: none; stroke: white; stroke-width: 2; }
   .report-v2-strong .report-v2-findings > li > details { grid-column: 2; }
   .report-v2-card .report-v2-work .report-v2-findings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .report-v2-card .report-v2-work .report-v2-findings:has(details[open]) { align-items: start; }
   .report-v2-work .report-v2-findings > li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 176px;

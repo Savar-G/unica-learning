@@ -110,7 +110,7 @@
   .report-v2-card .report-v2-miss p { display: inline; margin-inline-end: .12in; color: inherit; font-size: inherit; }
   .report-v2-card .report-v2-cause { margin-block-start: .06in; }
 
-  .report-v2-card > [data-tone="action"] { break-before: page; background: white; }
+  .report-v2-card > [data-tone="action"] { background: white; }
   .report-v2-card > [data-tone="action"] > h2 { padding-block-end: .08in; }
   .report-v2-next { display: block; }
   .report-v2-next h3 { font-size: 13pt; }
