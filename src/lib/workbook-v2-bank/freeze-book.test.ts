@@ -3,23 +3,13 @@ import { expect, it } from "vitest";
 import { buildBook, PART_OF_BOOK, type BuildResult } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { PINS } from "@/lib/workbook-v2/render/pins";
-import { openRenderer } from "@/lib/workbook-v2/render/typst";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
-import { testAssets } from "@/lib/workbook-v2/testing/typst";
-import { windowsTestAssets, windowsTestPin } from "@/lib/workbook-v2/testing/windows-typst";
+import { bookRenderer } from "@/lib/workbook-v2/testing/book-renderer";
 import { freezeLevel, snapshotName } from "./freeze-level";
 import { LOW_CAPACITY_AT, QUICK_FREEZE, SENTINEL, sheetIdOf, STORY_AT } from "./freeze.fixtures";
 import { importDraft } from "./import-draft";
 import { reviewItem } from "./reviews";
 import { readBookSnapshot, readSnapshot } from "./snapshot-read";
-
-function bookRenderer() {
-  if (process.platform === "win32" && process.arch === "x64") {
-    const assets = windowsTestAssets();
-    return openRenderer(assets, { ...PINS, targets: { [assets.target]: windowsTestPin } });
-  }
-  return openRenderer(testAssets());
-}
 
 const bookRequest = (tag: string) => ({
   bookId: `book-${tag}`, childId: "invented-child",

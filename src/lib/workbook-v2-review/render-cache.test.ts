@@ -5,8 +5,7 @@ import type { Database } from "@/lib/database";
 import { buildBook, PART_OF_BOOK, planBook } from "@/lib/workbook-v2/build/build-book";
 import { exampleSheetInput } from "@/lib/workbook-v2/testing/sample";
 import { RenderError } from "@/lib/workbook-v2/renderer";
-import { openRenderer } from "@/lib/workbook-v2/render/typst";
-import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
+import { bookRenderer, skipBookRendering } from "@/lib/workbook-v2/testing/book-renderer";
 import { allPagesShown, drawReview, IMAGE_URL_SECONDS, memoryRenderCache, supabaseRenderCache, type RenderCache } from "./render-cache";
 import { planReview, renderKey, reviewBook, type SeedPlan } from "./render-plan";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
@@ -107,7 +106,7 @@ describe("supabaseRenderCache", () => {
   });
 });
 
-describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("drawReview with the pinned Typst", () => {
+describe.skipIf(skipBookRendering())("drawReview with the pinned Typst", () => {
   it("caches the same day-start image that the book prints after a measured title wrap", async () => {
     const snapshot = exampleSheetInput().snapshot as { topics: { title: string }[]; sheets: { id: string }[] };
     snapshot.topics[0].title = "Count each value in 3 -> 7 -> 11";
@@ -118,7 +117,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     if (!planned.ok) throw new Error(planned.problems.join("\n"));
     const seeds: SeedPlan[] = [{ seed: 1, ok: true, inputHash: planned.inputHash, pages: planned.pages, notices: [] }];
     const key = renderKey(seeds)!;
-    const renderer = await openRenderer(testAssets());
+    const renderer = await bookRenderer();
     const built = await buildBook(input, renderer, PART_OF_BOOK);
     if (built.status !== "built") throw new Error(built.problems.join("\n"));
     const cache = memoryRenderCache();
@@ -131,7 +130,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   it("draws the pages of each synthetic sheet as PNG images", async () => {
     for (const sheetId of Object.values(SYNTH_SHEETS)) {
       const cache = memoryRenderCache();
-      const drawn = await drawReview(await planOf(sheetId), cache, () => openRenderer(testAssets()), () => 0);
+      const drawn = await drawReview(await planOf(sheetId), cache, () => bookRenderer(), () => 0);
       expect(drawn.problem).toBeNull();
       expect(drawn.pages).toHaveLength(6);
       for (const png of cache.files.values()) expect([...png.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);

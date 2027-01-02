@@ -17,7 +17,7 @@ import { TEMPLATES } from "../workbook-v2/layout/templates";
 import { SHAPES } from "../workbook-v2/shapes";
 import { decimalColumn, decimalExpression, decimalFromFraction, fractionExpression } from "../workbook-v2/shapes/expression-shapes";
 import { expressionFace } from "../workbook-v2/shapes/fraction";
-import { quickRenderer, skipTypstTests } from "../workbook-v2/testing/typst";
+import { bookRenderer, skipBookRendering } from "../workbook-v2/testing/book-renderer";
 import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { writeBook } from "./contract-writer";
 import { allocationOf } from "./input";
@@ -72,7 +72,7 @@ it("fits notation in the prompt band above a coordinate grid", () => {
   expect(regions.find((region) => region.role === "graph")).toBeDefined();
 });
 
-describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("typed notation on an equation face", () => {
+describe.skipIf(skipBookRendering())("typed notation on an equation face", () => {
   it.each([["expressions-1x10", "center", "center"], ["fractions-1x8", "left", "right"]] as const)("prints and scans equations in %s", async (template, align, shortAlign) => {
     const snapshot = {
       ...CONFORMANCE_SNAPSHOT,
@@ -108,7 +108,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     });
     const folder = mkdtempSync(join(tmpdir(), "workbook-v2-equation-notation-"));
     try {
-      const renderer = await quickRenderer(folder);
+      const renderer = await bookRenderer(folder);
       const renders: Rendering[] = [];
       const recorded: Renderer = {
         ...renderer,
