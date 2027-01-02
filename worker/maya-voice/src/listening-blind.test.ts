@@ -1,8 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { blindPlan, CANDIDATES, kitConfig, LISTENER_RATE, seeded, SENTENCES, toListenerRate, writeListenerFolder, type Clip, type PlanItem } from "./listening-test";
 
@@ -78,9 +79,20 @@ describe("the listener folder", () => {
     expect(() => writeListenerFolder(mkdtempSync(join(tmpdir(), "maya-listener-")), plan, clips, { random: seeded(1), time: new Date() })).toThrow(/clips/);
   });
 
-  it("is what `make` gives listeners, apart from the operator folder that holds the key and measures (CLI, fake voice)", () => {
-    const out = join(mkdtempSync(join(tmpdir(), "maya-listening-")), "run");
-    execFileSync(process.execPath, [join(root, "scripts/voice-listening-test.mjs"), "make", "--dir", out, "--fake", "--seed", "42"], { cwd: root, stdio: "pipe" });
+  it("keeps the key and measures separate when make and probe run in parallel with fake voices", async ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), "maya-listening-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const run = promisify(execFile);
+    const out = join(dir, "make");
+    const probe = join(dir, "probe");
+    const cli = join(root, "scripts/voice-listening-test.mjs");
+    const options = ["--fake", "--seed", "42"];
+    const results = await Promise.allSettled([
+      run(process.execPath, [cli, "make", "--dir", out, ...options], { cwd: root }),
+      run(process.execPath, [cli, "probe", "--dir", probe, ...options], { cwd: root }),
+    ]);
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+    expect(readdirSync(probe).sort()).toEqual([...voices.map((_, i) => `listener-${i + 1}`), "operator"]);
     expect(readdirSync(out).sort()).toEqual(["listener", "operator"]);
     expect(readdirSync(join(out, "operator")).sort()).toEqual(["key-do-not-open.json", "measures.json", "operator-report.md"]);
     const key = JSON.parse(readFileSync(join(out, "operator", "key-do-not-open.json"), "utf8")) as { plan: PlanItem[] };
