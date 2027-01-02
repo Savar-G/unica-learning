@@ -283,8 +283,11 @@ jobs:
         run: |
           start_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           set +e
-          npm test -- src/lib/workbook-v2/ --shard="$ENGINE_SHARD"
+          npm test -- src/lib/workbook-v2/ --shard="$ENGINE_SHARD" --exclude=src/lib/workbook-v2/checks/book-cpu.test.ts
           status=$?
+          if [[ "$ENGINE_SHARD" == "3/3" ]]; then
+            npm test -- src/lib/workbook-v2/checks/book-cpu.test.ts || status=$?
+          fi
           set -e
           end_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           echo "duration_ms=$((end_ms - start_ms))" >> "$GITHUB_OUTPUT"

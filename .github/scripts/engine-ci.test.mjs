@@ -11,6 +11,7 @@ import { RUNS_ALONE } from "./unit-receipts.mjs";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const WORKFLOW_PATH = path.join(ROOT, ".github/workflows/ci.yml");
 const SUMMARY_SCRIPT = path.join(ROOT, ".github/scripts/engine-summary.mjs");
+const CPU_TEST = "src/lib/workbook-v2/checks/book-cpu.test.ts";
 const BASH = process.platform === "win32"
   ? path.join(path.dirname(execFileSync("git", ["var", "GIT_SHELL_PATH"], { encoding: "utf8" }).trim()), "bash.exe")
   : "bash";
@@ -86,8 +87,10 @@ test("every engine test file is owned by exactly one job in full mode and in aff
   const unitExcludes = extractExcludes(unitTestLine);
   const prUnitExcludes = extractExcludes(prUnitTestLine);
   // External (Vitest): CLI file arguments match substrings of paths, so directory filters must end with a slash.
-  const engineTarget = engineTestLine.trim().match(/^npm test -- (\S+) --shard="\$ENGINE_SHARD"$/)?.[1];
+  const engineTarget = engineTestLine.trim().match(/^npm test -- (\S+) --shard="\$ENGINE_SHARD" --exclude=\S+$/)?.[1];
   assert.equal(engineTarget, "src/lib/workbook-v2/");
+  assert.deepEqual(extractExcludes(engineTestLine), [CPU_TEST]);
+  assert.equal(engineJob.split("\n").filter((line) => line.includes(`npm test -- ${CPU_TEST}`)).length, 1);
   const aloneSteps = engineJob.split(/\n(?=      - )/).filter((step) => step.includes(RUNS_ALONE));
   assert.equal(aloneSteps.length, 1, "one engine step runs the timed book check");
   assert.match(aloneSteps[0], /\n        if: matrix\.shard == 2\n/);
@@ -96,6 +99,7 @@ test("every engine test file is owned by exactly one job in full mode and in aff
 
   const allTests = [...walkTests(path.join(ROOT, "src")), "src/lib/workbook-v2-tools.test.ts", "src/lib/workbook-v2.test.ts"];
   const engineTests = walkTests(path.join(ROOT, "src/lib/workbook-v2"));
+  assert.ok(engineTests.includes(CPU_TEST));
   assert.ok(engineTests.length >= 10, `expected engine test files, got ${engineTests.length}`);
 
   for (const file of allTests) {
@@ -237,23 +241,29 @@ test("engine summary reports seconds and 15 s budget, and never fails on slow or
     writeFileSync(outPass, "");
     writeFileSync(outFail, "");
 
-    const runWithFakeNpm = (exitCode, outFile) => {
-      const marker = path.join(dir, `called-${exitCode}`);
+    const runWithFakeNpm = (shard, exitCode, cpuExit, outFile) => {
+      const marker = path.join(dir, `called-${shard}-${exitCode}-${cpuExit}`);
       const script = [
-        'npm() { printf "%s" "$*" > "$MARKER"; return "$NPM_EXIT"; }',
+        'npm() { printf "%s\\n" "$*" >> "$MARKER"; if [[ "$3" == "$CPU_TEST" ]]; then return "$CPU_EXIT"; fi; return "$NPM_EXIT"; }',
         '[[ $(type -t npm) == function ]] || exit 99',
         testStepScript,
       ].join("\n");
-      const status = runBash(script, { GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2", MARKER: marker, NPM_EXIT: String(exitCode) });
-      assert.equal(readFileSync(marker, "utf8"), "test -- src/lib/workbook-v2/ --shard=1/2");
+      const status = runBash(script, { GITHUB_OUTPUT: outFile, ENGINE_SHARD: `${shard}/3`, MARKER: marker, NPM_EXIT: String(exitCode), CPU_TEST, CPU_EXIT: String(cpuExit) });
+      const calls = [`test -- src/lib/workbook-v2/ --shard=${shard}/3 --exclude=${CPU_TEST}`];
+      if (shard === 3) calls.push(`test -- ${CPU_TEST}`);
+      assert.deepEqual(readFileSync(marker, "utf8").trim().split("\n"), calls);
       return status;
     };
 
-    assert.equal(runWithFakeNpm(0, outPass), 0);
+    assert.equal(runWithFakeNpm(1, 0, 1, outPass), 0);
     assert.match(readFileSync(outPass, "utf8"), /^duration_ms=\d+$/m);
 
-    assert.equal(runWithFakeNpm(1, outFail), 1);
+    assert.equal(runWithFakeNpm(2, 1, 0, outFail), 1);
     assert.match(readFileSync(outFail, "utf8"), /^duration_ms=\d+$/m);
+    assert.equal(runWithFakeNpm(3, 0, 0, outPass), 0);
+    assert.equal(runWithFakeNpm(3, 1, 0, outFail), 1);
+    assert.equal(runWithFakeNpm(3, 0, 1, outFail), 1);
+    assert.equal(runWithFakeNpm(3, 1, 1, outFail), 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

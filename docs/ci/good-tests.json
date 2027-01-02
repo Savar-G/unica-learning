@@ -493,7 +493,9 @@
    "stops the worked example of the front of example-facts-2x7-open printed 60 points low while the back keeps its place": "PR run with test edits 49752097981, Mac",
    "stops the worked example of example-facts-2x7-open and its label moved 60 points down in place on the page model": "PR run with test edits 49752097981, Mac",
    "prints working and labelled answers for a multi-equation example": "PR run with test edits 49752097981",
-   "finds the worked example of each side of every example template only in its planned place": "PR run with test edits 49752097981, Mac",
+   "finds the worked example of each side of every example template only in its planned place": "PR run with test edits 49752097981, Mac"
+  },
+  "src/lib/workbook-v2/checks/book-cpu.test.ts": {
    "is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page": "PR run 47577578781, Mac",
    "passes all three checks at under 90 ms of processor time a page with the page images of Typst": "Mac"
   },

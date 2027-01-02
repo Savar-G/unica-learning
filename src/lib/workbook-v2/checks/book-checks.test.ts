@@ -1,25 +1,21 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book";
+import { COVER_PAGES, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import { bookCheckInput, buildBook, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
 import { exampleInk } from "../layout/example";
 import { TEMPLATES } from "../layout/templates";
-import { ANSWER_KINDS, isExampleTemplate, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
+import { isExampleTemplate, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
-import { openRenderer } from "../render/typst";
 import type { Renderer, Rendering } from "../renderer";
 import { SHAPES } from "../shapes";
 import { questionKey, type Shape } from "../shapes/shape";
 import type { SnapshotRow, SnapshotSheet, TemplateLibrary } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import { fakeRenderer } from "../testing/fake-renderer";
-import { FULL_SIZE_PAGES_A_DAY, fullSizeCheckInput } from "../testing/full-size-book";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
 import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
 import { exampleSheetInput, inventedStoryOpener, notePracticeInput, shortFactsInput } from "../testing/sample";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
-import { skipTypstTests, testAssets } from "../testing/typst";
 import { BOOK_CHECK_STEPS, checkBook, checkLayout, checkLevel, formatFinding, type BookCheckInput, type BookFinding } from "./book-checks";
-import { pagesPerDayOf } from "./book-input";
 import { placeProblems } from "./level-check";
 import { attemptOf, NONE } from "./findings";
 import { rowMembership } from "./membership";
@@ -659,54 +655,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
     const finding = named(layout({ ...weak, drawn }), "layout", "fit", { sheet: weak.pages[first.sheet - 1].sheetId, page: weak.pages[first.sheet - 1].page, slot: "page" });
     expect(finding.message).toBe(`"extra" on page ${first.sheet} of the file is not in the model.`);
     expect(finding.page).not.toBe(NONE);
-  });
-});
-
-describe("a full-size book of 120 pages", () => {
-  function timed(input: BookCheckInput) {
-    const ms: Record<string, number> = {};
-    const findings: BookFinding[] = [];
-    const cpu = process.cpuUsage();
-    const start = performance.now();
-    for (const [name, step] of Object.entries(BOOK_CHECK_STEPS)) {
-      const at = performance.now();
-      findings.push(...step(input));
-      ms[name] = Math.round(performance.now() - at);
-    }
-    const used = process.cpuUsage(cpu);
-    return { findings, ms, totalMs: Math.round(performance.now() - start), cpuMs: Math.round((used.user + used.system) / 1000) };
-  }
-
-  const MS_A_PAGE = { fake: 55, typst: 90 } as const;
-
-  function expectWithinBudget(input: BookCheckInput, renderer: keyof typeof MS_A_PAGE) {
-    const budget = MS_A_PAGE[renderer];
-    const cpuRuns: number[] = [];
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      const { findings, ms, totalMs, cpuMs } = timed(input);
-      expect(findings.map(formatFinding)).toEqual([]);
-      cpuRuns.push(cpuMs);
-      console.info(`120-page book, ${renderer}: ${JSON.stringify({ ...ms, totalMs, cpuMs, attempt })} ms`);
-      if (cpuMs / input.pages.length < budget) break;
-    }
-    expect(Math.min(...cpuRuns) / input.pages.length, `Processor time over ${input.pages.length} pages (ms): ${cpuRuns.join(", ")}`).toBeLessThan(budget);
-  }
-
-  it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page", async () => {
-    const { input, plan } = await fullSizeCheckInput(fakeRenderer());
-    expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
-    expect(new Set(plan.items.map((i) => i.answer.parts[0].name))).toEqual(new Set(["answer", "x", "quotient", "blank-1", "thousands", "hundreds", "tens"]));
-    expect(input.pages).toHaveLength(2 * MAX_SHEETS);
-    expect(input.pages.length + COVER_PAGES).toBe(MAX_TOTAL_PAGES);
-    expect(pagesPerDayOf(input)).toBe(FULL_SIZE_PAGES_A_DAY);
-    expect(input.sheets.slice(0, 4).map((s) => s.attempt)).toEqual([2, 2, 2, 1]);
-    expect(input.sheets.filter((s) => s.startsDay)).toHaveLength(19);
-    expectWithinBudget(input, "fake");
-  });
-
-  it.skipIf(skipTypstTests())("passes all three checks at under 90 ms of processor time a page with the page images of Typst", async () => {
-    const { input } = await fullSizeCheckInput(await openRenderer(testAssets()));
-    expectWithinBudget(input, "typst");
   });
 });
 
