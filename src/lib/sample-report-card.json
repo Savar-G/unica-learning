@@ -10,6 +10,7 @@
  "emailPlacementDetails": [],
  "title": "CHILDNAME's math report",
  "help": "Help",
+ "child": "CHILDNAME",
  "schoolGrade": "School grade: Grade 4, British Columbia",
  "date": "Results from: November 4, 2026",
  "scale": {
@@ -21,13 +22,13 @@
  },
  "placement": {
   "title": "Where CHILDNAME is",
-  "label": "Starts at",
   "level": "Level 3",
-  "subline": "Grade 3 work",
+  "headline": "CHILDNAME starts at Level 3.",
+  "levelLine": "Level 3 is Grade 3 work.",
   "clearLine": null,
-  "goalLabel": "Goal",
   "goal": "Grade 4",
-  "timing": "At their own pace"
+  "goalLine": "The goal is Grade 4.",
+  "goalTiming": "Grade 4 is 2 topics away, at CHILDNAME's own pace."
  },
  "found": {
   "strong": [
@@ -40,7 +41,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "24 + 13 = □-0",
+      "prompt": "24 + 13 = □",
+      "wrote": "37",
+      "answer": "37",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "45 + 32 = □-1",
+      "prompt": "45 + 32 = □",
+      "wrote": "77",
+      "answer": "77",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "2-6",
@@ -51,7 +69,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "58 - 23 = □-0",
+      "prompt": "58 - 23 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "96 - 41 = □-1",
+      "prompt": "96 - 41 = □",
+      "wrote": "55",
+      "answer": "55",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-1",
@@ -62,7 +97,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "5 × 7 = □-0",
+      "prompt": "5 × 7 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "10 × 6 = □-1",
+      "prompt": "10 × 6 = □",
+      "wrote": "60",
+      "answer": "60",
+      "right": true,
+      "note": null
+     }
+    ]
    }
   ],
   "work": [
@@ -75,7 +127,24 @@
     "asked": 2,
     "caption": "1 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "3 × 8 = □-0",
+      "prompt": "3 × 8 = □",
+      "wrote": "24",
+      "answer": "24",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "4 × 9 = □-1",
+      "prompt": "4 × 9 = □",
+      "wrote": "32",
+      "answer": "36",
+      "right": false,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-6",
@@ -86,7 +155,32 @@
     "asked": 3,
     "caption": "1 of 3 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "6 × 8 = □-0",
+      "prompt": "6 × 8 = □",
+      "wrote": "42",
+      "answer": "48",
+      "right": false,
+      "note": null
+     },
+     {
+      "id": "7 × 5 = □-1",
+      "prompt": "7 × 5 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "7 × 6 = □-2",
+      "prompt": "7 × 6 = □",
+      "wrote": "49",
+      "answer": "42",
+      "right": false,
+      "note": null
+     }
+    ]
    }
   ],
   "full": [
@@ -99,7 +193,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "24 + 13 = □-0",
+      "prompt": "24 + 13 = □",
+      "wrote": "37",
+      "answer": "37",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "45 + 32 = □-1",
+      "prompt": "45 + 32 = □",
+      "wrote": "77",
+      "answer": "77",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "2-6",
@@ -110,7 +221,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "58 - 23 = □-0",
+      "prompt": "58 - 23 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "96 - 41 = □-1",
+      "prompt": "96 - 41 = □",
+      "wrote": "55",
+      "answer": "55",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-1",
@@ -121,7 +249,24 @@
     "asked": 2,
     "caption": "2 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "5 × 7 = □-0",
+      "prompt": "5 × 7 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "10 × 6 = □-1",
+      "prompt": "10 × 6 = □",
+      "wrote": "60",
+      "answer": "60",
+      "right": true,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-3",
@@ -132,7 +277,24 @@
     "asked": 2,
     "caption": "1 of 2 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "3 × 8 = □-0",
+      "prompt": "3 × 8 = □",
+      "wrote": "24",
+      "answer": "24",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "4 × 9 = □-1",
+      "prompt": "4 × 9 = □",
+      "wrote": "32",
+      "answer": "36",
+      "right": false,
+      "note": null
+     }
+    ]
    },
    {
     "id": "3-6",
@@ -143,7 +305,32 @@
     "asked": 3,
     "caption": "1 of 3 right",
     "note": null,
-    "questions": []
+    "questions": [
+     {
+      "id": "6 × 8 = □-0",
+      "prompt": "6 × 8 = □",
+      "wrote": "42",
+      "answer": "48",
+      "right": false,
+      "note": null
+     },
+     {
+      "id": "7 × 5 = □-1",
+      "prompt": "7 × 5 = □",
+      "wrote": "35",
+      "answer": "35",
+      "right": true,
+      "note": null
+     },
+     {
+      "id": "7 × 6 = □-2",
+      "prompt": "7 × 6 = □",
+      "wrote": "49",
+      "answer": "42",
+      "right": false,
+      "note": null
+     }
+    ]
    }
   ],
   "later": {},
@@ -178,18 +365,32 @@
       "title": "Dividing by 6 and 7"
      }
     ],
-    "size": 2,
-    "topicCount": "2 topics",
-    "label": "Grade 3: 2 topics"
+    "shown": [
+     {
+      "code": "3-6",
+      "title": "Multiplying by 6 and 7",
+      "levelId": "three",
+      "levelName": "3",
+      "index": 6,
+      "total": 20
+     },
+     {
+      "code": "3-12",
+      "title": "Dividing by 6 and 7"
+     }
+    ],
+    "heading": "Step 1",
+    "label": null,
+    "more": null
    }
   ],
-  "startMarker": "CHILDNAME starts here",
-  "schoolGrade": {
+  "goalCard": {
    "grade": "Grade 4",
-   "label": "CHILDNAME's school grade"
+   "lines": [
+    "CHILDNAME's school grade, and the goal",
+    "Then keep going through Grade 5, at CHILDNAME's own pace."
+   ]
   },
-  "continuation": [],
-  "goalMarker": "Goal",
   "afterGoal": "Then keep going through Grade 5, at CHILDNAME's own pace.",
   "start": "Workbook 1 starts with multiplying by 6 and 7, topic 6 of 20 in Grade 3.",
   "topicGroups": [
@@ -219,6 +420,7 @@
   "id": "rpt-next",
   "title": "Next step",
   "heading": "Ready to start CHILDNAME's learning program?",
+  "start": "Workbook 1 starts with multiplying by 6 and 7.",
   "plan": {
    "label": "Start CHILDNAME's Plan",
    "href": "/account/report/sample-report?step=plan#rpt-next"
@@ -234,7 +436,7 @@
  "included": {
   "title": "What's included every month",
   "sampleLevel": "3",
-  "previewLabel": "See what CHILDNAME's workbook will look like →",
+  "previewLabel": "Preview CHILDNAME's workbook",
   "close": "Close",
   "previous": "← Back",
   "next": "Next →",
@@ -263,7 +465,9 @@
  },
  "full": {
   "title": "CHILDNAME's full results",
-  "lead": "Every question CHILDNAME answered, by level and topic.",
+  "squares": "Each square is one question.",
+  "laterTopics": "Later topics",
+  "laterShort": null,
   "open": "View CHILDNAME's full results",
   "hide": "Hide full results",
   "prompt": "Question",
@@ -287,7 +491,24 @@
       "asked": 2,
       "caption": "2 of 2 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "24 + 13 = □-0",
+        "prompt": "24 + 13 = □",
+        "wrote": "37",
+        "answer": "37",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "45 + 32 = □-1",
+        "prompt": "45 + 32 = □",
+        "wrote": "77",
+        "answer": "77",
+        "right": true,
+        "note": null
+       }
+      ]
      },
      {
       "id": "2-6",
@@ -298,7 +519,24 @@
       "asked": 2,
       "caption": "2 of 2 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "58 - 23 = □-0",
+        "prompt": "58 - 23 = □",
+        "wrote": "35",
+        "answer": "35",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "96 - 41 = □-1",
+        "prompt": "96 - 41 = □",
+        "wrote": "55",
+        "answer": "55",
+        "right": true,
+        "note": null
+       }
+      ]
      }
     ]
    },
@@ -315,7 +553,24 @@
       "asked": 2,
       "caption": "2 of 2 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "5 × 7 = □-0",
+        "prompt": "5 × 7 = □",
+        "wrote": "35",
+        "answer": "35",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "10 × 6 = □-1",
+        "prompt": "10 × 6 = □",
+        "wrote": "60",
+        "answer": "60",
+        "right": true,
+        "note": null
+       }
+      ]
      },
      {
       "id": "3-3",
@@ -326,7 +581,24 @@
       "asked": 2,
       "caption": "1 of 2 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "3 × 8 = □-0",
+        "prompt": "3 × 8 = □",
+        "wrote": "24",
+        "answer": "24",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "4 × 9 = □-1",
+        "prompt": "4 × 9 = □",
+        "wrote": "32",
+        "answer": "36",
+        "right": false,
+        "note": null
+       }
+      ]
      },
      {
       "id": "3-6",
@@ -337,7 +609,32 @@
       "asked": 3,
       "caption": "1 of 3 right",
       "note": null,
-      "questions": []
+      "questions": [
+       {
+        "id": "6 × 8 = □-0",
+        "prompt": "6 × 8 = □",
+        "wrote": "42",
+        "answer": "48",
+        "right": false,
+        "note": null
+       },
+       {
+        "id": "7 × 5 = □-1",
+        "prompt": "7 × 5 = □",
+        "wrote": "35",
+        "answer": "35",
+        "right": true,
+        "note": null
+       },
+       {
+        "id": "7 × 6 = □-2",
+        "prompt": "7 × 6 = □",
+        "wrote": "49",
+        "answer": "42",
+        "right": false,
+        "note": null
+       }
+      ]
      }
     ]
    }
@@ -346,8 +643,8 @@
   "laterNote": "The test asked these while it looked for CHILDNAME's starting point. They come later in the plan, so CHILDNAME isn't expected to know them yet."
  },
  "question": {
+  "like": "Like",
   "seeMultiplication": "See questions for multiplication facts",
-  "seeOne": "See the question",
   "seeMany": "See the questions",
   "label": "Question",
   "wrote": "CHILDNAME wrote",

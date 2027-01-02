@@ -15,7 +15,7 @@ export interface ReportPlanWaitlistState {
   joined: boolean;
 }
 
-export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTitle, joinedMessage, children }: {
+export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTitle, joinedMessage, start, picture, children }: {
   state: ReportPlanWaitlistState;
   id: string;
   title: string | null;
@@ -23,6 +23,8 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
   label: string;
   joinedTitle: string;
   joinedMessage: string | null;
+  start?: ReactNode;
+  picture?: ReactNode;
   children?: ReactNode;
 }) {
   const router = useRouter();
@@ -50,28 +52,27 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
     }
   }
 
-  return <>
-    <ReportCardSection id={id} name="next" title={title} tone="action">
-      <div className="report-v2-next">
-        {!joined && <h3>{heading}</h3>}
-        <div ref={confirmation} tabIndex={-1} role="status" className={joined ? "report-v2-joined" : "sr-only"}>
-          {joined && <>
-            <h3>
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <circle cx="10" cy="10" r="8" />
-                <path d="m6.5 10 2.3 2.3 4.7-4.7" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              {joinedTitle}
-            </h3>
-            <p>{joinedMessage}</p>
-          </>}
-        </div>
-        {!joined && <button type="button" className="report-v2-action" onClick={join} aria-busy={busy || undefined} disabled={busy}>
-          {label}
-        </button>}
-        {children}
+  return <ReportCardSection id={id} name="next" title={title} tone="action">
+    <div className="report-v2-next">
+      {!joined && <><h3>{heading}</h3>{start}</>}
+      <div ref={confirmation} tabIndex={-1} role="status" className={joined ? "report-v2-joined" : "sr-only"}>
+        {joined && <>
+          <h3>
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <circle cx="10" cy="10" r="8" />
+              <path d="m6.5 10 2.3 2.3 4.7-4.7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {joinedTitle}
+          </h3>
+          <p>{joinedMessage}</p>
+        </>}
       </div>
-    </ReportCardSection>
-    {result === "error" && <p role="alert" className="report-v2-plan-feedback">We couldn’t add you to the waitlist. Select {label} to try again.</p>}
-  </>;
+      {!joined && <button type="button" className="report-v2-action" onClick={join} aria-busy={busy || undefined} disabled={busy}>
+        {label}
+      </button>}
+      {result === "error" && <p role="alert" className="report-v2-plan-feedback">We couldn’t add you to the waitlist. Select {label} to try again.</p>}
+      {children}
+      {picture}
+    </div>
+  </ReportCardSection>;
 }

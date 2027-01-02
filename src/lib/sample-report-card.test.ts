@@ -11,6 +11,17 @@ const asked = (topicId: keyof typeof TITLES, answers: boolean[]) => ({
   state: answers.every(Boolean) ? "passed-test-questions" as const : "not-passed" as const, verdict: answers.every(Boolean),
 });
 
+const answered = (rows: [string, string, string][]) => rows.map(([prompt, wrote, answer], index) => ({
+  id: `${prompt}-${index}`, prompt, wrote, answer, right: wrote === answer, note: null,
+}));
+const QUESTIONS = new Map([
+  ["2-3", answered([["24 + 13 = □", "37", "37"], ["45 + 32 = □", "77", "77"]])],
+  ["2-6", answered([["58 - 23 = □", "35", "35"], ["96 - 41 = □", "55", "55"]])],
+  ["3-1", answered([["5 × 7 = □", "35", "35"], ["10 × 6 = □", "60", "60"]])],
+  ["3-3", answered([["3 × 8 = □", "24", "24"], ["4 × 9 = □", "32", "36"]])],
+  ["3-6", answered([["6 × 8 = □", "42", "48"], ["7 × 5 = □", "35", "35"], ["7 × 6 = □", "49", "42"]])],
+]);
+
 function card(childName: string) {
   return reportCardView({
     childName, schoolGrade: "Grade 4", regionLabel: "British Columbia", dateLabel: "November 4, 2026", dashboardHref: "/account",
@@ -33,7 +44,7 @@ function card(childName: string) {
         steps: [{ name: START.title, topics: [START, { code: "3-12", title: TITLES["3-12"] }] }], towardGoal: [], afterGoal: [],
       },
     },
-    questions: new Map(),
+    questions: QUESTIONS,
   });
 }
 

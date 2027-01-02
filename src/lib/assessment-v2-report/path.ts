@@ -37,6 +37,12 @@ export function startLevelName(
 export const reportGradeLabel = (levelName: string): string =>
   levelName === "Calc 1" || levelName === "Calc 2" ? levelName : `Grade ${levelName}`;
 
+export function endsAtGoal({ goal, stopsAt, towardGoal }: Pick<ReportPath, "goal" | "stopsAt" | "towardGoal">): boolean {
+  if (!goal) return false;
+  const beforeGoal = (levelName: string) => LEVEL_NAMES.indexOf(levelName) < LEVEL_NAMES.indexOf(goal.levelName);
+  return !(stopsAt && beforeGoal(stopsAt)) && towardGoal.every(({ levelName }) => beforeGoal(levelName));
+}
+
 export function projectionMonths(topics: number, topicsPerMonth: number): number | null {
   if (topics <= 0 || topicsPerMonth <= 0) return null;
   const months = Math.ceil(topics / topicsPerMonth);

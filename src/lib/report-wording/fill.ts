@@ -18,7 +18,6 @@ export type TextMissingSink = (event: TextMissingEvent) => void;
 
 export const CHECK_SLOTS = {
   "where.at": ["S"],
-  "where.startWork": ["level"],
   "where.goalTimingMonths": ["W", "G"],
   "where.ahead": ["S"],
   "where.aheadMore": ["S"],
@@ -52,7 +51,7 @@ export const logReportTextMissing: TextMissingSink = (event) => {
 };
 
 const NUMBERED_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.behind", "where.at", "where.ahead", "where.aheadMore", "where.startWork", "full.level"]);
-const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "full.levelCalc"]);
+const CALC_LEVEL_KEYS: ReadonlySet<string> = new Set(["where.aheadCalc", "where.startCalc", "full.levelCalc"]);
 
 function gradesAgree(key: string, values: Readonly<Record<string, unknown>>): boolean {
   if (key === "where.goalTimingMonths" || key === "reach.goalMonths" || key === "reach.goalPace" || key === "reach.goalCatchUpMonths" || key === "reach.goalCatchUpPace") {

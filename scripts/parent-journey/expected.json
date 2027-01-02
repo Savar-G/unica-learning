@@ -2,7 +2,7 @@
   "$comment": [
     "What the parent sees for the pinned answer set (plan.mjs). Sam misses 3-13 and everything from 4-8, so the start is 4-8.",
     "ledger: the questions the engine asks for the pinned answers, by topic code, pinned apart from the app. Its order follows the engine; only the counts are pinned.",
-    "road: reportPath groups the topics from the start through the end of Level 4 (4-8 to 4-20, 13 topics) into at most three even steps, floor(i * n / 3): 4, 4 and 5 topics. Each step is named by its first topic's approved title (docs/workbook-v2-levels/level-4/approvals.json).",
+    "road: reportPath groups the topics from the start through the end of Level 4 (4-8 to 4-20, 13 topics) into at most three even steps, floor(i * n / 3): 4, 4 and 5 topics. Each step lists its topics, first topic first, by approved title (docs/workbook-v2-levels/level-4/approvals.json).",
     "needsWork: missed topics at or below the start, with the questions asked of each.",
     "omittedFromNeedsWork: missed topics above the start are not work yet. reportFindings (aboveStart) lists them under 'Later in Grade 4' in Full results."
   ],
@@ -57,16 +57,19 @@
   },
   "road": [
     {
+      "heading": "Step 1",
       "name": "Multiplying on one line",
-      "meta": "Grade 4: 4 topics"
+      "topics": 4
     },
     {
+      "heading": "Step 2",
       "name": "Dividing by 2-digit numbers: rounding up",
-      "meta": "Grade 4: 4 topics"
+      "topics": 4
     },
     {
+      "heading": "Step 3",
       "name": "Improper fractions and mixed numbers",
-      "meta": "Grade 4: 5 topics"
+      "topics": 5
     }
   ],
   "needsWork": [

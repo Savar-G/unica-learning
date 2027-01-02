@@ -1,8 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
+import { AssessmentBookPicture } from "@/components/assessment-book-picture";
 import { ReportPrintMenu } from "@/components/report-print-menu";
 import { ReportPrintQr } from "@/components/report-print-qr";
 import { ReportWorkbookPreview } from "@/components/report-workbook-preview";
+import { cardBookPicture } from "@/lib/assessment-summary";
 import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
 import { reportSampleWorksheets } from "@/lib/report-sample-worksheets";
 import { fillWording, fixedWording } from "@/lib/report-wording";
@@ -85,11 +87,14 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
   const call = next.call && <p className="report-v2-call">{next.call.ask} <a className="report-v2-screen-call" href={reportCallHref ?? next.call.href}>{next.call.label}</a>
     {booking && <span className="report-v2-print-only">{next.call.label} <a href={booking}>{booking.slice("https://".length)}</a></span>}
   </p>;
+  const start = next.start && <p>{next.start}</p>;
+  const picture = included && <div className="report-v2-next-picture"><AssessmentBookPicture {...cardBookPicture(view, view.child)} /></div>;
   const waitlistCard = waitlist && <ReportPlanWaitlist key={waitlist.reportId} state={waitlist}
     id={next.id} title={next.title} heading={next.heading}
     label={fixedWording("next.waitlistJoin")} joinedTitle={fixedWording("next.waitlistJoined")}
     joinedMessage={fillWording("next.waitlistAvailability", { child: waitlist.childName })
-      ?? fillWording("next.waitlistAvailability", { child: "your child" })}>
+      ?? fillWording("next.waitlistAvailability", { child: "your child" })}
+    start={start} picture={picture}>
     {call}
   </ReportPlanWaitlist>;
   return <ReportCardLayout view={view} notice={notice}
@@ -99,9 +104,11 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
         {waitlistCard || (next.plan || next.call || next.clearCall || next.dashboard) && <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
           {next.plan ? <div className="report-v2-next">
             <h3>{next.heading}</h3>
+            {start}
             <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>
             <ReportPrintQr href={next.plan.href} />
             {call}
+            {picture}
           </div> : call}
           {next.clearCall && <>
             <h3>{next.clearCall.heading}</h3>
@@ -111,7 +118,6 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
         </ReportCardSection>}
         {included && <ReportCardSection id="report-v2-included" name="included" title={included.title} tone="quiet">
           <ul className="report-v2-contents">{included.items.map(({ id, title, description }) => <li key={id}>
-            <IncludedVisual item={id} sampleLevel={included.sampleLevel} />
             <h3>{title}</h3><p>{description}</p>
             {id === "workbook" && (previewPages?.length && included.previewLabel
               ? <ReportWorkbookPreview view={{
@@ -124,6 +130,7 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
             {id === "workbook" && !!previewPages?.length && <div className="report-v2-print-only report-v2-print-pages">
               {previewPages.slice(0, 3).map(({ href, title }) => <Image key={href} src={href} alt={title} width={900} height={1165} loading="eager" unoptimized />)}
             </div>}
+            <IncludedVisual item={id} sampleLevel={included.sampleLevel} />
           </li>)}</ul>
         </ReportCardSection>}
         {reach && reach.topicGroups.length > 0 && <section className="report-v2-print-only report-v2-print-topics" aria-labelledby="report-v2-print-topics">

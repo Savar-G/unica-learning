@@ -215,17 +215,15 @@ async function reportChecks(page, ledger, findings) {
   const attemptId = new URL(page.url()).pathname.split("/").at(-1);
   await page.waitForSelector(".report-v2-road", { visible: true });
   findings.road = await page.$$eval(".report-v2-road-step", steps => steps.map(step => ({
-    name: step.querySelector(":scope > strong")?.innerText.trim(),
-    meta: step.querySelector(".report-v2-road-step-meta")?.innerText.replace(/\s+/g, " ").trim(),
+    heading: step.querySelector(":scope > h4")?.innerText.trim(),
+    name: step.querySelector(":scope > ul > li")?.innerText.trim(),
+    topics: step.querySelectorAll(":scope > ul > li").length,
   })));
-  findings.work = await page.$$eval("[data-report-section=found] .report-v2-columns > div", columns => {
-    const column = columns.find(el => /needs to work on/.test(el.querySelector(":scope > h3")?.innerText ?? ""));
-    return [...(column?.querySelectorAll(":scope > ul.report-v2-findings > li") ?? [])].map(li => ({
-      title: li.querySelector("h4")?.firstChild?.textContent?.trim(),
-      grade: li.querySelector("h4 small")?.innerText.trim() ?? null,
-      score: li.querySelector(".report-v2-score")?.innerText.trim(),
-    }));
-  });
+  findings.work = await page.$$eval("[data-report-section=found] .report-v2-work > ul.report-v2-findings > li", rows => rows.map(li => ({
+    title: li.querySelector("h4")?.innerText.trim(),
+    grade: li.querySelector(".report-v2-finding-grade")?.innerText.trim() ?? null,
+    score: li.querySelector(".report-v2-score")?.innerText.trim(),
+  })));
   await page.$eval('details[data-report-open="full-results"]', el => { el.open = true; });
   const full = (await page.$eval('[data-report-section="full"]', el => el.innerText)).replace(/\s+/g, " ");
   findings.fullResults = full.slice(0, 6000);

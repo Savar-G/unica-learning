@@ -86,7 +86,7 @@ describe("catch-up road", () => {
     expect(html).toContain("Robin&#x27;s road to Grade 7: 4 grades.");
     expect([...html.matchAll(/20 topics, Workbooks (\d+ to \d+)/g)].map((match) => match[1]))
       .toEqual(["1 to 5", "6 to 10", "11 to 14", "15 to 19"]);
-    expect(html).toMatch(/Order of operations with fractions and decimals.*Goal: Grade 7.*Grade 7<\/strong>.*and up/);
+    expect(html).toMatch(/Order of operations with fractions and decimals.*class="report-v2-road-goal"[^>]*><h4>Grade 7<\/h4><ul><li>Robin&#x27;s school grade, and the goal<\/li>/);
     expect(html).toContain("Then keep going through Grade 8, at Robin&#x27;s own pace.");
     expect(html).toContain("Robin reaches Grade 7 after about Workbook 19, if each topic is mastered the first time. When a topic needs more practice, the next workbook gives it.");
     expect(html).toMatch(/<details class="report-v2-catch-up-book" data-report-print-expand="true" open=""><summary>What Workbook 1 covers/);
@@ -107,7 +107,7 @@ describe("catch-up road", () => {
 
   it("describes a remaining topic when starting later than an approved summary", () => {
     const html = renderCard(catchUpInput(6, 4, 18));
-    const firstStretch = html.split('class="report-v2-catch-up-text"')[1].split("</div>")[0];
+    const firstStretch = html.split('class="report-v2-road-step"')[1].split("</ul>")[0];
     expect(firstStretch).toContain("from topic 18 of 20");
     expect(firstStretch).toContain("Simplifying fractions in one step");
     expect(firstStretch).not.toContain("Multiplying and dividing");
@@ -162,15 +162,18 @@ describe("the level the child starts in", () => {
   it("is the only level on the report, and the goal is the school grade for a child one grade behind", () => {
     const input = startInput(3, "3", "2-20");
     const view = reportCardView(input);
-    expect(view?.placement).toMatchObject({ label: "Starts at", level: "Level 2", subline: "Grade 2 work", goal: "Grade 3", timing: "At their own pace" });
+    expect(view?.placement).toMatchObject({
+      level: "Level 2", headline: "Leah starts at Level 2.", levelLine: "Level 2 is Grade 2 work.",
+      goal: "Grade 3", goalLine: "The goal is Grade 3.", goalTiming: "Grade 3 is 1 topic away, at Leah's own pace.",
+    });
     expect(view?.reach).toMatchObject({
       heading: "Leah's road to Grade 3: 1 topic.", catchUp: null,
       start: "Workbook 1 starts with borrowing across a zero, topic 20 of 20 in Grade 2.",
-      continuation: [{ grade: "Grade 3", relation: "school" }, { grade: "Grade 4", relation: "ahead" }],
+      goalCard: { grade: "Grade 3", lines: ["Leah's school grade, and the goal", "Then keep going through Grade 4, at Leah's own pace."] },
     });
-    expect(view?.reach?.steps.map(({ grade, size }) => [grade, size])).toEqual([["Grade 2", 1]]);
+    expect(view?.reach?.steps.map(({ grade, topics }) => [grade, topics.length])).toEqual([["Grade 2", 1]]);
     const where = sectionOf(renderCard(input), "placement").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-    expect(where).toContain("Starts at Level 2 Grade 2 work Goal Grade 3 At their own pace");
+    expect(where).toContain("Leah starts at Level 2 . The goal is Grade 3 . Level 2 is Grade 2 work. Grade 3 is 1 topic away, at Leah&#x27;s own pace.");
     expect(where).not.toMatch(/(Level|Grade) [4-9]|Level 3|Grade 3 work|builds/);
   });
 
@@ -185,7 +188,7 @@ describe("the level the child starts in", () => {
     [6, "6", "5-20", "5", "Grade 6", ["Grade 5"]],
   ] as const)("sets the level, goal and road: Grade %i, measured Level %s, start %s", (grade, measured, code, level, goal, road) => {
     const view = reportCardView(startInput(grade, measured, code));
-    expect(view?.placement).toMatchObject({ level: `Level ${level}`, subline: `Grade ${level} work`, goal });
+    expect(view?.placement).toMatchObject({ level: `Level ${level}`, levelLine: `Level ${level} is Grade ${level} work.`, goal });
     expect(view?.reach?.catchUp).toBeNull();
     expect([...new Set(view?.reach?.steps.map((step) => step.grade))]).toEqual(road);
   });
@@ -204,7 +207,9 @@ describe("the level the child starts in", () => {
 
   it.each([["3", "2-20", 3], ["2", "2-1", 3], ["3", "2-20", 5]] as const)("offers the plan in the same words as any other report (measured %s, start %s, Grade %s)", (measured, code, grade) => {
     const low = startInput(grade, measured, code), usual = startInput(grade, "3", "3-9");
-    expect(reportCardView(low)?.next).toEqual(reportCardView(usual)?.next);
+    const { start: lowStart, ...lowNext } = reportCardView(low)!.next, { start: usualStart, ...usualNext } = reportCardView(usual)!.next;
+    expect(lowNext).toEqual(usualNext);
+    for (const line of [lowStart, usualStart]) expect(line).toMatch(/^Workbook 1 starts with .+\.$/);
     expect(reportCardView(low)?.next).toMatchObject({ heading: "Ready to start Leah's learning program?", plan: { label: "Start Leah's Plan" } });
     const lowIncluded = reportCardView(low)?.included, usualIncluded = reportCardView(usual)?.included;
     if (!lowIncluded || !usualIncluded) throw new Error("Expected both included sections");
@@ -301,7 +306,8 @@ describe("what the report says is in Workbook 1", () => {
     expect(start).toMatch(new RegExp(`^Workbook 1 starts with .+, topic 4 of 20 in Grade ${level}\\.$`));
     const claims = strings({ placement: view?.placement, found: view?.found, reach: { ...view?.reach, catchUp: null }, next: view?.next })
       .filter((text) => /Workbook 1|first pages/.test(text));
-    expect(new Set(claims)).toEqual(new Set([start]));
+    const first = start!.slice(0, start!.indexOf(", topic 4 of 20"));
+    expect(new Set(claims)).toEqual(new Set([start, `${first}.`]));
     const shown = renderCard(input);
     expect(shown).not.toMatch(/review of the foundations|from the first pages|question limit|far enough/);
   });
@@ -324,7 +330,7 @@ describe("at-grade report view", () => {
     input.attempt.result.status = status;
     const view = reportCardView(input);
     expect(view?.placement).toMatchObject({
-      label: "Starts at", level: `Level ${level}`, subline: `Grade ${level} work`,
+      headline: `Leah starts at Level ${level}.`, level: `Level ${level}`, levelLine: `Level ${level} is Grade ${level} work.`,
     });
     expect(sectionOf(renderCard(input), "placement")).not.toMatch(/where Leah starts|is in Grade 5 at school|The assessment suggests|question limit|foundations/);
   });
@@ -342,10 +348,12 @@ describe("at-grade report view", () => {
     const view = reportCardView(input);
     if (!view) throw new Error("Expected the report card");
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
-    expect(html).toContain(">Test recommendation</h3>");
+    expect(sectionOf(html, "placement").replace(/<[^>]*>/g, "")).toContain("Test recommendation: Level\u00a03.");
     expect(html).toContain("The test recommends Level 3, Topic 1, the first available topic.");
     expect(html).toContain("Workbook 1 still starts with adding unlike fractions.");
     expect(html).not.toContain("Sam starts at Level 3");
+    expect(html).toContain("Workbook 1 starts in Level 6.");
+    expect(html).not.toContain("The test showed where to start");
   });
 
   it("shows an early result without a workbook plan, a workbook promise or the question limit", () => {
@@ -370,13 +378,11 @@ describe("at-grade report view", () => {
     const view = reportCardView(input);
     if (!view) throw new Error("Expected the report card");
     expect(view.placement).toMatchObject({
-      label: "Math placement",
-      level: "Passed Level 8.",
+      headline: "Passed Level 8.",
       clearLine: "Sam passed the highest level checked in this test. Higher levels are coming soon.",
     });
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
-    expect(html).toContain(">Math placement</h3>");
-    expect(html).toContain(">Passed Level\u00a08.</p>");
+    expect(sectionOf(html, "placement").replace(/<[^>]*>/g, "")).toContain("Passed Level\u00a08.");
     expect(html).not.toContain(">Clear<");
     expect(html.replaceAll("&#x27;", "'")).toContain(
       "Sam passed the highest level checked in this test. Higher levels are coming soon.",
@@ -397,7 +403,7 @@ describe("at-grade report view", () => {
     if (!view) throw new Error("Expected the report card");
     expect(view.state).toMatchObject({ status: "clear", clearWaitlist: true });
     expect(view.placement).toMatchObject({
-      label: "Math placement", level: "Passed Level 8.", goalLabel: "Goal", goal: "Grade 9", timing: "At their own pace",
+      headline: "Passed Level 8.", goal: "Grade 9", goalLine: "The goal is Grade 9.", goalTiming: "Sam works toward Grade 9 at their own pace.",
       clearLine: "Sam passed the highest level checked in this test. Higher levels are coming soon.",
     });
     expect(view.next).toMatchObject({
@@ -408,8 +414,7 @@ describe("at-grade report view", () => {
     expect(view.included?.items).toHaveLength(4);
     expect(view.included?.sampleLevel).toBe("9");
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
-    expect(html).toContain('data-goal="true"');
-    expect(html).toContain(">Grade\u00a09</p>");
+    expect(html).toContain('<b class="report-v2-goal">Grade\u00a09</b>');
     expect(html).not.toMatch(/What’s next|What&#x27;s next|Join the workbook waitlist|Level 9 workbooks/);
     expect(reportCardView({ ...input, clearWaitlist: true, subdivision: "QC" })?.placement.goal).toBe("Secondary 3");
     const callOnly = reportCardView(input);
@@ -432,8 +437,8 @@ describe("at-grade report view", () => {
   it("uses the measured level, planned goal and ordered topics", () => {
     const view = reportCardView(testData());
     expect(view?.placement).toMatchObject({
-      label: "Starts at", level: "Level 6", subline: "Grade 6 work",
-      goal: "Grade 7", timing: "At their own pace",
+      headline: "Sam starts at Level 6.", level: "Level 6", levelLine: "Level 6 is Grade 6 work.",
+      goal: "Grade 7", goalTiming: "Grade 7 is 1 topic away, at Sam's own pace.",
     });
     expect(view?.reach?.heading).toBe("Sam's road to Grade 7: 1 topic.");
     expect(view?.reach?.start).toBe("Workbook 1 starts with adding unlike fractions, topic 4 of 20 in Grade 6.");
@@ -485,8 +490,8 @@ describe("at-grade report view", () => {
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     const placement = html.match(/<section id="report-v2-placement"[^]*?<\/section>/)?.[0];
     const road = html.match(/<section[^>]+data-report-section="reach"[^]*?<\/section>/)?.[0];
-    expect(placement).toContain('<p class="report-v2-value">Grade\u00a07</p>');
-    expect(placement).toContain('<p class="report-v2-placement-subline">At their own pace</p>');
+    expect(placement).toContain('<b class="report-v2-goal">Grade\u00a07</b>');
+    expect(placement).toContain("at Sam&#x27;s own pace.");
     expect(placement).not.toContain("In about");
     expect(road).toContain("Sam&#x27;s road to Grade 7");
     expect(road).not.toContain("In about");
@@ -512,8 +517,8 @@ describe("at-grade report view", () => {
       afterGoal: [{ levelName: "8", label: "Grade 8", topics: [ratios] }],
     };
     const reach = reportCardView(input)?.reach;
-    expect(reach?.heading).toBe("Sam's road to Grade 8: 3 topics.");
-    expect(reach?.steps.map(({ size }) => size)).toEqual([2, 1]);
+    expect(reach?.heading).toBeNull();
+    expect(reach?.steps.map(({ topics }) => topics.length)).toEqual([2, 1]);
     expect(reach?.topicGroups).toEqual([
       { label: "Step 1: Adding unlike fractions", topics: [start, mixed] },
       { label: "Step 2: Order of operations", topics: [order] },
@@ -575,9 +580,9 @@ describe("at-grade report view", () => {
     const strengths = html.split('class="report-v2-strong"')[1].split("</ul>")[0];
     expect([...strengths.matchAll(/<h4>([^<]+)/g)].map((match) => match[1]))
       .toEqual(["Addition facts", "Grade 4 quick check", "Grade 5 quick check", "Whole numbers"]);
-    expect(strengths).toMatch(/Grade 4 quick check.*One question each on 2 topics\..*2 of 2 right/);
-    expect(strengths).toMatch(/Grade 5 quick check.*One question each on 3 topics\..*3 of 3 right/);
-    expect(html).toMatch(/<h4>Equivalent fractions<small> Grade 6<\/small><\/h4>.*0 of 1 right.*See the question.*aria-label="1 over 2".* = \?\/4/);
+    expect(strengths).toMatch(/Grade 4 quick check<\/h4><p>.*?2 of 2 right<\/span>\. One question each on 2 topics\./);
+    expect(strengths).toMatch(/Grade 5 quick check<\/h4><p>.*?3 of 3 right<\/span>\. One question each on 3 topics\./);
+    expect(html).toMatch(/<h4>Equivalent fractions<\/h4><p><span class="report-v2-finding-grade">Grade 6<\/span>.*0 of 1 right.*class="report-v2-miss".*aria-label="1 over 2".* = \?\/4/);
     const full = html.split('data-report-section="full"')[1];
     for (const [, , title] of topics) expect(full).toContain(`<h4>${title}</h4>`);
     expect(full).toMatch(/Later in Grade 6.*Order of operations.*0 of 1 right/);
@@ -654,8 +659,8 @@ describe("at-grade report view", () => {
     const view = reportCardView(input);
     expect(view?.placement.level).toBe("Level 11");
     expect(view?.reach?.steps).toEqual([
-      { name: start.title, grade: "Grade 11", label: "Grade 11: 2 topics", size: 2, topicCount: "2 topics", topics: [start, later11] },
-      { name: later12.title, grade: "Grade 12", label: "Grade 12: 1 topic", size: 1, topicCount: "1 topic", topics: [later12] },
+      { name: start.title, heading: "Step 1", grade: "Grade 11", label: "Grade 11: 2 topics", topics: [start, later11], shown: [start, later11], more: null },
+      { name: later12.title, heading: "Step 2", grade: "Grade 12", label: "Grade 12: 1 topic", topics: [later12], shown: [later12], more: null },
     ]);
     expect(view?.reach?.heading).toBe("Sam's road to Calc 1: 3 topics.");
     expect(view?.found.work.map(({ id }) => id)).toEqual([start.code]);
@@ -745,35 +750,31 @@ describe("at-grade report view", () => {
     expect(reportCardView(input)?.found.cause).not.toContain("found no gaps");
   });
 
-  it.each([["4", "behind"], ["6", "at"], ["8", "ahead"]])("puts the school-grade label on the child's own grade when Level %s is %s", (levelName) => {
+  it.each([
+    [7, "Sam's school grade, and the goal"],
+    [6, "The goal, ahead of Sam's school grade"],
+    [5, "The goal, ahead of Sam's school grade"],
+  ])("says whether the goal is a Grade %i child's own school grade or ahead of it", (grade, line) => {
     const input = testData();
-    input.attempt.levels = [{ levelId: "six", levelName }];
-    expect(reportCardView(input)?.reach?.schoolGrade.grade).toBe("Grade 6");
+    input.attempt.grade = grade;
+    input.schoolGrade = `Grade ${grade}`;
+    const view = reportCardView(input);
+    expect(view?.reach?.goalCard).toMatchObject({ grade: "Grade 7", lines: [line, view?.reach?.afterGoal] });
+    expect(renderCard(input)).toContain(`<h4>Grade 7</h4><ul><li>${line.replace("'", "&#x27;")}</li>`);
   });
 
-  it("labels the same-grade continuation and genuinely higher work using school grade", () => {
-    const input = testData();
-    input.attempt.grade = 7;
-    input.schoolGrade = "Grade 7";
-    input.planning.path.afterGoal = [
-      { levelName: "7", label: "Grade 7", topics: [{ code: "7-1", title: "Integers" }] },
-      { levelName: "8", label: "Grade 8", topics: [{ code: "8-1", title: "Ratios" }] },
-    ];
-    const view = reportCardView(input);
-    expect(view?.reach?.continuation).toEqual([
-      { grade: "Grade 7", levelName: "7", relation: "school", annotation: "Sam's school grade" },
-      { grade: "Grade 8", levelName: "8", relation: "ahead", annotation: "Ahead of school grade" },
-    ]);
-    if (!view) throw new Error("Expected the report card");
-    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
-    expect(html).toContain('<strong>Grade 7</strong><span>Sam&#x27;s school grade</span>');
-    expect(html).toContain('data-relation="ahead" data-level="8"');
-    expect(html).toContain('<strong>Grade 8</strong><span>Ahead of school grade</span>');
-    input.attempt.grade = 6;
-    expect(reportCardView(input)?.reach?.continuation).toMatchObject([
-      { grade: "Grade 7", levelName: "7", relation: "ahead", annotation: "Ahead of school grade" },
-      { grade: "Grade 8", levelName: "8", relation: "ahead", annotation: null },
-    ]);
+  it("shows up to five topics in a step and counts the rest, with every topic still listed below", () => {
+    const stepTopics = (count: number) => {
+      const input = testData();
+      const topics = Array.from({ length: count }, (_, i) => ({ code: `6-${i + 4}`, title: `Topic ${i + 1}` }));
+      input.planning.path.steps = [{ name: "Topic 1", topics }];
+      return { view: reportCardView(input), html: renderCard(input) };
+    };
+    expect(stepTopics(5).view?.reach?.steps[0]).toMatchObject({ shown: { length: 5 }, more: null });
+    const { view, html } = stepTopics(7);
+    expect(view?.reach?.steps[0].shown.map(({ title }) => title)).toEqual(["Topic 1", "Topic 2", "Topic 3", "Topic 4"]);
+    expect(html).toContain('<li class="report-v2-road-more">And 3 more</li>');
+    for (let i = 5; i <= 7; i++) expect(html).toContain(`<li>Topic ${i}</li>`);
   });
 
   it.each(["1/2 + 1/3", " 1/2\n+1/3"])("keeps the prompt formatting, submitted answer and correct answer in the full results (%j)", (prompt) => {
@@ -814,12 +815,21 @@ describe("at-grade report view", () => {
     expect(rows[0][2]).toContain(">Incorrect</td>");
     expect(rows[1][2]).toContain(">Right</td>");
     expect(rows[1][2]).not.toContain(label("Answer"));
-    const missed = html.split('class="report-v2-missed-example"')[1]?.split("</ol>")[0];
-    expect(missed).toContain("<strong>Question</strong>");
-    expect(missed).toContain("<strong>Sam wrote</strong> 2, 4 <span>(Incorrect)</span>");
-    expect(missed).toContain("<strong>Answer</strong>");
+    const missed = html.split('class="report-v2-miss"')[1]?.split("</li>")[0];
+    expect(missed).toContain('class="report-v2-miss-wrote">Sam wrote <b>2, 4</b>');
+    expect(missed).toContain('class="report-v2-miss-answer">Answer <b>');
     expect(missed).not.toContain("Count the sides");
     expect(missed).not.toContain("report-v2-result-label");
+    expect(html).not.toContain("report-v2-missed-example");
+
+    input.questions = new Map([["6-2", [1, 2, 3, 4].map((n) => (
+      { id: `miss-${n}`, prompt: `${n} + 1`, wrote: "9", answer: String(n + 1), right: false, note: null }
+    ))]]);
+    const examples = renderCard(input).split('class="report-v2-missed-example"');
+    expect(examples).toHaveLength(5);
+    expect(examples[1]).toContain("<strong>Question</strong>");
+    expect(examples[1]).toContain("<strong>Sam wrote</strong> 9 <span>(Incorrect)</span>");
+    expect(examples[1]).toContain("<strong>Answer</strong>");
   });
 
   it("typesets radicals and powers in both missed examples and full results", () => {
@@ -828,7 +838,7 @@ describe("at-grade report view", () => {
       id: "recorded", prompt: "Simplify sqrt((-2)^2) =□.", wrote: "2 x^2-3 x y", answer: "sqrt(4)", right: false, note: "Check x^2.",
     }]]]);
     const html = renderCard(input);
-    expect(html).toContain('class="report-v2-questions"');
+    expect(html).toContain('class="report-v2-miss-prompt"');
     expect(html).toContain('class="report-v2-result-prompt"');
     expect(html).not.toMatch(/sqrt\(|\^/);
     expect(html).toContain('class="placement-radicand" aria-hidden="true">(−2)²</span></span> = □.');
@@ -902,7 +912,7 @@ describe("at-grade report view", () => {
     const html = renderCard(input);
     expect(html).toContain("report-v2-questions");
     expect(html).toContain("report-v2-result-prompt");
-    expect(html.split("(z + 4)³</span>")).toHaveLength(3);
+    expect(html.split("(z + 4)³</span>")).toHaveLength(4);
     expect(html.match(/□/g)).toHaveLength(4);
   });
 
@@ -949,10 +959,40 @@ describe("at-grade report view", () => {
     input.planning.path.steps = [];
     expect(reportCardView(input)).toMatchObject({
       found: { cause: null, alsoPractise: null },
-      placement: { timing: "At their own pace" },
+      placement: { goalTiming: "Sam works toward Grade 7 at their own pace." },
       reach: { heading: null },
     });
     expect(renderCard(input)).not.toContain("report-v2-cause");
+  });
+
+  it.each([["a missing grade", "11", []], ["grades the steps leave out", null, [{ levelName: "11", label: "Grade 11", topics: [{ code: "11-1", title: "Functions" }] }]]] as const)(
+    "gives no topic count for the goal when the road has %s", (_, stopsAt, missing) => {
+      const input = testData();
+      input.attempt.grade = 12;
+      input.planning.path = {
+        ...input.planning.path, stopsAt, goal: { label: "Grade 12", levelName: "12" },
+        towardGoal: [...input.planning.path.towardGoal, ...missing],
+      };
+      const view = reportCardView(input);
+      expect(view).toMatchObject({
+        placement: { goalTiming: "Sam works toward Grade 12 at their own pace." }, reach: { heading: null },
+      });
+      expect(view?.reach?.steps).toHaveLength(1);
+    });
+
+  it("gives no topic count when the kept Workbook 1 start is already past the goal", () => {
+    const input = testData();
+    const start = { code: "7-19", title: "Two-step equations", levelId: "seven", levelName: "7", index: 19, total: 20 };
+    input.attempt.grade = 5;
+    input.attempt.levels = [{ levelId: "six", levelName: "5" }];
+    input.planning.workbook1 = { ...start, stillStarts: true };
+    input.planning.path = reportPath({
+      workingLevelName: "5", schoolGrade: 5, start, showProjection: true,
+      topicsByLevel: new Map([["7", [start, { code: "7-20", title: "Equations review" }]]]),
+    });
+    expect(reportCardView(input)).toMatchObject({
+      placement: { goal: "Grade 6", goalTiming: "Sam works toward Grade 6 at their own pace." }, reach: { heading: null },
+    });
   });
 
   it("keeps the school grade in the header and uses the measured work grade with no plan", () => {
@@ -962,7 +1002,7 @@ describe("at-grade report view", () => {
     });
     expect(report).toMatchObject({
       schoolGrade: "School grade: Grade 7, British Columbia",
-      placement: { label: "Starts at", level: "Level 6", subline: "Grade 6 work", timing: "At their own pace" },
+      placement: { headline: "Sam starts at Level 6.", levelLine: "Level 6 is Grade 6 work.", goalTiming: "Sam works toward Grade 7 at their own pace." },
       reach: null,
     });
   });
@@ -975,9 +1015,9 @@ describe("at-grade report view", () => {
     input.planning.path.goal = { label: "Grade 7", levelName: "7" };
     expect(reportCardView(input)).toMatchObject({
       placement: {
-        subline: "Grade 6 work",
+        levelLine: "Level 6 is Grade 6 work.",
         goal: "Secondary 1",
-        timing: "At their own pace",
+        goalTiming: "Secondary 1 is 1 topic away, at Sam's own pace.",
       },
       reach: {
         afterGoal: "Then keep going through Secondary 2, at Sam's own pace.",
@@ -992,7 +1032,7 @@ describe("at-grade report view", () => {
     const input = testData();
     input.attempt.grade = grade;
     input.schoolGrade = schoolGrade;
-    expect(reportCardView(input)?.placement).toMatchObject({ subline: "Grade 6 work", goal: "Grade 7" });
+    expect(reportCardView(input)?.placement).toMatchObject({ levelLine: "Level 6 is Grade 6 work.", goal: "Grade 7" });
   });
 
   it("uses Calc names for placement and goals", () => {
@@ -1000,7 +1040,7 @@ describe("at-grade report view", () => {
     input.attempt.levels = [{ levelId: "six", levelName: "Calc 1" }];
     input.planning.path.goal = { label: "Calc 2", levelName: "Calc 2" };
     expect(reportCardView(input)).toMatchObject({
-      placement: { level: "Calc 1", subline: "Ahead of Sam's grade at school", goal: "Calc 2", timing: "At their own pace" },
+      placement: { level: "Calc 1", levelLine: "Calc 1 is ahead of Sam's grade at school.", goal: "Calc 2", goalTiming: "Calc 2 is 1 topic away, at Sam's own pace." },
     });
   });
 
@@ -1021,7 +1061,7 @@ describe("at-grade report view", () => {
     input.planning = { ...input.planning, enrolment, workbook1: null };
     const view = reportCardView(input);
     expect(view).toMatchObject({
-      placement: { goal: "Grade 7", timing: "At their own pace" },
+      placement: { goal: "Grade 7", goalTiming: "Sam works toward Grade 7 at their own pace." },
       found: { cause: "Likely cause: equivalent fractions.", alsoPractise: null },
       next: { plan: null, call: null, dashboard: { label: "Continue in Sam's dashboard" } },
       reach: null, included: null,
@@ -1039,7 +1079,7 @@ describe("at-grade report view", () => {
       input.planning.enrolment = enrolment;
       const view = reportCardView(input);
       expect(view).toMatchObject({
-        placement: { label: "Math placement", level: `Passed ${top === "12" ? "Level 12" : top}.`, subline: null, timing: null, clearLine: "Sam passed the highest level checked in this test.", goal: null },
+        placement: { headline: `Passed ${top === "12" ? "Level 12" : top}.`, levelLine: null, goalTiming: null, goalLine: null, clearLine: "Sam passed the highest level checked in this test.", goal: null },
         next: { plan: null, call: null, clearCall: { label: "Book a call" } },
         reach: null, included: null,
       });

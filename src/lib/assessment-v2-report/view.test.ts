@@ -794,7 +794,7 @@ describe("buildV2ReportFromStore", () => {
     expect(loaded.report.purchase).toEqual({ kind: "waitlist" });
     const { reach, next } = loaded.report.card!;
     expect(reach?.start).toContain(`topic ${start} of 20 in Grade ${level}.`);
-    expect(reach?.steps.map(({ size }) => size)).toEqual(sizes);
+    expect(reach?.steps.map(({ topics }) => topics.length)).toEqual(sizes);
     expect(reach?.steps.flatMap(({ topics }) => topics.map(({ code }) => code)))
       .toEqual(Array.from({ length: 21 - start }, (_, i) => `${level}-${i + start}`));
     const names = start === 4
@@ -879,7 +879,7 @@ describe("buildV2ReportFromStore", () => {
     expect(loaded.report.planning?.plan?.start.code).toBe("3-19");
     expect(loaded.report.planning?.path.stopsAt).toBe("4");
     const { reach, placement, found, full } = loaded.report.card!;
-    expect(placement).toMatchObject({ level: "Level 3", subline: "Grade 3 work", goal: "Grade 4" });
+    expect(placement).toMatchObject({ level: "Level 3", levelLine: "Level 3 is Grade 3 work.", goal: "Grade 4" });
     expect(reach?.start).toContain("topic 19 of 20 in Grade 3");
     const road = reach?.steps.flatMap(({ topics }) => topics.map(({ code }) => code));
     expect(road).toEqual(["3-19", "3-20"]);
@@ -887,7 +887,7 @@ describe("buildV2ReportFromStore", () => {
     const disclosed = reach?.topicGroups.flatMap(({ topics }) => topics) ?? [];
     expect(disclosed).toHaveLength(22);
     expect(disclosed).toContainEqual({ code: "4-16", title: "Improper fractions and mixed numbers" });
-    expect(reach?.continuation).toContainEqual(expect.objectContaining({ grade: "Grade 4", relation: "school" }));
+    expect(reach?.goalCard).toMatchObject({ grade: "Grade 4", lines: [expect.stringMatching(/school grade, and the goal$/), expect.any(String)] });
     const sourceTitles = [...grade3Source.topics, ...grade4Source.topics].map(({ title }) => title);
     for (const { title } of disclosed) expect(sourceTitles).not.toContain(title);
     expect(found.strong.map(({ title }) => title)).toEqual(["2 digits ÷ 1 digit, remainders"]);
@@ -1066,8 +1066,8 @@ describe("buildV2ReportFromStore", () => {
     });
     if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
     expect(loaded.report.card).toMatchObject({
-      placement: { level: "Level 3", subline: "Grade 3 work",
-        goal: "Grade 5", timing: "At their own pace" },
+      placement: { level: "Level 3", levelLine: "Level 3 is Grade 3 work.",
+        goal: "Grade 5", goalTiming: expect.stringMatching(/works? toward Grade 5 at their own pace\.$/) },
       reach: failed ? null : { steps: expect.arrayContaining([expect.objectContaining({ grade: "Grade 3" })]) },
       next: { plan: null, call: null, dashboard: null },
       full: { groups: [{ rows: [{ questions: [expect.objectContaining({ right: true }), expect.objectContaining({ right: true })] }] }] },

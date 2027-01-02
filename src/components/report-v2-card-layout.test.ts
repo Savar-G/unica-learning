@@ -46,21 +46,23 @@ it.each([1440, 390])("keeps the Goal headline readable at %ipx", (width) => {
   const card = document.createElement("article");
   card.className = "report-v2-card";
   card.innerHTML = `<section class="report-v2-placement">
-    <div class="report-v2-goal"><p class="report-v2-value">Grade 5</p></div>
+    <p class="report-v2-place">Working at <b>Grade 4</b>, goal is <b class="report-v2-goal">Grade 5</b></p>
   </section>`;
   document.head.append(style);
   document.body.append(card);
   try {
     window.resizeTo(width, 900);
-    const headline = card.querySelector(".report-v2-value")!;
-    const { color, fontSize, fontWeight } = getComputedStyle(headline);
-    const foreground = luminance(color);
+    const headline = card.querySelector(".report-v2-place")!;
+    const { fontSize, fontWeight } = getComputedStyle(headline);
+    const colors = [headline, card.querySelector(".report-v2-goal")!].map((part) => getComputedStyle(part).color);
+    expect(new Set(colors).size).toBe(2);
     const gradient = style.textContent?.match(/\.report-v2-placement\s*\{\s*background:\s*([^;]+);/i)?.[1];
     const stops = gradient?.match(/#[\da-f]{6}\b/gi) ?? [];
     expect(stops.length).toBeGreaterThan(0);
     const large = parseFloat(fontSize) >= 24 || (parseFloat(fontSize) >= 18.66 && Number(fontWeight) >= 700);
 
-    for (const stop of stops) {
+    for (const color of colors) for (const stop of stops) {
+      const foreground = luminance(color);
       const background = luminance(stop);
       const contrast = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
       expect(contrast, `${color} against ${stop}`).toBeGreaterThanOrEqual(large ? 3 : 4.5);
@@ -87,4 +89,12 @@ it.each(GRAPH_READING_ITEMS.map(({ shape }) => shape))("draws the graph the chil
   expect(graph.getAttribute("aria-label")).toBe(description);
   const ids = (html: string) => html.replace(/pv2-graph-[^")]*(?=["\)])/g, (name) => /^pv2-graph-(axis|rule|curve|point|number|label)$/.test(name) ? name : "clip");
   expect(ids(graph.innerHTML)).toBe(ids(child.querySelector("figure.pv2-graph svg")!.innerHTML));
+});
+
+it.each([
+  ["□\n5)40", "40 ÷ 5"], ["□R□\n27)351", "351 ÷ 27"], ["181\n× 6", "181 × 6"], ["12÷3=□", "12 ÷ 3"], ["Solve 2x = 8", "Solve 2x = 8"],
+])("prints %j on one line as %s", (text, printed) => {
+  const host = document.createElement("p");
+  host.innerHTML = renderToStaticMarkup(createElement(QuestionPrompt, { text }));
+  expect(host.textContent?.replace(/\s+/g, " ").trim()).toBe(printed);
 });

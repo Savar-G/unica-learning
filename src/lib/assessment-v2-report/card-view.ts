@@ -3,7 +3,7 @@ import { fillWording as fill, fixedWording as word, topicNames, type ReportState
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
-import { reportGradeLabel, reportPath, startLevelName, type ReportPath } from "./path";
+import { endsAtGoal, reportGradeLabel, reportPath, startLevelName, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
 import { liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
 import { catchUpRoad } from "./catch-up-road";
@@ -55,6 +55,8 @@ function approvedExampleSteps(measured: string | undefined, steps: ReportPath["s
   }));
 }
 
+const STEP_TOPICS = 5;
+
 function roadSteps(steps: ReportPath["steps"]) {
   const stretches = steps.flatMap((step) => {
     const stretches: { name: string; grade: string | null; topics: ReportTopic[] }[] = [];
@@ -75,10 +77,16 @@ function roadSteps(steps: ReportPath["steps"]) {
     first.topics.push(...next.topics);
     stretches.splice(adjacent + 1, 1);
   }
-  return stretches.map(({ name, grade, topics }) => {
-    const size = topics.length;
-    const topicCount = fill("reach.topicCount", { topics: size });
-    return { name, grade, topics, size, topicCount, label: grade ? fill("reach.stepMeta", { W: grade, topics: size }) : topicCount };
+  const severalGrades = new Set(stretches.map(({ grade }) => grade)).size > 1;
+  return stretches.map(({ name, grade, topics }, index) => {
+    const shown = topics.length > STEP_TOPICS ? topics.slice(0, STEP_TOPICS - 1) : topics;
+    const more = topics.length - shown.length;
+    return {
+      name, grade, topics, shown,
+      heading: fill("reach.step", { i: index + 1 }),
+      label: severalGrades && grade ? fill("reach.stepMeta", { W: grade, topics: topics.length }) : null,
+      more: more > 0 ? fill("reach.moreTopics", { n: more }) : null,
+    };
   });
 }
 
@@ -108,9 +116,9 @@ export function reportCardView(input: ReportCardInput) {
   const onMissingTopic = input.onMissingTopic ?? (() => {});
   const start = planning?.workbook1 ?? null;
   const floorRecommendation = retainedFloorRecommendation(floor, result, start);
-  const subline = clear ? null
+  const levelLine = clear ? null
     : floorRecommendation ? floorRecommendation
-    : level.startsWith("Calc ") ? fill("where.startCalc", { child })
+    : level.startsWith("Calc ") ? fill("where.startCalc", { level, child })
     : fill("where.startWork", { level, W }, { onMissing: onMissingTopic });
   const names = topicNames(topicTitles, { testData: false });
   const findings = reportFindings(result, names, questions, onMissingTopic);
@@ -136,14 +144,23 @@ export function reportCardView(input: ReportCardInput) {
     estimate: `${child} reaches ${G} after about Workbook ${catchUp.lastBook}, if each topic is mastered the first time. When a topic needs more practice, the next workbook gives it.`,
   } : null;
   const steps = roadSteps(approvedExampleSteps(measured, path.steps));
-  const stepGrades = new Set(steps.map(({ grade }) => grade));
-  const continuation = [...path.towardGoal, ...path.afterGoal].filter(({ label }) => !stepGrades.has(label)).slice(0, 2);
-  const firstAhead = continuation.findIndex(({ levelName }) => (ladderPosition(levelName) ?? 0) > grade);
   const roadTopics = new Set(steps.flatMap(({ topics }) => topics.map(({ code }) => code)));
   const otherTowardGoalTopics = path.towardGoal.flatMap(({ topics }) => topics.filter(({ code }) => !roadTopics.has(code)));
   const afterGoalTopics = path.afterGoal.flatMap(({ topics }) => topics);
-  const topicCount = steps.reduce((sum, step) => sum + step.size, 0);
+  const topicCount = steps.reduce((sum, step) => sum + step.topics.length, 0);
   const showReach = !clear && !enrolled && (starting && start !== null || topicCount > 0 || catchUpView !== null);
+  const roadTopicCount = catchUpView ? catchUpView.grades.reduce((sum, { topics }) => sum + topics.length, 0) : topicCount;
+  const reachesGoal = catchUpView !== null || (otherTowardGoalTopics.length === 0 && endsAtGoal(path));
+  const goalTiming = !G ? null
+    : showReach && reachesGoal && roadTopicCount > 0 ? fill("where.goalDistance", { G, topics: roadTopicCount, child })
+    : fill("where.goalTimingPace", { child, G });
+  const afterGoal = difference < 0 && grade < 12
+    ? fill("reach.thenBehind", { child, afterS: localizedGrade(String(grade + 1), input.subdivision) })
+    : catchUpView ? `Then keep going at ${child}'s own pace.` : fill("reach.then", { child });
+  const goalCard = G ? {
+    grade: G,
+    lines: [fill(difference < 0 ? "reach.goalSchool" : "reach.goalAhead", { child }), afterGoal].filter((line) => line !== null),
+  } : null;
   const startLabel = clear ? null : fill("next.start", { child }) ?? fill("next.start", { child: "your child" });
   const { callHref } = input;
 
@@ -171,19 +188,20 @@ export function reportCardView(input: ReportCardInput) {
     emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [],
     title: fill("header.title", { child }),
     help: word("header.topHelp"),
+    child,
     schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : null,
     date: fill("header.resultsFrom", { testDate: dateLabel }),
     scale: measured && ladderPosition(measured) !== null
       ? { level: ladderPosition(measured)!, levelLabel: level, grade, gradeLabel: S, passed: clear } : null,
     placement: {
       title: fill("where.title", { child }),
-      label: clear ? word("where.label") : floorRecommendation ? "Test recommendation" : word("where.startLabel"),
       level: placementLevel,
-      subline,
+      headline: clear ? placementLevel : floorRecommendation ? fill("where.recommends", { level }) : fill("where.starts", { child, level }),
+      levelLine,
       clearLine,
-      goalLabel: word("where.goalLabel"),
       goal: G ? fill("where.goal", { G }) : null,
-      timing: G ? word("where.goalTimingPace") : null,
+      goalLine: G ? fill("where.goalLine", { G }) : null,
+      goalTiming,
     },
     found: {
       ...findings,
@@ -198,25 +216,12 @@ export function reportCardView(input: ReportCardInput) {
     reach: showReach ? {
       title: fill("reach.title", { child }),
       heading: catchUpView ? `${child}'s road to ${catchUpView.goal}: ${catchUpView.grades.length} grades.`
-        : topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
+        : reachesGoal && topicCount > 0 ? fill("reach.head", { child, G, topics: topicCount }) : null,
       catchUp: catchUpView,
       child,
       steps,
-      startMarker: fill("reach.startsHere", { child }),
-      schoolGrade: { grade: reportGradeLabel(String(grade)), label: fill("reach.schoolGrade", { child }) },
-      continuation: continuation.map(({ levelName, label }, index) => {
-        const position = ladderPosition(levelName);
-        const relation = position === grade ? "school" : position !== null && position > grade ? "ahead" : null;
-        return {
-          grade: label, levelName, relation,
-          annotation: relation === "school" ? fill("reach.schoolGrade", { child })
-            : index === firstAhead ? word("reach.aheadOfSchool") : null,
-        };
-      }),
-      goalMarker: word("reach.goal"),
-      afterGoal: difference < 0 && grade < 12
-        ? fill("reach.thenBehind", { child, afterS: localizedGrade(String(grade + 1), input.subdivision) })
-        : catchUpView ? `Then keep going at ${child}'s own pace.` : fill("reach.then", { child }),
+      goalCard,
+      afterGoal,
       start: !start ? null : start.stillStarts ? fill("reach.workbookStill", { start: startName })
         : start.index && start.total ? fill("reach.workbookStart", { start: startName, i: start.index, N: start.total, W: reportGradeLabel(start.levelName) })
         : fill("reach.workbookFallback", { start: startName }),
@@ -235,6 +240,8 @@ export function reportCardView(input: ReportCardInput) {
     } : null,
     next: {
       id: NEXT_STEP_ANCHOR, title: word("next.band"), heading: fill("next.head", { child }),
+      start: !starting || !start ? null
+        : fill(start.stillStarts ? "reach.workbookStill" : "reach.workbookFallback", { start: startName }),
       plan: starting && startLabel && startPlanHref ? { label: startLabel, href: startPlanHref } : null,
       call: starting && callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
       clearCall: clear && !clearWaitlist && callHref
@@ -258,7 +265,9 @@ export function reportCardView(input: ReportCardInput) {
     } : null,
     full: {
       title: fill("full.title", { child }),
-      lead: fill("full.lead", { child }),
+      squares: word("full.squares"),
+      laterTopics: word("full.laterTopics"),
+      laterShort: findings.later.size > 0 ? fill("full.laterShort", { child }) : null,
       open: fill("full.open", { child }),
       hide: word("full.close"),
       prompt: word("full.question"),
@@ -284,8 +293,9 @@ export function reportCardView(input: ReportCardInput) {
       laterNote: fill("full.laterNote", { child }),
     },
     question: {
+      like: word("found.like"),
       seeMultiplication: word("found.seeMultiplication"),
-      seeOne: word("found.seeQuestion"), seeMany: word("found.seeQuestions"),
+      seeMany: word("found.seeQuestions"),
       label: word("found.question"), wrote: fill("found.wrote", { child }), answer: word("found.answer"),
       right: word("full.right"), incorrect: word("full.incorrect"),
     },
