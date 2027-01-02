@@ -33,7 +33,7 @@ import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALL
 import { SAFETY_GUIDANCE } from "./safety-guidance";
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
 import { neutralTalk } from "./neutral-talk";
-import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, countsMultiples, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
+import { kindOf, writtenFractions, claimWordsOnly, committedText, correctedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, countsMultiples, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps, isFractionQuestion } from "./fractions";
 import { otherRemainder, partOfRemainder } from "./remainder-answer";
 import { isMixedOperation, mixedView, partialResults, reversedPart } from "./mixed";
@@ -2721,7 +2721,10 @@ function placeStep(s: Session, place: string): WorkedStep | null {
 
 export function scopedMiss(s: Session): { value: number; step: string } | null {
   if (!s.package || !s.turn) return null;
-  for (const b of boundNumbers(s.package, s.turn.text)) {
+  const trade = tradeSaid(s);
+  const after = trade && tradeMiss(s, trade);
+  if (after) return after;
+  for (const b of boundNumbers(s.package, trade ? sureOnly(s, trade.rest) : s.turn.text)) {
     if (!b.bound || !b.single || !b.place) continue;
     const st = placeStep(s, b.place);
     if (st && !stepAnswers(st).some((v) => v.type === "number" && v.value === b.value)) return { value: b.value, step: st.id };
@@ -2822,22 +2825,106 @@ function claimText(text: string): string {
     .replace(/\bthe carried\b/gi, "the carryover").replace(/\bkeep\b/gi, "carry").replace(/\bkept\b/gi, "carried");
 }
 
+const UNIT = `(?:\\s+(?:${OWN_PLACES}|ten|one))?`;
+const TAKE = `${UNIT}\\s*(?:minus|-|−|take away|subtract)\\s*(?:the\\s+)?`;
+const LABEL = `(?:^|[.!?,;]\\s*)(?:(?:so|and|then|for|in|on)\\s+)*(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit|place))?\\s*(?:(?:[,:]|is\\b|are\\b)\\s*|(?=\\bi\\s))(?:i\\s+(?:got|get|have|wrote|put)\\s+(?:down\\s+)?)?`;
+const PLACED_IN = `\\s+(?:(?:ten|one)s?\\s+)?(?:(?:is|are|was|goes|go|stays|stay|went)\\s+)?(?:in|for|into|to|under|on|at|from|with)\\s+(?:the\\s+)?(${OWN_PLACES})\\b`;
+const DIFFERENCE = new RegExp(`(?<![\\w.])(\\d+|ten)${TAKE}(\\d+|ten)${UNIT}\\s*,?\\s*(?:is(?:\\s+equal\\s+to)?|are|equals?|makes?|=|gives?(?:\\s+me)?|leaves?|(?:that|it)'s|and\\s+(?:i\\s+)?(?:got|get))\\s*(\\d+)|\\b(?:did|finished|subtracted|worked\\s+out)\\s+(?:(?:the|my)\\s+)?(${OWN_PLACES})\\b(?=(?:(?:\\s+column)?,?\\s+and\\s+(?:i\\s+)?(?:got|get)\\s+(\\d+))?)|${LABEL}(\\d+)\\b(?!${TAKE})|(?<![\\w.])(\\d+)${PLACED_IN}`, "g");
+const SPOKEN_ONE = /(?<!\b(?:\d+|the|this|that|next|other|last|first)\s+)\bone\b/g;
+const correctedColumn = (text: string) => correctedText(digitWords(text).replace(SPOKEN_ONE, "1"));
+const PLACE_LABEL = new RegExp(`${LABEL}$`);
+const TRADED = new RegExp(`\\b(?:(?:gave|took|moved|borrowed|traded)\\s+10?|put\\s+1(?:0|\\s+ten))${PLACED_IN}$`);
+const TRADE_RESULT = /^,?\s+(?:(?:so|then|now)\s+)+(?:i\s+(?:got|get|have|wrote|put)|(?:that|it)(?:'s|\s+is))\s+(\d+)(?:\s+(?:in\s+the\s+)?(ten|hundred|thousand)s?)?[.!]*$/;
+
+interface Trade { target: Extract<WorkedStep, { kind: "subtract-column" }>; rest: string }
+
+function tradeSaid(s: Session): Trade | null {
+  if (!s.tutor || !s.package || !s.turn) return null;
+  const steps = workSteps(s.package);
+  const text = digitWords(s.turn!.text.trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\bone ten\b/g, "a ten")).replace(SPOKEN_ONE, "1");
+  const trade = new RegExp(`^(?:(?:okay|ok|well|um|uh|first|so|yes|yeah)[,\\s]+)*i\\s+(?:(?:gave|moved|traded)\\s+1(?:0|\\s+ten)?\\s+to|put\\s+1(?:0|\\s+ten)\\s+(?:in|into)|(took|borrowed)\\s+1(?:0|\\s+ten)?\\s+from)\\s+(?:the\\s+)?(${OWN_PLACES})\\b(?:\\s+(?:column|place)\\b)?(?:\\s+and\\s+(?:gave|moved)\\s+it\\s+to\\s+(?:the\\s+)?(${OWN_PLACES})\\b(?:\\s+(?:column|place)\\b)?)?`).exec(text);
+  if (!trade) return null;
+  const at = steps.findIndex((st) => "place" in st && st.place === trade[2]) + (trade[1] ? 0 : 1);
+  const [prior, target] = [steps[at - 1], steps[at]];
+  if (prior?.kind !== "subtract-column" || target?.kind !== "subtract-column" || !prior.regrouped || (trade[3] && (!trade[1] || trade[3] !== prior.place))) return null;
+  return { target: s.done.includes(prior.id) ? target : prior, rest: text.slice(trade[0].length) };
+}
+
+const sureOnly = (s: Session, text: string): string =>
+  sentencesOf(text).filter((x) => !/\?\s*$/.test(x) && !hedgedTurn({ ...s, turn: { ...s.turn!, text: x } })).join(" ");
+
+const tradeOnly = (s: Session): boolean => /^[\s.!]*$/.test(tradeSaid(s)?.rest ?? "-");
+
+function tradeResult(s: Session, { target, rest }: Trade): { value: number; right: boolean } | null {
+  if (workSteps(s.package!).find((st) => !s.done.includes(st.id))?.id !== target.id) return null;
+  const result = TRADE_RESULT.exec(rest);
+  if (!result || (result[2] && target.place !== `${result[2]}s`)) return null;
+  const value = Number(result[1]);
+  const asked = askedPart(s, value);
+  return asked.id === target.id ? { value, right: asked.value === value } : null;
+}
+
+const gotOnly = (s: Session, value: number): Session => ({ ...s, turn: { ...s.turn!, text: `I got ${value}` } });
+
+function afterTrade(s: Session): Session {
+  const trade = tradeSaid(s);
+  const result = trade && tradeResult(s, trade);
+  return result?.right ? gotOnly(s, result.value) : s;
+}
+
+function tradeMiss(s: Session, trade: Trade): { value: number; step: string } | null {
+  const result = tradeResult(s, trade);
+  if (!result || result.right || tutorKind(s.package!).workValues(s.package!).includes(result.value)) return null;
+  return askedStance(gotOnly(s, result.value)) === "wrong" ? { value: result.value, step: trade.target.id } : null;
+}
+
+function otherDifference(target: WorkedStep, steps: readonly WorkedStep[], sentence: string, at: number, n: number, written: boolean): boolean {
+  if (target.kind !== "subtract-column") return false;
+  const said = [...sentence.matchAll(DIFFERENCE)].findLast((m) => m.index <= at);
+  if (!said) return false;
+  const operands = [said[1], said[2]].map((x) => Number(MATH_LITERALS[x] ?? x)).join(",");
+  const named = said[4] ?? said[6] ?? said[9];
+  const same = (st: WorkedStep) => st.kind === "subtract-column" && (named ? st.place === named : leakOperands(st).join(",") === operands);
+  const prior = steps.find(same);
+  const end = said.index + said[0].length;
+  const told = TRADED.test(sentence.slice(0, end));
+  const from = /\sfrom\s/.test(said[0]);
+  if (at < end && told && from) return true;
+  if (same(target) || prior?.kind !== "subtract-column") return false;
+  if (at < end) return !(said[6] && new RegExp(`^\\s+${target.place}\\b`).test(sentence.slice(at + String(n).length)));
+  const trade = told && (from ? prior.lent && prior.bottom !== 1 : prior.regrouped);
+  if (trade || (Number(said[3] ?? said[5] ?? said[7] ?? said[8]) !== n && !placeValues(prior).includes(n))) return false;
+  const tail = sentence.slice(end, at);
+  if (!written && !/\b(?:so|got|get|have|(?:that|it)(?:'s|\s+is))\s+$/.test(tail)) return false;
+  const moved = new RegExp(`\\b(?:${target.place}|the\\s+(?:next|other|second|last|left)${written && !said[4] ? "" : "|then|now|next|after"})\\b`).test(tail) || leakOperands(target).every((x) => new RegExp(`\\b${x}\\b`).test(tail));
+  const placed = new RegExp(`^(?:\\s+(?:down|there|too))?\\s+(?:(?:in|for|into|to|under|on|at|as)\\s+(?:the\\s+)?(?:${target.place}|next|other)|${target.place})\\b`).test(sentence.slice(at + String(n).length));
+  return !moved && !placed;
+}
+
 function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sentence: string): boolean {
   if (pkg.operation.kind === "subtract" || pkg.operation.kind === "multiply") sentence = withoutEchoes(sentence);
   const steps = workSteps(pkg);
+  if (target.kind === "subtract-column") {
+    sentence = sentence.replace(SPOKEN_ONE, "1");
+    const prior = steps[steps.findIndex((st) => st.id === target.id) - 1];
+    if (prior && "place" in prior) sentence = sentence.replace(new RegExp(`\\bbefore\\s+(?:(?:i|did|do|doing|the)\\s+)*(?:${target.place}|next|other|${leakOperands(target).join(TAKE)})(?:\\s+(?:column|part|digit|place|one))?(?=\\s+(?:i|and)\\b|\\s*(?:[,.;]|$))`, "g"), `in the ${prior.place}`);
+  }
   const sums = sumsIn(sentence);
   const place = "place" in target ? target.place : null;
   for (const m of sentence.matchAll(new RegExp(`(?<![\\d.])${n}(?!\\d|\\.\\d)`, "g"))) {
     const at = m.index ?? 0;
     const after = sentence.slice(at + m[0].length);
-    const placedIn = new RegExp(`^\\s+(?:(?:ten|one)s?\\s+)?(?:(?:is|are|was|goes|go|stays|stay|went)\\s+)?(?:in|for|into|to|under|on|at|from|with)\\s+(?:the\\s+)?(${OWN_PLACES})\\b`).exec(after);
+    const placedIn = new RegExp(`^${PLACED_IN}`).exec(after);
     if (placedIn && placedIn[1] !== place) continue;
     const named = new RegExp(`\\b(?:the\\s+)?(${OWN_PLACES})(?:\\s+(?:column|part|digit))?\\s+(?:is|are|was|were|make|makes|made)\\s+$`).exec(sentence.slice(0, at));
     if (named && named[1] !== place) continue;
+    const label = target.kind === "subtract-column" ? PLACE_LABEL.exec(sentence.slice(0, at)) : null;
+    if (label && label[1] !== place && !new RegExp(`^\\s+${place}\\b`).test(after)) continue;
     const sum = sums.find((x) => at >= x.from && at < x.to);
     if (sum && (at !== sum.at || (target.kind === "add-column" ? !sameOperands(target, sum.operands) : steps.some((st) => st.id !== target.id && sameOperands(st, sum.operands))))) continue;
     const before = sentence.slice(0, at);
     const written = /\b(?:wrote|write|writes|put|puts)\s+(?:down\s+)?(?:the\s+|a\s+|just\s+)?$/.test(before);
+    if (otherDifference(target, steps, sentence, at, n, written)) continue;
     if (written && !placedIn && !("write" in target && target.write === n && !("total" in target && target.total === n))) {
       const lastTotal = [...before.matchAll(/\d+/g)].map((x) => Number(x[0])).at(-1);
       const shared = steps.some((st) => st.id !== target.id && (("write" in st && st.write === n) || ("total" in st && st.total === n)));
@@ -2937,7 +3024,8 @@ function ownTurn(s: Session, target: WorkedStep | null, value: AnswerValue, opti
     const ats = [...plain.matchAll(new RegExp(`(?<![\\d.])${value.value}(?!\\d|\\.\\d)`, "g"))];
     if (ats.length > 0 && ats.every((m) => /(?:\+|plus|add|added to|and|minus|-|−|dash|subtract|take away|times|x|×|multiplied by|divided by|less)\s*$/.test(plain.slice(0, m.index ?? 0)) || /^\s*(?:to the|squared|cubed)\b/.test(plain.slice((m.index ?? 0) + m[0].length)))) return "not_said";
   }
-  if (target && value.type === "number" && !ownOccurrence(pkg, target, value.value, digitWords((formToo ? statements : sentences).join(" ").replace(/\?/g, ".")))) return "not_said";
+  const corrected = target?.kind === "subtract-column" ? correctedColumn(lower) : null;
+  if (target && value.type === "number" && !ownOccurrence(pkg, target, value.value, corrected ?? digitWords((formToo ? statements : sentences).join(" ").replace(/\?/g, ".")))) return "not_said";
   const joined = opts.fractions ? text : (/\bpoint\b/.test(kept) ? kept : digitWords(joinCompounds(kept))).replace(MATH_PAUSE, " ");
   if (!target && value.type === "number" && !opts.fractions) {
     const sumText = joined;
@@ -3445,7 +3533,8 @@ function equalAnswer(s: Session): ChildAnswer | null {
 const checkedAnswer = (s: Session, a: ChildAnswer): boolean =>
   (a.problem ?? "target") === "target" && (a.verdict === "right" || a.step === "result") && checkAnswers(s, [a], []) === null;
 
-function heardAnswers(session: Session): ChildAnswer[] {
+function heardAnswers(given: Session): ChildAnswer[] {
+  const session = afterTrade(given);
   const pkg = session.package;
   if (!pkg || !session.turn || session.scopeDue) return [];
   const read = turnRead(session);
@@ -3818,7 +3907,7 @@ const valueIn = (v: SayValue, list: readonly SayValue[]) => list.some((x) => sam
 
 export function turnFacts(s: Session): TurnFact[] {
   const pkg = s.package;
-  if (!pkg || !s.turn) return [];
+  if (!pkg || !s.turn || tradeOnly(s)) return [];
   const printed = printedValues(pkg);
   const steps = workSteps(pkg);
   const credited = new Set([...s.done, ...(s.passed ?? [])]);
@@ -4073,6 +4162,12 @@ export function codeStance(s: Session): "wrong" | "right" | "none" {
   return turnFacts(s).some((f) => f.wrong) ? "wrong" : "none";
 }
 
+function askedPart(s: Session, said: number): { id: string | undefined; value: number | undefined } {
+  const step = askedStepOf(s);
+  const part = step ? null : askedStep(s.package!, s.turns, said);
+  return { id: step?.step ?? stepFacts(s.package!).find((st) => part?.asks.startsWith(`the ${st.place} `))?.id, value: step?.value ?? part?.value };
+}
+
 function askedStance(s: Session): "right" | "wrong" | null {
   if (!s.tutor || !s.package || !s.turn || s.turn.uncertain || s.solved !== null) return null;
   const text = s.turn.text;
@@ -4082,7 +4177,8 @@ function askedStance(s: Session): "right" | "wrong" | null {
   if (!committed || !read.sure || read.final?.type !== "number" || sentenceCount(text) !== 1 || valuesIn(text, readOptionsIn(s)).length !== 1 || wholeTurn(text) === null) return null;
   const maya = s.turns.findLast(t => t.speaker === "maya");
   if (!maya || mentionsExample(maya.text)) return null;
-  const value = askedStepOf(s)?.value ?? askedStep(s.package, s.turns, read.final.value)?.value;
+  const { id, value } = askedPart(s, read.final.value);
+  if (read.final.value === value && saysOtherColumn(s, id, value)) return null;
   return value === undefined ? null : read.final.value === value || rightForQuestion(s.package, read.final) ? "right" : "wrong";
 }
 
@@ -4187,7 +4283,7 @@ function committedRead(base: Session): { read: ReturnType<typeof turnRead>; expl
   const explicitAnswer = sentencesOf(text).some((x) => !/\?\s*$/.test(x) && /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b/i.test(x) &&
     /^(?:(?:my|the)\s+(?:final\s+|whole\s+)?answer\s+is|i\s+got|it'?s|it\s+is)\b/i.test(x.trim()));
   const helpWord = /\b(?:help|stuck|teach|explain|show me|don'?t (?:know|get|understand))\b/i.test(text);
-  const committed = read.final?.type === "number" && !read.choice && (explicitAnswer || (!text.includes("?") && !helpInWords(text) && !saysStuck(text) && !helpWord));
+  const committed = read.final?.type === "number" && !read.choice && !tradeOnly(base) && (explicitAnswer || (!text.includes("?") && !helpInWords(text) && !saysStuck(text) && !helpWord));
   return { read, explicitAnswer, committed };
 }
 
@@ -4560,6 +4656,68 @@ function tellsAnswer(base: Session, pkg: OperationPackage, texts: readonly strin
   return Number.isInteger(answer) && answer >= 0 && digits <= PLACE_NAMES.length && PLACE_NAMES.slice(0, digits).every((place, k) => !childOwnsDigit(base, 10 ** k, Math.floor(answer / 10 ** k) % 10) && (drawn.includes(`digit:${place}`) || drawn.includes(`digit:${place.replace(/_/g, " ")}`)));
 }
 
+function columnSaid(steps: readonly WorkedStep[], st: WorkedStep, value: number): string[] {
+  if (st.kind !== "subtract-column") return [];
+  const operands = leakOperands(st);
+  const own = operands.length === 2 && !steps.some((x) => x.id !== st.id && leakOperands(x).join() === operands.join());
+  const end = "(?![\\d.]*\\d)";
+  return [
+    ...(own ? [`${operands[0]}${TAKE}${operands[1]}${end}${UNIT}(?:\\s*(?:is|equals?|makes?|leaves?|=)\\s*${value}${end}(?:\\s+${st.place}\\b)?)?`] : []),
+    `${value}\\s+(?:(?:(?:goes|stays)\\s+)?(?:in|for|under)\\s+(?:the\\s+)?)?${st.place}\\b`,
+    `${st.place}(?:\\s+(?:column|digit|place))?\\s+(?:is|are)\\s+${value}${end}`,
+  ];
+}
+
+const SAME = "\\bsame\\b(?!\\s+(?:way|method|approach|steps?|idea|trick|rule|strategy|kind|columns?|places?|question)\\b)";
+const SAME_DIGIT = `(?<!\\b(?:do|does|doing|try|works?)\\s+(?:the\\s+)?)${SAME}|\\bsame\\s+(?:digit|number|answer)\\b|\\b(?:digits?|answers?|both|they)\\s+(?:(?:will|should|both|also|are)\\s+)*(?:match(?:es)?|identical|alike|equal|repeats?)\\b|\\b(?:write|put|use|get)\\s+(?:that|this|the)\\s+(?:digit|number|answer)\\s+again\\b|\\bdigit\\s+is\\s+equal\\s+to\\s+the\\s+(?:${OWN_PLACES})\\b|\\bcopy\\s+(?:that|the\\s+(?:${OWN_PLACES}))\\s+digit\\b`;
+
+const TOTAL = "the\\s+(?:whole\\s+|total\\s+)?(?:number|value|total|amount)(?:\\s+\\d{2,})?";
+const COLUMN = `(?:${OWN_PLACES}|columns?|digits?|places?|(?:next|other|last)(?:\\s+one)?)`;
+const TRADE = "\\b(?:trad|regroup|swap|exchang|borrow)\\w*\\s+";
+const TRADED_TEN = `(?:${TRADE}(?:(?:a|\\d+)\\s+)?(?:hundred|ten)s?\\s+(?=for\\s+(?:tens|ones)\\b)|\\bput(?:ting)?\\s+(?:10|ten|1\\s+ten)(?:\\s+ones)?\\s+(?=in\\s+the\\s+(?:tens|ones)\\b(?!\\s+and\\b)))`;
+const NOT_SHARED_BEFORE = `(?<!(?<!${TRADE}|${TRADED_TEN})\\b(?:in|for|on|across)\\s+(?:(?:the|this|that|these|both|each|every|all|two|2|of|your|and|${COLUMN})\\s+)*(?:${COLUMN}|both|them)(?:\\s+too)?,?\\s+(?:it\\s+)?)`;
+const NOT_SHARED_AFTER = `\\b(?!,?\\s+(?!in\\s+all\\s*(?:[.,!?;]|$))(?:as|in|for|on|across)\\s+(?:the\\s+)?(?:${COLUMN}|both|each|every|all|two|2)\\b|\\s+(?:digit|number|answer)\\b)`;
+const TRADE_KEEPS = `(?:(?<!\\b${COLUMN}\\s+(?:(?:still|also)\\s+)?)|(?<=(?<!\\b(?:after|when|while|by)\\s+)\\b(?:(?:trad|regroup|swapp|exchang|borrow)ing|(?:a|the|this|each)\\s+trade)\\b(?:(?!\\b(?:and|but|so)\\s+the\\s+\\w+\\s+(?:column|digit|place)\\b)[^,.!?;])*))\\bkeeps`;
+const SAME_TOTAL = new RegExp(`${NOT_SHARED_BEFORE}(?:${[
+  `\\b(?:${TOTAL}|\\d{2,})\\s+(?:still\\s+)?(?:stays|remains|is\\s+still)\\s+the\\s+same`,
+  "\\b\\d{2,}\\s+is\\s+(?:still\\s+)?the\\s+same\\s+number",
+  `${TRADE_KEEPS}\\s+(?:${TOTAL}\\s+the\\s+same|the\\s+same\\s+(?:value|total|amount))`,
+].join("|")})${NOT_SHARED_AFTER}(?:,?\\s+in\\s+all\\b)?`, "g");
+const TRADES_BOTH = new RegExp(`(?:${TRADE}|\\bchang(?:e|es|ed|ing)\\s+)(?:in\\s+)?both\\s+(?:columns|groups|places)\\b(?!\\s+(?:in)?to\\b)|\\bboth\\s+ways\\s+(?:work|are\\s+fine)\\b|\\bevery\\s+time\\s+we\\s+trade\\b`, "g");
+
+const UNITS = "(?:\\d+|ten)\\s+(?:hundreds?|tens?|10|ones?)\\b";
+const AMOUNT = `(?:${UNITS}(?:\\s+and\\s+${UNITS})*|\\d{2,})`;
+const SAME_AMOUNT = new RegExp(`\\b(${AMOUNT})\\s+(?:is|are|has)\\s+(?:still\\s+)?(?:worth\\s+)?the\\s+same\\s+(?:(?:value|amount|number)\\s+)?as\\s+(${AMOUNT})`, "g");
+const amountOf = (text: string): number =>
+  [...text.matchAll(/(\d+|ten)(?:\s+(hundred|ten|10|one)s?\b)?/g)].reduce((sum, [, n, unit]) => sum + (n === "ten" ? 10 : Number(n)) * (unit === "hundred" ? 100 : unit === "ten" || unit === "10" ? 10 : 1), 0);
+
+const withoutSameTotal = (said: string): string =>
+  said.replace(SAME_AMOUNT, (m, a: string, b: string) => (amountOf(a) >= 10 && amountOf(a) === amountOf(b) ? " " : m)).replace(SAME_TOTAL, " ");
+
+const SAME_AS = new RegExp(`\\b(?:as|equal\\s+to|match(?:es)?|copy)\\s+(?:(?:in|for)\\s+)?(?:the\\s+)?(?:${OWN_PLACES})\\b`, "g");
+
+function sharesDigitWith(place: string, sentence: string): boolean {
+  if (!new RegExp(SAME_DIGIT).test(sentence)) return false;
+  const named: string[] = sentence.replace(/\b(?:what|how many)\b[^]*$/, "").replace(SAME_AS, " ").match(new RegExp(`\\b(?:${OWN_PLACES})\\b`, "g")) ?? [];
+  return named.includes(place) || named.every((p) => p === "ones") || /\b(?:all|each|every|next)\b/.test(sentence);
+}
+
+function hintsSameDigit(target: WorkedStep, text: string): boolean {
+  if (target.kind !== "subtract-column") return false;
+  const own = [...(target.bottom === null ? [] : [leakOperands(target).join(TAKE) + UNIT]), `(?:${target.place}|next|other|last)(?:\\s+(?:column|digit|place|one))?`].join("|");
+  const said = withoutSameTotal(digitWords(text.toLowerCase()));
+  return new RegExp(`\\bso\\s+(?:is|are|does)\\s+(?:the\\s+)?(?:${own})(?=\\s*(?:[.,!?;]|$|too\\b))`).test(said) || sentencesOf(said).some((x) => sharesDigitWith(target.place, x));
+}
+
+function withoutOtherColumns(steps: readonly WorkedStep[], target: WorkedStep, value: number, text: string): string {
+  const said = digitWords(text.toLowerCase());
+  if (target.kind !== "subtract-column" || new RegExp(`${SAME}|\\b(?:both|each|every|all|also|too|again)\\b`).test(withoutSameTotal(said).replace(TRADES_BOTH, " "))) return text;
+  const others = steps.flatMap((st) => (st.id === target.id ? [] : columnSaid(steps, st, value)));
+  if (others.length === 0) return text;
+  const shared = new RegExp(`\\b(?:${target.place}|next|other|second|last|left)\\b`);
+  return sentencesOf(said).map((x) => (shared.test(x) ? x : x.replace(new RegExp(`(?<![\\w.])(?:${others.join("|")})`, "g"), " "))).join(" ");
+}
+
 function rememberChildFirst(s: Session): void {
   if (!s.tutor || !s.package || !s.turn) return;
   const facts = stepFacts(s.package);
@@ -4567,15 +4725,22 @@ function rememberChildFirst(s: Session): void {
   const keys = [...s.tutor.drawn, ...(s.tutor.sent ?? []).flatMap(x => x.keys)];
   const notes = keys.filter(k => k.startsWith("note:")).map(k => k.slice(5));
   const answer = s.package.answer.value;
-  for (const a of heardAnswers(s)) {
+  const steps = workSteps(s.package);
+  const heard = heardAnswers(s);
+  for (const [i, a] of heard.entries()) {
     if (a.verdict !== "right" || a.value.type !== "number" || a.step === "result") continue;
     const st = facts.find(f => f.id === a.step);
     if (!st?.place || st.result !== a.value.value) continue;
     const k = PLACE_NAMES.findIndex(p => p.replace(/_/g, " ") === st.place);
     if (k < 0) continue;
     const value = a.value.value;
+    const step = steps.find(x => x.id === st.id)!;
+    if (step.kind === "subtract-column" && heard.slice(0, i).some(h => sameValue(h.value, a.value)) &&
+      !new RegExp(`(?<![\\w.])(?:${columnSaid(steps, step, value).join("|")})`).test(digitWords(s.turn.text.toLowerCase()))) continue;
+    const known = facts.some(f => f.id !== st.id && f.result === value && (behind(s).includes(f.id) || heard.slice(0, i).some(h => h.step === f.id)));
     const given = keys.includes(`digit:${st.place}`) || keys.includes(`digit:${st.place.replace(/ /g, "_")}`) ||
-      [...maya, ...notes].some(t => namesValue(t, value) || (answer.type === "number" && namesValue(t, answer.value)));
+      (known && [...maya, ...notes].some(t => hintsSameDigit(step, t))) ||
+      [...maya, ...notes].some(t => namesValue(withoutOtherColumns(steps, step, value, t), value) || (answer.type === "number" && namesValue(t, answer.value)));
     if (!given && !s.tutor.childFirst?.includes(st.id)) (s.tutor.childFirst ??= []).push(st.id);
   }
 }
@@ -4600,8 +4765,23 @@ interface TurnCredit { progress: boolean; stance: "right" | "wrong" | "none"; ch
 
 const NO_LONGER_SOLVED: Pick<Session, "solved" | "lastResult" | "wrote" | "writeAsked" | "paper"> = { solved: null, lastResult: "wrong", wrote: false, writeAsked: false, paper: "unknown" };
 
+function saysOtherColumn(s: Session, step: string | undefined, n: number): boolean {
+  const target = workSteps(s.package!).find((st) => st.id === step);
+  if (target?.kind !== "subtract-column") return false;
+  const said = boundNumbers(s.package!, s.turn!.text).filter((b) => b.value === n);
+  if (said.length > 0 && said.every((b) => b.place !== target.place && stepFacts(s.package!).some((st) => st.place === b.place && st.result === n))) return true;
+  const text = s.turn!.text.toLowerCase().replace(/[’‘]/g, "'");
+  return !ownOccurrence(s.package!, target, n, correctedColumn(text) ?? digitWords(text));
+}
+
+function saysNextStep(s: Session, n: number): boolean {
+  const next = stepFacts(s.package!).find((st) => !s.done.includes(st.id));
+  return next?.result === n && !saysOtherColumn(s, next.id, n);
+}
+
 function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {
   const pkg = base.package!;
+  base = afterTrade(base);
   const credited: ChildAnswer[] = [];
   if (s.turn) {
     const heard = heardAnswers(s);
@@ -4615,7 +4795,7 @@ function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {
     const candidates = [...heard, ...(reading.answers ?? []).filter((a) => (a.problem ?? "target") === "target" && !(a.verdict === "wrong" && heardRight(a)) && !(wordQuestion && a.step === "result"))];
     for (const a of candidates) {
       if (credited.some((c) => c.step === a.step && sameValue(c.value, a.value))) continue;
-      if (checkAnswers(s, [a], []) === null) credited.push(a);
+      if (checkAnswers({ ...s, turn: base.turn }, [a], []) === null) credited.push(a);
     }
     const fixed = spotAnswers(pkg, credited, s.done) ?? [];
     credited.splice(0, credited.length, ...fixed);
@@ -4651,7 +4831,7 @@ function creditTurn(s: Session, base: Session, reading: Reading): TurnCredit {
       const fits = rightForQuestion(pkg, read.final) || partOfRemainder(pkg, read.final) || (!asAnswer && workValue);
       if (!fits) stance = "wrong";
       else if (stance === "none" && rightForQuestion(pkg, read.final)) stance = "right";
-      else if (stance === "none" && !asAnswer && stepFacts(pkg).find((st) => !base.done.includes(st.id))?.result === n) stance = "right";
+      else if (stance === "none" && !asAnswer && saysNextStep(base, n)) stance = "right";
       const finalSaid = asAnswer || (!workValue && wholeTurn(base.turn.text) !== null && sentenceCount(base.turn.text) === 1);
       if (!fits && finalSaid && (explicitAnswer || (read.sure && !hedgedTurn(base))) && s.lastResult === "right") {
         Object.assign(s, NO_LONGER_SOLVED);

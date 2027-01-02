@@ -566,6 +566,18 @@ export function committedText(text: string): string {
   return parts[parts.length - 1];
 }
 
+const CORRECTED_VALUE = new RegExp(`${TAKE_BACK_FILLER.source}(?:i (?:wrote|put)\\s+)?(\\d+)(?=\\s*(?:[,.;!]|$|(?:and|so|instead)\\b))`, "i");
+
+export function correctedText(text: string): string | null {
+  let corrected = false;
+  const out = splitTakeBacks(text).reduce((said, part) => {
+    const m = CORRECTED_VALUE.exec(part);
+    corrected = m !== null && /\d/.test(said);
+    return m && corrected ? said.replace(/\d+(?=\D*$)/, m[1]) + part.slice(m[0].length) : part;
+  });
+  return corrected ? out : null;
+}
+
 const EXPLANATION = /\b(?:because|since|cause|cuz|coz)\b/i;
 
 export function withoutExplanations(text: string): string {
